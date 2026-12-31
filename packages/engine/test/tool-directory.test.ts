@@ -208,10 +208,10 @@ test("through the directory the real tool runs with its own scope, schema, steps
 test("the prompt names a big connector in one line, with how to find its tools and how many ask approval", () => {
   const text = describeCapabilities(presentTools([builtIn, ...smallTools(), ...tiktokTools([])]));
   expect(text).toContain(
-    "- TikTok (96 tools): find the one you need with `tiktok_find_tools`, then run it with `tiktok_use_tool`.",
+    '- "TikTok" (96 tools): find the one you need with `tiktok_find_tools`, then run it with `tiktok_use_tool`.',
   );
-  expect(text).toContain("- Himetrica: `himetrica_get_visitor`, `himetrica_list_events`");
-  expect(text).toContain("48 TikTok tools (its search marks them)");
+  expect(text).toContain('- "Himetrica": `himetrica_get_visitor`, `himetrica_list_events`');
+  expect(text).toContain('48 "TikTok" tools (its search marks them)');
   expect(text).not.toContain("tiktok_ad_create");
   expect(text.length).toBeLessThan(2_000);
 });

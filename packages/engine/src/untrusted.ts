@@ -66,6 +66,19 @@ export const newMessageBlock = (text: string) => `<new_message>\n${withoutNewMes
  */
 export const asOneEntry = (text: string) => text.replace(/[\r\n\v\f\u0085\u2028\u2029]+/g, "\n  ");
 
+/** Longest name, and longest title or role, a line of a prompt repeats. */
+const NAME_CHARS = 80;
+const LABEL_CHARS = 200;
+
+/** Whose message an entry is (`[ana]: …`), as they named themselves: in one line that can't close its mark. */
+export const speakerMark = (name: string, max = NAME_CHARS) =>
+  cutMarked(
+    withoutMarkers(cleanOutside(name))
+      .replace(/[\s\u0085[\]]+/g, " ")
+      .trim(),
+    max,
+  );
+
 /** The end of a list of entries in at most `max` characters, from the start of one: the rest of a cut one has no mark. */
 export const lastEntries = (text: string, max: number) =>
   text.length <= max ? text : cutTextEnd(text, max).replace(/^[\s\S]*?\n(?! {2})/, "");
@@ -93,3 +106,12 @@ export const quotedUntrusted = (text: string, max: number) =>
       max,
     ),
   );
+
+/**
+ * A name somebody gave a person, an agent, a role, a computer or a workspace, wherever one of the prompt's own lines
+ * shows it: whoever typed it, it is data there. A `[name]: …` mark of a message uses `speakerMark`.
+ */
+export const quotedName = (name: string) => quotedUntrusted(name, NAME_CHARS);
+
+/** A role, a title, or any other short text somebody typed, as `quotedName`. */
+export const quotedLabel = (text: string) => quotedUntrusted(text, LABEL_CHARS);

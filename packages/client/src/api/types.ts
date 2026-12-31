@@ -1231,6 +1231,11 @@ export interface Agent {
   canManage?: boolean;
   /** Whether I edit how it works: its instructions, role, skills and routines (its owner, who manages it, `editors`). */
   canEdit?: boolean;
+  /**
+   * Whether I write what it obeys, its instructions and the team's skills it has: who edits it, and for the right hand
+   * only administrators. False takes those two from what `canEdit` gives (absent: an older server, which never does).
+   */
+  canWrite?: boolean;
   /** Whether I set up its routines: who edits it, and "Criar rotinas" where it reaches. */
   canManageRoutines?: boolean;
   /** "Quem pode editar": who edits it besides its owner and who manages it (empty for who doesn't see its details). */
@@ -6472,10 +6477,12 @@ export type SkillAccessPatch = Partial<SkillAccess> & { responsibleUserId?: stri
 
 export interface SkillViewer {
   level: SkillLevel;
-  /** Sets its levels, passes it on, deletes it. */
+  /** Sets its levels and passes it on. */
   manages: boolean;
   /** Their own change is live at once, and what waits is theirs to decide (a change's `mayDecide` says who else). */
   answers: boolean;
+  /** False: only administrators delete it, since the right hand has it on. Absent: who manages it does. */
+  deletes?: boolean;
 }
 
 /** One thing a change's evaluation found; `value` is the address or the file. */
@@ -6927,6 +6934,16 @@ export interface AgentOwnMcp {
   vaultKeys?: string[] | null;
   /** The saved sign-in it thinks with (whose plan these servers' data reaches); null: the computer's own. */
   plan?: { label: string; owner: string | null } | null;
+}
+
+/**
+ * The tool servers of the viewer's own right hand (ADR 0137, addendum of 2026-12-29), on the computer it thinks on.
+ * `on`: their own choice; `waits`: why one that is on doesn't start: the others leave no room, or a key they may not
+ * use. `from`: the agent each comes from; null for one on the viewer's own computer, off until they add it.
+ */
+export interface RightHandToolServers {
+  computer: string;
+  servers: { name: string; on: boolean; waits: "room" | "key" | null; from: string | null }[];
 }
 
 /** One server as `PUT …/computer/own-mcp` takes it: its hand-picked keys and the tools it hides from the agent. */

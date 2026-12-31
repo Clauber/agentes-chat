@@ -82,6 +82,11 @@ export interface RoutineBrief {
    * routine's bounds as before.
    */
   inbound?: true;
+  /**
+   * The right hand's only, as it fired: what it asks is its creator's own words (`routines.own_words`), and only the
+   * time started it. Its run reads the words it fired with, and no name: whoever edits the routine may change that.
+   */
+  ownWords?: true;
   /** The slot it was due at (ISO); for a manual or event run, when it was asked. */
   dueAt: string;
   /**
@@ -128,6 +133,7 @@ export function routineBriefOf(meta: Record<string, unknown> | null | undefined)
     trigger: typeof b.trigger === "string" ? b.trigger : "schedule",
     ...(b.webhook === true ? { webhook: true } : {}),
     ...(b.inbound === true ? { inbound: true } : {}),
+    ...(b.ownWords === true ? { ownWords: true } : {}),
     dueAt: typeof b.dueAt === "string" ? b.dueAt : "",
     ...widgetOf(b.widget),
     ...(typeof b.aiUserId === "string" || b.aiUserId === null ? { aiUserId: b.aiUserId } : {}),

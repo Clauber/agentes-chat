@@ -37,7 +37,7 @@ import { cheapModelForOrg } from "../router";
 import { createLlmScheduleReader, type ScheduleReader } from "../schedule-reader";
 import { indexAgain } from "../search";
 import type { ToolLabelWriter } from "../tool-label-words";
-import { asOneEntry, ENTRY_RULE, lastEntries, neutralizeUntrusted } from "../untrusted";
+import { asOneEntry, ENTRY_RULE, lastEntries, neutralizeUntrusted, speakerMark } from "../untrusted";
 import { isPersonalWorkspace } from "../workspace-mode";
 import { type ContextItem, insertContextItem, type MemoryJudging, requireAsRead, supersede } from "./items";
 
@@ -194,9 +194,9 @@ export async function loadThread(
 export const authorOf = (t: Pick<ThreadView, "names">, m: Message) =>
   noticeWriter(m.meta) ??
   (m.authorUserId
-    ? (t.names.get(m.authorUserId) ?? "someone")
+    ? speakerMark(t.names.get(m.authorUserId) ?? "someone")
     : m.authorAgentId
-      ? (t.names.get(m.authorAgentId) ?? "an agent")
+      ? speakerMark(t.names.get(m.authorAgentId) ?? "an agent")
       : "system");
 
 const KEEP_CORRECTIONS =

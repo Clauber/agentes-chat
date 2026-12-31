@@ -1,10 +1,12 @@
 import type { Skill } from "@agenteschat/client";
 import { useSkillAction } from "@agenteschat/client";
+import { lockedForSkill } from "@agenteschat/client/lib/right-hand";
 import { Button, Dialog, DialogBody, DialogFooter, Locked } from "@agenteschat/ui";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentSwitches } from "@/components/AgentSwitches";
 import { useOrg } from "@/components/org-context";
+import { useDirectory } from "@/hooks/useDirectory";
 import { useToast } from "@/lib/toast";
 import { skillTitle } from "./common";
 
@@ -17,13 +19,14 @@ export function SkillAgentsDialog({
   newAgents = false,
   onClose,
 }: {
-  skill: Pick<Skill, "id" | "name" | "title" | "agentIds" | "defaultForNewAgents">;
+  skill: Pick<Skill, "id" | "name" | "title" | "agentIds" | "defaultForNewAgents" | "ownerUserId">;
   newAgents?: boolean;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const action = useSkillAction(org.id);
+  const locked = lockedForSkill(t, org, useDirectory(org.id).agents, skill);
   const [who, setWho] = useState<string[]>(skill.agentIds ?? []);
   const [born, setBorn] = useState(skill.defaultForNewAgents);
   const [saving, setSaving] = useState(false);
@@ -63,6 +66,7 @@ export function SkillAgentsDialog({
           <AgentSwitches
             value={who}
             onChange={setWho}
+            locked={locked}
             last={
               newAgents
                 ? {

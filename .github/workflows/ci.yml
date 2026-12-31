@@ -958,7 +958,11 @@ jobs:
               packages/ui/test/app-icons.test.ts
             )
             if [ "$MOBILE" = true ]; then
-              paths+=(apps/server/test/runner/iphone-wifi.test.ts packages/ui/test/watch-accessories.test.ts)
+              paths+=(
+                apps/server/test/runner/iphone-wifi.test.ts
+                apps/web/test/settings-map.test.ts
+                packages/ui/test/watch-accessories.test.ts
+              )
             fi
             if [ "$DESKTOP" = true ]; then
               paths+=(

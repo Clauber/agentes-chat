@@ -40,7 +40,7 @@ import {
   searchVisible,
 } from "./search";
 import { type Audience, adminChannelSql, audienceOfConversation, channelReaderSql, taskSeenSql } from "./task-access";
-import { quotedUntrusted } from "./untrusted";
+import { asOneEntry, quotedUntrusted } from "./untrusted";
 import {
   keepSlashes,
   pagesBySlug,
@@ -3625,7 +3625,7 @@ export async function retrieveWikiForRun(
     const text = gone
       ? `- [[${p.title}]] (${pagePlace(p)}): ${note}`
       : full.has(p.id)
-        ? `## [[${p.title}]] (${pagePlace(p)})\n${note ? `${note}\n` : ""}${body.length > room ? `${cutText(body, room)}\n[… continues: read it with read_wiki_page]` : body}`
+        ? `## [[${p.title}]] (${pagePlace(p)})\n${note ? `${note}\n` : ""}${asOneEntry(cutText(body, room))}${body.length > room ? "\n[… continues: read it with read_wiki_page]" : ""}`
         : `- [[${p.title}]] (${pagePlace(p)}): ${note ? `${note} ` : ""}${cutText(body.replace(/\s+/g, " "), room)}${body.length > room ? "… [read it with read_wiki_page]" : ""}`;
     lines.push(text);
     ids.push(p.id);

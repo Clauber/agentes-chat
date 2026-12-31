@@ -10,7 +10,7 @@ import { continuedTranscript, type Transcript } from "./executor";
 import { getMessage, insertMessage } from "./messages";
 import { type AnswerNowDeps, announceRestart, answerable, restartRuns } from "./no-ai";
 import { requireActiveMembership } from "./organizations";
-import { type AgentRun, addRunStep, replyThreadOf, wentOnSql } from "./runs";
+import { type AgentRun, addRunStep, CARRIES_ON, replyThreadOf, wentOnSql } from "./runs";
 import { assertAgentsOn, standingRefusal } from "./standing";
 import { runStretchOf } from "./stretch";
 import { continuePausedRuns } from "./usage-pause";
@@ -143,12 +143,18 @@ async function goOnFrom(deps: AnswerNowDeps, userId: string, stopped: AgentRun):
       },
       body: asked,
       meta: {
-        notice: { kind: "wait_result", from: "The wait for AI credit", text: asked, refs: { runId: created.id } },
+        notice: {
+          kind: "wait_result",
+          from: "The wait for AI credit",
+          text: asked,
+          refs: { runId: created.id, goesOn: "1" },
+        },
       },
       createdAt: stopped.createdAt,
     });
     await tx.update(agentRuns).set({ triggerMessageId: line.id }).where(own);
     await addRunStep(tx, stopped, "context", { continuedRunId: created.id });
+    await addRunStep(tx, created, "context", { [CARRIES_ON]: stopped.id });
     await recordAudit(tx, {
       orgId: stopped.orgId,
       actor: { type: "person", id: userId },

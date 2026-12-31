@@ -75,8 +75,8 @@ test("an archived agent still in the channel is in no roster a run reads", async
   await drainOutbox(f.db, f.handlers);
 
   const prompt = systemText(requests[0]?.system ?? []);
-  expect(prompt).toContain("Members: ana (@ana, person), Dev (@dev, agent).");
-  expect(prompt).toContain("Other agents in this organization: @design (Designer).");
+  expect(prompt).toContain('Members: "ana" (@ana, person), "Dev" (@dev, agent).');
+  expect(prompt).toContain('Other agents in this organization: @design ("Designer").');
   expect(prompt).not.toContain("@infra");
 });
 
@@ -88,7 +88,7 @@ test("find_agent leaves an archived agent out", async () => {
   await post("@dev go");
   await drainOutbox(f.db, f.handlers);
 
-  expect(results[0]).toContain("@design: Design, Designer");
+  expect(results[0]).toContain('@design: \\"Design\\", \\"Designer\\"');
   expect(results[0]).not.toContain("@infra");
 });
 

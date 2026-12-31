@@ -6804,7 +6804,7 @@
     "value": "Pick at most 200 agents."
   },
   "vault.access.sentence.none": {
-    "value": "No agent uses it yet."
+    "value": "No agent is picked yet."
   },
   "vault.access.sentence.personalAll": {
     "value": "Your agents use it when you ask."

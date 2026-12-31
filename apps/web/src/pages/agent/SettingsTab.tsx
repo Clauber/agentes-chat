@@ -14,6 +14,7 @@ import { modelUnpriced } from "@agenteschat/client/lib/endpoints";
 import { formatMonth, formatPercent, formatTokensShort, formatUsd } from "@agenteschat/client/lib/format";
 import { addsAgentsTo } from "@agenteschat/client/lib/permissions";
 import { isRightHand } from "@agenteschat/client/lib/right-hand";
+import { AGENT_PAGE, SECTION_PARTS } from "@agenteschat/i18n/agent-page";
 import {
   type AgentAppearance,
   agentGradient,
@@ -237,9 +238,9 @@ export function SettingsTab({
   const sections = AGENT_SECTIONS.filter(
     (s) =>
       s !== "brain" &&
-      (s !== "danger" || admin) &&
       (s !== "editors" || !isRightHand(agent)) &&
-      (s !== "calls" || calls),
+      (!(s in SECTION_PARTS) ||
+        AGENT_PAGE[SECTION_PARTS[s as keyof typeof SECTION_PARTS]].shows({ manages: admin, calls: calls === true })),
   );
   // An address with no section, or one this person doesn't have, opens on the first.
   const current = section && sections.includes(section) ? section : sections[0];
@@ -324,7 +325,7 @@ export function SettingsTab({
               {/* Under the face and its two lines, the card's width theirs (a face never owns a column beside them). */}
               <div className="agp-id__more">
                 {/* Only once the workspace has groups (ADR 0083); they are made on Equipe › Setores. */}
-                {groups.length > 0 && can("group") ? (
+                {AGENT_PAGE.departments.shows({ departments: groups.length > 0, manages: can("group") }) ? (
                   <div className="agp-field">
                     <Field label={t("agentPage.fields.group")} id="agp-group">
                       <SectorSelect

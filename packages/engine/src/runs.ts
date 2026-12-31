@@ -610,6 +610,12 @@ export const wentOnSql = (runId: SQL) =>
     and go.data->>'continuedRunId' is not null)`;
 
 /**
+ * On a run's `context` step: the run whose conversation it was given to start from (`continuedTranscript`), or that left
+ * it words of its own (why it took a request of this one back).
+ */
+export const CARRIES_ON = "carriesOn";
+
+/**
  * The stable code (and params) of a run's stored `error`, for the app to
  * word it in the person's language; the stored text stays as the fallback.
  */

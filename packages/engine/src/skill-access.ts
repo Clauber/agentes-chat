@@ -1,10 +1,12 @@
 import { and, asc, type Database, type Executor, eq, inArray, isNull, ne, schema, sql } from "@agenteschat/db";
+import { administratorIds } from "./audience";
 import { recordAudit } from "./audit";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { can, type Membership } from "./organizations";
+import { RIGHT_HAND, rightHandText } from "./right-hand";
 import type { SkillRow } from "./skills";
 
-const { agents, skills, organizationMemberRoles, organizationMembers, orgRoles } = schema;
+const { agents, agentSkills, skills, organizationMemberRoles, organizationMembers, orgRoles } = schema;
 
 /*
  * Who sees and edits a team skill (ADR 0348): its person responsible, then three levels (edits, suggests, only uses)
@@ -104,6 +106,42 @@ const approvesByRole = (s: SkillAccessFields, membership: Viewer) =>
 export const decidesForSkill = (s: SkillAccessFields, userId: string, membership: Viewer) =>
   answersForSkill(s, userId, membership) || approvesByRole(s, membership);
 
+/** The skills the workspace's right hand has on, by id, personal ones too. */
+export async function rightHandSkills(db: Executor, orgId: string): Promise<Set<string>> {
+  const rows = await db
+    .select({ id: agentSkills.skillId })
+    .from(agentSkills)
+    .innerJoin(agents, eq(agents.id, agentSkills.agentId))
+    .where(and(eq(agentSkills.orgId, orgId), eq(agentSkills.enabled, true), eq(agents.builtin, RIGHT_HAND)));
+  return new Set(rows.map((r) => r.id));
+}
+
+type OneSkill = Pick<SkillRow, "id" | "orgId" | "ownerUserId">;
+
+/**
+ * Whether a team skill is on for the right hand, deleted ones too (they come back on): text everyone's own conversation
+ * with it obeys, so only an administrator lets a change in (`writesAgent`), whoever answers for it.
+ */
+export const onRightHand = async (db: Executor, s: OneSkill): Promise<boolean> =>
+  !s.ownerUserId && (await rightHandSkills(db, s.orgId)).has(s.id);
+
+/** Whether what `membership` writes in the skill waits for an administrator (`onRightHand`), whatever their level. */
+export const waitsForAdmins = async (db: Executor, s: OneSkill, membership: Viewer): Promise<boolean> =>
+  !can(membership, "administrator") && (await onRightHand(db, s));
+
+/** Refuses `membership` a change of a team skill the right hand has on, unless they are an administrator. */
+export async function requireRightHandWriter(db: Executor, membership: Viewer, s: OneSkill) {
+  if (await waitsForAdmins(db, s, membership)) throw rightHandText();
+}
+
+/** Whether the person's own change is live at once: they answer for the skill, and it waits for no administrator. */
+export const writesSkillNow = async (
+  db: Executor,
+  s: SkillAccessFields & OneSkill,
+  userId: string,
+  membership: Viewer,
+): Promise<boolean> => answersForSkill(s, userId, membership) && !(await waitsForAdmins(db, s, membership));
+
 /**
  * Who sets its levels, passes it on or deletes it: who answers for it, and who manages agents on a team skill. Managing
  * agents alone changes no word of it (ADR 0348 §2): past that they suggest, or make themselves responsible first.
@@ -141,16 +179,20 @@ export const isRestricted = (s: Pick<SkillRow, "ownerUserId" | "everyoneLevel">)
 /** What the person reading a skill may do with it, for the apps. */
 export interface SkillViewer {
   level: SkillLevel;
-  /** Sets its levels, passes it on, deletes it (`managesSkill`). */
+  /** Sets its levels and passes it on (`managesSkill`). */
   manages: boolean;
-  /** Their own change is live at once, and what waits is theirs to decide (`answersForSkill`). */
+  /** Their own change is live at once, and what waits is theirs to decide (`writesSkillNow`). */
   answers: boolean;
+  /** False: only administrators delete it, since the right hand has it on. Absent: who manages it does. */
+  deletes?: false;
 }
 
 export function skillViewer(
   s: { ownerUserId: string | null; responsibleUserId: string | null; access: Omit<SkillAccess, "approverAgentId"> },
   userId: string,
   membership: Viewer,
+  /** The right hand has it on (`onRightHand`). */
+  rightHand: boolean,
 ): SkillViewer {
   const fields: SkillAccessFields = {
     ownerUserId: s.ownerUserId,
@@ -164,10 +206,13 @@ export function skillViewer(
     viewerUserIds: s.access.users.userIds,
     viewerRoleIds: s.access.users.roleIds,
   };
+  const level = personSkillLevel(fields, userId, membership) ?? "use";
+  const waits = rightHand && !can(membership, "administrator");
   return {
-    level: personSkillLevel(fields, userId, membership) ?? "use",
+    level: waits && level === "edit" ? "suggest" : level,
     manages: managesSkill(fields, userId, membership),
-    answers: answersForSkill(fields, userId, membership),
+    answers: !waits && answersForSkill(fields, userId, membership),
+    ...(waits ? { deletes: false } : {}),
   };
 }
 
@@ -362,15 +407,23 @@ export function skillRefusal(act: "suggest" | "change" | "decide" | "manage") {
 
 /**
  * Who decides what waits on a skill, as member ids: its person (personal), its person responsible, else who manages
- * agents (`answersForSkill`).
+ * agents (`answersForSkill`). On one the right hand has on, those of them who are administrators, else all of these.
  */
-export const skillDeciders = (
-  s: Pick<SkillRow, "ownerUserId" | "responsibleUserId">,
+export async function skillDeciders(
+  db: Executor,
+  s: OneSkill & Pick<SkillRow, "responsibleUserId">,
   managers: () => Promise<string[]>,
-): Promise<string[]> => {
+): Promise<string[]> {
   const one = s.ownerUserId ?? s.responsibleUserId;
-  return one ? Promise.resolve([one]) : managers();
-};
+  return amongAdmins(db, s, one ? [one] : await managers());
+}
+
+async function amongAdmins(db: Executor, s: OneSkill, asked: string[]) {
+  if (!(await onRightHand(db, s))) return asked;
+  const admins = await administratorIds(db, s.orgId);
+  const able = asked.filter((id) => admins.includes(id));
+  return able.length > 0 ? able : admins;
+}
 
 /**
  * Who is asked about a change that waits: the people of the role that approves, but for its author, else who answers for
@@ -378,7 +431,7 @@ export const skillDeciders = (
  */
 export async function skillChangeDeciders(
   db: Executor,
-  s: Pick<SkillRow, "orgId" | "ownerUserId" | "responsibleUserId" | "approverRoleId">,
+  s: OneSkill & Pick<SkillRow, "responsibleUserId" | "approverRoleId">,
   authorId: string | null,
   managers: () => Promise<string[]>,
 ): Promise<string[]> {
@@ -393,9 +446,14 @@ export async function skillChangeDeciders(
           authorId ? ne(organizationMemberRoles.userId, authorId) : undefined,
         ),
       );
-    if (holders.length > 0) return holders.map((h) => h.userId);
+    if (holders.length > 0)
+      return amongAdmins(
+        db,
+        s,
+        holders.map((h) => h.userId),
+      );
   }
-  return skillDeciders(s, managers);
+  return skillDeciders(db, s, managers);
 }
 
 /**

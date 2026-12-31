@@ -1114,7 +1114,6 @@ export const helpId: Partial<Record<HelpSlug, HelpDocument>> = {
               "**Pengaturan\u00a0›\u00a0Notifikasi**: Apa yang sampai padamu sebagai notifikasi di sini. Kotak masuk menyimpan semuanya.",
               "**Pengaturan\u00a0›\u00a0Aplikasi agentes.chat**: Workspace yang sama di komputer dan ponsel, dengan akunmu.",
               "**Pengaturan\u00a0›\u00a0Umum**: Nama, zona waktu, dan apa yang diketahui setiap agen tentang ruang kerja.",
-              "**Pengaturan\u00a0›\u00a0Tangan kanan**: Asisten yang menyusun tim bersama setiap orang, di DM mereka.",
               "**Pengaturan\u00a0›\u00a0Anggota**: Siapa saja yang ada di ruang kerja.",
               "**Pengaturan\u00a0›\u00a0Undangan**: Siapa yang bisa masuk dan apa yang didapat.",
               "**Pengaturan\u00a0›\u00a0Peran**: Setiap peran menambah izin, kanal, dan agen.",

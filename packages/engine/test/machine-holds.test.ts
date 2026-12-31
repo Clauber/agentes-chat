@@ -347,6 +347,28 @@ const wokenBy = (messageId: string) =>
   f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.triggerMessageId, messageId));
 const endRuns = () => f.db.update(schema.agentRuns).set({ status: "done" });
 
+test("told in the owner's conversation of a program whose run is gone, the wake is not said to be the agent's own work", async () => {
+  const t = await holdsSetup();
+  await t.keep({ ...BOT, pid: 4242 });
+  await t.keep({ what: "The dashboard", why: "people watch it", browser: true, until: inDays(2) });
+  await endRuns();
+  await openPersonAgentDm(f.db, f.org.id, f.owner.id, f.agent.id);
+  await f.db
+    .delete(schema.channelMembers)
+    .where(and(eq(schema.channelMembers.channelId, f.general.id), eq(schema.channelMembers.agentId, f.agent.id)));
+  await f.db.update(schema.agents).set({ ownerUserId: f.owner.id }).where(eq(schema.agents.id, f.agent.id));
+  const [job] = await restart(t);
+  const wake = async () => {
+    const woke = await wakeForRestartedHolds({ db: f.db }, f.org.id, job?.payload as never);
+    return woke?.message.meta.notice as { text: string; refs: Record<string, string> } | undefined;
+  };
+  await f.db.update(schema.machineHolds).set({ runId: null }).where(eq(schema.machineHolds.what, BOT.what));
+  const told = await wake();
+  expect(told?.text).toContain(BOT.what);
+  expect(told?.refs.waitId).toBeTruthy();
+  expect(told?.refs.goesOn).toBeUndefined();
+});
+
 test("a restart wakes the agent once to start its programs again, where it kept them, unseen by people", async () => {
   const t = await holdsSetup();
   const command = "cd ~/bot && nohup ./run.sh &";
@@ -370,7 +392,9 @@ test("a restart wakes the agent once to start its programs again, where it kept 
   if (!notice) throw new Error("not told");
   const { text, refs } = notice.meta.notice as { text: string; refs: Record<string, string> };
   expect(refs.runId).toBe(t.ctx.runId);
-  expect(text).toContain(`"${BOT.what}" (${BOT.why})`);
+  // Its own work going on, as good as the runs that kept what it names.
+  expect([refs.goesOn, refs.alsoRunIds?.split(",").includes(t.ctx.runId)]).toEqual(["1", true]);
+  expect(text).toContain(`"${BOT.what}" ("${BOT.why}")`);
   // The message is served to whoever reads the conversation: the command is the agent's alone.
   const served = JSON.stringify(await listMessages(f.db, f.owner.id, f.org.id, f.general.id, { includeReplies: true }));
   expect(served).toContain(notice.id);

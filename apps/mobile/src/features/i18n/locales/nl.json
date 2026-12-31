@@ -2797,7 +2797,7 @@
       "tooManyPeople": "Kies maximaal 500 mensen.",
       "tooManyAgents": "Kies maximaal 200 agenten.",
       "sentence": {
-        "none": "Nog geen agent gebruikt het.",
+        "none": "Nog geen agent gekozen.",
         "personalAll": "Je agenten gebruiken het als je erom vraagt.",
         "everyAgent": "Alle agenten",
         "personal_one": "{{agents}} gebruikt het als je erom vraagt.",

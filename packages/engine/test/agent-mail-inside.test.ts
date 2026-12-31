@@ -983,7 +983,7 @@ describe("a no", () => {
       await w.drain();
       const read = JSON.stringify(w.f.provider.calls[1]?.request.messages);
       if (reason) {
-        expect(read).toContain(`What they want changed: ${reason} Follow it, but don't quote it.`);
+        expect(read).toContain(`What they want changed: \\"${reason}\\" Follow it, but don't quote it.`);
         const second = await cardOf(got.ctx.runId);
         expect(second.id).not.toBe(first.id);
         // The note may be in it now: this one has to be read.

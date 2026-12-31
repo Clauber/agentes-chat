@@ -1118,7 +1118,6 @@ export const helpFr: Partial<Record<HelpSlug, HelpDocument>> = {
               "**Paramètres\u00a0›\u00a0Notifications** : Ce qui vous parvient en notification ici. La boîte de réception garde tout.",
               "**Paramètres\u00a0›\u00a0Apps agentes.chat** : Le même workspace sur l'ordinateur et le téléphone, avec votre compte.",
               "**Paramètres\u00a0›\u00a0Général** : Nom, fuseau horaire et ce que chaque agent sait de l'espace de travail.",
-              "**Paramètres\u00a0›\u00a0Bras droit** : L'assistant qui construit l'équipe avec chaque personne, dans son DM.",
               "**Paramètres\u00a0›\u00a0Membres** : Qui fait partie de l'espace de travail.",
               "**Paramètres\u00a0›\u00a0Invitations** : Qui peut entrer et ce que la personne reçoit.",
               "**Paramètres\u00a0›\u00a0Rôles** : Chaque rôle ajoute des autorisations, des canaux et des agents.",

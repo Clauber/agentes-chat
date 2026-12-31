@@ -318,7 +318,7 @@ function actsOn(
     ...(admin || s.ownerUserId === me ? [acts.teach] : []),
     ...(you.level === "edit" ? [acts.rename] : []),
     ...(you.level === "use" ? [] : [acts.edit]),
-    ...(you.manages ? [acts.remove] : []),
+    ...((you.deletes ?? you.manages) ? [acts.remove] : []),
   ];
 }
 

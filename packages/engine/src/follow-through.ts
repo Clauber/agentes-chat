@@ -49,6 +49,7 @@ import { runStretchOf } from "./stretch";
 import { ownChatOffered, returnsToOwnChat, stopOwnChatTool } from "./surfaces/told-there";
 import { channelReaderSql } from "./task-access";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
+import { quotedUntrusted } from "./untrusted";
 import { handedHome, STEER_WORK_TOOL } from "./works";
 
 /**
@@ -649,11 +650,13 @@ export function createFollowUpToolSource(deps: { pubsub?: PubSub }): ToolSource 
             const before = noteOf(twin);
             if (here && !before.includes(note)) {
               const text = cutText(`${before}\n\n${note}`, MERGED_NOTE_MAX);
+              const alsoRunIds = [refsOf(twin).alsoRunIds, run.id].filter(Boolean).join(",");
               await tx
                 .update(messages)
                 .set({
                   body: text,
-                  meta: sql`jsonb_set(${messages.meta}, '{notice,text}', ${JSON.stringify(text)}::jsonb)`,
+                  meta: sql`jsonb_set(jsonb_set(${messages.meta}, '{notice,text}', ${JSON.stringify(text)}::jsonb),
+                    '{notice,refs,alsoRunIds}', ${JSON.stringify(alsoRunIds)}::jsonb)`,
                 })
                 .where(and(eq(messages.orgId, run.orgId), eq(messages.id, twin.id)));
             }
@@ -861,6 +864,8 @@ export async function wakeFollowUp(deps: { db: Database; pubsub?: PubSub }, orgI
           at: refs.at ?? "",
           about: refs.about ?? "",
           wake: "1",
+          // The runs whose notes it took too: what it brings back is theirs as well.
+          ...(refs.alsoRunIds ? { alsoRunIds: refs.alsoRunIds } : {}),
           ...(asker ? { askerRunId: asker.runId } : {}),
         },
       },
@@ -1143,7 +1148,7 @@ export async function returnsBrief(db: Executor, run: AgentRun) {
     .slice(0, BRIEF_RETURNS)
     .map(({ r, refs }) => {
       const here = r.channel_id === run.channelId && r.thread_id === thread;
-      return `- id ${r.id}: "${refs.about ?? ""}", due ${refs.at ?? ""}, ${here ? "here" : returnPlace(r)}`;
+      return `- id ${r.id}: ${quotedUntrusted(refs.about ?? "", 80)}, due ${refs.at ?? ""}, ${here ? "here" : returnPlace(r)}`;
     });
   if (lines.length === 0) return null;
   return [

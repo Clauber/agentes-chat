@@ -142,6 +142,12 @@ export const refuse = {
         ? `No key named ${name} is shared with you in the Vault. Call request_secret now: its card asks for it, or offers the one they keep there to share in one press.`
         : `No key named ${name} is shared with you in the Vault for this run. ${ASK_PERSON}`,
     ),
+  /** A tool server's key, for one the right hand has through an agent. */
+  notLent: (name: string) =>
+    new VaultRefusal(
+      "not_shared",
+      `The agent this server comes from has no key named ${name} that you may use for this person too. Sharing one with that agent, in ${appPlace("vault")}, is what gives it: don't ask the person for the key.`,
+    ),
   wrongSite: (label: string, host: string) =>
     new VaultRefusal("wrong_site", `This login is for ${label}. The page is on ${host}, so it isn't typed there.`),
   noWebsite: () =>

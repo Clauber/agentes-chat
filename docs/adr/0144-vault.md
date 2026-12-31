@@ -551,3 +551,15 @@ A person who asks an agent to work on their own server had two ways, both poor: 
 - **Used in one command**, as a file (`$NAME`, protocol 127), written and deleted as a certificate's is. **It doesn't ask each time**: pasting the line on the server is the permission. An agent that always asks still asks for the command. A copied file still opens the server, as with any key a command was handed, so taking it back for sure is removing the line.
 - **Its end.** It is deleted with the agent that made it, whoever holds it by then, and with its owner's membership. A duplicated agent gets none, and an agent moved to another computer keeps it, since the values are here. The line stays on the server, which nothing here can reach: the question before deleting the key or the agent says to remove it, and the deletion of the agent also leaves that in the inbox of the key's owner (`server_key_gone`), who may not be the one who deleted it.
 - **Not here.** A list of servers, Windows servers, a passphrase and limits on what the key may run there: the user the person picks on the server is the limit.
+
+## Addendum (2026-12-29): the right hand uses what its person may use
+
+Which agents an item is shared with says which of them its owner wants working with it. The right hand is everyone's and works for whoever is talking to it (ADR 0137, addendum of the same day), so in a person's own conversation with it, for what they asked themselves, that pick no longer counts (`runAccess`, `asThem`):
+
+- **A personal item**: its owner's right hand uses it, whichever agents were picked, or none.
+- **A team item**: the person must be in its audience, as before. With no agent picked, it is used. Narrowed to some agents, only for who manages credentials: anyone else sees its name in the app and gains nothing.
+- **Everywhere else** (a channel, or a run with anything behind it but what that person did themselves) the pick counts as for any agent, so the right hand stays in the picker. A line there says what it does in the person's own conversation.
+- **Unchanged.** Managing an item without being in its audience isn't using it. A value never reaches the model or the chat, a login is typed only on its site, a certificate asks, every use is recorded, a routine's command still takes only the keys its creator listed, and another agent uses only what it was given. The request card stays for what isn't in the Vault, and for one press where the pick counts.
+- **Two keys of a name.** The one given to the right hand goes first (`keyOrder`), then the person's own, as for any agent. Reaching more must not change which account a command that worked runs on. `vault_list` shows what was given first, so a list cut short still has it, and says of a key a command doesn't get which one goes in its place.
+
+The names of keys offered for an agent's MCP servers (`sharedKeyNames`) follow the same access: the ones shared with the agent that the person reading may see, by the connection's access where an item follows it.

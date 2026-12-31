@@ -13,6 +13,7 @@ import {
   lodiPromptBlocks,
   openPersonAgentDm,
   RIGHT_HAND,
+  rightHandReach,
   runAuthority,
   saidKey,
   setLodiPrefs,
@@ -129,6 +130,9 @@ const noticesIn = async (channelId: string) =>
 const said = (m: { meta: Record<string, unknown> } | undefined) =>
   (m?.meta.notice as { text?: string } | undefined)?.text ?? "";
 
+const reachOf = (run: { id: string; orgId: string; agentId: string }) =>
+  rightHandReach(f.db, { ...run, runId: run.id });
+
 const jobsOf = async (kind: string) => f.db.select().from(schema.outbox).where(eq(schema.outbox.kind, kind));
 
 const check = (c: { id: string }, n = 1) => checkHandedTask(deps(), f.org.id, { consultationId: c.id, n });
@@ -199,6 +203,9 @@ describe("a handed task that ends after its report", () => {
     expect(woken[0]).toMatchObject({ agentId: lodi.id, trigger: "dm", triggerMessageId: notice?.id, hop: 1 });
     if (!woken[0]) throw new Error("no run");
     expect(await runAuthority(f.db, woken[0])).toMatchObject({ kind: "person", personId: f.owner.id });
+    // Its title is whoever may edit the task's to write: it has only what was given to it.
+    expect(await reachOf(run)).toMatchObject({ alone: true, full: true });
+    expect(await reachOf(woken[0])).toMatchObject({ alone: true, full: false });
     // Telling it called no model.
     expect(f.provider.calls).toHaveLength(callsBefore);
 
@@ -643,6 +650,8 @@ describe("the daily look at a handed task", () => {
       (r) => r.triggerMessageId === notices[0]?.id,
     );
     expect(woken).toHaveLength(1);
+    if (!woken[0]) throw new Error("no run");
+    expect(await reachOf(woken[0])).toMatchObject({ alone: true, full: false });
     // The look called no model: the one call is the turn it started.
     expect(f.provider.calls).toHaveLength(1);
     // No person was notified of the notice: the requester's inbox has the hand-over's line in the task and Lodi's

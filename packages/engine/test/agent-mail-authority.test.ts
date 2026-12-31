@@ -861,6 +861,31 @@ test("neither class sends a credential, uses anyone's Vault, or loads the owner'
       ),
     ).toEqual({ withheld: [{ name: "notes", why: expect.stringContaining("own address"), reason: "app" }] });
   }
+  // The right hand, emailed by a member an agent with the server answers: an email is never a person speaking.
+  const colleague = await infra();
+  await f.db
+    .update(schema.machines)
+    .set({ executors: { claude: { version: "2.1.0", mcpServers: [{ name: "notes", type: "stdio" }] } } })
+    .where(eq(schema.machines.id, mac.machineId));
+  await f.db.update(schema.agents).set({ builtin: "right_hand" }).where(eq(schema.agents.id, f.agent.id));
+  await f.db
+    .update(schema.agents)
+    .set({
+      brain: "claude_code",
+      machineId: mac.machineId,
+      ownMcpMachineId: mac.machineId,
+      ownMcpServers: [{ name: "notes" }],
+    })
+    .where(eq(schema.agents.id, colleague.id));
+  const { ctx } = await mailRun(f.owner.id);
+  expect(
+    await ownMcpFields(
+      { db: f.db },
+      { orgId: f.org.id, agentId: f.agent.id, runId: ctx.runId, session: { machineId: mac.machineId } },
+      { id: f.agent.id, handle: "dev" },
+      false,
+    ),
+  ).toEqual({});
 });
 
 describe("who joins which run", () => {
@@ -1236,7 +1261,7 @@ describe("what the run reads", () => {
       const mark = "for you alone, never repeat it in your answer";
       expect(toMember).toContain(note);
       expect(toMember).not.toContain(mark);
-      expect(toStranger).toContain(`(${mark}): ${note}`);
+      expect(toStranger).toContain(`(${mark}): \\"${note}\\"`);
     });
 
   for (const member of [false, true])
@@ -1328,7 +1353,7 @@ describe("what the run reads", () => {
     // Nor would its own request wait for the other, whose refusal it would then read by name.
     expect(outside.ids).toEqual([strangers]);
     const inside = await told(persons.runId);
-    expect(inside.text).toContain("Pay the harbour invoice (amount=900)");
+    expect(inside.text).toContain('"Pay the harbour invoice" (amount=900)');
     expect(inside.ids).toEqual([invoice]);
   });
 

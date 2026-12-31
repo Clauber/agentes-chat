@@ -1106,7 +1106,6 @@ export const helpPl: Partial<Record<HelpSlug, HelpDocument>> = {
               "**Ustawienia\u00a0›\u00a0Powiadomienia**: Co dociera do ciebie tutaj jako powiadomienie. Skrzynka zachowuje wszystko.",
               "**Ustawienia\u00a0›\u00a0Aplikacje agentes.chat**: Ten sam workspace na komputerze i telefonie, z twoim kontem.",
               "**Ustawienia\u00a0›\u00a0Ogólne**: Nazwa, strefa czasowa i to, co każdy agent wie o przestrzeni roboczej.",
-              "**Ustawienia\u00a0›\u00a0Prawa ręka**: Asystent, który buduje zespół z każdą osobą, w jej DM.",
               "**Ustawienia\u00a0›\u00a0Członkowie**: Kto jest w przestrzeni roboczej.",
               "**Ustawienia\u00a0›\u00a0Zaproszenia**: Kto może wejść i co dostaje.",
               "**Ustawienia\u00a0›\u00a0Role**: Każda rola dodaje uprawnienia, kanały i agentów.",

@@ -194,11 +194,14 @@ test("a GET-only webhook switched to a connector answers the provider's POSTs ag
     agentId: f.agent.id,
     prompt: "Responda o pedido novo.",
     target: { type: "channel", channelId: f.general.id },
-    trigger: { type: "webhook", methods: ["GET"] },
+    trigger: { type: "webhook", methods: ["GET"], trusted: true },
   });
   await updateRoutine(deps, f.owner.id, f.org.id, routine.id, {
     trigger: { type: "connector", connectionId: connection.id, event: "millionsend.email.received" },
   });
+  // What marked its address as the workspace's own was said of the workspace's calls, not of anyone's email.
+  const [hook] = await f.db.select().from(schema.routineHooks).where(eq(schema.routineHooks.routineId, routine.id));
+  expect(hook).toMatchObject({ trusted: false, source: { event: "millionsend.email.received" } });
   const endpoint = String(calls.find((c) => c.name === "create_webhook")?.args.endpoint);
   const token = endpoint.split("/api/hooks/")[1] ?? "";
   expect(await post(token, received("ana@cliente.example", "Pedido 7"), "msg_get")).toMatchObject({

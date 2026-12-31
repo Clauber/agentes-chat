@@ -167,6 +167,8 @@ export const keys = {
   sandbox: (orgId: string) => ["org", orgId, "sandbox"] as const,
   sandboxSettings: (orgId: string) => ["org", orgId, "sandbox", "settings"] as const,
   computer: (orgId: string, agentId: string) => ["org", orgId, "sandbox", "computer", agentId] as const,
+  /** Under `computers`: what moves an agent's own servers moves these. */
+  rightHandServers: (orgId: string) => ["org", orgId, "sandbox", "computer", "right-hand-servers"] as const,
   /** Every agent's computer view (prefix of `computer`). */
   computers: (orgId: string) => ["org", orgId, "sandbox", "computer"] as const,
   agentSecrets: (orgId: string, agentId: string) => ["org", orgId, "agent-secrets", agentId] as const,

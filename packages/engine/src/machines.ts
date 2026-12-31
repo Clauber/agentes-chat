@@ -537,7 +537,7 @@ export async function authenticateMachine(db: Database, token: string): Promise<
   return row;
 }
 
-export async function getMachine(db: Database, orgId: string, machineId: string): Promise<MachineRow | null> {
+export async function getMachine(db: Executor, orgId: string, machineId: string): Promise<MachineRow | null> {
   const [row] = await db
     .select()
     .from(machines)

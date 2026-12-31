@@ -90,7 +90,7 @@ describe("team memory every agent reads (ADR 0167)", () => {
     const prompt = await teamMemoryForPrompt(f.db, f.org.id);
     expect(prompt).toContain("# Team memory");
     expect(prompt).toContain(
-      `[preference · ana, ${new Date().toISOString().slice(0, 10)}] Reports go out in Portuguese.`,
+      `[preference · "ana", ${new Date().toISOString().slice(0, 10)}] Reports go out in Portuguese.`,
     );
     // Not twice: the per-run memory leaves it to the cached prompt.
     const other = await ops();

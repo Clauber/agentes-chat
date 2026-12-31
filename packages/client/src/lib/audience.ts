@@ -1,3 +1,4 @@
+import { AGENT_PAGE } from "@agenteschat/i18n/agent-page";
 import { planOf } from "@agenteschat/providers/plans";
 import type { TFunction } from "i18next";
 import type {
@@ -295,7 +296,7 @@ export const editsAgent = (agent: { canEdit?: boolean } | null | undefined) => a
 
 /** Whether I read the agent's email and set who may write to it: it has an address, and I edit it. */
 export const readsAgentEmail = (agent: { email?: unknown; canEdit?: boolean } | null | undefined) =>
-  Boolean(agent?.email) && editsAgent(agent);
+  AGENT_PAGE.emailTab.shows({ email: Boolean(agent?.email), edits: editsAgent(agent) });
 
 /** Whether I set up and change the agent's routines (the server's `canManageRoutines`). */
 export const managesRoutinesOf = (agent: { canManageRoutines?: boolean } | null | undefined) =>

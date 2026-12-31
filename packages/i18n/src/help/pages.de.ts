@@ -1116,7 +1116,6 @@ export const helpDe: Partial<Record<HelpSlug, HelpDocument>> = {
               "**Einstellungen\u00a0›\u00a0Benachrichtigungen**: Was dich hier als Benachrichtigung erreicht. Der Posteingang behält alles.",
               "**Einstellungen\u00a0›\u00a0Apps von agentes.chat**: Derselbe Workspace auf Rechner und Handy, mit deinem Konto.",
               "**Einstellungen\u00a0›\u00a0Allgemein**: Name, Zeitzone und was jeder Agent über den Workspace weiß.",
-              "**Einstellungen\u00a0›\u00a0Rechte Hand**: Der Assistent, der mit jeder Person das Team aufbaut, in ihrer DM.",
               "**Einstellungen\u00a0›\u00a0Mitglieder**: Wer im Workspace ist.",
               "**Einstellungen\u00a0›\u00a0Einladungen**: Wer hereinkommen kann und was die Person bekommt.",
               "**Einstellungen\u00a0›\u00a0Rollen**: Jede Rolle fügt Berechtigungen, Kanäle und Agenten hinzu.",

@@ -85,7 +85,7 @@ address is on for every agent.
    the outsider that it passed the question on, or to contact the team they just wrote to, and nobody here hears of it.
 9. **A member's run reads freely.** What it sends or changes asks at "risky" and "always", and not at "never". The rest
    is as strict as an outsider's: a locked turn, none of the owner's own servers, no saved credential. A colleague's
-   email often carries somebody else's words.
+   email often carries somebody else's words. The right hand's reads its own conversation alone of the mailbox (item 31).
 10. **Cards go to a person's direct conversation with the agent**, since nobody can open the room. The card of an email
     shows all of it and the email it answers, and waits 72 hours in an outsider's run.
 11. **Email held back is never read by an agent.** Its sender, subject and reason are stored and shown. Its text is
@@ -297,6 +297,14 @@ address is on for every agent.
     server has a Jev key, since a workspace can bring a model of its own. Without a key the workspace's small model
     reads the words, and where there is none only the plain rules hold: that server is its owner's. A workspace's own
     name is never held against it, so one named after a known company isn't caught here.
+31. **What the right hand reads from its own mailbox follows the person it works for** (ADR 0137). It is one agent for
+    the whole workspace, so its mailbox is nobody's in particular. In a person's own conversation with it, or in a
+    routine's run whose report only its creator reads, it reads what its Email page would show them: all of it for who
+    may edit it, and for anyone else the emails they wrote from, or got at, their account's confirmed address. Where
+    others read or hear the answer (a channel, a group, another agent's question, a call with a guest, an outside
+    meeting) it reads none of it for anybody, and isn't offered the tools that do. A run that text from outside
+    started reads none either, but for an email's own, which reads its conversation, a colleague's too. The right is
+    read at each call. A search says that more may have come and where whoever may edit it can look.
 
 ## Consequences
 

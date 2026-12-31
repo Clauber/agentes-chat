@@ -639,8 +639,8 @@ describe("a routine's background run", () => {
   test("the routine block: instructions, access, report, its last record and its event in the envelope", async () => {
     f = await setup();
     const { ctx, text } = await routineRun();
-    expect(text).toContain("# This is a routine run\nYour routine «Vigiar e-mails» started this run");
-    expect(text).toContain("Its instructions, set up by ana:\nLeia a caixa de suporte e conte o que é novo.");
+    expect(text).toContain('# This is a routine run\nYour routine "Vigiar e-mails" started this run');
+    expect(text).toContain('Its instructions, set up by "ana":\nLeia a caixa de suporte e conte o que é novo.');
     // Every routine does what its agent can (ADR 0109), the web included.
     expect(text).toContain("What it may do: what you can do in any other run.");
     expect(text).toContain("The web is yours to read (search, open pages, your browser) like anywhere else.");
@@ -668,7 +668,7 @@ describe("a routine's background run", () => {
     const { text } = await routineRun();
     expect(text).toContain("# Where your report goes");
     expect(text).toContain("What was said there lately, so you know what people already know (read-only");
-    expect(text).toMatch(/- \d+ min ago, ana \(@ana\): O checkout caiu de novo\?/);
+    expect(text).toMatch(/- \d+ min ago, "ana" \(@ana\): O checkout caiu de novo\?/);
     expect(text).toMatch(/- \d+ min ago, you: Vou olhar os e-mails de suporte\./);
     expect(text).not.toContain("relatório interno");
   });
@@ -774,7 +774,7 @@ describe("the agents' DM, per person", () => {
     expect(bruno1.seen).not.toContain("deploy");
     expect(bruno1.seen).not.toContain("rotação de chaves");
     expect(bruno1.system).toContain(
-      "Another agent asked you something (`ask_agent`) or handed you work or news (`tell_agent`) for bruno. Your last message is your answer",
+      'Another agent asked you something (`ask_agent`) or handed you work or news (`tell_agent`) for "bruno". Your last message is your answer',
     );
     expect(bruno1.system).toContain(
       "- A part only another agent can do: hand it on yourself (tell_agent) and end your turn saying what you handed on.",

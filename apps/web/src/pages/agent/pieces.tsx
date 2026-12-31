@@ -1,6 +1,7 @@
 import type { Channel, Run } from "@agenteschat/client";
 import { useChannels, useDms } from "@agenteschat/client";
 import { keeperKey } from "@agenteschat/client/lib/personal-view";
+import { isRightHand } from "@agenteschat/client/lib/right-hand";
 import { modeKey } from "@agenteschat/client/lib/workspace-mode";
 import { Button, Chip, EmptyState, Icon } from "@agenteschat/ui";
 import { Link } from "@tanstack/react-router";
@@ -25,9 +26,17 @@ export function ReadOnlyNote({ field }: { field?: Field }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const keeper = useKeeperName();
-  const { viewer, g, ownerLabel, can } = useAgentEdit();
-  if (viewer === "admin") return null;
+  const { agent, viewer, g, ownerLabel, can } = useAgentEdit();
   if (field && can(field)) return null;
+  // Whoever manages it too: only an administrator writes what everyone's right hand follows.
+  if ((field === "skills" || field === "instructions") && isRightHand(agent))
+    return (
+      <p className="agp-readonly ac-iconline">
+        <Icon name="lock" size={16} />
+        <span>{t(modeKey(org, "agentPage.lock.rightHand"), { name: agent.name })}</span>
+      </p>
+    );
+  if (viewer === "admin") return null;
   if (viewer === "editor") {
     if (field !== "levels") return null;
     return (

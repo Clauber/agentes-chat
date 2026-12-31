@@ -157,10 +157,10 @@ describe("rules people gave", () => {
 
     const system = seen[0] ?? "";
     expect(system).toContain("# Rules people gave you");
-    expect(system).toContain(`- ana, ${rule?.createdAt.toISOString().slice(0, 10)}: ${RULE}`);
+    expect(system).toContain(`- "ana", ${rule?.createdAt.toISOString().slice(0, 10)}: ${RULE}`);
     expect(system).toContain("A permission here is that person's approval for that kind of action");
     expect(system).toContain("unless a rule they gave you allows it");
-    expect(system).toContain("check your rules and your conversations with ana (`search_context`)");
+    expect(system).toContain('check your rules and your conversations with "ana" (`search_context`)');
     // Scout's words are no one's authority: no rule from them.
     const refused = (await toolResults("remember"))[1];
     expect(refused).toMatchObject({ isError: true });

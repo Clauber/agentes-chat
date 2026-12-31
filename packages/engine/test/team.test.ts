@@ -92,7 +92,7 @@ test("an agent knows the org's other agents it can work with, even outside its c
   await drainOutbox(f.db, f.handlers);
 
   const prompt = systemText(requests[0]?.system ?? []);
-  expect(prompt).toContain("# Your team\nOther agents in this organization: @infra (Infrastructure).");
+  expect(prompt).toContain('# Your team\nOther agents in this organization: @infra ("Infrastructure").');
   expect(prompt).toContain("`find_agent`");
   expect(prompt).not.toContain("@secret");
   // QA is a channel member: described in "Where you are", not repeated in the team.
@@ -188,7 +188,7 @@ test("find_agent searches by what agents do and shows what they can do", async (
   await drainOutbox(f.db, f.handlers);
 
   const out = results[0] ?? "";
-  expect(out).toContain("@infra: Infra, Infrastructure (idle, answers when called)");
+  expect(out).toContain('@infra: \\"Infra\\", \\"Infrastructure\\" (idle, answers when called)');
   expect(out).toContain("Files (Drive)");
   expect(out).toContain("Responsible person:");
   expect(out).not.toContain("@design");
@@ -214,7 +214,7 @@ test("a teammate's department is in the team context, by name", async () => {
   await drainOutbox(f.db, f.handlers);
 
   const prompt = systemText(requests[0]?.system ?? []);
-  expect(prompt).toContain("@infra (Infrastructure, department: Plataforma)");
+  expect(prompt).toContain('@infra ("Infrastructure", department: "Plataforma")');
 });
 
 test("a private agent stays out of a teammate's find_agent, but not its owner's", async () => {
@@ -270,7 +270,7 @@ test("find_agent says which department an agent is in", async () => {
   await post("@dev quem faz deploy?");
   await drainOutbox(f.db, f.handlers);
 
-  expect(results[0] ?? "").toContain("Department: Plataforma");
+  expect(results[0] ?? "").toContain('Department: \\"Plataforma\\"');
 });
 
 test("team_status names the department of the agents it lists", async () => {

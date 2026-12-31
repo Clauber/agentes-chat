@@ -16,7 +16,7 @@ import {
 } from "@agenteschat/db";
 import { recordAgentActions } from "../agent-actions";
 import { getAgent } from "../agents";
-import { editsAgent, isPrivateAgent, REACH_COLUMNS } from "../audience";
+import { isPrivateAgent, REACH_COLUMNS, writesAgent } from "../audience";
 import { runCalls } from "../continuation";
 import { dmPeople } from "../dms";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../errors";
@@ -25,12 +25,14 @@ import type { Judge } from "../judge";
 import { getMembership, requirePermission } from "../organizations";
 import { enqueue } from "../outbox";
 import { firstIn, productEvent } from "../product-events";
+import { isRightHandId } from "../right-hand";
 import {
   agentsSkillLevel,
-  answersForSkill,
+  onRightHand,
   personSkillLevel,
   type SkillLevel,
   workspaceOwnerId,
+  writesSkillNow,
 } from "../skill-access";
 import { submitSkillChange } from "../skill-changes";
 import { skillFailure } from "../skill-check-result";
@@ -100,6 +102,8 @@ export interface SkillChange {
   proposalIds: string[];
   changes: { id: string; checking: boolean }[];
   waitsFor?: { id: string; name: string } | null;
+  /** The right hand has it on, so an administrator decides instead (`onRightHand`). */
+  forAdmins?: boolean;
   scripts: string[];
   why?: "outside" | "person";
   personal?: boolean;
@@ -238,7 +242,7 @@ export async function changeSkillAsAgent(
   const asker = asked?.words ? await getMembership(ctx.db, asked.words, ctx.orgId) : null;
   const words = asked?.words ?? "";
   // Theirs to decide, as on its page: a personal skill's person, a team skill's person responsible.
-  const answers = answersForSkill(skill, words, asker);
+  const answers = await writesSkillNow(ctx.db, skill, words, asker);
   const decides = answers || (!!skill.ownerUserId && !!asked?.decides);
   const existing = new Map((await skillFilesOf(ctx.db, skill)).map((f) => [f.path, f]));
   const kept =
@@ -457,6 +461,7 @@ async function submitAsAgent(
     proposalIds: [],
     changes: open,
     waitsFor: responsible ?? null,
+    ...((await onRightHand(ctx.db, skill)) ? { forAdmins: true } : {}),
     scripts: open.length ? scripts.map((f) => f.path) : [],
     ...(outside ? { why: "outside" } : {}),
   };
@@ -545,7 +550,7 @@ export async function createSkillAsAgent(
       );
   }
   const agent = shared ? await getAgent(ctx.db, ctx.orgId, ctx.agentId) : null;
-  const enabled = shared ? !!agent && editsAgent(agent, input.person, membership) : input.trusted;
+  const enabled = shared ? !!agent && writesAgent(agent, input.person, membership) : input.trusted;
   const review = !shared && !enabled;
   const created = await ctx.db.transaction(async (tx) => {
     const db = tx as unknown as Database;
@@ -780,6 +785,8 @@ async function promoteCluster(deps: ContextDeps, orgId: string, agentId: string,
   const { db } = deps;
   const owner = await learnedFor(db, orgId, agentId, cluster);
   if (owner === undefined) return false;
+  // What members taught it in channels never becomes text every one of them has it obey (`writesAgent`): it stays memory.
+  if (owner === null && (await isRightHandId(db, orgId, agentId)) && (await personalSkillsOn(db, orgId))) return false;
   const notesText = cluster.map((n, i) => `n${i + 1} ${n.title ? `${n.title}: ` : ""}${n.content}`).join("\n\n");
   const result = await deps.gateway.complete({
     orgId,

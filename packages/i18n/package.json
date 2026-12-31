@@ -19,6 +19,7 @@
     "./legal/load": "./src/legal/load.ts",
     "./help": "./src/help/index.ts",
     "./settings-map": "./src/settings-map.ts",
+    "./agent-page": "./src/agent-page.ts",
     "./docs": "./src/docs.ts",
     "./testing": "./test/check-locale.ts",
     "./glossary": "./glossary.json",

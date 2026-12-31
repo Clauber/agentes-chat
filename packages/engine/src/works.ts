@@ -57,6 +57,7 @@ import { ago, stepLine } from "./talker-snapshot";
 import { channelReaderSql } from "./task-access";
 import { nameWork } from "./thread-assess";
 import { maskCredentials } from "./tool-detail";
+import { quotedLabel, quotedUntrusted } from "./untrusted";
 import { currentWaits, type WaitKind } from "./waits";
 import { recordReportedAsks, reportedAsks, type WorkEndAsks } from "./work-report";
 
@@ -2178,7 +2179,7 @@ export async function workBrief(
     list.map(async (w, i) => {
       const minutes = Math.max(0, Math.round((now.getTime() - w.startedAt.getTime()) / 60_000));
       const plan = w.plan.length
-        ? ` Plan: ${w.plan.map((p) => `[${p.state === "done" ? "x" : p.state === "doing" ? "~" : " "}] ${p.text}`).join("; ")}.`
+        ? ` Plan: ${w.plan.map((p) => `[${p.state === "done" ? "x" : p.state === "doing" ? "~" : " "}] ${quotedLabel(p.text)}`).join("; ")}.`
         : "";
       const [updates, steps] = await Promise.all([
         flatWork(w)
@@ -2217,7 +2218,7 @@ export async function workBrief(
       const told = updates.length
         ? ` Updates so far: ${updates
             .reverse()
-            .map((u) => `"${cutText(u.body, 300)}"`)
+            .map((u) => quotedUntrusted(u.body, 300))
             .join("; ")}.`
         : "";
       const lately = steps.reverse().flatMap((st) => {
@@ -2227,7 +2228,7 @@ export async function workBrief(
       const doing = lately.length ? ` Latest steps: ${lately.join("; ")}.` : "";
       const where = !here || here.has(w.id) ? "" : `, ${await workPlace(db, w, run)}`;
       const state = w.status === "queued" ? "waiting in line" : (pauses[i]?.words ?? `${minutes} min in`);
-      return `- work_id ${w.id}: ${w.title ? `"${w.title}"` : "(untitled)"} (${state}${where}).${plan}${told}${doing}`;
+      return `- work_id ${w.id}: ${w.title ? quotedLabel(w.title) : "(untitled)"} (${state}${where}).${plan}${told}${doing}`;
     }),
   );
   const paused = pauses.filter((p) => p !== null);

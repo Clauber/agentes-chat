@@ -2665,7 +2665,7 @@
       "tooManyPeople": "사람은 최대 500명까지 고를 수 있어요.",
       "tooManyAgents": "에이전트는 최대 200개까지 고를 수 있어요.",
       "sentence": {
-        "none": "아직 이 항목을 쓰는 에이전트가 없어요.",
+        "none": "아직 고른 에이전트가 없어요.",
         "personalAll": "내가 부탁할 때 에이전트가 사용해요.",
         "everyAgent": "모든 에이전트",
         "personal_other": "내가 부탁할 때 {{agents}}이(가) 사용해요.",

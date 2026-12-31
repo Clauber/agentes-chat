@@ -218,7 +218,7 @@ describe("its address", () => {
     const prompt = JSON.stringify(request);
     expect(prompt).toContain("sign up for the host.");
     expect((request?.tools ?? []).filter((t) => t.name.startsWith("mail_own_"))).toEqual([]);
-    expect(prompt).toContain(`Your own email address is now ${OLD}. You can't read what is sent to it`);
+    expect(prompt).toContain(`Your own email address is now ${OLD}. In this conversation you can't read everything`);
     expect(prompt).not.toContain("It is the one to give and to sign up with");
     // The same when such a run comes back from a wait.
     const block = { turn: true, found: true, text: "# Your own email\nOld." };

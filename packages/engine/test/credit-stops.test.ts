@@ -145,6 +145,17 @@ test("one that had worked goes on from there, once: its steps stay and the messa
 
   const steps = await f.db.select().from(schema.agentRunSteps).where(eq(schema.agentRunSteps.runId, stopped.id));
   expect(steps.some((s) => s.kind === "tool_call")).toBe(true);
+  // The new one names the run whose conversation it carries on, and the line under the other brings nothing new.
+  const own = await f.db
+    .select()
+    .from(schema.agentRunSteps)
+    .where(eq(schema.agentRunSteps.runId, next?.id ?? ""));
+  expect(own.map((s) => (s.data as { carriesOn?: string }).carriesOn).filter(Boolean)).toEqual([stopped.id]);
+  const [line] = await f.db
+    .select()
+    .from(schema.messages)
+    .where(eq(schema.messages.id, all.find((r) => r.id === stopped.id)?.triggerMessageId ?? ""));
+  expect(line?.meta.notice).toMatchObject({ kind: "wait_result", refs: { runId: next?.id, goesOn: "1" } });
   // Both are still the asker's work.
   for (const r of all)
     expect(await runAuthorityById(f.db, f.org.id, r.id)).toMatchObject({ kind: "person", personId: f.owner.id });

@@ -376,6 +376,7 @@ import type {
   RightHandApprovals,
   RightHandApprovalsInput,
   RightHandPlace,
+  RightHandToolServers,
   Role,
   RoleInput,
   RoleMailLoss,
@@ -1698,6 +1699,9 @@ export interface ApiClient {
     setTarget(orgId: string, agentId: string, machineId: string | null): Promise<ComputerTarget>;
     /** Adding takes whoever connected the agent's computer; removing, anyone who manages the agent. */
     setOwnMcp(orgId: string, agentId: string, change: AgentOwnMcpChange | boolean): Promise<AgentOwnMcp>;
+    /** The tool servers of the viewer's own right hand, where it thinks for them; null where it can have none. */
+    rightHandServers(orgId: string): Promise<RightHandToolServers | null>;
+    setRightHandServer(orgId: string, server: string, on: boolean): Promise<RightHandToolServers>;
   };
   /** Bring your own devices: computers people connect and the phones they reach, as agents' targets. */
   devices: {

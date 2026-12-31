@@ -275,7 +275,7 @@ describe("issues", () => {
     expect(runs).toHaveLength(1);
     expect(system).toContain("# Your task: issue #1");
     // From the task's conversation the agent sees the private issue, so it's among its open tasks there.
-    expect(system).toContain("- #1 Checkout quebra (in_progress)");
+    expect(system).toContain('- #1 \\"Checkout quebra\\" (in_progress)');
     const at = (await getIssue(f.db, person(f.owner.id), f.org.id, { id: issue.id })).conversation;
     const replies = (await f.db.select().from(schema.messages))
       .filter((m) => m.authorType === "agent" && m.channelId === at?.channelId)
@@ -583,7 +583,7 @@ describe("issues", () => {
     await at(newer.id, 1);
 
     const listed =
-      "# Your open tasks\nIssues assigned to you, latest activity first:\n- #2 Login quebra (todo)\n- #1 Frete lento (in_progress, criteria 1/2)";
+      '# Your open tasks\nIssues assigned to you, latest activity first:\n- #2 "Login quebra" (todo)\n- #1 "Frete lento" (in_progress, criteria 1/2)';
     // Reading issues only, like every new agent: the list, and nothing about tools it doesn't have.
     const reading = await ask("@dev e agora?");
     expect(reading).toContain(listed);
@@ -670,7 +670,7 @@ describe("issues", () => {
     ]);
     const brief = await issueWorkBrief(f.db, f.org.id, issue.id);
     expect(brief).toContain("## Files attached to the issue");
-    expect(brief).toContain(`- print-checkout.png (artifact ${shot})`);
+    expect(brief).toContain(`- "print-checkout.png" (artifact ${shot})`);
     // Someone else's file can't ride along on a new issue either.
     const other = await addMember(f.db, f.org.id, "member", "Ana");
     const theirs = await file(other.id, "deles.pdf");

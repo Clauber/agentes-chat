@@ -5,6 +5,7 @@ import type { MachineRow } from "./machines";
 import { DISK_WARN_USE } from "./notification-producers";
 import { can, getMembership } from "./organizations";
 import { fresh } from "./telemetry";
+import { quotedName } from "./untrusted";
 
 /** What agents are told of their computer's disk (ADR 0115, addendum of 2026-12-29). */
 
@@ -123,7 +124,7 @@ export async function agentDiskNote(
   if (!load) return null;
   const decides =
     person !== null && (agent.ownerUserId === person || can(await getMembership(db, person, orgId), "configure"));
-  const rules = `If asked to free up space on "${machine.name}", or told yes to it: ${decides ? YES : VOLUMES}`;
+  const rules = `If asked to free up space on ${quotedName(machine.name)}, or told yes to it: ${decides ? YES : VOLUMES}`;
   const home = load.diskAgents?.[agent.id] ?? 0;
   const holdsMost =
     home >= Math.max(...Object.values(load.diskAgents ?? {}), (load.diskGb ?? Number.POSITIVE_INFINITY) * HOLDER_SHARE);

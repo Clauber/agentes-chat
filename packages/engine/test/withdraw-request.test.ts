@@ -361,7 +361,7 @@ describe("withdraw_request", () => {
     );
     await drainOutbox(f.db, f.handlers);
     const read = JSON.stringify(f.provider.calls.at(-1)?.request.messages.at(-1)?.content);
-    expect(read).toContain("You withdrew this question yourself (staging already has it)");
+    expect(read).toContain('You withdrew this question yourself (\\"staging already has it\\")');
     expect(read).toContain("end your turn without writing anything");
     expect((await f.db.select().from(schema.agentRuns))[0]?.status).toBe("done");
     expect(await loadReplyPolicy(f.db, f.org.id, asking?.id ?? "")).toMatchObject({ mayPass: true });

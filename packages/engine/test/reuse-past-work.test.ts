@@ -136,10 +136,10 @@ describe("agents reuse past work", () => {
 
     const first = secondSystems[0] ?? "";
     // Its memory carries the how-to; its computer's secrets are named, never their values.
-    expect(first).toContain(`List the Northwind models: GET ${MODELS_URL}`);
+    expect(first).toContain(`"List the Northwind models": GET ${MODELS_URL}`);
     expect(first).toContain("# Secrets on your computer");
-    expect(first).toContain("- NORTHWIND_API_KEY: an environment variable in your commands");
-    expect(first).toContain("- NPM_TOKEN: the file .npmrc");
+    expect(first).toContain('- "NORTHWIND_API_KEY": an environment variable in your commands');
+    expect(first).toContain('- "NPM_TOKEN": the file .npmrc');
     expect(first).not.toContain("OLD_TOKEN");
     // The prompt says to look for past work first and to save what took figuring out.
     expect(first).toContain("Before a task, look for how it was done before");

@@ -94,6 +94,7 @@ import {
   type WorkThreadRef,
 } from "./task-conversation";
 import { promptAnswer, promptPoll, toolDetail } from "./tool-detail";
+import { quotedLabel, quotedName } from "./untrusted";
 import { syncWikiLinks, withWikiLinks } from "./wiki-links";
 import { handOverWork, updatesThreadOf, type WorkRow, type WorkView, workThreadSql, workViews } from "./works";
 
@@ -2795,10 +2796,10 @@ export async function openTasksBrief(
       const done = r.criteria.filter((c) => c.done).length;
       const facts = [
         r.status,
-        ...(r.project ? [`project ${r.project}`] : []),
+        ...(r.project ? [`project ${quotedName(r.project)}`] : []),
         ...(r.criteria.length ? [`criteria ${done}/${r.criteria.length}`] : []),
       ];
-      return `- #${r.number} ${r.title} (${facts.join(", ")})`;
+      return `- #${r.number} ${quotedLabel(r.title)} (${facts.join(", ")})`;
     }),
     ...(updates
       ? [

@@ -4903,6 +4903,13 @@ html:not([data-pointer]) .settings__link:focus-visible {
 .cflow-agent:has(.ac-switch:disabled) .cflow-agent__name {
   cursor: default;
 }
+/* A sentence under the whole row, never beside the face. */
+.cflow-agent:has(.cflow-agent__why) {
+  row-gap: 4px;
+}
+.cflow-agent__why {
+  flex: 0 0 100%;
+}
 /* The choice of all of them is a row like theirs, one line between it and them. */
 .cflow-agent--all + .cflow-agents:not(:empty) {
   box-shadow: inset 0 1px 0 var(--line);

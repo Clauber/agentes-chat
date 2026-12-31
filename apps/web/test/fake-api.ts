@@ -102,6 +102,7 @@ import type {
   RecentPlace,
   RecentSignIn,
   RightHandApprovals,
+  RightHandToolServers,
   Role,
   RoleMailLoss,
   Run,
@@ -602,6 +603,8 @@ const NO_NOTEBOOK = { shared: EMPTY_PAGE, mine: EMPTY_PAGE };
 
 export interface FakeState {
   me: Me | null;
+  /** The tool servers of the viewer's own right hand (`sandbox.rightHandServers`; default none). */
+  rightHandServers?: RightHandToolServers;
   gitSyncs?: WikiGitSync[];
   gitConflict?: WikiGitConflictDetail;
   gitPreview?: MockContext["gitPreview"];
@@ -6163,7 +6166,12 @@ export function createFakeApi(state: FakeState = seedState(), options: { seed?: 
     ...http,
     apps: apps.client,
     integrationApps: integrationApps.client,
-    sandbox: createFakeSandbox(ctx, (method, ...args) => state.calls.push({ method, args }), machines),
+    sandbox: createFakeSandbox(
+      ctx,
+      (method, ...args) => state.calls.push({ method, args }),
+      machines,
+      state.rightHandServers,
+    ),
     machines: machines.client,
     devices: devices.client,
     notifications: createFakeNotifications(

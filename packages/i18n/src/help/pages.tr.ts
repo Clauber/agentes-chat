@@ -1115,7 +1115,6 @@ export const helpTr: Partial<Record<HelpSlug, HelpDocument>> = {
               "**Ayarlar\u00a0›\u00a0Bildirimler**: Burada size bildirim olarak ulaşanlar. Gelen kutusu her şeyi saklar.",
               "**Ayarlar\u00a0›\u00a0agentes.chat uygulamaları**: Bilgisayarda ve telefonda aynı workspace, hesabınızla.",
               "**Ayarlar\u00a0›\u00a0Genel**: Ad, saat dilimi ve her ajanın çalışma alanı hakkında bildikleri.",
-              "**Ayarlar\u00a0›\u00a0Sağ kol**: Her kişiyle kendi DM'inde ekibi kuran asistan.",
               "**Ayarlar\u00a0›\u00a0Üyeler**: Çalışma alanında kimler var.",
               "**Ayarlar\u00a0›\u00a0Davetler**: Kimin girebileceği ve ne alacağı.",
               "**Ayarlar\u00a0›\u00a0Roller**: Her rol izin, kanal ve ajan ekler.",

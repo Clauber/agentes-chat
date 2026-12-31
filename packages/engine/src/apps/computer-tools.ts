@@ -42,6 +42,7 @@ import { moveAgentsFromMachine } from "../machine-outages";
 import { setMachinePause } from "../machine-pause";
 import { deleteMachine, publishMachineAgentsChanged, renameMachine, setRightHandPlace } from "../machines";
 import { saveProxyFromCard } from "../proxy-card";
+import { setRightHandToolServer } from "../right-hand-servers";
 import { updateSandboxSettings } from "../sandbox";
 import type { AppPrincipal } from "./grants";
 import { type AppsToolDeps, AppToolError, type RegisterTool } from "./tools";
@@ -77,6 +78,7 @@ const ACTIONS = [
   "use_host",
   "move_agents",
   "right_hand_place",
+  "right_hand_tool_server",
   "devices_help",
   "device_edit",
   "phone_edit",
@@ -372,6 +374,11 @@ export function registerComputerTools(deps: AppsToolDeps, p: AppPrincipal, tool:
               );
             case "right_hand_place":
               return data(await setRightHandPlace(ev, p.userId, p.orgId, args.machine_id ?? null));
+            case "right_hand_tool_server": {
+              const { name, on } = needArgs(args, a, "name", "on");
+              const told = (org: string) => publishMachineAgentsChanged(ev.pubsub, org);
+              return data(await setRightHandToolServer({ db: deps.db, told }, p.userId, p.orgId, name, on));
+            }
             case "devices_help":
               return { on: await setDevicesHelp(ev, p.userId, p.orgId, needArgs(args, a, "on").on) };
             case "device_edit": {

@@ -111,6 +111,6 @@ test("allowed there, the agent whose command waited hears it in that run's conve
   const told = await notices();
   expect(told).toHaveLength(1);
   expect((told[0]?.meta as { notice?: { text?: string } } | undefined)?.notice?.text).toBe(
-    "Screen Recording is allowed on MacBook now: run the command that waited on it again and go on.",
+    'Screen Recording is allowed on "MacBook" now: run the command that waited on it again and go on.',
   );
 });

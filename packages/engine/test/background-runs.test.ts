@@ -332,7 +332,7 @@ describe("a routine's background run never posts by itself", () => {
     await drainOutbox(f.db, f.handlers);
     const resumed = f.provider.calls.at(-1)?.request;
     expect(resumed ? lastText(resumed) : "").toContain(
-      "Decided by ana. Your reply is for ana: address them, not whoever asked you before.",
+      'Decided by \\"ana\\". Your reply is for \\"ana\\": address them, not whoever asked you before.',
     );
     expect((await runById(run.id))?.status).toBe("done");
   });

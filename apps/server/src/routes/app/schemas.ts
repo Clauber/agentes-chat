@@ -742,6 +742,10 @@ export const Agent = z
       description:
         "Whether the current person edits how it works: its instructions, role, skills and routines. Its owner, who manages it, and who its `editors` name.",
     }),
+    canWrite: z.boolean().openapi({
+      description:
+        "Whether the current person writes what it obeys, its instructions and the team's skills it has: who edits it, and for the workspace's right hand only administrators.",
+    }),
     canManageRoutines: z.boolean().openapi({
       description:
         "Whether the current person sets up its routines: who edits it, and `manage_routines` where it reaches.",

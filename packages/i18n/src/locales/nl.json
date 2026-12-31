@@ -3441,6 +3441,15 @@
       "groupWorkspace": "Voor de hele workspace",
       "groupAdmins": "alleen admins"
     },
+    "servers": {
+      "hint": "Jouw gesprek met {{name}} gebruikt de toolservers van de agents die jou antwoorden, met dezelfde sleutels en grenzen. Zet er een alleen voor jezelf uit, of zet er een van je eigen computer aan.",
+      "from": "Van {{agent}}",
+      "own": "Op jouw computer",
+      "waits": {
+        "room": "Start nu niet: de andere vullen het gesprek al. Zet er een paar uit om ruimte te maken.",
+        "key": "Start niet: de sleutel die hij nodig heeft, staat niet voor jou open. Vraag het aan wie de Vault beheert."
+      }
+    },
     "computerYours": "Je eigen plek op de computer van de workspace. Alleen jij kunt meekijken of de besturing overnemen.",
     "sharedName": "{{name}} (gedeeld)",
     "sharedPlace": "Wordt gebruikt in kanalen en bij werk dat vanzelf draait. De hele workspace deelt deze plek. Bewaar hier niets privés.",
@@ -5883,11 +5892,12 @@
       "title": "Welke agenten het mogen gebruiken",
       "textPersonal": "Ze gebruiken het alleen als je erom vraagt.",
       "textTeam": "Ze gebruiken het als iemand die het mag zien erom vraagt.",
+      "rightHand": "{{name}} gebruikt wat jij mag gebruiken als je erom vraagt in jullie eigen gesprek, hier gekozen of niet.",
       "all": "Alle agenten",
       "allDetail": "Ook de agenten die later bijkomen"
     },
     "summary": {
-      "noAgents": "Nog geen agent mag het gebruiken.",
+      "noAgents": "Nog geen agent gekozen.",
       "allAgents": "Elke agent",
       "inRole": "iemand met {{role}}",
       "personal_one": "{{agents}} mag het gebruiken, alleen als jij erom vraagt.",
@@ -7715,7 +7725,9 @@
       "adminsKeeper": "Alleen {{keeper}} wijzigt dit",
       "adminsPersonal": "Alleen de mensen die deze ruimte beheren, wijzigen dit",
       "adminsAndOwner": "Beheerders en {{name}} wijzigen dit",
-      "adminsAndOwnerPersonal": "{{name}} en de mensen die deze ruimte beheren, wijzigen dit"
+      "adminsAndOwnerPersonal": "{{name}} en de mensen die deze ruimte beheren, wijzigen dit",
+      "rightHand": "Alleen beheerders wijzigen dit, omdat {{name}} dit bij iedereen volgt",
+      "rightHandPersonal": "Alleen de mensen die deze ruimte beheren, wijzigen dit, omdat {{name}} dit bij iedereen volgt"
     },
     "readOnly": {
       "member": "Je ziet hoe {{name}} werkt. Alleen beheerders bewerken.",
@@ -19739,6 +19751,7 @@
       "permanent": "De rechterhand hoort bij de werkruimte en blijft buiten de kanalen. Een @vermelding bereikt hem in elk kanaal.",
       "computer": "Iedereen kiest zelf waar de eigen rechterhand werkt, onder Computer op de pagina ervan.",
       "name": "De rechterhand houdt zijn naam en @, zodat iedereen hem in de app en in gekoppelde chats op dezelfde manier bereikt.",
+      "text": "Alleen beheerders wijzigen de instructies van de rechterhand en de teamskills die hij gebruikt, omdat hij ze bij iedereen volgt.",
       "updateApp": "Deze app is te oud om deze kaart toe te passen. Werk de app bij of maak de wijziging in Instellingen.",
       "nobodyNew": "Iedereen op deze kaart is er al of is al uitgenodigd. Negeer de kaart of stuur een uitnodiging opnieuw op de pagina Uitnodigingen."
     },

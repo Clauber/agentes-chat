@@ -1,7 +1,7 @@
 import { type Database, rowsOf, sql } from "@agenteschat/db";
 import { caches } from "./cache";
-import { cutText } from "./format";
 import { accountInUse } from "./standing";
+import { quotedUntrusted } from "./untrusted";
 
 /** Up to this many people are named in every prompt; past it, those marked come first. */
 export const PEOPLE_IN_PROMPT = 15;
@@ -57,7 +57,7 @@ export function peopleHere(db: Database, orgId: string, agentId: string, knower:
 const personLine = (p: PersonHere) => {
   const dm = p.lastAt ? `your DM, last written for this person ${p.lastAt.toISOString().slice(0, 10)}` : "";
   const marks = [p.handle ? `@${p.handle}` : "", dm].filter(Boolean);
-  return `${cutText(p.name, 60)}${marks.length > 0 ? ` (${marks.join("; ")})` : ""}`;
+  return `${quotedUntrusted(p.name, 60)}${marks.length > 0 ? ` (${marks.join("; ")})` : ""}`;
 };
 
 /**

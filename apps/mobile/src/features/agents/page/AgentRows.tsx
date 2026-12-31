@@ -2,6 +2,7 @@ import { type Agent, useAgentDetail, useAgentForYou, useModels, useUsage } from 
 import { modeOf } from "@agenteschat/client/lib/audience";
 import { modelUnpriced } from "@agenteschat/client/lib/endpoints";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
+import { AGENT_PAGE } from "@agenteschat/i18n/agent-page";
 import { useTranslation } from "react-i18next";
 import { GroupedList, GroupedRow, type GroupedRowProps, ProviderLogo } from "@/ui";
 import { openAgentAi } from "../../ai/AgentAiScreen";
@@ -42,8 +43,8 @@ function Rows({ agent }: { agent: Agent }) {
   const did = useDidCount(agent.id);
   // Alone in a personal workspace, being its owner and the one who talks to it says nothing new (ADR 0159). A list of
   // people always shows.
-  const ownerShown = owner && !(solo && agent.ownerUserId === meId);
-  const audienceShown = !solo || modeOf(agent) === "people";
+  const ownerShown = owner && AGENT_PAGE.owner.shows({ solo, mine: agent.ownerUserId === meId });
+  const audienceShown = AGENT_PAGE.audience.shows({ solo, audiencePicked: modeOf(agent) === "people" });
   return (
     <>
       <Part headless>

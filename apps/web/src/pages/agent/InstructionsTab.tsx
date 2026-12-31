@@ -1,4 +1,5 @@
 import { FIELD_LIMITS } from "@agenteschat/client/lib/field-limits";
+import { isRightHand } from "@agenteschat/client/lib/right-hand";
 import { modeKey } from "@agenteschat/client/lib/workspace-mode";
 import { Button, Card, diffLines, Textarea } from "@agenteschat/ui";
 import { useRef, useState } from "react";
@@ -10,6 +11,7 @@ import { useDirectory } from "@/hooks/useDirectory";
 import { useTextLimit } from "@/hooks/useTextLimit";
 import { Markdown } from "@/lib/markdown";
 import { CardHead, useAgentEdit } from "./context";
+import { ReadOnlyNote } from "./pieces";
 
 /** Instruções: the text, edited in place (admins); what changed, as a diff; tips to add a line. */
 export function InstructionsTab() {
@@ -21,12 +23,14 @@ export function InstructionsTab() {
   const area = useRef<HTMLTextAreaElement>(null);
   const limit = useTextLimit(FIELD_LIMITS.instructions);
   const editable = can("instructions");
+  const rightHand = isRightHand(agent);
   const changed = Boolean(changeOf("instructions"));
   const helper =
     (agent.ownerUserId ? dir.memberById.get(agent.ownerUserId)?.name : me.user.name)?.split(/\s+/)[0] ?? me.user.name;
   return (
     <>
-      {/* Who changes them is the card's own lock line: no note over it saying it again. */}
+      {/* Who changes them is the card's own lock line, with no note over it saying it again. The right hand's says why. */}
+      {rightHand && <ReadOnlyNote field="instructions" />}
       <div className="agp-cols agp-cols--one">
         <div className="agp-col">
           <Card as="section" className="agp-card" data-changed={changed || undefined} aria-labelledby="in-title">
@@ -39,7 +43,7 @@ export function InstructionsTab() {
                 text: t(modeKey(org, "agent.instructionsHelp"), { ...g, org: org.name }),
               }}
               changeKeys={["instructions"]}
-              lock="instructions"
+              lock={rightHand ? undefined : "instructions"}
               // In the head: the save bar that comes with a change sits over whatever is low on the screen.
               action={
                 changed && (

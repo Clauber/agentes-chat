@@ -3445,6 +3445,15 @@
       "groupWorkspace": "Für den ganzen Workspace",
       "groupAdmins": "nur Admins"
     },
+    "servers": {
+      "hint": "Dein Gespräch mit {{name}} nutzt die Tool-Server der Agenten, die dir antworten, mit denselben Schlüsseln und Grenzen. Schalte einen nur für dich aus, oder einen von deinem eigenen Computer ein.",
+      "from": "Von {{agent}}",
+      "own": "Auf deinem Computer",
+      "waits": {
+        "room": "Startet jetzt nicht: Die anderen füllen das Gespräch schon. Schalte einige aus, um Platz zu schaffen.",
+        "key": "Startet nicht: Der nötige Schlüssel ist für dich nicht freigegeben. Frag, wer den Vault verwaltet."
+      }
+    },
     "computerYours": "Dein eigener Platz auf dem Computer des Workspace. Nur du kannst zusehen oder steuern.",
     "sharedName": "{{name}} (geteilt)",
     "sharedPlace": "Wird in Kanälen und bei Arbeit genutzt, die von selbst läuft. Der ganze Workspace teilt sich diesen Platz. Bewahre hier nichts Privates auf.",
@@ -5887,11 +5896,12 @@
       "title": "Welche Agenten ihn verwenden können",
       "textPersonal": "Sie verwenden es nur, wenn du sie darum bittest.",
       "textTeam": "Sie verwenden ihn, wenn jemand darum bittet, der ihn sehen kann.",
+      "rightHand": "{{name}} verwendet, was du verwenden darfst, wenn du in eurem eigenen Chat darum bittest, ob hier ausgewählt oder nicht.",
       "all": "Alle Agenten",
       "allDetail": "Auch die, die später dazukommen"
     },
     "summary": {
-      "noAgents": "Noch kein Agent kann ihn verwenden.",
+      "noAgents": "Noch kein Agent ist ausgewählt.",
       "allAgents": "Jeder Agent",
       "inRole": "jemand mit {{role}}",
       "personal_one": "{{agents}} kann ihn verwenden, nur wenn du darum bittest.",
@@ -7692,7 +7702,9 @@
       "adminsKeeper": "Nur {{keeper}} ändert das",
       "adminsPersonal": "Nur wer hier alles verwaltet, ändert das",
       "adminsAndOwner": "Admins und {{name}} ändern das",
-      "adminsAndOwnerPersonal": "{{name}} und wer hier alles verwaltet, ändern das"
+      "adminsAndOwnerPersonal": "{{name}} und wer hier alles verwaltet, ändern das",
+      "rightHand": "Nur Admins ändern das, weil {{name}} sich bei allen daran hält",
+      "rightHandPersonal": "Nur wer hier alles verwaltet, ändert das, weil {{name}} sich bei allen daran hält"
     },
     "readOnly": {
       "member": "Du siehst, wie {{name}} arbeitet. Nur Admins bearbeiten.",
@@ -19677,6 +19689,7 @@
       "permanent": "Die rechte Hand gehört zum Workspace und bleibt außerhalb der Kanäle. Eine @Erwähnung erreicht sie in jedem davon.",
       "computer": "Jede Person wählt selbst, wo ihre rechte Hand arbeitet, unter Computer auf ihrer Seite.",
       "name": "Die rechte Hand behält ihren Namen und ihr @, damit alle sie in der App und in verknüpften Chats gleich erreichen.",
+      "text": "Nur Admins ändern die Anweisungen der rechten Hand und die Team-Skills, die sie nutzt, weil sie sich bei allen daran hält.",
       "updateApp": "Diese App ist zu alt, um diese Karte anzuwenden. Aktualisiere sie oder nimm die Änderung in den Einstellungen vor.",
       "nobodyNew": "Alle auf dieser Karte sind schon dabei oder schon eingeladen. Verwirf die Karte oder sende eine Einladung auf der Seite Einladungen erneut."
     },

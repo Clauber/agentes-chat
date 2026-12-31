@@ -18,6 +18,7 @@ import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { planLabel, planOfAccount } from "@agenteschat/client/lib/no-ai";
 import { can } from "@agenteschat/client/lib/permissions";
 import { isAuto } from "@agenteschat/client/lib/providers";
+import { AGENT_PAGE, toolServersOn } from "@agenteschat/i18n/agent-page";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import {
@@ -91,7 +92,7 @@ export function AccessView({ id }: { id: string }) {
   const apps = useAppLevels(agent, access.data);
   // The MCP servers on its person's computer: a setting of their own, apart from Run code (ADR 0252 addendum).
   const pc = useComputer(orgId, id, decides && details);
-  const ownMcp = pc.data?.target.kind === "machine" ? pc.data.ownMcp : null;
+  const ownMcp = decides && AGENT_PAGE.toolServers.shows({ toolServers: toolServersOn(pc.data) }) && pc.data?.ownMcp;
   const ownMcpMachine = pc.data?.target.kind === "machine" ? pc.data.target.name : "";
   const areaName = (area: string) => t(`mobile.intentAgents.uses.area.${area}`, { defaultValue: area });
   // A built-in area's line: what its CLI's own shell and files do with "Run code" or "Files only", a browser with no

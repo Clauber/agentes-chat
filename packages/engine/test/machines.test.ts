@@ -2761,7 +2761,7 @@ describe("secrets for a connected machine (ADR 0027)", () => {
     await say("@dev lista os itens");
     expect(asks).toHaveLength(1);
     expect(systemText(f.provider.calls.at(-1)?.request.system ?? "")).toContain(
-      "- TYPESAFE_API_KEY: an environment variable in your commands",
+      '- "TYPESAFE_API_KEY": an environment variable in your commands',
     );
 
     // Refused while a member who didn't give it asked: the owner's key isn't swapped for the member's.

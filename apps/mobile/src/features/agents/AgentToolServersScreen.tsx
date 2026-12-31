@@ -10,9 +10,12 @@ import {
   ownMcpToolsLine,
 } from "@agenteschat/client/lib/computer";
 import { errorText } from "@agenteschat/client/lib/errors";
+import { isRightHand } from "@agenteschat/client/lib/right-hand";
+import { AGENT_PAGE, toolServersOn } from "@agenteschat/i18n/agent-page";
 import { useTranslation } from "react-i18next";
 import { EmptyState, GroupedFooter, GroupedHeader, GroupedList, GroupedRow, SkeletonList, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
+import { RightHandServersScreen } from "../right-hand/ToolServers";
 import { Gap, SettingsPage } from "../settings/parts";
 import { LoadFailed } from "../shared/FirstUse";
 import { useDirectory, useOrgId } from "../shared/hooks";
@@ -33,6 +36,16 @@ export const openAgentTools = (agentId: string, server?: string) =>
  * row to add another. On an older program there, every server or none.
  */
 export function AgentToolServersScreen({ agentId, server }: { agentId: string; server?: string }) {
+  const agent = useDirectory().agentById.get(agentId);
+  // The right hand's are each person's own.
+  return agent && isRightHand(agent) ? (
+    <RightHandServersScreen name={agent.name} />
+  ) : (
+    <OwnServersScreen agentId={agentId} {...(server ? { server } : {})} />
+  );
+}
+
+function OwnServersScreen({ agentId, server }: { agentId: string; server?: string }) {
   const { t } = useTranslation();
   const toast = useToast();
   const orgId = useOrgId();
@@ -63,7 +76,7 @@ export function AgentToolServersScreen({ agentId, server }: { agentId: string; s
     errorHaptic();
     toast({ title: errorText(t, err), icon: "x" });
   };
-  if (!value.servers) {
+  if (!value.servers || AGENT_PAGE.everyToolServer.shows({ toolServers: toolServersOn(pc.data) })) {
     return (
       <SettingsPage title={title}>
         <Gap />

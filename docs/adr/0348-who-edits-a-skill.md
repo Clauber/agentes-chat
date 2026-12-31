@@ -125,6 +125,8 @@ actions.
   flagged, and the first to decide settles it for all. Never their own change: another of them, or the person
   responsible, who still may decide any. They read a skill closed to everyone else, may undo what they let in, and set
   none of its levels. A role that is deleted, or that nobody but the author holds, leaves it to the person responsible.
+- **By an administrator** when the workspace's right hand has the skill on: it follows it in everyone's own conversation
+  (ADR 0137), so nobody else lets a change in, their own included. Whoever may change or suggest still sends one.
 - **An opinion**: before deciding, the person asks any agent they may talk to what it thinks (`skills.opinion`). It says
   whether it would let the change in and why, and decides nothing.
 - **Approve**, as it is or edited first; **refuse**, with a word on why or none. Its author hears either. Undo on an

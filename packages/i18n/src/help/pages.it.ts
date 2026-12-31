@@ -1113,7 +1113,6 @@ export const helpIt: Partial<Record<HelpSlug, HelpDocument>> = {
               "**Impostazioni\u00a0›\u00a0Notifiche**: Cosa ti arriva come notifica qui. La posta in arrivo conserva tutto.",
               "**Impostazioni\u00a0›\u00a0App di agentes.chat**: Lo stesso workspace sul computer e sul telefono, con il tuo account.",
               "**Impostazioni\u00a0›\u00a0Generali**: Nome, fuso orario e ciò che ogni agente sa dello spazio di lavoro.",
-              "**Impostazioni\u00a0›\u00a0Braccio destro**: L'assistente che costruisce il team con ogni persona, nella sua DM.",
               "**Impostazioni\u00a0›\u00a0Membri**: Chi fa parte dello spazio di lavoro.",
               "**Impostazioni\u00a0›\u00a0Inviti**: Chi può entrare e cosa riceve.",
               "**Impostazioni\u00a0›\u00a0Ruoli**: Ogni ruolo aggiunge permessi, canali e agenti.",

@@ -4,6 +4,7 @@ import { type AuthorityRun, actsForNobody, type RunAuthority, runAuthority } fro
 import { caches, rulesPresenceKey } from "../cache";
 import { cutExpandable, cutText } from "../format";
 import { routineCreatorOf } from "../requester";
+import { quotedName } from "../untrusted";
 
 const { contextItems, users } = schema;
 
@@ -108,7 +109,7 @@ export async function rulesForRun(
   if (rules.length === 0) return { text: "", itemIds: [] };
   const flat = (r: (typeof rules)[number]) => r.content.replace(/\s+/g, " ");
   const lines = rules.slice(-RULES_IN_FULL).map((r) => {
-    const said = `${r.name ?? "A person"}, ${r.at.toISOString().slice(0, 10)}`;
+    const said = `${r.name ? quotedName(r.name) : "A person"}, ${r.at.toISOString().slice(0, 10)}`;
     return `- ${said}: ${cutExpandable(flat(r), RULE_CHARS)} (id ${r.id})`;
   });
   const older = rules.slice(0, -RULES_IN_FULL).slice(-RULES_NAMED);

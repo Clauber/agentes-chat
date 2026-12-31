@@ -10,6 +10,7 @@ import { publishUserEvent } from "./events";
 import { can, getMembership, type Membership, requirePermission } from "./organizations";
 import { enqueue } from "./outbox";
 import { channelMaySql, maySql } from "./permissions";
+import { isRightHand } from "./right-hand";
 import { dropForeignMailGrants, type ForeignMailbox, foreignMailboxes } from "./tools/scopes";
 
 const { agents, users, organizationMembers, organizationMemberRoles, orgRoles } = schema;
@@ -375,6 +376,14 @@ export const editsAgent = (a: AgentAccessFields, userId: string, membership: Vie
     namedEditor(a, userId, membership));
 
 /**
+ * Who writes what the agent obeys: its instructions and which of the team's skills it has. Who edits it, but only an
+ * administrator for the right hand: its text is read in everyone's own conversation with it, where it acts with all
+ * the rights of whoever is talking (ADR 0137, addendum of 2026-12-29).
+ */
+export const writesAgent = (a: AgentAccessFields & Pick<Agent, "builtin">, userId: string, membership: Viewer) =>
+  isRightHand(a) ? can(membership ?? null, "administrator") : editsAgent(a, userId, membership);
+
+/**
  * Whether someone besides `userId` and who manages agents may have written the agent's instructions: another owner
  * or a "Quem pode editar" entry. Such text read into a run is others' words, never a reason to act at once.
  */
@@ -400,10 +409,11 @@ export const seesAgentDetails = (a: AgentAccessFields, userId: string, membershi
   editsAgent(a, userId, membership) || canTalkTo(a, userId, speakerOf(membership ?? null));
 
 /** What a person may do with an agent, as the apps read it beside `canTalk`. */
-export const agentRights = (a: AgentAccessFields, userId: string, membership: Viewer) => ({
+export const agentRights = (a: AgentAccessFields & Pick<Agent, "builtin">, userId: string, membership: Viewer) => ({
   owns: ownsAgent(a, userId, membership?.roleIds ?? []),
   canManage: managesAgent(a, userId, membership),
   canEdit: editsAgent(a, userId, membership),
+  canWrite: writesAgent(a, userId, membership),
   canManageRoutines: managesRoutinesOf(a, userId, membership),
 });
 
@@ -661,6 +671,15 @@ export async function agentEditorIds(db: Executor, orgId: string, agentId: strin
     .from(organizationMembers)
     .innerJoin(agents, and(eq(agents.orgId, organizationMembers.orgId), eq(agents.id, agentId)))
     .where(and(eq(organizationMembers.orgId, orgId), editsAgentSql("agents", sql`${organizationMembers.userId}`)));
+  return rows.map((r) => r.userId);
+}
+
+/** The workspace's administrators and owners, as member ids: who writes the right hand's text (`writesAgent`). */
+export async function administratorIds(db: Executor, orgId: string): Promise<string[]> {
+  const rows = await db
+    .select({ userId: organizationMembers.userId })
+    .from(organizationMembers)
+    .where(and(eq(organizationMembers.orgId, orgId), maySql(orgId, organizationMembers.userId, "administrator")));
   return rows.map((r) => r.userId);
 }
 

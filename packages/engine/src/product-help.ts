@@ -1,10 +1,15 @@
 import { serverText } from "@agenteschat/i18n";
+import { AGENT_PAGE, type AgentPageFacts, type AgentPagePart, missingPart, waysTo } from "@agenteschat/i18n/agent-page";
 import { DOCS_SITE, docsUrl } from "@agenteschat/i18n/docs";
 import { HELP, HELP_PAGES, type HelpBlock, type HelpDocument, type HelpSlug } from "@agenteschat/i18n/help";
 import type { AppLocale } from "@agenteschat/i18n/locale";
 import { SETTINGS_MAP, type SettingsMapEntry } from "@agenteschat/i18n/settings-map";
+import { type AgentPageDeps, agentPageFacts } from "./agent-page";
+import { agentsByHandle, getAgent } from "./agents";
+import { hidesAgentPage } from "./audience";
+import { getMembership } from "./organizations";
 import { placeName } from "./places";
-import { lineLocale } from "./requester";
+import { lineLocale, personBehindCall } from "./requester";
 import type { ToolDefinition, ToolSource } from "./tools/types";
 
 type Edition = Exclude<(typeof HELP_PAGES)[HelpSlug], "both">;
@@ -13,6 +18,8 @@ type Edition = Exclude<(typeof HELP_PAGES)[HelpSlug], "both">;
 const MAX_SECTIONS = 3;
 /** The `page` that searches the settings map alone. */
 const SETTINGS_PAGE = "settings";
+/** The `agent` that is none in particular. */
+const ANY_AGENT = "any";
 
 // Keep the extension distinct from the very common Portuguese noun "agentes".
 const wordsOf = (text: string) =>
@@ -85,9 +92,17 @@ const nameOf = (e: SettingsMapEntry) => e.title ?? e.card ?? (e.path.at(-1) as s
 /** A name's words, a `{{name}}` in it as one nobody asks for: "Connect …" is less the answer to "connect" than "Connect". */
 const nameWords = (name: string) => [...wordsOf(name), ...(name.includes("…") ? ["…"] : [])];
 
-/** What a person opens first: an agent's page, Settings, or the entry's own screen. */
+const isAgentPage = (e: SettingsMapEntry) => e.screen === "right_hand" || e.screen.startsWith("agent:");
+
+/** What a person opens first: an agent's page, the right hand's, Settings, or the entry's own screen. */
 const startOf = (e: SettingsMapEntry) =>
-  e.screen.startsWith("agent:") ? ["palette.agentPage"] : e.path[0]?.startsWith("settings.") ? ["shell.settings"] : [];
+  e.screen.startsWith("agent:")
+    ? ["palette.agentPage"]
+    : e.screen === "right_hand"
+      ? ["settings.section.right_hand"]
+      : e.path[0]?.startsWith("settings.")
+        ? ["shell.settings"]
+        : [];
 
 /** Where a setting is, as a person clicks to it: Settings › Appearance › Sidebar › Agents in the list. */
 function settingPath(at: AppLocale, e: SettingsMapEntry, path = e.path) {
@@ -97,8 +112,46 @@ function settingPath(at: AppLocale, e: SettingsMapEntry, path = e.path) {
     .join(" › ");
 }
 
+/** Whose page `product_help` answers about, as the person who asked sees it; null: no agent in particular. */
+export interface HelpPage {
+  /** Its @handle. */
+  handle: string;
+  /** The agent that asks is the one it is about. */
+  own: boolean;
+  facts: AgentPageFacts;
+}
+
+/** "It shows only …", for what can hide on an agent's page and nobody looked at one: each way to it, joined. */
+const showsOnly = (when: readonly (readonly AgentPagePart[])[]) =>
+  `It shows only ${when.map((parts) => parts.map((p) => AGENT_PAGE[p].needs).join(", and ")).join(", or ")}.`;
+
+/** What it waits for on a page that has it (`SettingsMapEntry.note`). */
+const NOTES: Record<NonNullable<SettingsMapEntry["note"]>, string> = {
+  chosen: "It shows there once the choice beside it that it depends on is made.",
+  filled: "It shows there only while there is something for it to show.",
+  app: "It is inside the row of an app, a mailbox or a database the agent uses, so only while it uses one.",
+};
+
+/** Parts nobody has on the right hand's page, or that its person hasn't now: `ownServers` says how it works instead. */
+const SERVER_PARTS: readonly AgentPagePart[] = ["toolServers", "rightHandServers"];
+
+const ownServers = ({ rightHandServers }: AgentPageFacts) =>
+  rightHandServers
+    ? "The right hand uses its person's tool servers by itself, with nothing to turn on: the ones that agents which answer them use on the computer it thinks on. What needs any other goes to an agent that uses it."
+    : "The right hand uses its person's tool servers by itself only while it thinks with Claude Code on a computer where agents that answer them use some. Where it thinks for this person now it has none: what needs one goes to an agent that uses it.";
+
+/** Places the question matched that aren't on that page, by name and never by path, so nobody is sent there. */
+const missingText = (names: readonly string[], part: AgentPagePart, { handle, facts }: HelpPage) =>
+  [
+    `## Not on @${handle}'s page for this person: ${names.join(" · ")}`,
+    `Don't send them there. ${showsOnly([[part]])}`,
+    ...(facts.rightHand && SERVER_PARTS.includes(part) ? [ownServers(facts)] : []),
+  ].join("\n");
+
 /** A settings map entry as product_help answers it: its path, choices, help line, who may and how to open it. */
-function settingText(at: AppLocale, e: SettingsMapEntry) {
+function settingText(at: AppLocale, e: SettingsMapEntry, page: HelpPage | null) {
+  const agents = e.screen.startsWith("agent:");
+  const parts = waysTo(e);
   return [
     `## ${settingPath(at, e)}`,
     ...(e.personalPath ? [`In a personal workspace: ${settingPath(at, e, e.personalPath)}`] : []),
@@ -106,9 +159,13 @@ function settingText(at: AppLocale, e: SettingsMapEntry) {
     ...(e.hint ? [words(at, e.hint)] : []),
     ...(e.may
       ? [`Needs the permission: ${e.may.join(", ")}.`]
-      : e.screen.startsWith("agent:")
+      : agents
         ? ["Needs: the agent's owner, one of its editors, or the permission manage_agents."]
         : []),
+    ...(agents && page ? [`On @${page.handle}'s page.`] : []),
+    ...(!page && parts.length ? [showsOnly(parts)] : []),
+    ...(e.note ? [NOTES[e.note]] : []),
+    ...(e.webOnly ? ["Not on the phone app by this name."] : []),
     ...(e.screen === "message" ? ["In the menu of a message they sent."] : []),
     ...(e.page
       ? [
@@ -125,6 +182,8 @@ interface Candidate {
   heading: string[];
   under: string[];
   body: string[];
+  /** The settings map's entry, for a setting. */
+  entry?: SettingsMapEntry;
   /** What a setting can be set to, each choice's words. */
   choices?: string[][];
   /** Whose it is, when not the workspace's: the asking person's own, or one agent's. */
@@ -153,11 +212,18 @@ const agreement = (asked: string, words: string[]) => words.reduce((best, w) => 
  * settings screen, card and control, made from the web app's source), in `locale` with English beside it (an agent may
  * ask in either), each help section with its public link. `page` keeps the search to one page (`settings`: the map).
  * Only what `edition` has: a Cloud agent never answers from the self-host install, nor a self-hosted one from the
- * Cloud's managed computer.
+ * Cloud's managed computer. `whose`: the page it is about, for whom; a place that isn't on it is named as missing, never with its
+ * path. With none, a place that can hide says what it shows only for.
  * ponytail: a word match (rarer words weigh more, a name's words most, the words a question is asked with none); the
  * hybrid search in `search.ts` over the pages if agents miss sections that are there.
  */
-export function productHelp(query: string, locale: AppLocale, edition: Edition, page?: string): string {
+export function productHelp(
+  query: string,
+  locale: AppLocale,
+  edition: Edition,
+  page?: string,
+  whose: HelpPage | null = null,
+): string {
   const asked = [...new Set(wordsOf(query))];
   const asksOf = new Set(
     asked.flatMap((w) => (MINE.has(w) ? ["me" as const] : w.startsWith("agent") ? ["agent" as const] : [])),
@@ -205,8 +271,9 @@ export function productHelp(query: string, locale: AppLocale, edition: Edition, 
           : e.screen.startsWith("agent:")
             ? { of: "agent" as const }
             : {}),
+        entry: e,
         // As their screen reads, whichever language the question matched it in.
-        render: () => settingText(locale, e),
+        render: () => settingText(locale, e, whose),
       })),
   ]);
   // A word few candidates hold says more about which one is meant ("VPS" more than "agent").
@@ -246,14 +313,52 @@ export function productHelp(query: string, locale: AppLocale, edition: Edition, 
     if (score > 0 && score > (best.get(c.key)?.score ?? 0)) best.set(c.key, { ...c, score });
   }
   const ranked = [...best.values()].sort((a, b) => b.score - a.score);
-  const hits = (["help", "setting"] as const)
-    .flatMap((kind) => ranked.filter((h) => h.kind === kind).slice(0, MAX_SECTIONS))
-    .sort((a, b) => b.score - a.score);
+  // On the right hand's page those come before a right this person lacks: with it they'd find no such row either.
+  const first = whose?.facts.rightHand ? SERVER_PARTS : [];
+  const off = ({ entry }: Candidate) => (entry && whose ? missingPart(entry, whose.facts, first) : null);
+  const there = ranked.filter((h) => !off(h));
+  const found = (["help", "setting"] as const).map((kind) =>
+    there.filter((h) => h.kind === kind).slice(0, MAX_SECTIONS),
+  );
+  // What the question matched better than the settings it gets, and isn't there by any path: by what keeps it away.
+  const least = found[1]?.at(-1)?.score ?? 0;
+  // By its words, not its key: a place of the same name that is on that page is the one to say.
+  const said = new Set(
+    there.flatMap(({ entry }) =>
+      entry && isAgentPage(entry) && (whose?.facts.rightHand || entry.screen !== "right_hand")
+        ? [words(locale, nameOf(entry))]
+        : [],
+    ),
+  );
+  const missing = new Map<AgentPagePart, { score: number; names: string[] }>();
+  for (const h of ranked) {
+    const part = off(h);
+    const name = h.entry && words(locale, nameOf(h.entry));
+    if (!part || !name || h.score < least || said.has(name)) continue;
+    said.add(name);
+    const group = missing.get(part) ?? { score: h.score, names: [] };
+    missing.set(part, { ...group, names: [...group.names, name].slice(0, MAX_SECTIONS) });
+  }
+  const hits: Pick<(typeof ranked)[number], "score" | "render" | "entry">[] = [
+    ...found.flat(),
+    ...[...missing].map(([part, { score, names }]) => ({
+      score,
+      render: () => missingText(names, part, whose as HelpPage),
+    })),
+  ].sort((a, b) => b.score - a.score);
   if (!hits.length) {
     const pages = all.map((slug) => `${slug} (${HELP.en[slug]?.title})`);
     return `Nothing in the help pages or the settings matches that. Try other words, or one page with \`page\`: ${pages.join(", ")}, ${SETTINGS_PAGE} (every settings screen and control). If it isn't there, say you're not sure rather than guess.`;
   }
-  return hits.map((h) => h.render()).join("\n\n");
+  const ofAgents = missing.size > 0 || hits.some(({ entry }) => entry && isAgentPage(entry));
+  return [
+    ...hits.map((h) => h.render()),
+    ...(ofAgents
+      ? [
+          `Paths on an agent's page are the website's and the desktop app's; the phone app has the same names from the agent's page, except where said.${whose?.own ? ` Those above are of your own page (@${whose.handle}): for another agent's, ask again with \`agent\`.` : ""}`,
+        ]
+      : []),
+  ].join("\n\n");
 }
 
 const EDITION_WORDS = {
@@ -284,10 +389,11 @@ export const productHelpGuidance = (openPage: boolean) =>
   `- Asked about agentes.chat itself (where a setting is, what a feature does, whether something is possible): answer from \`product_help\` (it knows every settings screen and control, with its exact path) and link its page${openPage ? ", or open the screen with `offer_open_page` (its card never repeats your text)" : ""}. Never write a path, a menu or a link that \`product_help\`, a tool's answer${openPage ? " or `offer_open_page`" : ""} didn't give you: if nothing matches, say you're not sure rather than guess. A computer, a server or a VPS is connected under ${placeName("devices")}.`;
 
 /**
- * `product_help`: how agentes.chat itself works, from the help pages the server ships with. No scope, like the web
+ * `product_help`: how agentes.chat itself works, from the help pages the server ships with, and what an agent's page
+ * shows to whoever asked (`pages`; without it a place that can hide says when it shows). No scope, like the web
  * tools: the pages are public, and every agent, on every brain, should answer questions about the app it works in.
  */
-export function createProductHelpToolSource(edition: Edition): ToolSource {
+export function createProductHelpToolSource(edition: Edition, pages: AgentPageDeps | null = null): ToolSource {
   const tools: ToolDefinition[] = [
     {
       name: "product_help",
@@ -302,18 +408,35 @@ export function createProductHelpToolSource(edition: Edition): ToolSource {
             type: "string",
             description: `One page's slug, to search only it; "${SETTINGS_PAGE}" for the settings alone.`,
           },
+          agent: {
+            type: "string",
+            maxLength: 64,
+            description: `Whose settings, when it asks about an agent's: its @handle, or "${ANY_AGENT}" for no agent in particular ("how do I change an agent's model?"). Left out: your own page. A setting's path comes only when it is on that page for the person who asked.`,
+          },
         },
         required: ["query"],
         additionalProperties: false,
       },
       async execute(input, ctx) {
-        const locale = await lineLocale(ctx.db, ctx.orgId, null, ctx.runId);
+        const { db, orgId } = ctx;
+        const [locale, person] = await Promise.all([lineLocale(db, orgId, null, ctx.runId), personBehindCall(ctx)]);
+        const asked = typeof input.agent === "string" ? input.agent.trim() : "";
+        let about: HelpPage | null = null;
+        if (pages && person && asked !== ANY_AGENT) {
+          const id = asked ? (await agentsByHandle(db, orgId, [asked])).rows[0]?.id : ctx.agentId;
+          const agent = id ? await getAgent(db, orgId, id) : null;
+          const own = id === ctx.agentId;
+          if (!agent || (!own && hidesAgentPage(agent, person, await getMembership(db, person, orgId))))
+            return { content: `No agent ${asked} the person who asked may see.`, isError: true };
+          about = { handle: agent.handle, own, facts: await agentPageFacts(pages, db, orgId, agent, person) };
+        }
         return {
           content: productHelp(
             String(input.query ?? ""),
             locale,
             edition,
             typeof input.page === "string" ? input.page : undefined,
+            about,
           ),
         };
       },

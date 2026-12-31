@@ -2,7 +2,7 @@ import { and, asc, type Database, desc, type Executor, eq, gt, inArray, isNull, 
 import { appLocale, localeInfo } from "@agenteschat/i18n/locale";
 import { isAutoModel } from "@agenteschat/providers";
 import { hasApp, replaceableGrants, resolveApps } from "./access";
-import { editsAgent } from "./audience";
+import { editsAgent, writesAgent } from "./audience";
 import { recordAudit } from "./audit";
 import { autoLine, autoModelFor } from "./auto-model";
 import { changesPermissions, looksLikeSecret } from "./context/items";
@@ -14,10 +14,10 @@ import type { MachineCaller } from "./machine-hub";
 import { ownTypedSql } from "./message-origin";
 import { can, requirePermission } from "./organizations";
 import { enqueue } from "./outbox";
-import { rightHandId } from "./right-hand";
+import { isRightHand, rightHandId, rightHandText } from "./right-hand";
 import { smallModelFor } from "./router";
 import { answerOnPlan } from "./router-plan";
-import { answersForSkill, personSkillLevel, SKILL_ACCESS_COLUMNS, seesSkill } from "./skill-access";
+import { onRightHand, personSkillLevel, SKILL_ACCESS_COLUMNS, seesSkill, writesSkillNow } from "./skill-access";
 import {
   keptSkillVersions,
   type SkillChangeRow,
@@ -973,9 +973,10 @@ export async function skillAfterChange(
 ): Promise<SkillSaved> {
   const s = await skillFor(db, actorId, orgId, id, "read");
   const membership = await requirePermission(db, actorId, orgId, "read");
+  const viewer = { userId: actorId, membership, rightHand: await onRightHand(db, s) };
   return {
     ...(await skillDetail(db, s)),
-    change: change && change.status !== "applied" ? skillChangeView(change, s, { userId: actorId, membership }) : null,
+    change: change && change.status !== "applied" ? skillChangeView(change, s, viewer) : null,
   };
 }
 
@@ -1001,7 +1002,7 @@ export async function saveSkillText(
   if (body === s.body && description === s.description) return { ...(await skillDetail(deps.db, s)), change: null };
   const asked = input.words?.trim();
   const membership = await requirePermission(deps.db, actorId, orgId, "read");
-  if (!answersForSkill(s, actorId, membership)) {
+  if (!(await writesSkillNow(deps.db, s, actorId, membership))) {
     const change = await submitSkillChange(
       deps,
       s,
@@ -1225,6 +1226,7 @@ export async function setAgentLearnsSkills(db: Database, actorId: string, orgId:
     .from(agents)
     .where(and(eq(agents.id, agentId), eq(agents.orgId, orgId), isNull(agents.deletedAt)));
   if (!agent) throw new NotFoundError("Agent not found");
+  if (isRightHand(agent) && !writesAgent(agent, actorId, membership)) throw rightHandText();
   if (!editsAgent(agent, actorId, membership))
     throw new ForbiddenError("Only who can edit the agent changes how the agent learns");
   await db.update(agents).set({ learnsSkills: on, updatedAt: new Date() }).where(eq(agents.id, agentId));

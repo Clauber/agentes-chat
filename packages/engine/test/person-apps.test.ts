@@ -196,7 +196,7 @@ test("Accessibility off: the run waits on a card for the Mac's person, and goes 
   const [run] = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.id, runId));
   const calls = (run?.transcript as { pending?: { calls: { result?: { content: string } }[] } } | undefined)?.pending
     ?.calls;
-  expect(calls?.[0]?.result?.content).toContain("Accessibility is allowed on Ana's Mac now");
+  expect(calls?.[0]?.result?.content).toContain(`Accessibility is allowed on "Ana's Mac" now`);
   const [ended] = (await f.db.select().from(schema.messages)).filter((m) => m.meta?.deviceWait);
   expect(ended?.meta.deviceWait).toMatchObject({ state: "allowed" });
 });

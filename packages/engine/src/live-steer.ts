@@ -8,12 +8,19 @@ import { confidentialThread, isConfidential, stubOf, thinksAsThread, unsealed } 
 import { appWho, attachedLine, taskNotice, viaLine } from "./context";
 import { publishChannelEvent } from "./events";
 import { forwardedNote } from "./forwarded";
-import { ACTIVE_RUN_STATUSES, BOUNDARY_IN_FLIGHT, releaseInbox, returnInFlight, stoppedToSend } from "./run-inbox";
+import {
+  ACTIVE_RUN_STATUSES,
+  BOUNDARY_IN_FLIGHT,
+  leftInbox,
+  releaseInbox,
+  returnInFlight,
+  stoppedToSend,
+} from "./run-inbox";
 import { type RunRow, runColumns } from "./run-state";
 import { type AgentRun, addRunStep } from "./runs";
 import { sayNowApplies } from "./say-now";
 import { outsideContextNote } from "./surfaces/outside-posts";
-import { newMessageBlock } from "./untrusted";
+import { newMessageBlock, speakerMark } from "./untrusted";
 
 const { agentRuns, agentRunSteps, messages, users, agents } = schema;
 
@@ -208,7 +215,7 @@ export async function renderSteered(
   const askAfter = rows.filter((m) => sayHow.has(m.id)).at(-1)?.id;
   return rows.map((m) => {
     const mail = mailOf(m);
-    const name = mail ? appWho(mail.app) : (m.name ?? "someone");
+    const name = mail ? appWho(mail.app) : speakerMark(m.name ?? "someone");
     const body = mail ? `${mailText(m.body)}\n(${mailNote(mail)})` : m.body;
     const works = m.meta.steeredWorkIds;
     const passedOn = Boolean(options.workId) && Array.isArray(works) && works.includes(options.workId);
@@ -350,6 +357,7 @@ async function inboxAtBoundary(
           coalesce(${agentRuns.transcript} -> ${BOUNDARY_IN_FLIGHT}::text, '[]'::jsonb) || ${JSON.stringify(ids)}::jsonb)`,
       })
       .where(eq(agentRuns.id, run.id));
+    await leftInbox(tx, run, ids);
     return rows;
   });
   if (!taken?.length) return null;

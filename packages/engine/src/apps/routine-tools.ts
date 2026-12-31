@@ -359,6 +359,7 @@ export function registerRoutineTools(deps: AppsToolDeps, p: AppPrincipal, tool: 
           name,
           agentId: agent.id,
           prompt: args.instructions,
+          ownWords: true,
           target: args.channel_id ? { type: "channel", channelId: args.channel_id } : { type: "dm" },
           trigger,
           ...(args.posts ? { report: POSTS[args.posts] } : {}),
@@ -458,7 +459,7 @@ export function registerRoutineTools(deps: AppsToolDeps, p: AppPrincipal, tool: 
               if (trigger) patch.trigger = trigger;
               const changed = Object.keys(patch);
               if (changed.length === 0) throw new ValidationError("edit needs at least one field to change.");
-              const r = await updateRoutine(d, p.userId, p.orgId, id, patch);
+              const r = await updateRoutine(d, p.userId, p.orgId, id, { ...patch, ownWords: true });
               return { target, changed, ...unkept(routineOut(r)) };
             }
             case "pause":

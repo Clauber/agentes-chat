@@ -291,6 +291,7 @@ const LODI_APP_ONLY: Record<string, string> = {
   "PUT /me/chat": SCREEN_STATE,
   "PUT /me/issues-view": SCREEN_STATE,
   "PUT /me/right-hand-place": SCREEN_STATE,
+  "PUT /me/right-hand-tool-servers": SCREEN_STATE,
   "PATCH /me/sidebar": SCREEN_STATE,
   "PUT /me/sidebar": SCREEN_STATE,
   "PUT /me/sidebar/order": SCREEN_STATE,

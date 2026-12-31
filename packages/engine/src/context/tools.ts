@@ -73,7 +73,7 @@ import { forwardedThrough, surfaceOfMessage } from "../surfaces/config";
 import { outsideContextNote, promptName } from "../surfaces/outside-posts";
 import { noAgentText } from "../team";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "../tools/types";
-import { neutralizeUntrusted, untrustedBlock } from "../untrusted";
+import { neutralizeUntrusted, quotedLabel, quotedName, quotedUntrusted, untrustedBlock } from "../untrusted";
 import { wikiHitsForAgent, wikiReplacedNotes } from "../wiki";
 import { inWorkspaceWords } from "../workspace-mode";
 import { answeredProposal, placeRows, settleRequested } from "./asked";
@@ -156,13 +156,13 @@ export function itemLabel(
 }
 
 /**
- * An item as a model reads it after its label: a quote's words alone (`isQuote`), else its title and content; then
- * where its full, current version lives, if it keeps one.
+ * An item as a model reads it after its label: a quote's words alone (`isQuote`), else its title, as the label it is,
+ * and content; then where its full, current version lives, if it keeps one.
  */
 export const itemText = (
   item: Pick<ContextItem, "title" | "content" | "evidence"> & Partial<Pick<ContextItem, "link">>,
   content = item.content,
-) => `${item.title && !isQuote(item) ? `${item.title}: ` : ""}${content}${linkText(item.link)}`;
+) => `${item.title && !isQuote(item) ? `${quotedLabel(item.title)}: ` : ""}${content}${linkText(item.link)}`;
 
 const linkText = (link: string | null | undefined) => (link ? ` (source: ${link})` : "");
 
@@ -174,7 +174,7 @@ export async function speakersOf(db: Database, items: ContextItem[]): Promise<Ma
     .select({ id: schema.users.id, name: schema.users.name })
     .from(schema.users)
     .where(inArray(schema.users.id, [...new Set(said.map((i) => i.createdById as string))]));
-  const names = new Map(rows.map((r) => [r.id, r.name]));
+  const names = new Map(rows.map((r) => [r.id, r.name && quotedName(r.name)]));
   return new Map(
     said.flatMap((i) => (names.get(i.createdById ?? "") ? [[i.id, names.get(i.createdById ?? "") as string]] : [])),
   );
@@ -1010,7 +1010,9 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
             });
           const trust = requester ? ("high" as const) : learned.trust;
           // Like `remember` (ADR 0167): after outside content, the new text is one the person wrote or agreed to.
-          const author = learned.outside ? asked : null;
+          // On news that brought somebody else's words there is no such message, and still nothing of it is theirs.
+          const none = requester && learned.others ? { id: requester, body: "" } : null;
+          const author = learned.outside ? (asked && asked.id === requester ? asked : none) : null;
           const vouched =
             author && author.id === requester
               ? await vouchedText(ctx, requester, author.body, str(input.content))
@@ -1706,7 +1708,7 @@ async function saidEarlier(ctx: ToolContext, person: string, text: string) {
 const quoteOf = (body: string) => cutText(body.trim(), 2000);
 
 const NOT_VOUCHED =
-  "Not saved: this conversation read outside content, so a memory keeps only text the person wrote or agreed to, and this text is not in their message, in a message of theirs they quoted, in their own messages in this channel from the last day, or in the message of yours they answered. Copy whole sentences to keep exactly as they wrote them in one of their own messages here, or show them the exact text you would save and save it once they agree.";
+  "Not saved: this conversation read outside content, or this request carries someone else's words, so a memory keeps only text the person wrote or agreed to, and this text is not in their message, in a message of theirs they quoted, in their own messages in this channel from the last day, or in the message of yours they answered. Copy whole sentences to keep exactly as they wrote them in one of their own messages here, or show them the exact text you would save and save it once they agree.";
 
 /** The message this run answers is another agent's (`tell_agent`, `ask_agent`, a mention). */
 async function triggerFromAgent(ctx: ToolContext) {
@@ -2263,7 +2265,7 @@ export async function retrieveForRun(
     .filter((i) => !seen.has(i.id))
     .slice(0, ALSO_SHOWN);
   const also = rest.length
-    ? `- Also in your memory, open with expand: ${rest.map((i) => `${cutText(nameOf(i), 50)} (id ${i.id})`).join("; ")}`
+    ? `- Also in your memory, open with expand: ${rest.map((i) => `${quotedUntrusted(nameOf(i), 50)} (id ${i.id})`).join("; ")}`
     : "";
   if (also && used + also.length <= budget) lines.push(also);
   return { text: lines.join("\n"), itemIds: [...seen], matchedIds: [...seen].filter((id) => matched.has(id)) };
@@ -2318,7 +2320,9 @@ export async function teamMemoryForPrompt(db: Database, orgId: string): Promise<
     "What people asked every agent to keep, in their words: it holds in all your work.",
     ...lines,
     ...(rest.length
-      ? [`More team memory, open with expand: ${rest.map((i) => `${cutText(nameOf(i), 50)} (id ${i.id})`).join("; ")}`]
+      ? [
+          `More team memory, open with expand: ${rest.map((i) => `${quotedUntrusted(nameOf(i), 50)} (id ${i.id})`).join("; ")}`,
+        ]
       : []),
   ].join("\n");
 }
@@ -2327,7 +2331,7 @@ export async function teamMemoryForPrompt(db: Database, orgId: string): Promise<
 const TEAM_PROMPT_CHARS = 6000;
 
 /** An item named in one line: its title, or a quote's own words (`isQuote`: its title is the agent's, for people). */
-const nameOf = (i: ContextItem) => (isQuote(i) ? i.content : i.title || i.content).replace(/\s+/g, " ");
+const nameOf = (i: ContextItem) => (isQuote(i) ? i.content : i.title || i.content);
 
 const filterAsync = async <T>(list: T[], keep: (item: T) => Promise<boolean>) => {
   const kept = await Promise.all(list.map(keep));

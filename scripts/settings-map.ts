@@ -11,17 +11,21 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { Glob } from "bun";
+import { featureKeysEn } from "../apps/mobile/src/features/i18n/keys.en";
+import { canEdit } from "../apps/web/src/lib/agent-edit";
 import { MOVED_SETTINGS_SECTIONS, SETTINGS_SECTIONS, settingsNavModel } from "../apps/web/src/pages/settings-sections";
 import { APP_PAGES } from "../packages/client/src/lib/app-pages";
 import type { Permission } from "../packages/client/src/lib/permissions";
 import { personalSettingsShort } from "../packages/client/src/lib/personal-view";
 import { settingsTabs, teamSettings } from "../packages/client/src/lib/settings-nav";
+import { AGENT_PAGE, type AgentPagePart, SECTION_PARTS } from "../packages/i18n/src/agent-page";
 import { en } from "../packages/i18n/src/en";
 import type { SettingsMapEntry } from "../packages/i18n/src/settings-map";
 import { leaves } from "../packages/i18n/src/tree";
 
 const ROOT = resolve(import.meta.dir, "..");
 const WEB = join(ROOT, "apps/web/src");
+const PHONE = join(ROOT, "apps/mobile/src/features");
 export const MAP_FILE = join(ROOT, "packages/i18n/src/settings-map.json");
 
 /**
@@ -30,6 +34,7 @@ export const MAP_FILE = join(ROOT, "packages/i18n/src/settings-map.json");
  * that isn't here and whose title isn't `t("…")` fails the test: give it a key, or list it.
  */
 const DATA_ROWS = new Set([
+  "components/RightHandServers.tsx {<code>{s.name}</code>}",
   "components/RightHandSettings.tsx {label}",
   "pages/agent/Work.tsx BrowserForm <OptionList>",
   "components/AccountSettings.tsx {me.user.name}",
@@ -146,6 +151,150 @@ const OUTSIDE = new Set([
 /** `screen title` of a field a shared form draws on other screens alone: the team's right hand has no speed (ADR 0149). */
 const NOT_THERE = new Set(["right_hand agentPage.work.brain.speed"]);
 
+/** What a condition of an agent's page says of the row behind it: the parts it stands behind, a note, or nothing. */
+type Behind = readonly AgentPagePart[] | NonNullable<SettingsMapEntry["note"]> | "now";
+
+/** A condition that only says what is on its way or failed: the row is there once it is read. */
+const LOADING = /\.(data|isLoading|loading|isError|isPending|ready|facts)$|^(not )?(loading|failed)$/;
+
+/**
+ * The conditions an agent's page draws its rows behind, as its source writes them after its component's name (`not`: it
+ * must be false), or alone where any component's says the same. A person's rights and what opens each dialog are parts
+ * of `AGENT_PAGE`; the rest never keeps a row away for good: `chosen` waits for a choice made beside it, `filled` for
+ * something to list, `app` is in the row of an app, a mailbox or a database the agent uses, and `now` says nothing (a
+ * dialog that is open, one of two looks of the same row). One that isn't here, nor asks `AGENT_PAGE`, fails the test.
+ */
+const BEHIND: Record<string, Behind> = {
+  "ownsOrManages(viewer)": ["decides"],
+  'viewer === "admin"': ["manages"],
+  'can(org, "administrator")': ["administers"],
+  "managesAgent(agent)": ["manages"],
+  "isRightHand(agent)": ["rightHand"],
+  "agent.email": ["email"],
+  "not solo": ["others"],
+  usesApi: ["usesApi"],
+  callsPeople: ["callsPeople"],
+  "calls?.available": ["calls"],
+  "Boolean(calls?.available)": ["calls"],
+  'can(org, "manage_agents")': ["managesAgents"],
+  'can(org, "configure")': ["configures"],
+  "addsConnectors(org)": ["addsApps"],
+  'not canDo(org, "manage_connectors")': ["asksForApps"],
+  // Setting every app at once is only for who manages it, who adds them too.
+  "AppsCard changesAll || (adds && headAdds)": ["givesApps"],
+  // Who may connect apps but not add one to the agent has it only while the workspace has none: never promised.
+  "NoConnectors admin": ["givesApps"],
+  "AppsCard nothingConnected": "filled",
+  "RightHandComputerRow not view.forbidden": ["rightHandComputer"],
+  "BrainRows not line.noAi && line.held": ["thinks"],
+  "BrainRows not line.noAi": ["ai"],
+  'WorkDialogs open === "brain"': ["decides", "ai"],
+  'WorkDialogs not open === "brain"': "now",
+  'WorkDialogs open === "computer"': ["picksComputer"],
+  'WorkDialogs not open === "computer"': "now",
+  'WorkDialogs open === "browser"': ["decides"],
+  "MergeReposBlock not list.length === 0 && !editable": ["manages"],
+  'TeamWeekSchedule period === "week"': ["administers"],
+  "AddApp not free.length === 0 && !store": "filled",
+  "AlwaysApprove not shown.length === 0 && !fails": "filled",
+  "KeptRunningRow not kept.holds.length === 0": "filled",
+  "MemoryTab rules.length > 0": "filled",
+  "NotebookCard not pages.length === 0": "filled",
+  'ServerBlock server.type === "stdio"': "filled",
+  "ServerList options.length > 0": "filled",
+  "UsageRow shown.plan": "filled",
+  "UsageRow not shown.plan": "now",
+  "UsageRow shown.budget": "filled",
+  "UsageTab data.current": "filled",
+  "Now current": "filled",
+  "UsageTab data.sources.length > 0": "filled",
+  "WithWho mine.length > 0": "filled",
+  "AppsCard opened": "app",
+  "AppsCard openedBox": "app",
+  "AppsCard openedDatabase": "app",
+  'AppDialog r.connector === "github"': "app",
+  'AppDialog level !== "none"': "app",
+  "AgentEmailDialog signature": "chosen",
+  "AgentEmailDialog used": "chosen",
+  'AgentEmailDialog shown.writers === "list"': "chosen",
+  "AiChoiceFields showEffort": "chosen",
+  "AiChoiceFields showSpeed": "chosen",
+  "AudienceChoice offersConsultable(value, onPlan)": "chosen",
+  "BrainChoiceRows pick.choices.length > 1": "chosen",
+  "BrainChoiceRows pick.speed": "chosen",
+  "BrainFlow m.accountPinned !== undefined": "chosen",
+  "BrakesCard b.project": "chosen",
+  "BrowserForm on": "chosen",
+  "BrowserForm withProfiles": "chosen",
+  "CodingDialog app": "chosen",
+  "CodingDialog editor.connected": "chosen",
+  "CodingDialog not editor.options.length === 0": "chosen",
+  "CodingDialog example": "chosen",
+  "CodingSettings app": "chosen",
+  "CodingSettings saved": "chosen",
+  "CodingSettings startsDm(org, agent)": "chosen",
+  "DatabaseDialog on": "chosen",
+  "DatabaseRulesPanel some": "chosen",
+  "DatabaseRulesPanel whole": "chosen",
+  "MailboxDialog on": "chosen",
+  'MailboxDialog draft.level === "write" || draft.canDelete || Boolean(saved?.canDelete)': "chosen",
+  "OwnRows on": "chosen",
+  "RightHandCard view.enabled": "chosen",
+  "RightHandCard not view.pausedAt": "chosen",
+  "UseOnAgentsDialog autonomy": "chosen",
+  "AgentEmailDialog shown": "now",
+  "AgentEmailDialog not settings.isError && !s": "now",
+  "AiChoiceDialog open": "now",
+  "AiChoiceFields not !showAccount && !showModel && !showEffort && !showSpeed": "now",
+  "AiChoiceFields showAccount": "now",
+  "AiChoiceFields showModel": "now",
+  "AiChoiceFields showModel || showEffort": "now",
+  "AppsCard empty": "now",
+  "AppsCard headAdds": "now",
+  "AppsCard not nothingConnected": "now",
+  'AppsCard not overview && accessState === "unavailable"': "now",
+  "BrainChoiceRows pick.models.length > 0": "now",
+  "AsksRow not managesAgent(agent)": "now",
+  "BrainDialog not asked": "now",
+  "BrainDialog rest": "now",
+  "BrainDialog not rest": "now",
+  "BrainFlow copyFrom": "now",
+  "BrainFlow copying": "now",
+  'BrainFlow not screen === "signin" && adding && acc && view.computer': "now",
+  "BrainFlow not empty": "now",
+  'BrainFlow screen === "glance"': "now",
+  'BrainFlow not screen === "glance"': "now",
+  "BudgetEditor draft.budget !== undefined": "now",
+  "BudgetEditor saved.budget !== undefined": "now",
+  "BuiltinsRow not builtins.length === 0": "now",
+  "CameraCard shown": "now",
+  "CodingDialog not flow": "now",
+  "CodingSettings editing": "now",
+  "ComputerForm listed.length === 0": "now",
+  'ComputerForm none === "none"': "now",
+  'ComputerForm not listed.length === 0 && none === "none"': "now",
+  "EmailTab not openId": "now",
+  "MergeReposBlock picking": "now",
+  "OwnRows shows(id)": "now",
+  "OwnRows settings": "now",
+  "ReportsToField not !manages && !current": "now",
+  "ReportsToField not agent.id === lodiId": "now",
+  "ReportsToField agent": "now",
+  "ReposBlock r": "now",
+  "RightHandApprovalsCard view?.rightHand": "now",
+  "RightHandComputerRow none": "now",
+  "RightHandComputerRow not none": "now",
+  "RightHandComputerRow not !picker && !out": "now",
+  "RightHandMinePicker not !status && !header": "now",
+  "RightHandOwn prefs": "now",
+  "RightHandServersRow value": "now",
+  "SkillsCard mine.length === 0": "now",
+  "SkillsCard not learns.isError && learns.data === undefined": "now",
+  "ToolServersRow value": "now",
+  "ToolServersRow value.servers": "now",
+  'ToolServersRow not target?.kind !== "machine"': "now",
+};
+
 /** Buttons whose place is the sidebar, repeated where a list is empty. */
 const SIDEBAR_BUTTONS = new Set(["newChannel.title", "shell.createAgent"]);
 
@@ -154,6 +303,8 @@ const SIDEBAR_BUTTONS = new Set(["newChannel.title", "shell.createAgent"]);
  * app).
  */
 const SHARED: Record<string, string | null> = {
+  // A new agent's checklist: what it sets stands on the page too.
+  "components/AgentSetup.tsx": null,
   "components/ChartBlock.tsx": null,
   "components/CodeBlock.tsx": null,
   "components/ConnectFlow.tsx": null,
@@ -215,6 +366,8 @@ const ELSEWHERE: {
 ];
 
 const words = new Map(leaves(en).flatMap(([k, v]) => (typeof v === "string" ? [[k, v] as const] : [])));
+/** The phone's own, under `mobile.*`. */
+const phoneWords = new Map<string, unknown>(leaves(featureKeysEn).map(([k, v]) => [`mobile.${k}`, v]));
 const KEYS = new Set(words.keys());
 const keyOf = (literal: string) => (KEYS.has(literal) ? literal : null);
 /** Keys a template like `settings.sounds.group.${group}` can be. */
@@ -227,6 +380,33 @@ const keysLike = (template: string) => {
   );
   return [...KEYS].filter((k) => re.test(k)).sort();
 };
+
+const phoneFiles = new Map(
+  [...new Glob("**/*.{ts,tsx}").scanSync(PHONE)].map((f) => [join(PHONE, f), readFileSync(join(PHONE, f), "utf8")]),
+);
+const ON_PHONE = [...phoneFiles.values()].join();
+
+/**
+ * The English words on the phone's screens of the right hand: its settings and its rows on its page, with the
+ * components they draw. What another agent's screen draws by the same name isn't there.
+ */
+const RIGHT_HAND_ON_PHONE = (() => {
+  const out = new Set<unknown>();
+  const files = new Set([join(PHONE, "right-hand/SettingsScreen.tsx"), join(PHONE, "agents/page/RightHandRows.tsx")]);
+  // A set grows while it is walked: each file adds the ones whose components it draws.
+  for (const file of files) {
+    const src = phoneFiles.get(file);
+    if (src === undefined) throw new Error(`settings map: ${relative(ROOT, file)} is gone`);
+    for (const [, names = "", spec = ""] of src.matchAll(/^import \{([^}]*)\} from "(\.[^"]+)"/gm)) {
+      const drawn = names.split(",").some((n) => /^\s*[A-Z]/.test(n) && new RegExp(`<${n.trim()}\\b`).test(src));
+      const target = join(dirname(file), `${spec}.tsx`);
+      if (drawn && phoneFiles.has(target)) files.add(target);
+    }
+    for (const [, key, template] of src.matchAll(/"([\w.-]+)"|`([\w.]+\.\$\{[^`]*)`/g))
+      for (const k of template ? keysLike(template) : [key ?? ""]) out.add(words.get(k) ?? phoneWords.get(k));
+  }
+  return out;
+})();
 
 /** A web source's file from an import's specifier: the app's own (`@/`, relative) or the client package's. */
 function importedFile(from: string, spec: string): string | null {
@@ -495,6 +675,154 @@ function controlIn(body: string, from: number, to: number): string[] {
   return [];
 }
 
+/** `text` cut at an operator that stands outside every bracket and string. */
+function cut(text: string, op: "&&" | "||"): string[] {
+  const out: string[] = [];
+  let depth = 0;
+  let from = 0;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i] as string;
+    if ("({[".includes(c)) depth++;
+    else if (")}]".includes(c)) depth--;
+    else if (depth === 0 && text.startsWith(op, i)) {
+      out.push(text.slice(from, i));
+      from = i + 2;
+      i++;
+    }
+  }
+  return [...out, text.slice(from)].map((t) => t.trim());
+}
+
+/**
+ * The conditions the tag at `pos` of a component's `body` stands behind, each with whether it must be false: the early
+ * returns before it, and every `cond && (…)` and `cond ? (…) : (…)` around it.
+ */
+function conditionsAt(body: string, pos: number): { cond: string; not: boolean }[] {
+  // Each open bracket's own text, what closed within it kept as the place it stands: `‹from:to›`.
+  const open: { from: number; text: string }[] = [{ from: 0, text: "" }];
+  const add = (text: string) => {
+    (open.at(-1) as { text: string }).text += text;
+  };
+  for (let i = 0; i < pos; i++) {
+    const c = body[i] as string;
+    if (body.startsWith("//", i) || body.startsWith("/*", i)) {
+      const end = body[i + 1] === "/" ? body.indexOf("\n", i) : body.indexOf("*/", i) + 1;
+      i = end < i ? pos : end;
+    } else if (c === '"' || c === "'" || c === "`") {
+      let end = i + 1;
+      let depth = 0;
+      for (; end < body.length; end++) {
+        if (body[end] === "\\") end++;
+        else if (c === "`" && body.startsWith("${", end)) depth++;
+        else if (depth && body[end] === "}") depth--;
+        else if (body[end] === c && !depth) break;
+      }
+      add(`‹${i}:${end}›`);
+      i = end;
+    } else if ("({[".includes(c)) open.push({ from: i, text: "" });
+    else if (")}]".includes(c)) {
+      const { from } = open.pop() as { from: number };
+      add(`‹${from}:${i}›`);
+    } else add(c);
+  }
+  const source = (text: string): string => {
+    const whole = text.replace(/‹(\d+):(\d+)›/g, (_, a, b) => body.slice(Number(a), Number(b) + 1));
+    return whole.replace(/\s+/g, " ").trim();
+  };
+  const out: { cond: string; not: boolean }[] = [];
+  for (const { text } of open) {
+    for (const m of text.matchAll(/\bif (‹\d+:\d+›)\s+(return\b|‹(\d+):(\d+)›)/g)) {
+      const cond = source(m[1] as string);
+      const block = m[3] ? body.slice(Number(m[3]), Number(m[4])) : null;
+      if (block === null) out.push({ cond, not: text.includes(";", m.index) });
+      else if (/\breturn\b/.test(block)) out.push({ cond, not: true });
+    }
+    // The expression the tag is in, up to the first element that opens around it; one closed before it is a dot.
+    let own = (text.split(/;|\breturn\b|=>/).at(-1) as string)
+      .replace(/^\s*(?:export )?const \w+(?:: [\w<>[\] |]+)? = /, "")
+      .replace(/=‹\d+:\d+›/g, "");
+    for (let before = ""; before !== own; ) {
+      before = own;
+      own = own.replace(/<([\w.]+)[^<>]*\/>/g, "·").replace(/<([\w.]+)[^<>]*>[^<>]*<\/\1>/g, "·");
+    }
+    const parts = (own.split(/<[A-Za-z>]/)[0] as string).split(/\s([?:])\s/);
+    // `a ? x : b ? y : z`: a condition is behind when its own `:` came.
+    const pending: string[] = [];
+    for (let i = 1; i < parts.length; i += 2)
+      if (parts[i] === "?") pending.push(parts[i - 1] as string);
+      else if (pending.length) out.push({ cond: source(pending.pop() as string), not: true });
+    for (const cond of pending) out.push({ cond: source(cond), not: false });
+    const tail = (parts.at(-1) as string).match(/^([\s\S]*)&&\s*$/)?.[1];
+    if (tail) out.push({ cond: source(tail), not: false });
+  }
+  return out;
+}
+
+/** What a row of an agent's page stands behind so far, on the way down to it. */
+interface Way {
+  parts: AgentPagePart[];
+  note?: NonNullable<SettingsMapEntry["note"]>;
+  /** Conditions nobody named. */
+  unnamed: string[];
+}
+
+/**
+ * `way`, with what the tag at `pos` of `decl` stands behind too; null when the call that led here (`tag`) never shows
+ * it.
+ */
+function wayTo(decl: Decl, pos: number, tag: string, way: Way): Way | null {
+  const props = new Set(decl.body.match(/^[^(]*\(\{([^}]*)\}/)?.[1]?.match(/\w+/g));
+  const parts = [...way.parts];
+  const unnamed = [...way.unnamed];
+  let note = way.note;
+  let never = false;
+  const read = (given: string, not: boolean) => {
+    const text = given.trim();
+    const either = cut(text, "||");
+    const both = either.length > 1 ? [text] : cut(text, "&&");
+    const whole = either.length === 1 && both.length === 1;
+    const said = `${not ? "not " : ""}${text}`;
+    const asked = text.match(/^AGENT_PAGE\.(\w+)\.shows\(/)?.[1];
+    const field = text.match(/^can\("(\w+)"\)$/)?.[1] as Parameters<typeof canEdit>[1] | undefined;
+    const section = text.match(/^has\("(\w+)"\)$/)?.[1];
+    const told = BEHIND[`${decl.name} ${said}`] ?? BEHIND[said] ?? (LOADING.test(said) ? "now" : undefined);
+    const declared =
+      /^\w+$/.test(text) && decl.body.match(new RegExp(`\\bconst ${text}(?:: [^=]+)? =\\s([^;]+);`))?.[1];
+    if (closes(text)) read(text.slice(1, -1), not);
+    else if (either.length > 1 && not) for (const e of either) read(e, not);
+    else if (both.length > 1 && !not) for (const e of both) read(e, not);
+    else if (whole && text.startsWith("!")) read(text.slice(1), !not);
+    else if (whole && asked && !not && Object.hasOwn(AGENT_PAGE, asked)) parts.push(asked as AgentPagePart);
+    else if (field && !not)
+      parts.push(canEdit("editor", field) ? "edits" : canEdit("owner", field) ? "decides" : "manages");
+    else if (section && !not) {
+      if (section in SECTION_PARTS) parts.push(SECTION_PARTS[section as keyof typeof SECTION_PARTS]);
+    } else if (/^\w+$/.test(text) && props.has(text) && !attr(tag, text)) {
+      // A switch of the component's own that its caller sets by name (`<AppsCard overview />`) or leaves out.
+      if (new RegExp(`\\s${text}[\\s/>]`).test(tag) === not) never = true;
+    } else if (told) {
+      // Drawn only while the row it stands for loads or fails.
+      if (!not && /\.(isLoading|isPending|isError)$/.test(text)) never = true;
+      if (Array.isArray(told)) parts.push(...told);
+      else if (told !== "now") note ??= told as NonNullable<SettingsMapEntry["note"]>;
+    } else if (declared && declared.trim() !== text) read(declared.replace(/\s+/g, " "), not);
+    else unnamed.push(`${relative(WEB, decl.file)} ${decl.name} hides a row behind "${said}"`);
+  };
+  for (const { cond, not } of conditionsAt(decl.body, pos)) read(cond, not);
+  return never ? null : { parts: [...new Set(parts)], ...(note ? { note } : {}), unnamed };
+}
+
+/** Whether the bracket that opens `text` is the one that closes it. */
+function closes(text: string): boolean {
+  if (!text.startsWith("(")) return false;
+  let depth = 0;
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === "(") depth++;
+    else if (text[i] === ")" && --depth === 0) return i === text.length - 1;
+  }
+  return false;
+}
+
 interface Screen {
   screen: string;
   path: string[];
@@ -611,7 +939,7 @@ export function settingsMap(edit = (_file: string, src: string) => src): {
 } {
   load(edit);
   const screens = settingsScreens();
-  screens.set("right_hand", { screen: "right_hand", path: ["settings.section.right_hand"], page: "right_hand" });
+  screens.set("right_hand", { screen: "right_hand", path: ["agentPage.tabs.settings"], page: "right_hand" });
   screens.set("channel", { screen: "channel", path: ["shell.sidebarMenu.channelSettings"], page: "channel" });
   const agentTabs = roots(join(WEB, "pages/AgentPage.tsx"), "view");
   for (const tab of agentTabs.keys())
@@ -635,24 +963,33 @@ export function settingsMap(edit = (_file: string, src: string) => src): {
   const unread = new Set<string>();
   const listed = new Set<string>();
   const walked = new Set<string>();
-  const add = (e: SettingsMapEntry) => {
-    if (NOT_THERE.has(`${e.screen} ${e.title}`)) return;
+  const ways = new Map<string, Way[]>();
+  const add = (e: SettingsMapEntry, way: Way | null) => {
+    if (!way || NOT_THERE.has(`${e.screen} ${e.title}`)) return;
     // A button and the dialog it opens, of one name, are one place.
     const key = [e.screen, ...new Set([e.card, e.title])].filter(Boolean).join("|");
     const had = entries.get(key);
     if (!had) entries.set(key, e);
     // A card with one control, both of one name: the card's line says what may be chosen there.
     else if (had.card && !had.title && e.choices) entries.set(key, { ...had, choices: e.choices });
+    ways.set(key, [...(ways.get(key) ?? []), way]);
+    for (const cond of way.unnamed) unread.add(`${cond} (name it in AGENT_PAGE, or list it in BEHIND)`);
   };
   for (const [screenId, file, names, under] of starts) {
     const screen = screens.get(screenId);
     if (!screen) continue;
     const { screen: _s, ...where } = screen;
+    const agents = screenId.startsWith("agent:") || screenId === "right_hand";
     const seen = new Set<string>();
-    const walk = (ref: string, inherited: Heading | undefined, call = { tag: "", body: "" }) => {
+    const walk = (
+      ref: string,
+      inherited: Heading | undefined,
+      call = { tag: "", body: "" },
+      before: Way = { parts: [], unnamed: [] },
+    ) => {
       const decl = declAt(ref);
       const props = ["title", "label", "hint"].map((p) => attr(call.tag, p));
-      const visit = [ref, inherited?.key, ...props].join("|");
+      const visit = [ref, inherited?.key, ...props, JSON.stringify(before)].join("|");
       if (!decl || seen.has(visit)) return;
       seen.add(visit);
       walked.add(ref);
@@ -667,6 +1004,8 @@ export function settingsMap(edit = (_file: string, src: string) => src): {
       for (const m of decl.body.matchAll(/<([A-Z]\w*)\b/g)) {
         const name = m[1] as string;
         const heading = headingAt(decl.body, m.index, inherited);
+        // Only an agent's page hides rows by the agent: elsewhere a person's permissions say it (`may`).
+        const way = agents ? wayTo(decl, m.index, call.tag, before) : before;
         if (HEADINGS.test(m[0]) || name === "SettingRow") {
           const { end, selfClosing } = tagEnd(decl.body, m.index);
           const tag = decl.body.slice(m.index, end);
@@ -675,7 +1014,7 @@ export function settingsMap(edit = (_file: string, src: string) => src): {
             // A dialog that asks to confirm ("Delete it?") sets nothing.
             const asks = name === "Dialog" && own && words.get(own.key)?.endsWith("?");
             if (own && !asks && own.key !== inherited?.key)
-              add({ screen: screenId, ...pick(where), card: own.key, ...(own.hint ? { hint: own.hint } : {}) });
+              add({ screen: screenId, ...pick(where), card: own.key, ...(own.hint ? { hint: own.hint } : {}) }, way);
             continue;
           }
           const title = attr(tag, "title");
@@ -702,14 +1041,17 @@ export function settingsMap(edit = (_file: string, src: string) => src): {
             (k) => !rows.includes(k) && k !== hint,
           );
           for (const row of rows)
-            add({
-              screen: screenId,
-              ...pick(where),
-              ...(heading ? { card: heading.key } : {}),
-              title: row,
-              ...(hint ? { hint } : {}),
-              ...(choices.length ? { choices } : {}),
-            });
+            add(
+              {
+                screen: screenId,
+                ...pick(where),
+                ...(heading ? { card: heading.key } : {}),
+                title: row,
+                ...(hint ? { hint } : {}),
+                ...(choices.length ? { choices } : {}),
+              },
+              way,
+            );
           continue;
         }
         // The page's own way to add something ("Connect a device"): in its head, or with a plus.
@@ -719,7 +1061,7 @@ export function settingsMap(edit = (_file: string, src: string) => src): {
           if (!plus && !inside(decl.body, "SettingsHeadActions", m.index)) continue;
           const [title] = keysIn(decl.body.slice(end, closeOf(decl.body, "Button", end)));
           if (title && !SIDEBAR_BUTTONS.has(title) && !words.get(title)?.includes("{{"))
-            add({ screen: screenId, ...pick(where), ...(heading ? { card: heading.key } : {}), title });
+            add({ screen: screenId, ...pick(where), ...(heading ? { card: heading.key } : {}), title }, way);
           continue;
         }
         if (CONTROLS.test(name)) {
@@ -741,25 +1083,38 @@ export function settingsMap(edit = (_file: string, src: string) => src): {
           const choices = choicesIn(heldIn(tag) + decl.body.slice(end, close), decl).filter(
             (k) => k !== title && k !== hint,
           );
-          add({
-            screen: screenId,
-            ...pick(where),
-            ...(heading ? { card: heading.key } : {}),
-            title,
-            ...(hint ? { hint } : {}),
-            ...(choices.length ? { choices } : {}),
-          });
+          add(
+            {
+              screen: screenId,
+              ...pick(where),
+              ...(heading ? { card: heading.key } : {}),
+              title,
+              ...(hint ? { hint } : {}),
+              ...(choices.length ? { choices } : {}),
+            },
+            way,
+          );
           continue;
         }
         const next = refOf(decl.file, name);
-        if (next)
-          walk(next, heading, { tag: decl.body.slice(m.index, tagEnd(decl.body, m.index).end), body: decl.body });
+        if (next && way)
+          walk(next, heading, { tag: decl.body.slice(m.index, tagEnd(decl.body, m.index).end), body: decl.body }, way);
       }
     };
     for (const name of names) {
       const ref = refOf(file, name);
       if (ref) walk(ref, under);
     }
+  }
+  for (const [key, entry] of entries) {
+    const all = ways.get(key) ?? [];
+    // The way that asks for least says it: nothing, then only a note, else the parts of each.
+    const free = all.filter((w) => w.parts.length === 0);
+    const notes = free.length ? free : all;
+    const lists = [...new Map(all.map((w) => [w.parts.join(), w.parts])).values()];
+    if (!free.length)
+      entry.when = lists.filter((l) => !lists.some((o) => o.length < l.length && o.every((p) => l.includes(p))));
+    if (notes.every((w) => w.note)) entry.note = notes[0]?.note as NonNullable<SettingsMapEntry["note"]>;
   }
   // Every screen by its own name, first of its lines: "where is Billing" finds one whose page has no row to read.
   const all = [...screens.values()].flatMap(({ screen, ...where }) => [
@@ -784,6 +1139,13 @@ export function settingsMap(edit = (_file: string, src: string) => src): {
     for (const title of keys)
       if (files.get(join(WEB, file))?.src.includes(`"${title}"`)) all.push({ ...e, title });
       else unread.add(`${file} ${title} (in ELSEWHERE, no longer found)`);
+  // The phone draws the same rows by the same words, or has none.
+  for (const e of all) {
+    const name = e.title ?? e.card;
+    if (!name || !(e.screen === "right_hand" || e.screen.startsWith("agent:"))) continue;
+    if (e.screen === "right_hand" ? !RIGHT_HAND_ON_PHONE.has(words.get(name)) : !ON_PHONE.includes(`"${name}"`))
+      e.webOnly = true;
+  }
   // A listed row that's gone is listed for nothing.
   for (const id of DATA_ROWS) if (!listed.has(id)) unread.add(`${id} (in DATA_ROWS, no longer found)`);
   // A row on a screen the map never comes to: nobody would miss it from the map alone.
@@ -818,7 +1180,7 @@ if (import.meta.main) {
   const { entries, unread } = settingsMap();
   if (unread.length) {
     console.error(
-      `Settings rows whose title isn't t("…"): give each a key, or list it in DATA_ROWS.\n${unread.join("\n")}`,
+      `Settings rows the map can't read: title each with t("…") or list it in DATA_ROWS, and name what hides it.\n${unread.join("\n")}`,
     );
     process.exit(1);
   }

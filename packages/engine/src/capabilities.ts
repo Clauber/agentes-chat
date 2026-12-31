@@ -17,6 +17,7 @@ import {
 } from "./tools/directory";
 import { isSensitive } from "./tools/gateway";
 import type { ToolDefinition } from "./tools/types";
+import { quotedName } from "./untrusted";
 
 /** How tool groups are named in the prompt, by the scope's prefix (`drive:write` → `drive`). */
 const GROUPS: Record<string, string> = {
@@ -126,7 +127,7 @@ export function describeCapabilities(
     for (const t of [...tools].sort((a, b) => a.name.localeCompare(b.name))) {
       if (t.connectionId) {
         const entry = connectors.get(t.connectionId) ?? {
-          label: t.connectorLabel ?? groupOf(t),
+          label: t.connectorLabel ? quotedName(t.connectorLabel) : groupOf(t),
           names: [],
           directory: null,
         };
@@ -292,7 +293,7 @@ export function describeCapabilities(
     lines.push(
       "Organization connectors you can't use yet (about you only, never another agent: another agent's apps are in read_agent):",
     );
-    for (const p of pending) lines.push(`- ${p.label}: ${p.reason}`);
+    for (const p of pending) lines.push(`- ${quotedName(p.label)}: ${p.reason}`);
     lines.push(
       "If someone asks for something from these connectors, say exactly what is missing and who can fix it. Never say the connector doesn't exist.",
     );

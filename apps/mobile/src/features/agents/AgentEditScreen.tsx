@@ -23,6 +23,7 @@ import {
   takenHandles,
 } from "@agenteschat/client/lib/new-agent";
 import { isRightHand } from "@agenteschat/client/lib/right-hand";
+import { modeKey } from "@agenteschat/client/lib/workspace-mode";
 import { useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, TextInput, View } from "react-native";
@@ -97,7 +98,7 @@ function EditForm({ id }: { id: string }) {
   const owns = useOwnsAgent();
   const owner = owns(agent);
   // The right hand's name and @ are read where their fields would be.
-  const fields = editableFields({ admin, editor: editsAgent(agent), owner, rightHand });
+  const fields = editableFields({ admin, editor: editsAgent(agent), owner, rightHand, writes: agent?.canWrite });
   const onPlan = engineOfBrain(agent?.brain?.kind) !== "agent";
   const { personal, others } = usePersonalView();
   const saved = useMemo<AgentDraft | null>(
@@ -175,7 +176,13 @@ function EditForm({ id }: { id: string }) {
           </Text>
         )}
       </GroupedList>
-      {!fields.has("instructions") ? <GroupedFooter>{t("mobile.agentEdit.adminsOnly")}</GroupedFooter> : null}
+      {!fields.has("instructions") ? (
+        <GroupedFooter>
+          {rightHand
+            ? t(modeKey(org, "agentPage.lock.rightHand"), { name: agent.name })
+            : t("mobile.agentEdit.adminsOnly")}
+        </GroupedFooter>
+      ) : null}
     </>
   );
 

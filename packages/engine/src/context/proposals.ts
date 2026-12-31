@@ -35,6 +35,7 @@ import { noteOnMessage, publishMessageActions, UNDO_WINDOW_MS } from "../agent-a
 import { type AgentDeletionDeps, deleteAgent } from "../agent-deletion";
 import { type Agent, getAgent, updateAgent } from "../agents";
 import {
+  administratorIds,
   agentEditorIds,
   agentKeeperIds,
   agentManagerIds,
@@ -62,7 +63,7 @@ import { openChangeSql } from "../open-requests";
 import { can, type Membership, requirePermission } from "../organizations";
 import { enqueue } from "../outbox";
 import { maySql } from "../permissions";
-import { isRightHand } from "../right-hand";
+import { isRightHand, isRightHandId } from "../right-hand";
 import { deliverNoticeToRun } from "../run-resume";
 import { userVisibleChannels } from "../search";
 import {
@@ -79,6 +80,7 @@ import {
   settingsRows,
   type WantedLine,
 } from "../settings-proposals";
+import { onRightHand } from "../skill-access";
 import { editedByAgents, pinBlobs, runsCode, skillFolderFiles, writeSkillBody, writeSkillChange } from "../skills";
 import { ALL_TOOLS, type ScopeGrant } from "../tools/scopes";
 import {
@@ -590,6 +592,20 @@ export async function personalSkillProposalIds(
   return out;
 }
 
+/**
+ * Whether a change is to what everyone's right hand obeys: its instructions, which skills it has, or the text of a team
+ * skill it has on. Only an administrator decides one (`writesAgent`).
+ */
+async function toRightHandText(db: Executor, p: Proposal) {
+  if (p.target === "skill") {
+    const id = proposalSkillId(p);
+    const found = id ? (await skillMetaMap(db, p.orgId, [p])).get(id) : undefined;
+    return !!id && !!found && onRightHand(db, { id, orgId: p.orgId, ownerUserId: found.ownerUserId });
+  }
+  const text = p.target === "agent_instructions" || (p.target === "agent_settings" && settingsGroup(p) === "editor");
+  return text && !!p.agentId && isRightHandId(db, p.orgId, p.agentId);
+}
+
 async function deciders(db: Database, p: Proposal) {
   if (p.target === "agent_settings") return settingsDeciders(db, p);
   if (p.target === "skill") {
@@ -597,6 +613,7 @@ async function deciders(db: Database, p: Proposal) {
     if (skill === "hidden") return [];
     if (skill) return p.skillPath && runsCode(p.skillPath) ? [] : [skill];
   }
+  if (await toRightHandText(db, p)) return administratorIds(db, p.orgId);
   if (p.target === "agent_instructions" && p.agentId) {
     const keepers = await agentKeeperIds(db, p.orgId, p.agentId);
     if (keepers.length > 0) return keepers;
@@ -705,6 +722,7 @@ async function mayDecide(db: Database, actorId: string, p: Proposal, known?: Mem
     if (skill === "hidden") return false;
     if (skill) return !(p.skillPath && runsCode(p.skillPath)) && actorId === skill;
   }
+  if (await toRightHandText(db, p)) return can(membership, "administrator");
   if (isAgentSetting(p)) {
     // A team skill: who manages the team's skills. An agent's role: who edits it; its access: who manages it, its
     // owner only taking access away (ADR 0085 addendum of 2026-11-17). With the agent gone, the workspace's key.
@@ -1974,7 +1992,9 @@ export async function proposeSettings(
  */
 export async function actingPerson(db: Database, p: Proposal): Promise<string | null> {
   const keepers = p.agentId ? await agentKeeperIds(db, p.orgId, p.agentId) : [];
-  const candidates = [p.requestedByUserId, ...keepers, ...(await deciders(db, p))];
+  // Nobody lends the right hand's text their name: only an administrator who asked for the change has it applied.
+  const others = (await toRightHandText(db, p)) ? [] : [...keepers, ...(await deciders(db, p))];
+  const candidates = [p.requestedByUserId, ...others];
   for (const id of new Set(candidates.filter((c): c is string => !!c)))
     if (await mayDecide(db, id, p, undefined, true).catch(() => false)) return id;
   return null;

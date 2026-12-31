@@ -161,7 +161,7 @@ test("another agent reads what already waits on the person, only while something
   await drainOutbox(f.db, f.handlers);
   const system = systemOf("@ops second hello");
   expect(system).toContain("# Already waiting on this person");
-  expect(system).toContain('- Dev, here: "Qual ambiente?"');
+  expect(system).toContain('- "Dev", here: "Qual ambiente?"');
 });
 
 test("only the same thread's questions are quoted as here, even with older waits in the same channel", async () => {
@@ -189,7 +189,7 @@ test("only the same thread's questions are quoted as here, even with older waits
   await drainOutbox(f.db, f.handlers);
   const main = systemOf("@ops hello on main");
   expect(main).toContain("- 1 in other conversations");
-  expect(main).not.toContain('- Dev, here: "Qual ambiente?"');
+  expect(main).not.toContain('- "Dev", here: "Qual ambiente?"');
   for (let i = 0; i < 10; i++)
     await f.db.insert(schema.notifications).values({
       orgId: f.org.id,
@@ -206,7 +206,7 @@ test("only the same thread's questions are quoted as here, even with older waits
   await postPersonMessage(deps(), f.owner.id, f.org.id, f.general.id, { body: "@ops hello inside", threadId: root.id });
   await drainOutbox(f.db, f.handlers);
   const inside = systemOf("@ops hello inside");
-  expect(inside).toContain('- Dev, here: "Qual ambiente?"');
+  expect(inside).toContain('- "Dev", here: "Qual ambiente?"');
   expect(inside).toContain("8 or more in other conversations");
   expect(inside).not.toContain("Pendência 0?");
 });
@@ -220,7 +220,7 @@ test("what was asked in another conversation is counted, never quoted", () => {
     ],
     "here",
   );
-  expect(block).toContain('- Dev, here: "Qual ambiente?"');
+  expect(block).toContain('- "Dev", here: "Qual ambiente?"');
   expect(block).toContain("- 2 in other conversations");
   expect(block).not.toContain("cofre");
   expect(waitingOnPersonBlock([], "here")).toBeNull();

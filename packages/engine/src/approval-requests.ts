@@ -11,6 +11,7 @@ import { maySql } from "./permissions";
 import { personBehindCall, routineCreatorOfCall } from "./requester";
 import { actionHash } from "./tools/gateway";
 import type { ToolContext, ToolDefinition, ToolSource } from "./tools/types";
+import { quotedUntrusted } from "./untrusted";
 
 const { agents, approvals, organizationMemberRoles, organizationMembers, orgRoles } = schema;
 
@@ -292,7 +293,9 @@ export function createApprovalRequestToolSource(): ToolSource {
       const self = !!row?.decidedBy && row.decidedBy === row.approvers?.requestedBy;
       return {
         content: `Approved by ${name ?? "a person"}${self ? " (who asked for it, as an approver by role)" : ""}${
-          row?.reason ? `, with the note${stranger ? ` (${FOR_YOU_ALONE})` : ""}: ${row.reason}` : ""
+          row?.reason
+            ? `, with the note${stranger ? ` (${FOR_YOU_ALONE})` : ""}: ${quotedUntrusted(row.reason, 2000)}`
+            : ""
         }. Do exactly what was approved now: ${cutText(str(input.details), 2000)}`,
       };
     },

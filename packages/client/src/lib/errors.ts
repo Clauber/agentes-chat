@@ -150,6 +150,7 @@ const KNOWN = {
   "agent.right_hand_permanent": "errors.rightHand.permanent",
   "agent.right_hand_computer": "errors.rightHand.computer",
   "agent.right_hand_name": "errors.rightHand.name",
+  "agent.right_hand_text": "errors.rightHand.text",
   "agent.not_owner": "errors.agent.ownerOrAdmin",
   "usage_queue.cancel_forbidden": "errors.agent.ownerOrAdmin",
   "agent.details_hidden": "errors.agent.detailsHidden",

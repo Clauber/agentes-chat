@@ -12,6 +12,7 @@ import {
   ownMcpToolsLine,
 } from "@agenteschat/client/lib/computer";
 import { errorText } from "@agenteschat/client/lib/errors";
+import { AGENT_PAGE, toolServersOn } from "@agenteschat/i18n/agent-page";
 import {
   Button,
   CheckboxPill,
@@ -50,6 +51,8 @@ export function ToolServersRow({ agent }: { agent: Agent }) {
   const set = useSetAgentOwnMcp(org.id, agent.id);
   const value = pc.data?.ownMcp;
   const target = pc.data?.target;
+  const toolServers = toolServersOn(pc.data);
+  if (!AGENT_PAGE.toolServers.shows({ toolServers })) return null;
   if (!value || target?.kind !== "machine") return null;
   const machine = target.name;
   const title = t("agentPage.toolServers.title", { machine });
@@ -85,7 +88,7 @@ export function ToolServersRow({ agent }: { agent: Agent }) {
         closeLabel={t("common.close")}
       >
         <DialogBody>
-          {value.servers ? (
+          {AGENT_PAGE.eachToolServer.shows({ toolServers }) && value.servers && (
             <ServerList
               agent={agent}
               machine={machine}
@@ -94,7 +97,8 @@ export function ToolServersRow({ agent }: { agent: Agent }) {
               failed={failed}
               set={set}
             />
-          ) : (
+          )}
+          {AGENT_PAGE.everyToolServer.shows({ toolServers }) && (
             <SettingRow
               title={t("agentPage.computer.ownMcp.title")}
               htmlFor={`own-mcp-${agent.id}`}

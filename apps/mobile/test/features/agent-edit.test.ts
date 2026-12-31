@@ -106,6 +106,9 @@ describe("editing an agent", () => {
       "look",
       "consultable",
     ]);
+    // Who manages the right hand without being an administrator: everything but its instructions.
+    const hand = editableFields({ admin: true, owner: false, rightHand: true, writes: false });
+    expect([...hand].sort()).toEqual(["consultable", "look", "role"]);
     expect(editableFields({ admin: false, owner: false }).size).toBe(0);
     expect(editableFields({ admin: false, editor: false, owner: false }).size).toBe(0);
   });

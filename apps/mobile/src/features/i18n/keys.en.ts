@@ -3170,7 +3170,7 @@ export const featureKeysEn = {
       tooManyPeople: "Pick at most 500 people.",
       tooManyAgents: "Pick at most 200 agents.",
       sentence: {
-        none: "No agent uses it yet.",
+        none: "No agent is picked yet.",
         personalAll: "Your agents use it when you ask.",
         everyAgent: "All agents",
         /** {{agents}}: agent names as a list. The count is how many, for the verb. */

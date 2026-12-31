@@ -77,6 +77,7 @@ import { can, type Membership, requireActiveMembership, requireKey, requirePermi
 import { enqueue } from "./outbox";
 import { quietEnd, withMootRequest } from "./parked-asks";
 import { maySql, type RolePermission } from "./permissions";
+import type { RoutineBrief } from "./routine-brief";
 import { keysOfCall, RUN_CODE_TOOL, routineOwnsActions } from "./routine-keys";
 import { ACTIVE_RUN_STATUSES } from "./run-inbox";
 import { needsYesForAddress } from "./send-file-tools";
@@ -87,6 +88,7 @@ import { AHEAD_GRACE_MS, type Approval, isSensitive, readsSqlOnly, routineCall, 
 import { canonicalJson } from "./tools/json-schema";
 import { REQUEST_PERMISSION_TOOL } from "./tools/permission";
 import { type ApprovalOrigin, type ApprovalsLevel, isOwnMail } from "./tools/run-policy";
+import { quotedName, quotedUntrusted } from "./untrusted";
 
 const {
   agentMailItems,
@@ -1189,8 +1191,8 @@ export async function namesOf(db: Executor, ids: string[]) {
 /** Who decided, as the run that asked reads it: "Bruno (covering Ana)" when they decided in someone's name. */
 export async function deciderName(db: Executor, byUserId: string, forUserId: string | null) {
   const [by = "a person", covered] = await Promise.all([
-    namesOf(db, [byUserId]).then((n) => n[0]),
-    forUserId ? namesOf(db, [forUserId]).then((n) => n[0]) : undefined,
+    namesOf(db, [byUserId]).then(([name]) => name && quotedName(name)),
+    forUserId ? namesOf(db, [forUserId]).then(([name]) => name && quotedName(name)) : undefined,
   ]);
   return covered ? `${by} (covering ${covered})` : by;
 }
@@ -2043,7 +2045,7 @@ export async function withdrawApproval(
         const mail = mailFed(await runAuthorityById(tx, canceled.orgId, canceled.runId));
         const text = mail
           ? "This request was withdrawn: it was not done and nobody waits on it. Whoever asked still needs an answer from you: say it won't be done, and give no reason."
-          : `You withdrew this request yourself${reason ? ` (${reason})` : ""}, in your newer turn here, which answers the person: it was not done and nobody waits on it. Go on without it only with work left to do; otherwise ${quietEnd(run)}.`;
+          : `You withdrew this request yourself${reason ? ` (${quotedUntrusted(reason, 300)})` : ""}, in your newer turn here, which answers the person: it was not done and nobody waits on it. Go on without it only with work left to do; otherwise ${quietEnd(run)}.`;
         await tx
           .update(agentRuns)
           .set({
@@ -2150,6 +2152,13 @@ export async function expireApprovals(deps: { db: Database; pubsub: PubSub }, no
   // The same minute's safety net for runs waiting their turn behind a request whose run ended (`approval-order.ts`).
   await resumeHeldRuns(deps.db, now).catch(() => 0);
   return expired.length;
+}
+
+/** What `schedule_action` prepared for a routine's run at its slot, which it does beside its instructions. */
+export function aheadOf(orgId: string, brief: Pick<RoutineBrief, "routineId" | "dueAt">) {
+  const slot = new Date(brief.dueAt);
+  if (!UUID.test(brief.routineId) || Number.isNaN(slot.getTime())) return sql`false`;
+  return and(eq(approvals.orgId, orgId), eq(approvals.routineId, brief.routineId), eq(approvals.runAt, slot));
 }
 
 /**

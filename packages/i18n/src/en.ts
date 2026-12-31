@@ -3966,6 +3966,19 @@ export const en = {
       groupWorkspace: "For the whole workspace",
       groupAdmins: "admins only",
     },
+    /** The tool servers of the viewer's own right hand, a row in "Just for you" (its title: `agentPage.toolServers.title`). */
+    servers: {
+      hint: "Your conversation with {{name}} uses the tool servers of the agents that answer you, with the same keys and limits. Turn one off for yourself, or turn on one of your own computer's.",
+      /** Under a server: the agent it comes from. */
+      from: "From {{agent}}",
+      /** Under a server no agent uses, on the computer the viewer connected. */
+      own: "On your computer",
+      /** Under one that is on and doesn't start with the conversation: why, and what makes it start. */
+      waits: {
+        room: "Doesn't start now: the others already fill the conversation. Turn some off to make room.",
+        key: "Doesn't start: the key it needs isn't open to you. Ask whoever manages the Vault.",
+      },
+    },
     /** Its "Computador" row: the computer is the viewer's own seat (ADR 0175). */
     computerYours: "Your own place on the workspace's computer. Only you can watch or control it.",
     sharedName: "{{name}} (shared)",
@@ -6784,11 +6797,13 @@ export const en = {
       title: "Which agents can use it",
       textPersonal: "They use it only when you ask them.",
       textTeam: "They use it when someone who can see it asks.",
+      /** After either of the two above: the right hand works for whoever talks to it. {{name}}: the right hand's. */
+      rightHand: "{{name}} uses what you can use when you ask in your own conversation, picked here or not.",
       all: "All agents",
       allDetail: "Also the ones added later",
     },
     summary: {
-      noAgents: "No agent can use it yet.",
+      noAgents: "No agent is picked yet.",
       allAgents: "Every agent",
       /** One item of the list of people in vault.summary.people. */
       inRole: "someone in {{role}}",
@@ -8828,6 +8843,9 @@ export const en = {
       adminsPersonal: "Only the people who run this space change this",
       adminsAndOwner: "Admins and {{name}} change this",
       adminsAndOwnerPersonal: "{{name}} and the people who run this space change this",
+      /** On the right hand's instructions and skills, for who manages agents but isn't an admin. {{name}}: the right hand's. */
+      rightHand: "Only admins change this, because {{name}} follows it with everyone",
+      rightHandPersonal: "Only the people who run this space change this, because {{name}} follows it with everyone",
     },
     readOnly: {
       member: "You see how {{name}} works. Only admins edit.",
@@ -21263,6 +21281,8 @@ export const en = {
       computer: "Each person picks where their own right hand works, under Computer on the agent's page.",
       /** `agent.right_hand_name`: renaming the right hand or changing its @ (ADR 0137, addendum of 2026-12-21). */
       name: "The right hand keeps the same name and @, so everyone reaches them the same way in the app and in linked chats.",
+      /** `agent.right_hand_text`: writing the right hand's instructions or team skills without being an admin (ADR 0137). */
+      text: "Only admins change the right hand's instructions and the team skills it uses, because it follows them with everyone.",
       /** `action_card.update_app`: a card this app shows without saying all it changes. */
       updateApp: "This app is too old to apply this card. Update it, or make the change in Settings.",
       /** `action_card.nobody_new`: an invite card whose addresses all belong to members or hold an invitation. */

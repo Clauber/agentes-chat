@@ -138,7 +138,7 @@ describe("ask_user", () => {
     await drainOutbox(f.db, f.handlers);
     const told = lastText(f.provider.calls.at(-1)?.request as ModelRequest);
     expect(told).toContain("The person answered: staging");
-    expect(told).toContain("Decided by Bia Teste. Your reply is for Bia Teste");
+    expect(told).toContain('Decided by \\"Bia Teste\\". Your reply is for \\"Bia Teste\\"');
   });
 
   test("a canceled run closes its question's card, so no one is offered an answer that can't arrive", async () => {

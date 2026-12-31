@@ -106,9 +106,12 @@ const SkillAccess = z
 const SkillViewer = z
   .object({
     level: SkillLevel,
-    manages: z.boolean().openapi({ description: "Sets its levels, passes it on, deletes it." }),
+    manages: z.boolean().openapi({ description: "Sets its levels and passes it on." }),
     answers: z.boolean().openapi({
       description: "Their own change is live at once, and what waits is theirs to decide (each change's `mayDecide`).",
+    }),
+    deletes: z.boolean().optional().openapi({
+      description: "False: only administrators delete it, since the right hand has it on. Absent: who manages it does.",
     }),
   })
   .openapi("SkillViewer");

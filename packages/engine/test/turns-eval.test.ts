@@ -160,8 +160,9 @@ const size = (r: ModelRequest) =>
  * being repeated and long skills read page by page add about 360 (about 58,700 on the Cloud); where the sidebar
  * lists agents by department (`PRODUCT_TOUR`) adds 93, and where roles, the Vault, the language and the theme are adds
  * about 50; `read_conversation` in hand, where every prompt sends the agent, a plain order done at once and never read
- * back, and a date already past being said add about 950 (59,846 on the Cloud); the ceiling leaves a little room above
- * them.
+ * back, and a date already past being said add about 950 (59,846 on the Cloud); names, roles and
+ * titles in quotes, with the line that says they are data (ADR 0117), bring it to 59,986 on the Cloud; the ceiling
+ * leaves a little room above them.
  */
 const OI_CEILING_CHARS = 60_000;
 

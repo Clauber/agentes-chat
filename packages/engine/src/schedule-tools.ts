@@ -23,6 +23,7 @@ import { place } from "./places";
 import { relayedRefusal, relayedRequest } from "./requester";
 import { isRightHand } from "./right-hand";
 import { readLodiPrefs } from "./right-hand-prefs";
+import { rightHandReach } from "./right-hand-reach";
 import { ROUTINE_REPORT, routineReportOf } from "./routine-brief";
 import { HOOK_METHODS, routineHookKeys } from "./routine-hooks";
 import { vaultAction, vaultKeyOf } from "./routine-keys";
@@ -47,6 +48,7 @@ import {
   type RoutineTrigger,
   type RoutineTriggerInput,
   type RoutineView,
+  requireRoutineEditor,
   routinesOpenTo,
   routineTimezone,
   scheduleInZone,
@@ -84,6 +86,12 @@ async function requesterOf(ctx: ToolContext) {
   const authority = await authorityOfCall(ctx);
   return authority.kind === "person" ? authority.personId : null;
 }
+
+/**
+ * Whether what this run writes in a routine is its person's own words (`routines.own_words`): only the right hand's,
+ * on what they asked themselves. Else a message passed on could ask for later what it may not have now.
+ */
+const inOwnWords = async (ctx: ToolContext) => (await rightHandReach(ctx.db, ctx))?.full === true;
 
 /**
  * This conversation: the thread in a channel, or the DM itself (flat). A run
@@ -901,6 +909,7 @@ export function createScheduleToolSource(
             forUserId,
             askAgent: input.ask_agent === true,
             toldThere: there.wish,
+            ownWords: await inOwnWords(ctx),
           });
           return {
             content: `Scheduled reminder ${r.id} for ${when.description}. Confirm it to the person with that day, date, time and time zone, in their language; call it a reminder and say it shows in the calendar.${there.note}`,
@@ -1009,6 +1018,7 @@ export function createScheduleToolSource(
               report: routineReportOf(input.report),
               ownActions: ownActionsOf(input),
               toldThere: there.wish,
+              ownWords: await inOwnWords(ctx),
               ...(str(input.model)
                 ? {
                     model: await pickedModel(routineDeps(ctx), ctx.orgId, requester, str(input.model), {
@@ -1238,6 +1248,8 @@ export function createScheduleToolSource(
               ...(input.report !== undefined ? { report: routineReportOf(input.report) } : {}),
               ...(typeof input.active === "boolean" ? { active: input.active } : {}),
               ...(there.wish ? { toldThere: there.wish } : stopped ? { toldThere: false } : {}),
+              // One with anyone else's words in it stays so: a model may write some of them again.
+              ownWords: (await inOwnWords(ctx)) && "kept",
               ...(Array.isArray(input.own_actions) || Array.isArray(input.keys)
                 ? { ownActions: ownActionsOf(input, ownActions) }
                 : {}),
@@ -1513,6 +1525,8 @@ export function createScheduleToolSource(
           if (routineId) {
             const own = await ownRoutine(ctx, routineId);
             if (!own.row) return { content: own.error, isError: true };
+            // Its run does what is prepared for it with its creator's reach: who may not change it adds nothing to it.
+            await requireRoutineEditor(ctx.db, requester, ctx.orgId, own.row);
             const target = own.row.target as RoutineTarget;
             if (target.type === "conversation" && target.reminder) {
               return { content: `Routine ${routineId} doesn't run you (a reminder).`, isError: true };
@@ -1547,6 +1561,7 @@ export function createScheduleToolSource(
                 description: when.description,
                 message: str(input.title),
                 askAgent: true,
+                ownWords: await inOwnWords(ctx),
                 // No card holds how it went: its run always tells, a failure too.
                 ...(unasked ? { report: "always" as const } : {}),
               });

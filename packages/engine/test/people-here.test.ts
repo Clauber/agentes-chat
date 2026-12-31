@@ -65,14 +65,14 @@ test("# People here: the workspace's people by name and handle, nobody blocked o
   // Débora's own DM with the agent is hers: no one reading another run learns it is there.
   for (const knower of [f.owner.id, bruno.id, null]) {
     expect(peoplePrompt(await peopleHere(f.db, f.org.id, f.agent.id, knower))).toStartWith(
-      "# People here\nPeople in this workspace: ana (@ana), Bruno Reis (@bruno), Débora Souza (@debora).\n",
+      '# People here\nPeople in this workspace: "ana" (@ana), "Bruno Reis" (@bruno), "Débora Souza" (@debora).\n',
     );
   }
   // The agent DMed her for ana: ana sees it, first; Bruno and a run nobody reads alone don't.
   await sentFor(f.owner.id, debora.id);
   const text = peoplePrompt(await peopleHere(f.db, f.org.id, f.agent.id, f.owner.id));
   expect(text).toStartWith(
-    `# People here\nPeople in this workspace: Débora Souza (@debora; your DM, last written for this person ${today()}), ana (@ana), Bruno Reis (@bruno).\n`,
+    `# People here\nPeople in this workspace: "Débora Souza" (@debora; your DM, last written for this person ${today()}), "ana" (@ana), "Bruno Reis" (@bruno).\n`,
   );
   expect(text).toContain("Ask who only when more than one fits.");
   expect(text).not.toContain("Caio");
@@ -101,7 +101,7 @@ test("# People here past the cap: how many, the reader's DMs kept in, and send_d
   expect(people).toHaveLength(PEOPLE_IN_PROMPT);
   const text = peoplePrompt(people);
   expect(text).toContain(
-    `${PEOPLE_IN_PROMPT} of the ${PEOPLE_IN_PROMPT + 7} people in this workspace: Débora Souza (@debora; your DM`,
+    `${PEOPLE_IN_PROMPT} of the ${PEOPLE_IN_PROMPT + 7} people in this workspace: "Débora Souza" (@debora; your DM`,
   );
   expect(text).toContain("`send_dm` finds anyone else by name.");
   expect(text).not.toContain("Person 19");

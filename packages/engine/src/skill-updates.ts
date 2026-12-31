@@ -5,7 +5,7 @@ import { dailySlot } from "./format";
 import { notifySkillUpdate, resolveSkillWaiting } from "./notification-producers";
 import { requirePermission } from "./organizations";
 import { enqueueBatch } from "./outbox";
-import { answersForSkill, decidesForSkill } from "./skill-access";
+import { answersForSkill, decidesForSkill, waitsForAdmins } from "./skill-access";
 import { changeUndone } from "./skill-changes";
 import {
   githubFor,
@@ -145,7 +145,8 @@ export async function updateSkillFromSource(
   const edited = s.editedSinceSource;
   // Read by who only manages agents, it is for the person responsible to take (ADR 0348). The daily one is a choice
   // already made for this link, whoever's right it reads with.
-  const asks = !options.daily && !answersForSkill(s, actorId, membership);
+  const asks =
+    (!options.daily && !answersForSkill(s, actorId, membership)) || (await waitsForAdmins(deps.db, s, membership));
   if ((scripts.length > 0 || edited || asks) && options.approved !== hash) {
     const fresh = s.pendingUpdate?.hash !== hash;
     const pendingUpdate: SkillPendingUpdate = {

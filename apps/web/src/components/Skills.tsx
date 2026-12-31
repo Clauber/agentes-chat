@@ -11,6 +11,7 @@ import {
 } from "@agenteschat/client/lib/files";
 import { formatPercent } from "@agenteschat/client/lib/format";
 import { can } from "@agenteschat/client/lib/permissions";
+import { teamSkillsLocked } from "@agenteschat/client/lib/right-hand";
 import {
   githubRepoLink,
   githubSkillLink,
@@ -236,7 +237,8 @@ export function InstallSkillDialog({
   const connections = useConnections(org.id, open && connected);
   const dir = useDirectory(org.id);
   // Only a live agent the server would turn it on for: not one archived or gone since its card.
-  const forName = forAgentId ? dir.agentById.get(forAgentId)?.name : undefined;
+  const cardAgent = forAgentId ? dir.agentById.get(forAgentId) : undefined;
+  const forName = personal || !teamSkillsLocked(cardAgent) ? cardAgent?.name : undefined;
   /** "Fica ligada para Ada": on by default, shown (and sent) only while the link is the card's own. */
   const [turnOn, setTurnOn] = useState(true);
   /** A .zip on its way: the share of it sent, from the moment it's read for sending until the server answers. */

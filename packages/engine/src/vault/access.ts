@@ -11,7 +11,9 @@
  *
  * Agents: the person behind the run (the one who asked, else a routine's creator, else nobody), counted only while
  * an active member; for the team's right hand, only in that person's own DM with it.
- * - Every item: the agent is one it is shared with (`allAgents`, or in `agentIds`).
+ * - Every item: the agent is one it is shared with (`allAgents`, or in `agentIds`). The right hand doing what its
+ *   person asked it themselves needs no such pick (`rightHandReach`): their own items, and the team's in whose
+ *   audience they are, those narrowed to some agents only when they manage credentials.
  * - Personal: that person is its owner.
  * - Team: that person is in its audience, or nobody is behind the run and it is shared with everyone.
  */
@@ -20,7 +22,7 @@ import { actsForNobody, runAuthorityById, UUID } from "../authority";
 import { ValidationError } from "../errors";
 import { can, getMembership } from "../organizations";
 import { routineCreatorOf } from "../requester";
-import { rightHandAwayRun } from "../right-hand";
+import { rightHandReach } from "../right-hand-reach";
 import { toolPolicy } from "../tools/run-policy";
 import { VAULT_LIMITS, type VaultAccess, type VaultRun, type VaultScope } from "./service";
 
@@ -100,6 +102,8 @@ export interface VaultRunPerson {
   manages: boolean;
   /** The routine behind the run, if a routine is (its own run, or one its report or work woke). */
   routineId: string | null;
+  /** The right hand doing what this person asked it themselves: what they may use is its to use (`RightHandReach.full`). */
+  asThem?: boolean;
   /** `request_secret` is this run's to use: a refusal never points the agent at a card its run can't open. */
   mayAsk: boolean;
   /** Who asked, when only a right hand answering them away from their DM made the run nobody's (ADR 0137). */
@@ -120,13 +124,15 @@ export async function vaultPersonOfRun(db: Executor, run: VaultRun): Promise<Vau
   if (!candidate) return nobody;
   // One right hand answers everyone, and others read its reply in a channel: a person's own things and the team
   // items of their audience only in their own DM with it (ADR 0137).
-  if (await rightHandAwayRun(db, run)) return authority.personId ? { ...nobody, awayFrom: authority.personId } : nobody;
+  const reach = await rightHandReach(db, run, authority);
+  if (reach && !reach.alone) return authority.personId ? { ...nobody, awayFrom: authority.personId } : nobody;
   const membership = await getMembership(db, candidate, run.orgId);
   if (!membership) return nobody;
   return {
     personId: candidate,
     roleIds: membership.roleIds,
     manages: can(membership, "manage_credentials"),
+    ...(reach?.full ? { asThem: true } : {}),
     routineId,
     mayAsk,
   };
@@ -145,10 +151,12 @@ export const sharedWithAgent = (columns: AccessColumns, agentId: string) =>
 export function runAccess(
   ownerUserId: string | null,
   columns: AccessColumns,
-  person: Pick<VaultRunPerson, "personId" | "roleIds" | "manages">,
+  person: Pick<VaultRunPerson, "personId" | "roleIds" | "manages" | "asThem">,
   agentId: string,
 ): "use" | "not_shared" | "hidden" {
-  const agentOk = sharedWithAgent(columns, agentId);
+  // A team item narrowed to some agents is not every member's to use: they may only see its name.
+  const theirs = ownerUserId !== null || person.manages || columns.agentIds.length === 0;
+  const agentOk = sharedWithAgent(columns, agentId) || (person.asThem === true && theirs);
   if (ownerUserId) {
     if (person.personId !== ownerUserId) return "hidden";
     return agentOk ? "use" : "not_shared";

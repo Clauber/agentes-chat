@@ -73,6 +73,14 @@ export function SkillMark({ skill, size = "lg" }: { skill: Pick<Skill, "icon">; 
   );
 }
 
+/** Why a skill of the right hand's isn't theirs to change (`rightHandLockText`). */
+export const RightHandLock = ({ text }: { text: string }) => (
+  <p className="muted ac-iconline">
+    <Icon name="lock" size={16} />
+    <span>{text}</span>
+  </p>
+);
+
 /** The faces of the agents that know a skill, the first few, each named on hover. */
 export function SkillFaces({
   ids,

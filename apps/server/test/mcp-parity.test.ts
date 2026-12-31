@@ -161,6 +161,7 @@ const COVERED: Record<string, string> = {
   "PATCH /machines/:machineId": "computers.rename",
   "POST /machines/:machineId/resume": "computers.resume",
   "PUT /me/right-hand-place": "computers.right_hand_place",
+  "PUT /me/right-hand-tool-servers": "computers.right_hand_tool_server",
   "PUT /sandbox-settings": "computers.sandbox_settings",
   "DELETE /agents/:agentId/holds/:holdId": "computers.stop_hold",
   "DELETE /machines/:machineId/cli-install": "computers.stop_install",

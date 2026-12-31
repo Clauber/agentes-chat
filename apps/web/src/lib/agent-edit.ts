@@ -106,10 +106,13 @@ export const OWNER_EDITS: ReadonlySet<Field> = new Set<Field>([
   "model",
   "key",
 ]);
-export const canEdit = (viewer: Viewer, field: Field) =>
-  viewer === "admin" ||
-  (viewer === "owner" && OWNER_EDITS.has(field)) ||
-  (viewer === "editor" && EDITOR_EDITS.has(field));
+/** What the agent obeys (the server's `canWrite`): the right hand's only administrators write, whoever else manages it. */
+const WRITTEN: ReadonlySet<Field> = new Set<Field>(["instructions", "skills"]);
+export const canEdit = (viewer: Viewer, field: Field, writes = true) =>
+  (writes || !WRITTEN.has(field)) &&
+  (viewer === "admin" ||
+    (viewer === "owner" && OWNER_EDITS.has(field)) ||
+    (viewer === "editor" && EDITOR_EDITS.has(field)));
 
 /**
  * The agent's owner or who manages it: who reads its runs and its private settings (who thinks, its computer, its

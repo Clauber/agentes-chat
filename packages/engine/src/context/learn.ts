@@ -19,6 +19,7 @@ import { askedFromOutside } from "../outsider";
 import { lineLocale, personBehindCall, typedPersonBehindCall } from "../requester";
 import { isRightHand } from "../right-hand";
 import { lodiPrefsOf } from "../right-hand-prefs";
+import { othersWordsBehind } from "../right-hand-reach";
 import { answerOnPlan } from "../router-plan";
 import { addRunStep } from "../runs";
 import type { ToolContext } from "../tools/types";
@@ -145,20 +146,22 @@ export const readsOutside = (c: RunCall) =>
  * How far what a run learns is trusted (ADR 0120): high only with a person behind it whose request they typed in our
  * apps (`typedPersonBehindCall`, ADR 0250: not one posted with a token or bridged in) and no outside content read so far (the web, a page, mail, a connected app, a computer brain's own fetches, a screen, or
  * a conversation relaying any of these: `runReadOutside`, ADR 0117). Everything else stays low: data, never shared,
- * never promoted.
+ * never promoted. `others`: somebody else's words are behind the run (`othersWordsBehind`: a message passed on, or
+ * anything that keeps the right hand from its person's reach), which count as read outside.
  */
 export async function learnTrust(
-  ctx: Pick<ToolContext, "orgId" | "runId" | "triggerMessageId"> & { db: Database },
+  ctx: Pick<ToolContext, "orgId" | "agentId" | "runId" | "triggerMessageId"> & { db: Database },
   conversation = true,
 ) {
   const readOutside = conversation ? runReadOutsideById : runItselfReadOutside;
-  const [person, calls, relayed] = await Promise.all([
+  const [person, others, calls, relayed] = await Promise.all([
     typedPersonBehindCall(ctx),
+    ctx.runId ? othersWordsBehind(ctx.db, ctx) : false,
     ctx.runId ? runCalls(ctx.db, { id: ctx.runId, orgId: ctx.orgId }) : Promise.resolve([] as RunCall[]),
     ctx.runId ? readOutside(ctx.db, ctx.orgId, ctx.runId) : Promise.resolve(false),
   ]);
-  const outside = relayed || calls.some(readsOutside);
-  return { trust: person && !outside ? ("high" as const) : ("low" as const), person, outside };
+  const outside = relayed || others || calls.some(readsOutside);
+  return { trust: person && !outside ? ("high" as const) : ("low" as const), person, outside, others };
 }
 
 /**
@@ -261,7 +264,7 @@ export async function ownWords(
  * not typed by them, someone else's words in the run) is no such promise.
  */
 export async function ownReadsBlockOwnWords(
-  ctx: Pick<ToolContext, "orgId" | "runId" | "triggerMessageId"> & { db: Database },
+  ctx: Pick<ToolContext, "orgId" | "agentId" | "runId" | "triggerMessageId"> & { db: Database },
 ): Promise<boolean> {
   if (!ctx.runId) return false;
   if ((await learnTrust(ctx, false)).outside) return true;

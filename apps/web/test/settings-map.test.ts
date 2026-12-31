@@ -65,6 +65,60 @@ describe("the settings map agents answer from (product_help)", () => {
     });
   });
 
+  describe("a row that hides itself on an agent's page", () => {
+    const withRow = (row: string) =>
+      settingsMap((file, src) =>
+        file === "pages/agent/BrakesCard.tsx" ? src.replace("{callsPeople && (", `${row}{callsPeople && (`) : src,
+      );
+    const row = '<SettingRow title={t("contextMenu.pin")} />';
+    const pin = ({ entries: now }: ReturnType<typeof settingsMap>) => now.find((e) => e.title === "contextMenu.pin");
+
+    test.each(["{agent.stars > 3 && (ROW)}", "{agent.stars > 3 ? (ROW) : null}", "{agent.stars > 3 ? null : (ROW)}"])(
+      "%s with no name for why fails",
+      (hidden) => {
+        expect(withRow(hidden.replace("ROW", row)).unread).toEqual([
+          expect.stringMatching(
+            /^pages\/agent\/BrakesCard\.tsx BrakesCard hides a row behind "(not )?agent\.stars > 3"/,
+          ),
+        ]);
+      },
+    );
+
+    test("behind a person's right too, however it is asked", () => {
+      for (const hidden of [`{!agent.stars.forbidden && (${row})}`, `{agent.stars.forbidden ? null : (${row})}`])
+        expect(withRow(hidden).unread).toEqual([expect.stringContaining('behind "not agent.stars.forbidden"')]);
+    });
+
+    test("the right hand's page on the phone is its own: another agent's screen there says nothing of it", () => {
+      const onPhone = (title: string) =>
+        entries.filter((e) => e.screen === "right_hand" && e.title === title).map((e) => !e.webOnly);
+      expect(onPhone("audience.consultable")).toEqual([false]);
+      expect(onPhone("rightHand.settings.own.digest")).toEqual([true]);
+      expect(onPhone("agentPage.work.brain.account")).toEqual([true]);
+    });
+
+    test("by an early return too, and by a named part it says which", () => {
+      const early = settingsMap((file, src) =>
+        file === "pages/agent/BrakesCard.tsx"
+          ? src.replace("  return (\n    <Card", "  if (!b.stars) return null;\n$&")
+          : src,
+      );
+      expect(early.unread).toEqual([expect.stringContaining('BrakesCard hides a row behind "b.stars"')]);
+      const named = withRow(`{AGENT_PAGE.email.shows({ email: true }) && (${row})}`);
+      expect(named.unread).toEqual([]);
+      expect(pin(named)?.when).toEqual([["email"]]);
+      expect(pin(withRow(row))).not.toHaveProperty("when");
+    });
+
+    test("a part its caller never draws is no place: the overview has no row for the tool servers", () => {
+      const places = entries.filter((e) => e.title === "agentPage.toolServers.title");
+      expect(places.map((e) => [e.screen, e.when])).toEqual([
+        ["right_hand", [["rightHandServers"]]],
+        ["agent:access", [["decides", "toolServers"]]],
+      ]);
+    });
+  });
+
   test("holds what stands beside the settings: conversation looks, who pauses every agent, a message's edit and delete", () => {
     const style = entries.find((e) => e.title === "settings.account.chat.styleChannels");
     expect(style?.choices).toEqual(

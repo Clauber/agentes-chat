@@ -325,8 +325,8 @@ export interface VaultItemForAgent {
   place: VaultPlace;
   /** Values a made password replaced, kept for `undo`. */
   earlier?: number;
-  /** A team's key a command doesn't get: the person's own of the same name goes first (`keyOrder`). */
-  behindOwn?: true;
+  /** A key a command doesn't get: the person's own or the team's of the same name goes first (`keyOrder`). */
+  behind?: VaultScope;
 }
 
 /**

@@ -484,7 +484,7 @@ test("a colleague is told that a person waits in a call, and has the line, only 
   await answers(stock);
   const [told] = requests.filter((r) => r.from === "colleague");
   expect(told?.tools).toContain("say_now");
-  expect(told?.system).toContain("is in a live voice call with Dev right now, waiting for this answer in silence.");
+  expect(told?.system).toContain('is in a live voice call with "Dev" right now, waiting for this answer in silence.');
   expect(told?.system).toContain("`say_now` is spoken in the call at once, to everyone there");
 
   requests = [];

@@ -7,6 +7,7 @@ import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishAgentsChanged } from "./events";
 import { requirePermission } from "./organizations";
 import { forgetTeam } from "./team";
+import { quotedLabel } from "./untrusted";
 
 const { agents } = schema;
 
@@ -155,7 +156,7 @@ export function linePrompt(
   const up = self.reportsToAgentId ? team.find((a) => a.id === self.reportsToAgentId) : undefined;
   const reports = team.filter((a) => a.reportsToAgentId === selfId);
   if (!up && reports.length === 0) return "";
-  const who = (a: { handle: string; role: string }) => `@${a.handle}${a.role ? ` (${a.role})` : ""}`;
+  const who = (a: { handle: string; role: string }) => `@${a.handle}${a.role ? ` (${quotedLabel(a.role)})` : ""}`;
   return [
     "# Your line",
     up

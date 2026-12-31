@@ -1,4 +1,5 @@
 import { useRoles, type VaultAccess, type VaultScope } from "@agenteschat/client";
+import { RIGHT_HAND_DEFAULT, rightHandOf } from "@agenteschat/client/lib/right-hand";
 import { bytesToBase64 } from "@agenteschat/client/lib/secret-box";
 import { type CertificateDraft, certificateFileProblem } from "@agenteschat/client/lib/vault";
 import { type ReactNode, type Ref, useMemo, useState } from "react";
@@ -287,7 +288,7 @@ export function AgentRows({
       <GroupedHeader
         hint={{
           name: t("common.about", { label: t("mobile.vault.agents.title") }),
-          text: scope === "personal" ? t("mobile.vault.agents.personalHelp") : t("mobile.vault.agents.teamHelp"),
+          text: `${scope === "personal" ? t("mobile.vault.agents.personalHelp") : t("mobile.vault.agents.teamHelp")} ${t("vault.agents.rightHand", { name: rightHandOf(agents)?.name ?? RIGHT_HAND_DEFAULT.name })}`,
         }}
       >
         {t("mobile.vault.agents.title")}

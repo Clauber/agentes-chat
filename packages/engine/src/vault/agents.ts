@@ -28,8 +28,10 @@ import { ConflictError, ValidationError } from "../errors";
 import { publishVaultChanged } from "../events";
 import { can, getMembership } from "../organizations";
 import { place as appPlace } from "../places";
+import { isRightHandId } from "../right-hand";
 import { inSharedSeat } from "../right-hand-seats";
 import { secretLabelOf } from "../secrets";
+import { grantedScopeKeys, isAllowed, toolAccess, VAULT_LIST_TOOL, VAULT_READ_SCOPE } from "../tools/scopes";
 import { isPersonalWorkspace } from "../workspace-mode";
 import {
   type ConnectionRow,
@@ -41,6 +43,7 @@ import {
   sharedWithAgent,
   type VaultRunPerson,
   vaultPersonOfRun,
+  viewerSees,
 } from "./access";
 import {
   assertKeyNameFree,
@@ -164,8 +167,12 @@ export async function listUsableVault(
 ): Promise<VaultItemForAgent[]> {
   const person = given ?? (await vaultPersonOfRun(deps.db, run));
   const state = await loadVault(deps.db, run.orgId);
-  let items = state.items.filter((item) => usable(item, connectionOf(state, item), person, run.agentId));
-  const ownNames = new Set(items.filter((item) => item.ownerUserId).map((item) => item.keyName));
+  const may = state.items.filter((item) => usable(item, connectionOf(state, item), person, run.agentId));
+  const lastFirst = [...may].sort(keyOrder(state, person.personId, run.agentId)).reverse();
+  const taken = new Map(lastFirst.map((item) => [item.keyName, item]));
+  // What was given to the agent first: a list cut short (`shown`) still has it.
+  const picked = givenTo(state, run.agentId);
+  let items = [...may.filter(picked), ...may.filter((item) => !picked(item))];
   if (filter.kind) items = items.filter((item) => item.kind === filter.kind);
   const site = filter.site?.trim();
   if (site) items = items.filter((item) => forSite(item, site));
@@ -196,8 +203,26 @@ export async function listUsableVault(
       inList.has(item.id) ? (contacts.get(item.id) ?? null) : null,
       placeOf(deps.sources, connectionOf(state, item)),
     ),
-    ...(item.keyName && !item.ownerUserId && ownNames.has(item.keyName) ? { behindOwn: true as const } : {}),
+    ...behind(item, taken.get(item.keyName)),
   }));
+}
+
+/** Whether a command that names this key gets another of its name, the person's own or the team's (`keyOrder`). */
+const behind = (item: ItemRow, taken: ItemRow | undefined): Pick<VaultItemForAgent, "behind"> =>
+  item.keyName && taken && !item.ownerUserId !== !taken.ownerUserId ? { behind: scopeOf(taken.ownerUserId) } : {};
+
+/** The names of the keys shared with an agent that `userId` sees in the app: what they may hand its tool servers. */
+export async function sharedKeyNames(db: Executor, orgId: string, agentId: string, userId: string): Promise<string[]> {
+  const membership = await getMembership(db, userId, orgId);
+  if (!membership) return [];
+  const viewer = { userId, roleIds: membership.roleIds, manages: can(membership, "manage_credentials") };
+  const state = await keysNamed(db, orgId, null, ["key"]);
+  const names = state.items.flatMap((item) => {
+    const columns = effectiveColumns(item, connectionOf(state, item));
+    const seen = viewerSees(item.ownerUserId, columns, viewer) && sharedWithAgent(columns, agentId);
+    return item.keyName && seen ? [item.keyName] : [];
+  });
+  return [...new Set(names)].sort();
 }
 
 /**
@@ -438,22 +463,41 @@ export async function releaseVaultLogin(
   return { item: agentView(item, null, placeOf(deps.sources, connection)), password, rule };
 }
 
-/** Prefers the person's own key over the team's, a built-in one over an external one, then the newest. */
-const keyOrder = (personId: string | null) => (a: ItemRow, b: ItemRow) => {
+/** Whether an item was given to the agent, not only its person's to use (`VaultRunPerson.asThem`). */
+const givenTo = (state: VaultState, agentId: string) => (item: ItemRow) =>
+  sharedWithAgent(effectiveColumns(item, connectionOf(state, item)), agentId);
+
+/**
+ * Which key of a name a command gets: one given to the agent over one it only reaches as its person, so a command never
+ * changes accounts by itself; then the person's own over the team's, a built-in one over an external one, the newest.
+ */
+const keyOrder = (state: VaultState, personId: string | null, agentId: string) => {
+  const given = givenTo(state, agentId);
   const rank = (item: ItemRow) =>
-    (item.ownerUserId && item.ownerUserId === personId ? 0 : 2) + (item.connectionId ? 1 : 0);
-  return rank(a) - rank(b) || b.updatedAt.getTime() - a.updatedAt.getTime();
+    (given(item) ? 0 : 4) + (item.ownerUserId && item.ownerUserId === personId ? 0 : 2) + (item.connectionId ? 1 : 0);
+  return (a: ItemRow, b: ItemRow) => rank(a) - rank(b) || b.updatedAt.getTime() - a.updatedAt.getTime();
 };
 
 /**
- * The workspace's keys (`kinds`) with these variable names and their connections: only those rows, never the whole
- * Vault (a command asks for a few names).
+ * The workspace's keys (`kinds`) with these variable names (null: any) and their connections: only those rows, never
+ * the whole Vault (a command asks for a few names).
  */
-async function keysNamed(db: Executor, orgId: string, names: string[], kinds: VaultItemKind[]): Promise<VaultState> {
+async function keysNamed(
+  db: Executor,
+  orgId: string,
+  names: string[] | null,
+  kinds: VaultItemKind[],
+): Promise<VaultState> {
   const items = await db
     .select()
     .from(vaultItems)
-    .where(and(eq(vaultItems.orgId, orgId), inArray(vaultItems.kind, kinds), inArray(vaultItems.keyName, names)));
+    .where(
+      and(
+        eq(vaultItems.orgId, orgId),
+        inArray(vaultItems.kind, kinds),
+        names ? inArray(vaultItems.keyName, names) : undefined,
+      ),
+    );
   const ids = [...new Set(items.flatMap((item) => (item.connectionId ? [item.connectionId] : [])))];
   const connections =
     ids.length === 0
@@ -475,17 +519,25 @@ export interface VaultReleasedKey {
   file?: CertificateType;
 }
 
-/** The items of a name this run may use, the one a command gets first (`keyOrder`), and whether its place takes one. */
+/**
+ * The items of a name this run may use, the one a command gets first (`keyOrder`), and whether its place takes one.
+ * `lender`: the agent whose program gets it, a tool server the right hand has through it. Then only the one that agent
+ * would use for the person itself: another key of theirs under the same name isn't that program's to have.
+ */
 function readyFor(
   state: VaultState,
   name: string,
   person: VaultRunPerson,
   agentId: string,
   place: VaultBrowserProfile | null,
+  lender: string | null = null,
 ) {
-  const ready = state.items
-    .filter((item) => item.keyName === name && usable(item, connectionOf(state, item), person, agentId))
-    .sort(keyOrder(person.personId));
+  const of = (who: VaultRunPerson, id: string) =>
+    state.items
+      .filter((item) => item.keyName === name && usable(item, connectionOf(state, item), who, id))
+      .sort(keyOrder(state, who.personId, id));
+  const [lent] = lender ? of({ ...person, asThem: false }, lender) : [];
+  const ready = of(person, agentId).filter((item) => !lender || item === lent);
   const fits = (item: ItemRow) => !place || !sharedPlaceRefusal(item, connectionOf(state, item), place);
   return { ready, fits };
 }
@@ -506,6 +558,53 @@ export async function certificatesAsked(db: Executor, run: VaultRun, names: stri
   });
 }
 
+/** A key a program was given: another of the same name is no leave to go on with this one. */
+export type GivenKey = Pick<VaultReleasedKey, "name" | "itemId">;
+
+/** Whether this run may use each of these keys now: what a program already holds is checked against (`readyFor`). */
+export async function runMayUseKeys(
+  db: Executor,
+  run: VaultRun,
+  keys: readonly GivenKey[],
+  lender: string | null,
+): Promise<boolean> {
+  if (keys.length === 0) return true;
+  const names = keys.map((k) => k.name);
+  const state = await keysNamed(db, run.orgId, names, ["key"]);
+  const person = await vaultPersonOfRun(db, run);
+  return keys.every((k) =>
+    readyFor(state, k.name, person, run.agentId, null, lender).ready.some((i) => i.id === k.itemId),
+  );
+}
+
+/**
+ * Of these key names, the ones `userId` can't use through `agentId` in a conversation of theirs alone with it: what
+ * `releaseVaultKeys` answers a run there (`lender` as in it), for a screen, where there is none.
+ */
+export async function keysOutOfReach(
+  db: Executor,
+  { orgId, agentId, userId }: { orgId: string; agentId: string; userId: string },
+  names: string[],
+  lender: string | null = null,
+): Promise<Set<string>> {
+  if (names.length === 0) return new Set();
+  const membership = await getMembership(db, userId, orgId);
+  const granted = await grantedScopeKeys(db, orgId, agentId);
+  if (!membership || !isAllowed(toolAccess(granted, { name: VAULT_LIST_TOOL, scope: VAULT_READ_SCOPE })))
+    return new Set(names);
+  const state = await keysNamed(db, orgId, names, ["key"]);
+  const person = {
+    personId: userId,
+    roleIds: membership.roleIds,
+    manages: can(membership, "manage_credentials"),
+    routineId: null,
+    mayAsk: false,
+    // All they may use is the right hand's there (`RightHandReach.full`).
+    asThem: await isRightHandId(db, orgId, agentId),
+  };
+  return new Set(names.filter((name) => readyFor(state, name, person, agentId, null, lender).ready.length === 0));
+}
+
 /**
  * The values of the keys a command asked for by variable name, each from a key this run may use. The use of each
  * is recorded by the caller once the command started (`recordVaultUse`, action `key`).
@@ -516,6 +615,7 @@ export async function certificatesAsked(db: Executor, run: VaultRun, names: stri
  * call came through a card, so calling again brings another (unset for a rule's call, a never-asking agent's, an MCP
  * server's): only then does a refusal point at one. `certificates`: the caller is a command, which takes them as files
  * (a list: only these, the ones its card named), and server keys too; anywhere else the name of either finds nothing.
+ * `lender`: as in `readyFor`.
  */
 export async function releaseVaultKeys(
   deps: VaultDeps,
@@ -525,7 +625,13 @@ export async function releaseVaultKeys(
     approvedBy = null,
     byCard = false,
     certificates = false,
-  }: { approvedBy?: string | null; byCard?: boolean; certificates?: boolean | string[] } = {},
+    lender = null,
+  }: {
+    approvedBy?: string | null;
+    byCard?: boolean;
+    certificates?: boolean | string[];
+    lender?: string | null;
+  } = {},
 ): Promise<VaultReleasedKey[]> {
   const wanted = [...new Set(names.map((n) => (typeof n === "string" ? n.trim() : "")))];
   if (wanted.length === 0) return [];
@@ -549,13 +655,15 @@ export async function releaseVaultKeys(
     const keys = state.items.filter((item) => item.keyName === name);
     const access = (item: ItemRow) =>
       runAccess(item.ownerUserId, effectiveColumns(item, connectionOf(state, item)), person, run.agentId);
-    const { ready, fits } = readyFor(state, name, person, run.agentId, place);
+    const { ready, fits } = readyFor(state, name, person, run.agentId, place, lender);
+    if (lender && !ready.length) throw refuse.notLent(name);
     const ownersKey = (key: ItemRow) =>
       approver !== null &&
       key.ownerUserId === approver.personId &&
       usable(key, connectionOf(state, key), approver, run.agentId) &&
       fits(key);
-    const item = ready.find(fits) ?? keys.filter(ownersKey).sort(keyOrder(approver?.personId ?? null))[0];
+    const item =
+      ready.find(fits) ?? keys.filter(ownersKey).sort(keyOrder(state, approver?.personId ?? null, run.agentId))[0];
     if (!item && ready[0]) assertProfileMay(ready[0], connectionOf(state, ready[0]), place);
     if (!item) {
       const known = keys.filter((key) => access(key) !== "hidden");

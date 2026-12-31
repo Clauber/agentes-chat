@@ -77,8 +77,8 @@ describe("work done in other conversations", () => {
       body: "@dev manda aqui aquele pdf que tu gerou pra mim no privado",
     });
     await drainOutbox(f.db, f.handlers);
-    expect(prompts.ana).toContain("# Your recent work with ana in other conversations");
-    expect(prompts.ana).toContain('- DM with ana, 0 min ago: create_artifact → Saved "Relatório semanal de visitas"');
+    expect(prompts.ana).toContain('# Your recent work with "ana" in other conversations');
+    expect(prompts.ana).toContain('- DM with "ana", 0 min ago: create_artifact → Saved "Relatório semanal de visitas"');
     expect(prompts.ana).toContain(originalId);
     expect(prompts.ana).toContain('"no privado"');
     const shared = (await toolResults()).find((r) => r.name === "share_artifact");

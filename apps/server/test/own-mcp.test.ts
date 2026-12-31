@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { MACHINE_PROTOCOL_VERSION, type ServerFrame } from "@agenteschat/adapters";
+import { and, eq, schema } from "@agenteschat/db";
 import { browser, createTestServer, pairComputer, seedOrg, signUp, type TestServer } from "./harness";
 
 let t: TestServer;
@@ -124,4 +125,31 @@ test("own MCP servers: whoever connected the computer picks them, and Claude Cod
     origin: "https://evil.example",
   });
   expect(forged.status).toBe(403);
+
+  // The right hand, thinking on that computer for its owner: the same servers in their own conversation with it, in
+  // its locked turn, less the one they turn off for themselves (ADR 0137, addendum of 2026-12-29).
+  const [lodi] = await t.db
+    .select()
+    .from(schema.agents)
+    .where(and(eq(schema.agents.orgId, orgId), eq(schema.agents.builtin, "right_hand")));
+  const me = (await (await owner("/api/app/me")).json()) as { user: { id: string } };
+  await t.db
+    .insert(schema.rightHandBrains)
+    .values({ orgId, userId: me.user.id, brain: "claude_code", machineId: paired.machineId });
+  const mine = "/me/right-hand-tool-servers";
+  expect(await (await api(mine)).json()).toEqual({
+    computer: "MacBook",
+    servers: [
+      { name: "notes", on: true, waits: null, from: "Dev" },
+      { name: "tracker", on: true, waits: null, from: "Dev" },
+    ],
+  });
+  expect((await api(mine, { method: "PUT", json: { server: "tracker", on: false } })).status).toBe(200);
+  expect((await api(mine, { method: "PUT", json: { server: "mail", on: true } })).status).toBe(404);
+  const dm = (await (await api("/dms", { json: { agentId: lodi?.id } })).json()) as { channelId: string };
+  await api(`/channels/${dm.channelId}/messages`, { json: { body: "look at my notes" } });
+  for (let i = 0; i < 5; i++) await t.drain();
+  const turn = runner.turns.at(-1);
+  expect(turn?.permissions).toMatchObject({ mode: "chat" });
+  expect(turn?.localMcp).toEqual({ servers: [{ name: "notes" }] });
 });

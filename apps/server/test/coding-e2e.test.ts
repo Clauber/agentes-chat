@@ -1852,7 +1852,7 @@ test("the session opened for work another agent handed over is its report, and i
   );
   await approve();
   // What it says from here on is posted to the person who approved, not to the agent that handed it over.
-  expect(prompt()).toContain("Your reply is for owner: address them");
+  expect(prompt()).toContain('Your reply is for \\"owner\\": address them');
   // It had nothing to add, so nothing comes after the card: neither a second message of its own nor "done in 1 min".
   const { messages } = (await (await api(path)).json()) as { messages: MessageView[] };
   const card = messages.at(-1);

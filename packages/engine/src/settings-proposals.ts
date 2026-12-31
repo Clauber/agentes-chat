@@ -17,6 +17,7 @@ import { accountDisplayName, accountNameColumns } from "./ai-accounts/name";
 import { setAgentAppearance, validateAppearance } from "./appearance";
 import {
   type AgentEditors,
+  administratorIds,
   agentEditorIds,
   agentManagerIds,
   agentOwnerIds,
@@ -27,6 +28,7 @@ import {
   ownsAgent,
   setAgentAudience,
   setAgentEditors,
+  writesAgent,
 } from "./audience";
 import { brainOfMaker, isBrainEffortSetting, normalizeBrainModel, setAgentBrain } from "./brain-settings";
 import { isComputerBrain } from "./brains/types";
@@ -39,7 +41,7 @@ import { publishAgentsChanged, publishListChanged } from "./events";
 import { getMachine, setAgentComputerTarget } from "./machines";
 import { can, getMembership, requirePermission } from "./organizations";
 import { reportsToRefusal, setReportsTo } from "./reporting";
-import { isRightHand, personalBrain } from "./right-hand";
+import { isRightHand, personalBrain, rightHandText } from "./right-hand";
 import { setAgentLearnsSkills } from "./skill-library";
 import { setAgentSkills } from "./skills";
 import { canonicalJson } from "./tools/json-schema";
@@ -288,6 +290,7 @@ export async function setValue(
         requirePermission(db, actorId, orgId, "read"),
         getAgent(db, orgId, agentId),
       ]);
+      if (agent && isRightHand(agent) && !writesAgent(agent, actorId, membership)) throw rightHandText();
       if (!can(membership, "review_memory") && !(agent && editsAgent(agent, actorId, membership)))
         throw new ForbiddenError(
           "Only the agent's owner or an admin can put the agent's instructions back",
@@ -472,7 +475,7 @@ export async function maySettle(db: Database, actorId: string, p: Proposal) {
     // A supervisor gone since is left to `setReportsTo`, which refuses the line with its reason.
     return admin && (!supervisor || managesAgent(supervisor, actorId, membership));
   }
-  if (group === "editor") return editsAgent(agent, actorId, membership);
+  if (group === "editor") return writesAgent(agent, actorId, membership);
   if (group === "admin_or_owner") return admin || ownsAgent(agent, actorId, membership.roleIds);
   // An AI account's line is its owner's plan: the agent's one person, never a role (ADR 0085, addendum of 2026-11-21).
   return agent.ownerUserId === actorId && (await accountOwner(db, p.orgId, p.settings ?? [])) === actorId;
@@ -494,7 +497,8 @@ export async function settingsDeciders(db: Database, p: Proposal): Promise<strin
   }
   const agent = p.agentId ? await getAgent(db, p.orgId, p.agentId) : null;
   if (!agent) return [];
-  if (group === "editor") return agentEditorIds(db, p.orgId, agent.id);
+  if (group === "editor")
+    return isRightHand(agent) ? administratorIds(db, p.orgId) : agentEditorIds(db, p.orgId, agent.id);
   const ids = new Set(await agentManagerIds(db, p.orgId, agent.id));
   if (group === "admin_or_owner") for (const id of await agentOwnerIds(db, p.orgId, agent)) ids.add(id);
   const under = group === "admin" ? supervisorOf(p) : null;

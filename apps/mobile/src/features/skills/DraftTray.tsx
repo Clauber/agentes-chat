@@ -2,7 +2,7 @@ import { type SkillDraft, useDraftSkill, useSaveDraftedSkill } from "@agentescha
 import { opensDetails } from "@agenteschat/client/lib/audience";
 import { joinNames } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
-import { RIGHT_HAND_DEFAULT, rightHandOf } from "@agenteschat/client/lib/right-hand";
+import { agentsToTeach, RIGHT_HAND_DEFAULT, rightHandOf } from "@agenteschat/client/lib/right-hand";
 import { skillBodyToRead } from "@agenteschat/client/lib/skills";
 import { useRef } from "react";
 import { useTranslation } from "react-i18next";
@@ -83,16 +83,17 @@ export function DraftTray({ at, scopes }: { at: string; scopes: boolean }) {
   if (writing?.at === "written") last.current = writing.result;
   const now = last.current;
   if (!now) return null;
-  const { draft, who, personal } = now;
+  const { draft, personal } = now;
   const change = (part: Partial<Drafted>) => writings.change<Drafted>(at, (d) => ({ ...d, ...part }));
   const pick = (agentId: string, on: boolean) =>
     writings.change<Drafted>(at, (d) => ({ ...d, who: on ? [...d.who, agentId] : d.who.filter((x) => x !== agentId) }));
 
   const nameOf = (id: string) => dir.agentById.get(id)?.name ?? t("channel.unknownAgent");
-  const names = joinNames(who.map(nameOf), t);
   // Those who have every app it uses come first.
   const lacks = (id: string) => draft.apps.some((app) => app.missing.includes(id));
-  const agents = [...dir.agents].sort((a, b) => Number(lacks(a.id)) - Number(lacks(b.id)));
+  const agents = agentsToTeach(dir.agents, personal).sort((a, b) => Number(lacks(a.id)) - Number(lacks(b.id)));
+  const who = now.who.filter((id) => agents.some((a) => a.id === id));
+  const names = joinNames(who.map(nameOf), t);
   const missing = draft.apps
     .map((app) => ({ ...app, missing: app.missing.filter((id) => who.includes(id)) }))
     .filter((app) => app.missing.length > 0);
@@ -289,8 +290,8 @@ function DraftAgents({
 }) {
   const dir = useDirectory();
   const writing = useWriting<Drafted>(at);
-  const who = writing?.at === "written" ? writing.result.who : [];
-  return <AgentsTray title={title} agents={dir.agents} picked={who} onPick={onPick} />;
+  const { who, personal } = writing?.at === "written" ? writing.result : { who: [], personal: false };
+  return <AgentsTray title={title} agents={agentsToTeach(dir.agents, personal)} picked={who} onPick={onPick} />;
 }
 
 const styles = StyleSheet.create({

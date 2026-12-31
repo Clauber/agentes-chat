@@ -16,9 +16,38 @@ import { upperFirst } from "./format";
 import { agentGrammar } from "./grammar";
 import { modelOnKey, providerLabel, savedKeyReach } from "./providers";
 import { answerAfter } from "./team-plan";
+import { modeKey } from "./workspace-mode";
 
 /** The workspace's right hand (ADR 0137): every surface that treats it apart asks here. */
 export const isRightHand = (agent: Pick<Agent, "builtin"> | null | undefined) => agent?.builtin === "right_hand";
+
+/**
+ * Whether the team's skills this agent has are out of my hands though I may edit it (the server's `canWrite`): the
+ * right hand's, for whoever isn't an administrator. A personal skill still goes on and off there.
+ */
+export const teamSkillsLocked = (agent: Pick<Agent, "builtin" | "canWrite"> | null | undefined) =>
+  isRightHand(agent) && agent?.canWrite === false;
+
+/** Why the right hand's text is not mine to change, in one line (`agentPage.lock.rightHand`). */
+export const rightHandLockText = (t: TFunction, org: Parameters<typeof modeKey>[0], agent: Pick<Agent, "name">) =>
+  t(modeKey(org, "agentPage.lock.rightHand"), { name: agent.name });
+
+/** The agent whose switch isn't mine to touch among those that know a skill (`teamSkillsLocked`), and why. */
+export function lockedForSkill(
+  t: TFunction,
+  org: Parameters<typeof modeKey>[0],
+  agents: readonly Pick<Agent, "id" | "name" | "builtin" | "canWrite">[],
+  skill: { ownerUserId?: string | null },
+) {
+  const hand = rightHandOf(agents);
+  return hand && !skill.ownerUserId && teamSkillsLocked(hand)
+    ? { id: hand.id, why: rightHandLockText(t, org, hand) }
+    : undefined;
+}
+
+/** The agents a new skill can be given to by me: a team one, not one whose skills aren't mine to change. */
+export const agentsToTeach = <A extends Pick<Agent, "builtin" | "canWrite">>(agents: readonly A[], personal: boolean) =>
+  agents.filter((a) => personal || !teamSkillsLocked(a));
 
 /** One group of the right hand's memory list: what is the viewer's alone, or what everyone in one channel sees. */
 export interface MemoryAudienceGroup {

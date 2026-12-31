@@ -872,7 +872,7 @@ export function routineRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId } = c.req.valid("param");
       const actor = c.get("user").id;
-      const created = await createRoutine(routines, actor, orgId, c.req.valid("json"));
+      const created = await createRoutine(routines, actor, orgId, { ...c.req.valid("json"), ownWords: true });
       return c.json(created, 201);
     },
   );
@@ -926,7 +926,10 @@ export function routineRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId, routineId } = c.req.valid("param");
       const actor = c.get("user").id;
-      const routine = await updateRoutine(routines, actor, orgId, routineId, c.req.valid("json"));
+      const routine = await updateRoutine(routines, actor, orgId, routineId, {
+        ...c.req.valid("json"),
+        ownWords: true,
+      });
       return c.json(routine, 200);
     },
   );

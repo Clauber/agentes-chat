@@ -1,5 +1,6 @@
 import type { VaultAccess, VaultScope } from "@agenteschat/client";
 import { useRoles } from "@agenteschat/client";
+import { RIGHT_HAND_DEFAULT, rightHandOf } from "@agenteschat/client/lib/right-hand";
 import { isEveryone, sortRoles } from "@agenteschat/client/lib/roles";
 import {
   AccessDialog,
@@ -196,6 +197,7 @@ export function AgentsAccessDialog({
   onClose: () => void;
 }) {
   const { t } = useTranslation();
+  const dir = useDirectory(useOrg().org.id);
   const [all, setAll] = useState(access.allAgents);
   const [ids, setIds] = useState(access.agentIds);
   return (
@@ -203,7 +205,7 @@ export function AgentsAccessDialog({
       open
       onOpenChange={(o) => !o && onClose()}
       title={t("vault.agents.title")}
-      description={scope === "personal" ? t("vault.agents.textPersonal") : t("vault.agents.textTeam")}
+      description={`${scope === "personal" ? t("vault.agents.textPersonal") : t("vault.agents.textTeam")} ${t("vault.agents.rightHand", { name: rightHandOf(dir.agents)?.name ?? RIGHT_HAND_DEFAULT.name })}`}
       closeLabel={t("common.close")}
       size="sm"
     >

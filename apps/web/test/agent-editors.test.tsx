@@ -259,6 +259,25 @@ describe("Who can edit, for someone it names who doesn't talk to it", () => {
     await settle(2);
   };
 
+  test("who manages the right hand without being an administrator reads what it follows, and why it is not theirs", async () => {
+    const managing = () =>
+      withRightHand(asMember(acme()), {
+        instructions: "Responde em uma linha.",
+        canManage: true,
+        canEdit: true,
+        canWrite: false,
+      });
+    const why = /^Só admins mudam, porque Lodi segue isso com todo mundo$/;
+    await go("?tab=instructions", managing(), LODI_ID);
+    expect(screen().getByText(why)).toBeTruthy();
+    expect(screen().getByText("Responde em uma linha.")).toBeTruthy();
+    expect(screen().queryByRole("textbox", { name: "Instruções" })).toBeNull();
+    cleanup();
+    await go("?tab=skills", managing(), LODI_ID);
+    expect(screen().getByText(why)).toBeTruthy();
+    expect(screen().queryByRole("button", { name: "Ensinar" })).toBeNull();
+  });
+
   test("Team takes me to her page, which edits how she works and offers no Chat to a DM she'd refuse", async () => {
     const state = namedOnly();
     localStorage.setItem("agentes.team.view", "list");

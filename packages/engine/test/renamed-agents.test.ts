@@ -261,7 +261,7 @@ test("other agents' context names it as it is now, even on a server with its cac
   try {
     await post("@dev oi");
     await drainOutbox(f.db, f.handlers);
-    expect(systemText(requests.at(-1)?.system ?? [])).toContain("Ada (@ada, agent)");
+    expect(systemText(requests.at(-1)?.system ?? [])).toContain('"Ada" (@ada, agent)');
     await rename(ada.id, "Claudio", "claudio");
     await post("@dev e agora?");
     await drainOutbox(f.db, f.handlers);
@@ -269,6 +269,6 @@ test("other agents' context names it as it is now, even on a server with its cac
     enableCaches(false);
   }
   const prompt = systemText(requests.at(-1)?.system ?? []);
-  expect(prompt).toContain("Claudio (@claudio, agent)");
+  expect(prompt).toContain('"Claudio" (@claudio, agent)');
   expect(prompt).not.toContain("(@ada, agent)");
 });

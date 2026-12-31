@@ -3,14 +3,16 @@
  * `GET …/agents/{id}/computer`, `PUT …/computer/target` and `PUT …/computer/own-mcp`
  * (apps/server/src/routes/app/sandboxes.ts, routes/machines.ts).
  */
-import type { AgentOwnMcp, ApiClient, ComputerTarget } from "@agenteschat/client";
-import { clone, type MockContext } from "./context";
+import type { AgentOwnMcp, ApiClient, ComputerTarget, RightHandToolServers } from "@agenteschat/client";
+import { clone, type MockContext, MockNotFoundError } from "./context";
 import type { FakeMachines } from "./machines";
 
 export function createFakeSandbox(
   ctx: MockContext,
   log: (method: string, ...args: unknown[]) => void,
   machines?: FakeMachines,
+  /** `GET …/me/right-hand-tool-servers`: none unless a test gives some. */
+  rightHandServers: RightHandToolServers | null = null,
 ): ApiClient["sandbox"] {
   /** `PUT …/computer/target`: agent → machine id (absent = none). */
   const targets = new Map<string, string>();
@@ -31,6 +33,14 @@ export function createFakeSandbox(
   };
   return {
     computer: async (_orgId, agentId) => clone({ target: targetOf(agentId), ownMcp: await ownMcpOf(agentId) }),
+    rightHandServers: async () => clone(rightHandServers),
+    setRightHandServer: async (orgId, server, on) => {
+      log("sandbox.setRightHandServer", orgId, server, on);
+      const one = rightHandServers?.servers.find((s) => s.name === server);
+      if (!rightHandServers || !one) throw new MockNotFoundError("Not found");
+      one.on = on;
+      return clone(rightHandServers);
+    },
     setOwnMcp: async (orgId, agentId, change) => {
       log("sandbox.setOwnMcp", orgId, agentId, change);
       const on = typeof change === "boolean" ? change : "on" in change ? change.on : change.servers.length > 0;

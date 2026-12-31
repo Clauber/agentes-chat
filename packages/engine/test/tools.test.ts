@@ -979,9 +979,9 @@ describe("approval flow (end to end)", () => {
     const last = f.provider.calls.at(-1)?.request.messages.at(-1);
     // Beside the refusal, only who decided it: the reply is for them.
     expect(textOf(last?.content ?? "")).toBe(
-      "Decided by ana. Your reply is for ana: address them, not whoever asked you before.",
+      'Decided by "ana". Your reply is for "ana": address them, not whoever asked you before.',
     );
-    expect(JSON.stringify(last?.content)).toContain("Reason: freeze until Monday");
+    expect(JSON.stringify(last?.content)).toContain('Reason: \\"freeze until Monday\\"');
     const main = await listMessages(f.db, f.owner.id, f.org.id, f.general.id);
     expect(main.at(-1)?.body).toBe("Understood, I won't merge it.");
     const [decided] = await listApprovals(f.db, f.owner.id, f.org.id, { status: "decided" });
@@ -1011,9 +1011,9 @@ describe("approval flow (end to end)", () => {
     await drainOutbox(f.db, f.handlers);
     const last = f.provider.calls.at(-1)?.request.messages.at(-1);
     expect(textOf(last?.content ?? "")).toBe(
-      "Decided by ana, who can't read this conversation: don't address them. Your reply is still for whoever asked you here: say who decided, in the third person.",
+      `Decided by "ana", who can't read this conversation: don't address them. Your reply is still for whoever asked you here: say who decided, in the third person.`,
     );
-    expect(JSON.stringify(last?.content)).toContain("ana refused this action");
+    expect(JSON.stringify(last?.content)).toContain('\\"ana\\" refused this action');
     expect((await listMessages(f.db, bia.id, f.org.id, dm.id)).at(-1)?.body).toBe("Understood, I won't merge it.");
   });
 

@@ -75,7 +75,7 @@ test("a message sent while the agent's run waits on an approval: the new run kno
   // …knowing what its other run already asked, so it neither asks again nor restates it.
   const second = systemText(f.provider.calls[1]?.request.system ?? []);
   expect(second).toContain("# Already waiting for approval here");
-  expect(second).toContain("Painel: goal upsert (role=seller, month=2026-10, revenue=97000");
+  expect(second).toContain('"Painel: goal upsert" (role="seller", month="2026-10", revenue=97000');
 
   const [approval] = await f.db
     .select()
@@ -104,7 +104,7 @@ test("a message sent while the agent's run waits on an approval: the new run kno
   expect(cards.size).toBe(1);
   // …and what its other run still waits on, so it files no second card for it.
   expect(resumed).toContain("# Already waiting for approval here");
-  expect(resumed).toContain("role=creator, month=2026-11");
+  expect(resumed).toContain('role="creator", month="2026-11"');
   expect(resumed).toContain("Carry on with what is left of your own task");
   expect(f.provider.calls).toHaveLength(3);
 });

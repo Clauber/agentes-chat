@@ -60,7 +60,15 @@ export function editableFields(viewer: {
   owner: boolean;
   /** The right hand's name and @ are fixed (ADR 0137, addendum of 2026-12-21): nobody renames it. */
   rightHand?: boolean;
+  /** The server's `canWrite`: false on the right hand for whoever isn't an administrator, whose text everyone's follows. */
+  writes?: boolean;
 }): Set<AgentEditField> {
+  const fields = fieldsOf(viewer);
+  if (viewer.writes === false) fields.delete("instructions");
+  return fields;
+}
+
+function fieldsOf(viewer: Parameters<typeof editableFields>[0]): Set<AgentEditField> {
   if (viewer.admin)
     return new Set<AgentEditField>([
       ...(viewer.rightHand ? [] : (["name"] as const)),

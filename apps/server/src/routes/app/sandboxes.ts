@@ -3,10 +3,13 @@ import {
   getAgentComputer,
   getSandboxSettings,
   MAX_BROWSER_DOMAINS,
+  publishMachineAgentsChanged,
   requirePermission,
+  rightHandToolServers,
   SANDBOX_LIMITS,
   setAgentBrowserDomains,
   setAgentOwnMcp,
+  setRightHandToolServer,
   updateSandboxSettings,
 } from "@agenteschat/engine";
 import { createRoute, z } from "@hono/zod-openapi";
@@ -64,6 +67,24 @@ const OwnMcp = z
     }),
   })
   .openapi("AgentOwnMcp");
+const RightHandToolServers = z
+  .object({
+    computer: z.string().openapi({ description: "The computer they are on: the one your right hand thinks on." }),
+    servers: z.array(
+      z.object({
+        name: z.string(),
+        on: z.boolean().openapi({ description: "Your own choice." }),
+        waits: z.enum(["room", "key"]).nullable().openapi({
+          description:
+            "Why one that is on doesn't start with your conversation: the others leave no `room`, or it needs a `key` you may not use. Null when it starts, or is off.",
+        }),
+        from: z.string().nullable().openapi({
+          description: "The agent it comes from, by name; null for one on your own computer, off until you add it.",
+        }),
+      }),
+    ),
+  })
+  .openapi("RightHandToolServers");
 const Computer = z
   .object({
     target: ComputerTarget.openapi({
@@ -177,6 +198,42 @@ export function sandboxRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       return c.json(await setAgentOwnMcp(db, c.get("user").id, orgId, agentId, c.req.valid("json")), 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/organizations/{orgId}/me/right-hand-tool-servers",
+      tags,
+      security,
+      summary:
+        "The MCP servers your own right hand uses in your conversation with it: those of agents that answer you, where it thinks (ADR 0137)",
+      request: { params: OrgParams },
+      responses: { 200: json(RightHandToolServers.nullable()), ...errors },
+    }),
+    async (c) => c.json(await rightHandToolServers(db, c.get("user").id, c.req.valid("param").orgId), 200),
+  );
+
+  app.openapi(
+    createRoute({
+      method: "put",
+      path: "/organizations/{orgId}/me/right-hand-tool-servers",
+      tags,
+      security,
+      summary: "Turn one of those servers on or off for your own right hand, and nobody else's",
+      description: "A server neither an agent that answers you nor a computer you connected has: 404.",
+      request: {
+        params: OrgParams,
+        body: body(z.object({ server: z.string().min(1).max(64), on: z.boolean() })),
+      },
+      responses: { 200: json(RightHandToolServers), ...errors },
+    }),
+    async (c) => {
+      const { orgId } = c.req.valid("param");
+      const { server, on } = c.req.valid("json");
+      const told = (org: string) => publishMachineAgentsChanged(deps.adapters.pubsub, org);
+      return c.json(await setRightHandToolServer({ db, told }, c.get("user").id, orgId, server, on), 200);
     },
   );
 

@@ -4,6 +4,7 @@ import type { Message } from "./messages";
 import { runColumns, runState } from "./run-state";
 import type { AgentRun } from "./runs";
 import type { ToolDefinition, ToolSource } from "./tools/types";
+import { speakerMark } from "./untrusted";
 
 const { agentRuns, messages, agents, routingDecisions } = schema;
 
@@ -481,6 +482,8 @@ export async function repliesAfterTrigger(
     .limit(5);
   if (rows.length === 0) return null;
   return rows
-    .map((m) => `[Meanwhile ${m.name} (@${m.handle}) replied here]: ${cutText(stripSentinel(m.body), 4000)}`)
+    .map(
+      (m) => `[Meanwhile ${speakerMark(m.name)} (@${m.handle}) replied here]: ${cutText(stripSentinel(m.body), 4000)}`,
+    )
     .join("\n\n");
 }

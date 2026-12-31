@@ -1117,7 +1117,6 @@ export const helpEs: Partial<Record<HelpSlug, HelpDocument>> = {
               "**Configuración\u00a0›\u00a0Notificaciones**: Lo que te llega como aviso aquí. La bandeja de entrada guarda todo.",
               "**Configuración\u00a0›\u00a0Apps de agentes.chat**: El mismo workspace en la computadora y en el teléfono, con tu cuenta.",
               "**Configuración\u00a0›\u00a0General**: Nombre, zona horaria y lo que todos los agentes saben del espacio de trabajo.",
-              "**Configuración\u00a0›\u00a0Mano derecha**: El asistente que arma el equipo con cada persona, en su DM.",
               "**Configuración\u00a0›\u00a0Miembros**: Quién está en el espacio de trabajo.",
               "**Configuración\u00a0›\u00a0Invitaciones**: Quién puede entrar y qué recibe.",
               "**Configuración\u00a0›\u00a0Roles**: Cada rol suma permisos, canales y agentes.",

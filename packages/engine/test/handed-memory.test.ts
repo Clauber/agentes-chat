@@ -118,7 +118,7 @@ describe("work handed between agents, for a person", () => {
     expect(inAgentsDm).not.toContain("# What other agents asked of you");
 
     const later = await askInDm(f, f.owner.id, ada.id, prompts);
-    expect(later).toContain("# What other agents asked of you for ana");
+    expect(later).toContain('# What other agents asked of you for "ana"');
     expect(later).toContain(
       '- @dev handed you, 0 min ago: "Faz o relatório de vendas de outubro." → you answered "Pronto: está no Drive em Vendas/Outubro, subiu 12%."',
     );
@@ -655,7 +655,7 @@ describe("where it is read, and what it holds", () => {
       const run = await agentRun(ada.id, dm.id, "cadê aquilo?", f.owner.id, { background });
       return systemText((await buildRunContext(f.db, run, ada, { maxMessages: 30, routine })).system);
     };
-    expect(await block(false, false)).toContain("# What other agents asked of you for ana");
+    expect(await block(false, false)).toContain('# What other agents asked of you for "ana"');
     expect(await block(false, true)).not.toContain("# What other agents asked of you");
     expect(await block(true, true)).not.toContain("# What other agents asked of you");
     expect(await block(true, false)).not.toContain("# What other agents asked of you");

@@ -263,7 +263,7 @@ describe("task projects", () => {
     });
     await createIssue(deps, person(f.owner.id), f.org.id, { title: "Sem projeto", assignees });
     const brief = await openTasksBrief(f.db, f.org.id, f.agent.id, f.general.id, false);
-    expect(brief).toContain("Pedido no site (todo, project Padaria Lia)");
-    expect(brief).toContain("Sem projeto (todo)");
+    expect(brief).toContain('"Pedido no site" (todo, project "Padaria Lia")');
+    expect(brief).toContain('"Sem projeto" (todo)');
   });
 });

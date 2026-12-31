@@ -55,6 +55,7 @@ import { SANDBOX_FILES_SCOPE, SANDBOX_SCOPE } from "./sandbox-scope";
 import { enabledSkills } from "./skills";
 import { MAX_RESULT_CHARS } from "./tools/gateway";
 import type { ToolContext, ToolDefinition, ToolSource } from "./tools/types";
+import { quotedLabel, quotedName, quotedUntrusted } from "./untrusted";
 import { inWorkspaceWords, isPersonalWorkspace } from "./workspace-mode";
 
 const {
@@ -423,7 +424,7 @@ export async function reachableTeam(
   const person = known !== undefined ? known : ((await personBehindCall(ctx)) ?? (await routineCreatorOfCall(ctx)));
   const [team, talks] = await Promise.all([loadTeam(ctx.db, ctx.orgId), speakerFor(ctx.db, ctx.orgId, person)]);
   const agents = teammatesFor(team, ctx.agentId, person, new Set(), talks);
-  const labels = agents.slice(0, 10).map((a) => `@${a.handle}${a.role ? ` (${cutText(a.role, 60)})` : ""}`);
+  const labels = agents.slice(0, 10).map((a) => `@${a.handle}${a.role ? ` (${quotedUntrusted(a.role, 60)})` : ""}`);
   return { agents, labels };
 }
 
@@ -432,11 +433,13 @@ export async function teammateMeans(...args: Parameters<typeof reachableTeam>) {
 }
 
 /**
- * `@handle (role, department: X)` for the prompt, each part left out when the agent has none: who to ask often
+ * `@handle ("role", department: "X")` for the prompt, each part left out when the agent has none: who to ask often
  * depends on which part of the workspace it sits in, and the sector is what a person names ("fala com o de Vendas").
  */
 const whoLine = (a: Teammate) => {
-  const parts = [a.role, a.groupName ? `department: ${a.groupName}` : ""].filter(Boolean);
+  const parts = [a.role ? quotedLabel(a.role) : "", a.groupName ? `department: ${quotedName(a.groupName)}` : ""].filter(
+    Boolean,
+  );
   return `@${a.handle}${parts.length ? ` (${parts.join(", ")})` : ""}`;
 };
 
@@ -535,7 +538,7 @@ export function createFindAgentToolSource(deps: { machines?: Pick<MachineCaller,
           content:
             team.length === 0
               ? "No other agent here works with this person."
-              : `No agent matches that. The others: ${team.map((a) => `@${a.handle}${a.role ? ` (${a.role})` : ""}`).join(", ")}.`,
+              : `No agent matches that. The others: ${team.map((a) => `@${a.handle}${a.role ? ` (${quotedLabel(a.role)})` : ""}`).join(", ")}.`,
         };
       }
       const ids = scored.map((x) => x.a.id);
@@ -557,19 +560,19 @@ export function createFindAgentToolSource(deps: { machines?: Pick<MachineCaller,
       const statusOf = new Map(statuses.map((s) => [s.agentId, s]));
       const content = scored
         .map(({ a }) => {
-          const about = a.instructions.trim().replace(/\s+/g, " ");
+          const about = a.instructions.trim();
           const owner = owners.find((o) => o.id === a.ownerUserId)?.name;
           const installed = ready.get(a.id);
           // A role answers for it (ADR 0085, addendum of 2026-11-21): anyone holding it is its responsible person.
           const ownerRole = ownerRoles.find((r) => r.id === a.ownerRoleId)?.name;
           return [
-            `@${a.handle}: ${a.name}${a.role ? `, ${a.role}` : ""}${presenceNote(statusOf.get(a.id))}`,
+            `@${a.handle}: ${quotedName(a.name)}${a.role ? `, ${quotedLabel(a.role)}` : ""}${presenceNote(statusOf.get(a.id))}`,
             `  Can: ${summarizeScopes(scopes.filter((s) => s.agentId === a.id).map((s) => s.scope))}`,
             installed ? `  Ready plugins: ${installed.map((id) => PLUGIN_NAMES[id]).join(", ")}` : "",
-            a.groupName ? `  Department: ${a.groupName}` : "",
-            owner ? `  Responsible person: ${owner}` : "",
-            ownerRole ? `  Responsible: whoever holds the ${ownerRole} role` : "",
-            about ? `  About: ${about.length > 240 ? `${cutText(about, 237)}…` : about}` : "",
+            a.groupName ? `  Department: ${quotedName(a.groupName)}` : "",
+            owner ? `  Responsible person: ${quotedName(owner)}` : "",
+            ownerRole ? `  Responsible: whoever holds the ${quotedName(ownerRole)} role` : "",
+            about ? `  About: ${quotedUntrusted(about, 240)}` : "",
           ]
             .filter(Boolean)
             .join("\n");
@@ -624,8 +627,8 @@ export function createFindAgentToolSource(deps: { machines?: Pick<MachineCaller,
       const atOnce = editsAgent(agent, person, membership) && !othersEditAgent(agent, person);
       return {
         content: [
-          `@${agent.handle}: ${agent.name}${agent.role ? `, ${agent.role}` : ""}`,
-          agent.groupName ? `Department: ${agent.groupName}` : "",
+          `@${agent.handle}: ${quotedName(agent.name)}${agent.role ? `, ${quotedLabel(agent.role)}` : ""}`,
+          agent.groupName ? `Department: ${quotedName(agent.groupName)}` : "",
           full ? await pageSettings(ctx.db, full, person) : "",
           `Skills on: ${on.length ? on.map((s) => s.name).join(", ") : "none"}`,
           `Apps (its own, as its Access tab shows them): ${
@@ -671,7 +674,7 @@ function presenceWords(s: AgentStatusView) {
     offline: "paused",
   }[s.presence];
   const line = s.status ? lineInEnglish(s.status) : null;
-  return `${what}${line ? `: ${line.replace(/[()\n]/g, " ")}` : ""}`;
+  return `${what}${line ? `: ${quotedLabel(line)}` : ""}`;
 }
 
 /** " (busy, on heavy work: Revisando o PR #12)" after an agent's name in `find_agent`. */

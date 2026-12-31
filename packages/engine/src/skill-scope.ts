@@ -5,7 +5,9 @@ import { recordAudit } from "./audit";
 import { looksLikeSecret } from "./context/items";
 import { ConflictError, ForbiddenError, isUniqueViolation, NotFoundError } from "./errors";
 import { resolveSkillChange } from "./notification-producers";
-import { requirePermission } from "./organizations";
+import { can, requirePermission } from "./organizations";
+import { RIGHT_HAND } from "./right-hand";
+import { requireRightHandWriter } from "./skill-access";
 import { dropChangeFiles, type SkillChangeDeps } from "./skill-changes";
 import { queueSkillDescribe } from "./skill-library";
 import { NEW_ACCESS } from "./skills";
@@ -67,7 +69,7 @@ export async function changeSkillScope(
   try {
     const { waited, ...moved } = await ctx.db.transaction(async (tx) => {
       const db = tx as unknown as Database;
-      await requirePermission(db, person, orgId, "read");
+      const membership = await requirePermission(db, person, orgId, "read");
       const [s] = await db
         .select()
         .from(skills)
@@ -79,6 +81,7 @@ export async function changeSkillScope(
         throw new ConflictError(
           "The skill changed after the question. Nothing moved. Have the author review the new version first.",
         );
+      await requireRightHandWriter(db, membership, s);
       if (!owner && looksLikeSecret(`${s.description}\n${s.body}`))
         throw new ForbiddenError("Remove the credential from this skill before sharing it.");
       // Editors open before this move must not publish a draft to a different audience.
@@ -130,7 +133,8 @@ export async function changeSkillScope(
       await db.execute(sql`update agent_skills a set enabled = false
         where a.org_id = ${orgId} and a.skill_id = ${s.id} and a.enabled
         and not exists (select 1 from agents ag where ag.id = a.agent_id and ag.org_id = a.org_id
-          and ${editsAgentSql("ag", sql`${person}::text`)})`);
+          and ${editsAgentSql("ag", sql`${person}::text`)}
+          and (ag.builtin is distinct from ${RIGHT_HAND} or ${can(membership, "administrator")}))`);
       await queueSkillDescribe(db, orgId, s.id);
       await recordAudit(db, {
         orgId,

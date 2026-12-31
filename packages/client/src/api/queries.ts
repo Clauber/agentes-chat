@@ -9358,6 +9358,27 @@ export function useSetAgentOwnMcp(orgId: string, agentId: string) {
   });
 }
 
+/** The tool servers of the viewer's own right hand; a server from before them has none. */
+export const useRightHandServers = (orgId: string) => {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.rightHandServers(orgId),
+    queryFn: () => api.sandbox.rightHandServers(orgId),
+    retry: false,
+    meta: { quiet: true },
+  });
+};
+
+export function useSetRightHandServer(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ server, on }: { server: string; on: boolean }) => api.sandbox.setRightHandServer(orgId, server, on),
+    meta: { silent: true },
+    onSuccess: (servers) => qc.setQueryData(keys.rightHandServers(orgId), servers),
+  });
+}
+
 // ── Connected computers ─────────────────────────────────────────────────────
 
 /** Where the viewer's own right hand works and where it may move (ADR 0175). */

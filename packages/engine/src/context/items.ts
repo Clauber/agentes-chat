@@ -774,6 +774,15 @@ const preferencesSeenBy = (membership: Membership, actorId: string) =>
       : sql`false`,
   );
 
+/** Whether the lists show `actorId` the item: of a conversation they read, and no one else's preference. */
+async function seesItem(db: Database, membership: Membership, actorId: string, item: ContextItem) {
+  if (item.channelIds?.length && !itemVisibleIn(item, await memoryVisibleChannels(db, item.orgId, actorId)))
+    return false;
+  const rightHands =
+    item.scopeType === "person" && !!item.agentId && (await isRightHandId(db, item.orgId, item.agentId));
+  return seesPreference(membership, actorId, item, rightHands);
+}
+
 const seesPreference = (
   membership: Membership,
   actorId: string,
@@ -892,21 +901,18 @@ export async function listOrgMemoryRows(db: Database, actorId: string, orgId: st
 
 /**
  * Agent memories: the agent's owner or admins (a rule people gave: its giver too). Org-wide items: admins (`configure`).
- * An owner who isn't an admin changes only items they can see (the edit answers
- * with the content); to them the others don't exist.
+ * Everyone changes only items they can see (`seesItem`: the edit answers with the content, and a rule stays its
+ * giver's); to them the others don't exist.
  */
 async function requireEdit(db: Database, actorId: string, item: ContextItem) {
   const membership = await requirePermission(db, actorId, item.orgId, "read");
-  if (can(membership, "review_memory")) return;
   // A rule people gave: its giver takes it back too.
   if (item.kind === "rule" && item.createdByKind === "person" && item.createdById === actorId) return;
+  if (!(await seesItem(db, membership, actorId, item))) throw new NotFoundError("Item not found");
+  if (can(membership, "review_memory")) return;
   if (item.agentId) {
     const agent = await getAgent(db, item.orgId, item.agentId);
-    if (agent && ownsAgent(agent, actorId, membership.roleIds)) {
-      if (item.channelIds?.length && !itemVisibleIn(item, await memoryVisibleChannels(db, item.orgId, actorId)))
-        throw new NotFoundError("Item not found");
-      return;
-    }
+    if (agent && ownsAgent(agent, actorId, membership.roleIds)) return;
   }
   throw new ForbiddenError("Only the agent's owner or an admin can change this");
 }
@@ -1253,10 +1259,7 @@ export async function revertMemoryChange(
 ) {
   const item = await loadItem(db, orgId, itemId);
   const membership = await requirePermission(db, actorId, orgId, "read");
-  const visible = await memoryVisibleChannels(db, orgId, actorId);
-  const rightHands = item.agentId ? await isRightHandId(db, orgId, item.agentId) : false;
-  if (!itemVisibleIn(item, visible) || !seesPreference(membership, actorId, item, rightHands))
-    throw new NotFoundError("Item not found");
+  if (!(await seesItem(db, membership, actorId, item))) throw new NotFoundError("Item not found");
   const [asked] = await db
     .select({ id: agentActions.id })
     .from(agentActions)

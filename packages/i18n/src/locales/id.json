@@ -3305,6 +3305,15 @@
       "groupWorkspace": "Untuk seluruh workspace",
       "groupAdmins": "khusus admin"
     },
+    "servers": {
+      "hint": "Percakapanmu dengan {{name}} memakai server alat milik agen yang menjawabmu, dengan kunci dan batas yang sama. Matikan satu hanya untukmu, atau nyalakan satu dari komputermu sendiri.",
+      "from": "Dari {{agent}}",
+      "own": "Di komputermu",
+      "waits": {
+        "room": "Belum dimulai: yang lain sudah memenuhi percakapan. Matikan beberapa untuk memberi ruang.",
+        "key": "Tidak dimulai: kunci yang dibutuhkannya belum dibuka untukmu. Minta kepada yang mengelola Vault."
+      }
+    },
     "computerYours": "Tempat Anda sendiri di komputer workspace. Hanya Anda yang bisa melihat atau mengendalikannya.",
     "sharedName": "{{name}} (bersama)",
     "sharedPlace": "Dipakai di kanal dan untuk pekerjaan yang berjalan sendiri. Seluruh workspace berbagi tempat ini. Jangan simpan apa pun yang pribadi di sini.",
@@ -5686,11 +5695,12 @@
       "title": "Agen mana yang bisa menggunakannya",
       "textPersonal": "Mereka hanya menggunakannya saat kamu minta.",
       "textTeam": "Mereka menggunakannya saat orang yang bisa melihatnya meminta.",
+      "rightHand": "{{name}} memakai apa yang boleh kamu pakai saat kamu minta di percakapan kalian sendiri, dipilih di sini atau tidak.",
       "all": "Semua agen",
       "allDetail": "Juga agen yang ditambahkan nanti"
     },
     "summary": {
-      "noAgents": "Belum ada agen yang bisa menggunakannya.",
+      "noAgents": "Belum ada agen yang dipilih.",
       "allAgents": "Setiap agen",
       "inRole": "seseorang dengan peran {{role}}",
       "personal_other": "{{agents}} bisa menggunakannya, hanya saat kamu minta.",
@@ -7404,7 +7414,9 @@
       "adminsKeeper": "Hanya {{keeper}} yang bisa mengubah ini",
       "adminsPersonal": "Hanya orang yang mengelola ruang ini yang bisa mengubah ini",
       "adminsAndOwner": "Admin dan {{name}} bisa mengubah ini",
-      "adminsAndOwnerPersonal": "{{name}} dan orang yang mengelola ruang ini bisa mengubah ini"
+      "adminsAndOwnerPersonal": "{{name}} dan orang yang mengelola ruang ini bisa mengubah ini",
+      "rightHand": "Hanya admin yang bisa mengubah ini, karena {{name}} mengikutinya dengan semua orang",
+      "rightHandPersonal": "Hanya orang yang mengelola ruang ini yang bisa mengubah ini, karena {{name}} mengikutinya dengan semua orang"
     },
     "readOnly": {
       "member": "Kamu melihat cara kerja {{name}}. Hanya admin yang bisa mengedit.",
@@ -19003,6 +19015,7 @@
       "permanent": "Tangan kanan adalah bagian dari ruang kerja dan tetap di luar kanal. Sebuah @sebutan menjangkaunya di kanal mana pun.",
       "computer": "Setiap orang memilih tempat tangan kanannya sendiri bekerja, di Komputer pada halamannya.",
       "name": "Tangan kanan tetap memakai nama dan @ yang sama, agar semua orang menjangkaunya dengan cara yang sama di aplikasi dan di chat yang terhubung.",
+      "text": "Hanya admin yang bisa mengubah instruksi tangan kanan dan skill tim yang dipakainya, karena semua itu diikutinya dengan semua orang.",
       "updateApp": "Aplikasi ini terlalu lama untuk menerapkan kartu ini. Perbarui aplikasinya atau lakukan perubahan di Pengaturan.",
       "nobodyNew": "Semua orang di kartu ini sudah ada di sini atau sudah diundang. Abaikan kartunya atau kirim ulang undangan di halaman Undangan."
     },

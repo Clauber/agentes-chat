@@ -248,7 +248,7 @@ describe("plugin discovery", () => {
     expect(result).not.toContain(PLUGIN_BIN);
     expect(await search(ctx, "plugins")).not.toContain("HeyGen");
     expect(await search(ctx, "X", ["run_code"])).not.toContain("@ops");
-    expect(await who()).toContain("@ops: Ops");
+    expect(await who()).toContain('@ops: "Ops"');
     expect(await who()).toContain("Ready plugins: X API (Twitter)");
     expect(await who()).not.toContain("@private_example");
     await f.db.update(schema.agents).set({ audienceMode: "owner" }).where(eq(schema.agents.id, ops.id));

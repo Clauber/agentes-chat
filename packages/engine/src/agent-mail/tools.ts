@@ -7,6 +7,7 @@ import {
   type PubSub,
 } from "@agenteschat/adapters";
 import { and, desc, type Executor, eq, gte, ne, or, type SQL, schema, sql } from "@agenteschat/db";
+import { getAgent } from "../agents";
 import type { ArtifactDeps } from "../artifacts";
 import {
   fedByInbound,
@@ -26,8 +27,11 @@ import { cardFiles, cardMail, fileIdsArg, fileIdsOf, filesToAttach, withFilesWor
 import { mailedLinks } from "../mail/mailed-links";
 import { type MailPreviewFile, mailDetail, withoutReplyPrefix } from "../mail/preview";
 import { isEmailAddress, oneLine, withoutHalfLink } from "../mail/text";
+import { getMembership } from "../organizations";
 import { runReadOutsideById } from "../outside";
 import { workspaceLocale } from "../requester";
+import { isRightHandId } from "../right-hand";
+import { lodiReach } from "../right-hand-reach";
 import { holderIdOf } from "../runs";
 import { approvalsLevelOf } from "../tools/run-policy";
 import type { CallCheck, ToolContext, ToolDefinition, ToolOutput, ToolSource } from "../tools/types";
@@ -37,7 +41,7 @@ import { isGoneThread } from "./domains";
 import { type AgentMailItem, distinctAddresses, forWriterOf, mailLines, mailPart, teammatesAt } from "./ingest";
 import { answersTooFast, emailHealth, OUTGOING, recipientsSql, sendLimitReached } from "./limits";
 import { checksForYou } from "./prompt";
-import { ASIDE_UNTOLD, checksLine, ownMailNow, setAside } from "./self";
+import { ASIDE_UNTOLD, checksLine, ONLY_THEIRS, ownMailNow, setAside } from "./self";
 import {
   answeredSince,
   everyone,
@@ -59,8 +63,9 @@ import {
   signatureSettings,
   signaturesOn,
 } from "./signature";
+import { readsEmail } from "./views";
 
-const { agentAddresses, agentMailItems, agentMailThreads, agents, organizationSettings, organizations } = schema;
+const { agentAddresses, agentMailItems, agentMailThreads, agents, organizationSettings, organizations, users } = schema;
 
 const RECIPIENTS_MAX = 10;
 const THREAD_EMAILS = 30;
@@ -92,31 +97,66 @@ const TOO_FAST =
 /** An email as a call would send it, and the address it leaves from. Its picture left out: not settled yet. */
 type Planned = OwnEmail & { from: string };
 
-/** The run a call belongs to, as the email tools read it. */
-interface Reader {
+/** The run a call belongs to, as the email tools read it. Made anew for each call, so its reach is as of now. */
+interface Reader extends Reach {
   ctx: ToolContext;
   authority: RunAuthority | null;
-  /** The email behind an outsider's run: all that run reads is its conversation. */
-  outsideItem: string | null;
+  /** Somebody outside is behind it. */
+  stranger: boolean;
 }
 
-/** The agent's emails this run may read. Never a held one; in an outsider's run, only what its writer may get. */
-function readable({ ctx, outsideItem }: Reader): SQL {
-  const its = and(eq(agentMailItems.agentId, ctx.agentId), ne(agentMailItems.state, "held")) as SQL;
-  if (!outsideItem) return its;
-  return and(
-    its,
-    sql`${agentMailItems.threadId} = (select i.thread_id from ${agentMailItems} i where i.id = ${outsideItem}::uuid)`,
-    or(forWriterOf(outsideItem), eq(agentMailItems.runId, ctx.runId), sql`${agentMailItems.id} = ${outsideItem}::uuid`),
-  ) as SQL;
+/**
+ * Which of the agent's emails a run may read. `theirs`: those the person it works for wrote or got. `thread`: the
+ * conversation of the email that started it.
+ */
+interface Reach {
+  reads: "all" | "theirs" | "thread" | "nothing";
+  which: SQL;
 }
+
+/**
+ * Never a held email. An outsider's run reads what its writer may get. The right hand's own mailbox is one for the whole
+ * workspace, so it reads there for the person it works for, where they alone get the answer: what its Email page shows
+ * them, or the emails they are in. A run an email started reads that conversation, a colleague's too.
+ */
+async function reachOf(ctx: ToolContext, authority: RunAuthority | null): Promise<Reach> {
+  const its = and(eq(agentMailItems.agentId, ctx.agentId), ne(agentMailItems.state, "held")) as SQL;
+  const rightHand = await isRightHandId(ctx.db, ctx.orgId, ctx.agentId);
+  if (mailFed(authority) && (rightHand || strangerMail(authority))) {
+    const { itemId } = authority.mail;
+    const thread = and(
+      its,
+      sql`${agentMailItems.threadId} = (select i.thread_id from ${agentMailItems} i where i.id = ${itemId}::uuid)`,
+      or(forWriterOf(itemId), eq(agentMailItems.runId, ctx.runId), sql`${agentMailItems.id} = ${itemId}::uuid`),
+    ) as SQL;
+    return { reads: "thread", which: thread };
+  }
+  if (!rightHand) return { reads: "all", which: its };
+  const reach = await lodiReach(ctx);
+  const [agent, membership] = reach?.alone
+    ? await Promise.all([getAgent(ctx.db, ctx.orgId, ctx.agentId), getMembership(ctx.db, reach.personId, ctx.orgId)])
+    : [];
+  if (!reach || !agent || !membership) return { reads: "nothing", which: sql`false` };
+  if (readsEmail(agent, reach.personId, membership)) return { reads: "all", which: its };
+  return { reads: "theirs", which: and(its, withPerson(reach.personId)) as SQL };
+}
+
+/** Whether a run finds whatever is sent to the agent's address, a sign-up's code included: only then it signs up with it. */
+export const readsAllOwnMail = async (ctx: ToolContext, authority: RunAuthority | null): Promise<boolean> =>
+  (await reachOf(ctx, authority)).reads === "all";
+
+/** The emails a person wrote from, or got at, their account's address: a confirmed one, or it is only a claim. */
+const withPerson = (userId: string): SQL => sql`exists (select 1 from ${users} u
+  where u.id = ${userId} and u.email_verified
+    and ((${agentMailItems.verified} and ${agentMailItems.memberId} = u.id and ${agentMailItems.fromAddress} = lower(u.email))
+      or (${agentMailItems.state} <> 'failed' and ${recipientsSql} @> array[lower(u.email)])))`;
 
 async function emailOf(reader: Reader, id: string): Promise<AgentMailItem | null> {
   if (!UUID.test(id)) return null;
   const [item] = await reader.ctx.db
     .select()
     .from(agentMailItems)
-    .where(and(readable(reader), eq(agentMailItems.id, id)));
+    .where(and(reader.which, eq(agentMailItems.id, id)));
   return item ?? null;
 }
 
@@ -195,10 +235,9 @@ export function createAgentMailToolSource({
       if (authority?.kind === "unattended" && authority.reason === "app" && !mailFed(authority)) return [];
       if (authority?.kind === "routine" && authority.brief?.widget) return [];
       if (!mailFed(authority) && (await run?.mission?.())) return [];
-      const outsideItem = stranger && mailFed(authority) ? authority.mail.itemId : null;
       const paused = mailFed(authority) ? await emailHealth(ctx.db, ctx.orgId) : null;
       return ownMailTools({
-        reader: { ctx, authority, outsideItem },
+        reader: { ctx, authority, stranger, ...(await reachOf(ctx, authority)) },
         address: own.address,
         signer: { ...own, orgId: ctx.orgId, locale: await workspaceLocale(ctx.db, ctx.orgId) },
         signature: signaturesOn(ctx.orgId) ? signatureSettings(own.address.signature, own.everyone).used : null,
@@ -222,10 +261,9 @@ function ownMailTools(o: {
   closed: string;
 }): ToolDefinition[] {
   const { reader, address, signer, signature } = o;
-  const { authority } = reader;
-  const stranger = reader.outsideItem !== null;
+  const { authority, stranger, reads } = reader;
   // Who was set aside is the workspace's to know: never in a run somebody outside feeds.
-  const tellsAside = !stranger && authority !== null && !fedByWebhook(authority) && !fedByInbound(authority);
+  const tellsAside = reads === "all" && authority !== null && !fedByWebhook(authority) && !fedByInbound(authority);
 
   /**
    * Which address is a colleague's is from inside, and what these tools answer a stranger's run may be passed on with
@@ -257,7 +295,7 @@ function ownMailTools(o: {
 
   const search = make(
     "search",
-    "Search the emails of your own address, newest first: also a sign-up or sign-in code or link sent to it. The answer starts with the address you have now.",
+    `Search the emails of your own address, newest first: ${reads === "all" ? "also a sign-up or sign-in code or link sent to it" : "here only those the person you work for wrote or got"}. The answer starts with the address you have now.`,
     {
       query: { type: "string", maxLength: 200, description: "Words in the subject or the text." },
       from: { type: "string", maxLength: 320, description: "An address, or part of one." },
@@ -279,7 +317,7 @@ function ownMailTools(o: {
           .from(agentMailItems)
           .where(
             and(
-              readable(reader),
+              reader.which,
               has(input.query, sql`${agentMailItems.subject}, ${agentMailItems.text}`),
               has(input.from, sql`${agentMailItems.fromAddress}, ${agentMailItems.fromName}`),
               since ? gte(agentMailItems.at, since) : undefined,
@@ -287,7 +325,7 @@ function ownMailTools(o: {
           )
           .orderBy(desc(agentMailItems.at))
           .limit(typeof input.limit === "number" ? input.limit : 10);
-        const own = await ownMailNow(db, { id: agentId, orgId });
+        const own = await ownMailNow(db, { id: agentId, orgId }, reads === "all");
         // Whatever words it looked for: a match would tell something of what they say.
         const aside = tellsAside
           ? await setAside(
@@ -296,7 +334,9 @@ function ownMailTools(o: {
               gte(agentMailItems.at, since ?? new Date(Date.now() - ASIDE_MS)),
               str(input.from).trim(),
             )
-          : ASIDE_UNTOLD;
+          : reads === "theirs"
+            ? ONLY_THEIRS
+            : ASIDE_UNTOLD;
         const found = items.map((item) => ({ item, text: snippet(item) }));
         const lines = found.map(
           ({ item, text }) => `Thread id: ${item.threadId ?? "none yet"}\n${checked(item, text)}`,
@@ -338,7 +378,7 @@ function ownMailTools(o: {
           : await db
               .select()
               .from(agentMailItems)
-              .where(and(readable(reader), eq(agentMailItems.threadId, threadId)))
+              .where(and(reader.which, eq(agentMailItems.threadId, threadId)))
               .orderBy(desc(agentMailItems.at), desc(agentMailItems.id))
               .limit(THREAD_EMAILS);
         if (newest.length === 0) return { content: "There is no such thread here.", isError: true };
@@ -601,7 +641,8 @@ function ownMailTools(o: {
     sender("send"),
   );
 
-  return [...(stranger ? [] : [search]), read, ...(attachment ? [attachment] : []), reply, send];
+  if (reads === "nothing") return [send];
+  return [...(reads === "thread" ? [] : [search]), read, ...(attachment ? [attachment] : []), reply, send];
 }
 
 const level = (ctx: ToolContext) => approvalsLevelOf(ctx.db, ctx.orgId, ctx.agentId);

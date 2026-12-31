@@ -2,6 +2,7 @@ import type { Skill } from "@agenteschat/client";
 import { useSkillAction, useSkills } from "@agenteschat/client";
 import { answerWithin, noAnswer } from "@agenteschat/client/lib/errors";
 import { can } from "@agenteschat/client/lib/permissions";
+import { lockedForSkill } from "@agenteschat/client/lib/right-hand";
 import { skillViewer } from "@agenteschat/client/lib/skill-changes";
 import { skillTitle } from "@agenteschat/client/lib/skills";
 import { useState } from "react";
@@ -83,6 +84,7 @@ export function SkillAgentsTray({ skill }: { skill: Skill }) {
       picked={dir.agents.filter((a) => touched.get(a.id) ?? known.includes(a.id)).map((a) => a.id)}
       onPick={(agentId, on) => save([agentId], on)}
       onAll={save}
+      locked={lockedForSkill(t, org, dir.agents, now)}
       after={
         manages ? (
           <GroupedList>

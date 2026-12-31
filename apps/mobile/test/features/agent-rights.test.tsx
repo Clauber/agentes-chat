@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { ApiError, type ApprovalRule, type MachineAccount } from "@agenteschat/client";
-import { fakeAgentBrain, fakeMachinesOf } from "../../../web/test/fake-api";
+import { type AgentComputer, ApiError, type ApprovalRule, type MachineAccount } from "@agenteschat/client";
+import { AGENT_PAGE, toolServersOn } from "@agenteschat/i18n/agent-page";
+import { type createFakeApi, fakeAgentBrain, fakeMachinesOf } from "../../../web/test/fake-api";
 import {
   ADA_ID,
   ATLAS_ID,
@@ -215,6 +216,29 @@ describe("what it thinks and works with", () => {
     await press("Use your MCP servers");
     expect(asked(state, "sandbox.setOwnMcp").map((args) => args.slice(1))).toEqual([[ADA_ID, false]]);
   });
+});
+
+test("its tool servers have a row only where the help gives a path to one", async () => {
+  const machine = { kind: "machine" as const, machineId: "m1", name: "Studio", online: true };
+  const every = { on: true, blocked: null };
+  const each = { ...every, canAdd: true, vaultKeys: [], plan: null, servers: [] };
+  const drawn = async (pc: AgentComputer) => {
+    const server = (api: ReturnType<typeof createFakeApi>) => {
+      api.sandbox.computer = async () => pc;
+    };
+    await show(<AgentViewScreen id={ADA_ID} view="access" />, { server });
+    const row = words().includes("Tool servers on Studio");
+    await show(<AgentToolServersScreen agentId={ADA_ID} />, { server });
+    return { row, one: words().includes("Use your MCP servers"), toolServers: toolServersOn(pc) };
+  };
+  const at = (toolServers: ReturnType<typeof toolServersOn>) => ({
+    row: AGENT_PAGE.toolServers.shows({ toolServers }),
+    one: AGENT_PAGE.everyToolServer.shows({ toolServers }),
+    toolServers,
+  });
+  expect(await drawn({ target: machine, ownMcp: each })).toEqual(at("each"));
+  expect(await drawn({ target: machine, ownMcp: every })).toEqual(at("all"));
+  expect(await drawn({ target: { kind: "none" }, ownMcp: null })).toEqual(at("none"));
 });
 
 test("what an agent may spend is set only by who manages it, not by who else edits it", async () => {

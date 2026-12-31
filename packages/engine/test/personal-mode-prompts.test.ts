@@ -101,10 +101,10 @@ describe("the rules every agent reads", () => {
       groupName: null,
     }));
     const personal = teamPrompt(team, "a0", null, new Set(), NO_PERSON, true);
-    expect(personal).toStartWith("# Your fellow agents\nOther agents of this person: @a1 (Finance).");
+    expect(personal).toStartWith('# Your fellow agents\nOther agents of this person: @a1 ("Finance").');
     expect(personal).not.toContain("organization");
     expect(teamPrompt(team, "a0", null, new Set(), NO_PERSON)).toStartWith(
-      "# Your team\nOther agents in this organization: @a1 (Finance).",
+      '# Your team\nOther agents in this organization: @a1 ("Finance").',
     );
     const names = new Set(["ask_agent", "tell_agent"]);
     expect(turnMeans(names, ["@a1 (Finance)"], true).join("\n")).toContain("your fellow agents (`ask_agent`");

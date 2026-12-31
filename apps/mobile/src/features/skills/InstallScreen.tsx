@@ -17,6 +17,7 @@ import {
 } from "@agenteschat/client/lib/files";
 import { formatPercent } from "@agenteschat/client/lib/format";
 import { can } from "@agenteschat/client/lib/permissions";
+import { teamSkillsLocked } from "@agenteschat/client/lib/right-hand";
 import {
   hiddenRepoOf,
   hiddenRepoText,
@@ -87,7 +88,8 @@ function FromAfar({ source, forAgentId }: { source: From<"link" | "file">; forAg
   const [personal, setPersonal] = useState(!admin);
   const [turnOn, setTurnOn] = useState(true);
   // One archived or gone since they sent the card gets nothing.
-  const agent = useDirectory().agentById.get(forAgentId ?? "");
+  const theirs = useDirectory().agentById.get(forAgentId ?? "");
+  const agent = personal || !teamSkillsLocked(theirs) ? theirs : undefined;
   const { offer, error, reading, again } = useOffer(source, personal, (skill) => landed([skill]));
   const picks = usePicks(offer);
   // The link answered: the tray it was typed in is ready for another one.

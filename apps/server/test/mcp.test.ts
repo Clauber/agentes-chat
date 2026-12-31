@@ -150,11 +150,11 @@ describe("protocol", () => {
     // create_agent and update_agent) add. The email's three settings on those two, 312 of them, are names and types alone;
     // then its reading, email_settings and the workspace's own email_domain. Files add 594: `files` on both send tools,
     // read_workspace's `inside` and its line. agent_lifecycle's retry_usage_queue adds 20, its
-    // department_budget and the amount it takes 103.
+    // department_budget and the amount it takes 103. computers' right_hand_tool_server adds 25.
     // upload_file and `files`' pointer to it add 725, live_*'s folder_id 11. A skill's waiting changes, its access and
     // its versions (ADR 0348) add 320. The wiki's folders and wiki_replaced add 68. Who a team app is for (connect's
     // audience, ADR 0350) adds 262.
-    expect(raw.length).toBeLessThan(63_000);
+    expect(raw.length).toBeLessThan(63_100);
     expect(raw).not.toContain("$schema");
     const tools = (JSON.parse(raw) as { result: { tools: Awaited<ReturnType<typeof listTools>> } }).result.tools;
     for (const x of tools) {

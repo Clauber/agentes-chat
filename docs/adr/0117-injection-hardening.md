@@ -179,3 +179,13 @@ What still protects the agent: a custom server's new tools come in at their clas
 ## Addendum: a second mark, for confidential results
 
 ADR 0190 adds `confidential` beside `outside`, set and carried at the same places (the step, then every message the run posts). Where `readOutside` lowers trust, `confidential` also locks the run's tools, hides the thread's text from every reader outside it and dates it. A confidential result is still text from outside: its step carries both marks.
+
+## Addendum (2026-12-30): what somebody typed as a label
+
+Every prompt repeats short text that any member may write: a person's name, an agent's name and role, a department, a role, a channel's topic, a task's title and project, a computer's name, the title of a request that waits, a thread's title. It stood there raw, so a role with a line break and a heading in it read as the prompt's own next section, for every agent.
+
+- **One way** (`untrusted.ts`): `quotedName` and `quotedLabel` put it on one line, cut (80 and 200 characters), in quotes it can't close, with every envelope's marker taken out. The rules every agent reads say that a label in quotes is data. In the mark of a message (`[ana]: …`) and of a notice, `speakerMark` keeps the name on the line and inside the brackets.
+- **Text longer than a label** that stands among the prompt's lines (a task's description and criteria, a wiki page, a summary) has its own lines indented (`asOneEntry`), so none of them starts a section. A task's description is still what the agent was asked to do.
+- **What is not a label:** what is one plain word because it is checked when it is saved (a handle, a team's channel), and what an agent is told by who may tell it (its instructions, the workspace's context, a rule, a skill).
+- **Kept true by a test** (`prompt-labels.test.ts`): it writes a hostile value in every such column, builds the prompts of a person's own conversation, a channel, a thread and a task, and fails on any that shows outside its quotes or its mark. A new text column in those tables fails it until it takes a side.
+- **Still raw:** inside the results of tools that list things (tasks, artifacts, people), where the whole result is already the tool's data, and in the prompts of calls and meetings.

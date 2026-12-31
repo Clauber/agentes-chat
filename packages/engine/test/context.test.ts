@@ -60,9 +60,9 @@ test("nowLine: people here in other zones are named, with whose zone a date is i
   ];
   // Kai has no zone of their own: the workspace's, here the same as Ana's.
   const elsewhere = zonesElsewhere(members, "America/Sao_Paulo", "America/Sao_Paulo", "u1");
-  expect(elsewhere).toEqual(["Rui (Europe/Lisbon)"]);
+  expect(elsewhere).toEqual(['"Rui" (Europe/Lisbon)']);
   expect(nowLine("America/Sao_Paulo", "Ana", null, now, elsewhere)).toBe(
-    '# Now\nTue, Mar 17, 2026, 22:15 for Ana (America/Sao_Paulo).\nOthers here live in other zones: Rui (Europe/Lisbon). "Today" and any time you write are in America/Sao_Paulo: name the zone beside them.',
+    '# Now\nTue, Mar 17, 2026, 22:15 for Ana (America/Sao_Paulo).\nOthers here live in other zones: "Rui" (Europe/Lisbon). "Today" and any time you write are in America/Sao_Paulo: name the zone beside them.',
   );
   // Everyone in one zone: nothing more.
   expect(zonesElsewhere(members.slice(0, 1), "America/Sao_Paulo", "UTC", "u1")).toEqual([]);
@@ -212,7 +212,7 @@ test("system prompt carries org context, agent instructions and channel; history
   expect(systemText(ctx.system)).toContain("Acme builds rockets.");
   expect(systemText(ctx.system)).toContain("Answer briefly.");
   expect(systemText(ctx.system)).toContain("#general");
-  expect(systemText(ctx.system)).toContain("Dev (@dev, agent)");
+  expect(systemText(ctx.system)).toContain('"Dev" (@dev, agent)');
   // A #name links the channel: agents may point people to one.
   expect(systemText(ctx.system)).toContain("write its name with # (#engineering): it shows as a link to it");
   // No tools: nothing to investigate with, so no "How you work".
@@ -475,7 +475,7 @@ test("the hand-offs block: where each colleague is, an answer's start until it w
   expect(closed?.split("\n").slice(2, -1)).toEqual([
     `- @infra, since 16:40: done at 16:52: "O staging sobe da branch main pelo deploy.sh, ${"com cada passo descrito ".repeat(3)}com cada passo…"`,
     "- @rita, since 16:58: done at 16:59",
-    "- @rita, since 16:58: couldn't finish at 16:59: stopped by a person",
+    `- @rita, since 16:58: couldn't finish at 16:59: "stopped by a person"`,
     "- @rita, since 16:58: no answer by 16:59",
   ]);
   expect(handOffsBlock([], "UTC")).toBeNull();

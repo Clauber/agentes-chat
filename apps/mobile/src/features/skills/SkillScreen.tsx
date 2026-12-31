@@ -455,7 +455,7 @@ function useMore(s: Skill | undefined, you: ReturnType<typeof skillViewer>, gone
       section: "copy",
       onPress: () => void take(zip),
     },
-    you.manages && remove,
+    (you.deletes ?? you.manages) && remove,
   ];
   return moreAction(
     name,

@@ -7,9 +7,11 @@ import { withdrawProposal } from "./context/proposals";
 import { hasOpenRequest, isAsk, openRequestHere, WITHDRAW_REQUEST_TOOL, WITHDRAW_RULE } from "./open-requests";
 import { quietEnd, withdrawMoot } from "./parked-asks";
 import { withdrawQuestion } from "./questions";
+import { addRunStep, CARRIES_ON } from "./runs";
 import { withdrawSecretRequest } from "./secrets";
 import { confidentialRefusal } from "./tools/confidential-lock";
 import type { ToolDefinition, ToolSource } from "./tools/types";
+import { quotedUntrusted } from "./untrusted";
 
 const { agentRuns } = schema;
 
@@ -72,6 +74,8 @@ export function createWithdrawRequestToolSource(deps: { pubsub?: PubSub } = {}):
           ? confidentialRefusal()
           : { content: "Only the person who asked for this work can change it." };
       }
+      // It reads the reason: what this run was asked is behind it too from then on (`askedOfRuns`).
+      if (reason && waiting) await addRunStep(ctx.db, waiting, "context", { [CARRIES_ON]: ctx.runId });
       if (open.kind === "approval")
         return (await withdrawApproval(d, ctx, id, reason))
           ? { content: "Withdrawn: it will not be done, and nobody waits on it." }
@@ -89,7 +93,7 @@ export function createWithdrawRequestToolSource(deps: { pubsub?: PubSub } = {}):
           open,
           waiting.workId
             ? "The person changed the plan and no longer needs this request. Read their message and finish the work. Your report is the answer."
-            : `You withdrew this ${open.kind === "question" ? "question" : "request"} yourself${reason ? ` (${reason})` : ""}, in your newer turn here, which answers the person: nobody will answer it, and nobody waits on it. Go on without it only with work left to do; otherwise ${quietEnd(waiting)}.`,
+            : `You withdrew this ${open.kind === "question" ? "question" : "request"} yourself${reason ? ` (${quotedUntrusted(reason, 300)})` : ""}, in your newer turn here, which answers the person: nobody will answer it, and nobody waits on it. Go on without it only with work left to do; otherwise ${quietEnd(waiting)}.`,
           reason,
           waiting.workId ? { messageId: ctx.triggerMessageId, workId: waiting.workId } : true,
         ));

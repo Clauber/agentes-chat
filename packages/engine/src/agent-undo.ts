@@ -25,6 +25,7 @@ import { hookMethodsOf, routineHookKeys } from "./routine-hooks";
 import { nextRoutineTime, requireHearingsOwner, requireTrustSetter, updateRoutine } from "./routines";
 import { enqueueIndex } from "./search";
 import { revertSettings } from "./settings-proposals";
+import { requireRightHandWriter } from "./skill-access";
 import { changeRedone, changeUndone } from "./skill-changes";
 import { restoreSkillSnapshot, type SkillSnapshot } from "./skill-updates";
 import { sameSkillScope, writeSkillBody } from "./skills";
@@ -267,6 +268,8 @@ async function setRoutine(
     .update(routines)
     .set({
       ...(values as Partial<RoutineRow>),
+      // Whose words come back isn't known (`routines.own_words`).
+      ...("prompt" in values ? { ownWords: false } : {}),
       nextRunAt,
       ...(deleted !== undefined ? { deletedAt: deleted ? new Date() : null } : {}),
       ...(deleted ? { active: false } : {}),
@@ -748,6 +751,13 @@ async function requireMayUndo(db: Database, userId: string, a: Row) {
   const subjectId =
     a.kind === "agent.settings_changed" && a.targetType === "agent" && a.targetId ? a.targetId : a.agentId;
   const agent = await getAgent(db, a.orgId, subjectId);
+  if (a.kind === "skill.created" || a.kind === "skill.updated") {
+    const [skill] = await db
+      .select()
+      .from(schema.skills)
+      .where(and(eq(schema.skills.orgId, a.orgId), eq(schema.skills.id, a.targetId)));
+    if (skill) await requireRightHandWriter(db, membership, skill);
+  }
   if (agent ? managesAgent(agent, userId, membership) : can(membership, "manage_agents")) return;
   // Which skills it has is who edits it (`SETTING_GROUP`), as `setAgentSkills` takes.
   const fields = (a.params as { fields?: unknown }).fields;

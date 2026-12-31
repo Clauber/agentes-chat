@@ -413,11 +413,7 @@ async function walkRoot(
     }
     // Work that comes back to the agent continues the run it came back to, for whoever is behind that run; a
     // routine's own message roots in the routine's run that posted it.
-    const runId =
-      returnsTo(m.meta) ??
-      m.agentRunId ??
-      (await workRunOf(db, orgId, m.meta)) ??
-      (await routinePostRun(db, { orgId, ...m }));
+    const runId = await cameFromRun(db, orgId, m);
     if (!runId) return { kind: "agent", at };
     const run = await runTrigger(db, orgId, runId);
     if (!run) return null;
@@ -433,8 +429,8 @@ async function walkRoot(
  * whoever asked the work.
  */
 async function workRunOf(db: Executor, orgId: string, meta: Record<string, unknown>) {
-  const workId = noticeOf(meta)?.refs?.workId;
-  if (typeof workId !== "string" || !UUID.test(workId)) return null;
+  const workId = noticedWork(meta);
+  if (!workId) return null;
   const [row] = await db
     .select({ runId: messages.agentRunId })
     .from(agentWorks)
@@ -442,6 +438,34 @@ async function workRunOf(db: Executor, orgId: string, meta: Record<string, unkno
     .where(and(eq(agentWorks.orgId, orgId), eq(agentWorks.id, workId)));
   return row?.runId ?? null;
 }
+
+/** The work a notice about one names (`refs.workId`); null for any other message. */
+function noticedWork(meta: Record<string, unknown>): string | null {
+  const workId = noticeOf(meta)?.refs?.workId;
+  return typeof workId === "string" && UUID.test(workId) ? workId : null;
+}
+
+/** Every run of the work a notice names (`workRunOf` gives the one it began in): Continuar goes on with it in another. */
+export async function noticedWorkRuns(db: Executor, orgId: string, meta: Record<string, unknown>): Promise<string[]> {
+  const workId = noticedWork(meta);
+  if (!workId) return [];
+  const runs = await db
+    .select({ id: agentRuns.id })
+    .from(agentRuns)
+    .where(and(eq(agentRuns.orgId, orgId), eq(agentRuns.workId, workId)));
+  return runs.map((run) => run.id);
+}
+
+/** The run a message an agent or the server wrote goes on from: the one its work comes back to, else the one it is of. */
+export const cameFromRun = async (
+  db: Executor,
+  orgId: string,
+  m: { agentRunId: string | null; meta: Record<string, unknown> },
+): Promise<string | null> =>
+  returnsTo(m.meta) ??
+  m.agentRunId ??
+  (await workRunOf(db, orgId, m.meta)) ??
+  (await routinePostRun(db, { orgId, ...m }));
 
 /** The routine's background run behind a routine's own message (`hand_off`, `meta.routine`, posted with no run). */
 export async function routinePostRun(
@@ -496,34 +520,37 @@ export async function runChain(
     if (!m) return null;
     if (m.authorType === "person") return { agentIds: [...seen], runIds, rootMessageId: run.triggerMessageId };
     if (m.authorAgentId) seen.add(m.authorAgentId);
-    id =
-      returnsTo(m.meta) ??
-      m.agentRunId ??
-      (await workRunOf(db, orgId, m.meta)) ??
-      (await routinePostRun(db, { orgId, ...m }));
+    id = await cameFromRun(db, orgId, m);
   }
   return id ? null : { agentIds: [...seen], runIds, rootMessageId: null };
 }
 
-/**
- * Whether someone else wrote into a run of the chain while it worked (`meta.steeredRunIds`): a person other than
- * `forUserId`, or an agent whose message isn't theirs. Their words reached the run outside the request it roots in.
- */
-export async function steeredByOthers(db: Executor, orgId: string, forUserId: string, runIds: string[]) {
-  return (await whoSteered(db, orgId, forUserId, runIds, true)).length > 0;
-}
+/** What says whose words a message that asks something of a run carries. */
+const ASKED_COLUMNS = {
+  id: messages.id,
+  authorType: messages.authorType,
+  authorUserId: messages.authorUserId,
+  agentRunId: messages.agentRunId,
+  origin: messages.origin,
+  body: messages.body,
+  meta: messages.meta,
+  deletedAt: messages.deletedAt,
+  /** What a deleted one said, which its row holds no more, while Undo keeps it. */
+  kept: sql<{ body: string; meta: Record<string, unknown> } | null>`(
+    select jsonb_build_object('body', v.body, 'meta', v.meta - 'undo') from ${schema.messageVersions} v
+    where ${messages}.deleted_at is not null and v.org_id = ${messages}.org_id and v.message_id = ${messages}.id
+      and v.kind = 'delete' and not v.meta ? 'passedOn' order by v.created_at desc limit 1)`,
+};
 
-/**
- * The people other than `forUserId` whose words reached a run of the chain that way, `null` among them for words no
- * person is behind. `any`: the first is enough.
- */
-export async function whoSteered(
-  db: Executor,
-  orgId: string,
-  forUserId: string,
-  runIds: string[],
-  any = false,
-): Promise<(string | null)[]> {
+/** These messages, as what a run was asked is read (`writtenInto`). */
+export const messagesAsked = (db: Executor, orgId: string, ids: string[]) =>
+  db
+    .select(ASKED_COLUMNS)
+    .from(messages)
+    .where(and(eq(messages.orgId, orgId), inArray(messages.id, ids)));
+
+/** The messages written into these runs while they worked (`meta.steeredRunIds`). */
+export async function writtenInto(db: Executor, orgId: string, runIds: string[]) {
   const runs = await db
     .select({ channelId: agentRuns.channelId, createdAt: agentRuns.createdAt, triggerId: agentRuns.triggerMessageId })
     .from(agentRuns)
@@ -543,8 +570,8 @@ export async function whoSteered(
         ),
       ),
     );
-  const written = await db
-    .select({ id: messages.id, authorType: messages.authorType, authorUserId: messages.authorUserId })
+  return db
+    .select(ASKED_COLUMNS)
     .from(messages)
     .where(
       and(
@@ -554,8 +581,29 @@ export async function whoSteered(
         sql`${messages.meta} -> 'steeredRunIds' ?| ${`{${runIds.join(",")}}`}::text[]`,
       ),
     );
+}
+
+/**
+ * Whether someone else wrote into a run of the chain while it worked (`writtenInto`): a person other than
+ * `forUserId`, or an agent whose message isn't theirs. Their words reached the run outside the request it roots in.
+ */
+export async function steeredByOthers(db: Executor, orgId: string, forUserId: string, runIds: string[]) {
+  return (await whoSteered(db, orgId, forUserId, runIds, true)).length > 0;
+}
+
+/**
+ * The people other than `forUserId` whose words reached a run of the chain that way, `null` among them for words no
+ * person is behind. `any`: the first is enough.
+ */
+export async function whoSteered(
+  db: Executor,
+  orgId: string,
+  forUserId: string,
+  runIds: string[],
+  any = false,
+): Promise<(string | null)[]> {
   const others = new Set<string | null>();
-  for (const m of written) {
+  for (const m of await writtenInto(db, orgId, runIds)) {
     if (any && others.size > 0) break;
     const root = m.authorType === "person" ? null : await messageRoot(db, orgId, m.id);
     const who = root ? (root.kind === "person" ? root.personId : null) : m.authorUserId;

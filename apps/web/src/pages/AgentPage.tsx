@@ -760,7 +760,7 @@ function AgentProfile({
     revert,
     changes,
     changeOf: (key) => byKey.get(key),
-    can: (field) => canEdit(viewer, field),
+    can: (field) => canEdit(viewer, field, agent.canWrite),
     errors,
     resources,
     accessState: access.isLoading ? "loading" : access.data ? "ready" : "unavailable",

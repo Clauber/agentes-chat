@@ -608,9 +608,11 @@ export function createSkillToolSource(
             { trust: asked ? "high" : trust, outside: outside && !asked },
             { person, decides, words: asked },
           );
-          const who = change.waitsFor
-            ? `${change.waitsFor.name}, who is responsible for this skill`
-            : "someone who manages agents";
+          const who = change.forAdmins
+            ? "an administrator, since the team's right hand uses this skill"
+            : change.waitsFor
+              ? `${change.waitsFor.name}, who is responsible for this skill`
+              : "someone who manages agents";
           const scripts = change.scripts.length
             ? `${change.scripts.join(", ")} run${change.scripts.length === 1 ? "s" : ""} as code, so that change`
             : "";

@@ -340,6 +340,44 @@ export async function setSeatPlace(
   await told?.(orgId);
 }
 
+/** The tool servers a person turned off or added for their own right hand (`right_hand_seats.tool_servers`), by name. */
+export async function seatToolServers(db: Executor, orgId: string, userId: string): Promise<Record<string, boolean>> {
+  const [seat] = await db
+    .select({ toolServers: rightHandSeats.toolServers })
+    .from(rightHandSeats)
+    .where(and(eq(rightHandSeats.orgId, orgId), eq(rightHandSeats.userId, userId), isNull(rightHandSeats.removedAt)));
+  return seat?.toolServers ?? {};
+}
+
+/**
+ * Keeps that choice for one server on the person's seat, made now where its first use would put it (`seatPlaceOf`), or
+ * on a computer they connected when that one is only away: a seat made with none would stay on the workspace's.
+ */
+export async function setSeatToolServer(
+  db: Executor,
+  orgId: string,
+  userId: string,
+  server: string,
+  on: boolean,
+  told?: (orgId: string) => Promise<void>,
+) {
+  const place = await seatPlaceOf(db, orgId, userId);
+  const machineId = place.own
+    ? place.machineId
+    : place.machineId
+      ? null
+      : ((await ownPlaceComputers(db, orgId, userId))[0]?.id ?? null);
+  const seat = await seatOf(db, orgId, userId, true, machineId);
+  if (!seat) throw new ForbiddenError("You are not a member of this workspace");
+  await db
+    .update(rightHandSeats)
+    .set({
+      toolServers: sql`coalesce(${rightHandSeats.toolServers}, '{}'::jsonb) || ${JSON.stringify({ [server]: on })}::jsonb`,
+    })
+    .where(eq(rightHandSeats.id, seat.id));
+  if (seat.made) await told?.(orgId);
+}
+
 /**
  * Every live seat (`liveSeats`) with the computer it sits on now (`place`, `seatPlaceOf`'s rule): the shared one and a
  * person's with no computer of their own on the workspace's, a person's on the computer they picked while it is still

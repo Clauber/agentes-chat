@@ -73,7 +73,7 @@ describe("the memory budget goes to what matches (ADR 0167)", () => {
     expect(memory.text).toContain("Deploy Northwind with scripts/blue.sh.");
     expect(memory.matchedIds).toEqual([deploy.id]);
     expect(memory.text).not.toContain("orders coffee");
-    expect(memory.text).toContain(`Also in your memory, open with expand: Café da equipe (id ${offTopic.id})`);
+    expect(memory.text).toContain(`Also in your memory, open with expand: "Café da equipe" (id ${offTopic.id})`);
     // The team's lessons come in only when the request is about them.
     expect(memory.text).not.toContain("invoices");
   });
@@ -110,7 +110,7 @@ describe("the memory budget goes to what matches (ADR 0167)", () => {
     expect(tight.text).not.toContain("Stripe dashboard");
     expect(tight.itemIds).not.toContain(invoice.id);
     // Each line names its source and day: a person by name, an agent's note as a hint.
-    expect(tight.text).toContain(`[preference · ana, ${new Date().toISOString().slice(0, 10)}]`);
+    expect(tight.text).toContain(`[preference · "ana", ${new Date().toISOString().slice(0, 10)}]`);
   });
 
   test("a use counts only when the item matched or was opened; what is sent anyway only stays fresh", async () => {
@@ -196,7 +196,7 @@ describe("offline retrieval: the item a request needs is in the top 5", () => {
       expect(staging).not.toContain(before.id);
       const when = await memoryFor("quando foi o lançamento?");
       expect(when.matchedIds.slice(0, 5)).toContain(launch.id);
-      expect(when.text).toContain(`${new Date().toISOString().slice(0, 10)}] Lançamento:`);
+      expect(when.text).toContain(`${new Date().toISOString().slice(0, 10)}] "Lançamento":`);
       // Knowing when not to answer: nothing matches what memory doesn't hold.
       expect(await top("qual é a senha do wifi do escritório?")).toEqual([]);
     });

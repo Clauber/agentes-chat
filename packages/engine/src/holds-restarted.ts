@@ -25,6 +25,7 @@ import { getMachineById, shownOnline } from "./machines";
 import type { Notice } from "./notices";
 import { enqueue } from "./outbox";
 import { deliverNoticeToRun, lateNoticeSent } from "./run-resume";
+import { quotedLabel, quotedName } from "./untrusted";
 
 const { agentRuns, channelMembers, channels, machineHolds } = schema;
 
@@ -42,10 +43,10 @@ const LOOK_AGAIN_MS = { min: 60_000, max: 3600_000 };
 function restartedText(computer: string, holds: HoldRow[], elsewhere = 0) {
   const lines = holds.map((h) => {
     const until = h.until ? `, until ${h.until.toISOString()}` : "";
-    return `- "${h.what}" (${h.why})${until}${h.browser ? ": your browser, on the page it showed" : ""}`;
+    return `- ${quotedLabel(h.what)} (${quotedLabel(h.why)})${until}${h.browser ? ": your browser, on the page it showed" : ""}`;
   });
   return [
-    `"${computer}" restarted, and what you kept running on it stopped:`,
+    `${quotedName(computer)} restarted, and what you kept running on it stopped:`,
     ...lines,
     ...(elsewhere > 0 ? [`- and ${elsewhere} more you kept in other conversations: \`keep_running\` lists them`] : []),
     "First call `keep_running` with no arguments: it lists what you keep now and the command that starts each of these again (none: find how you started it). Look too at what already runs there: a service may have brought it back. Start again what doesn't run, then keep each one with `keep_running` again, with its `restart`. Leave out what is no longer needed, and all of it if you no longer work on that computer. Say nothing of this to anyone unless one doesn't start.",
@@ -124,7 +125,11 @@ export async function wakeForRestartedHolds(
     kind: "wait_result",
     from: "The computer's restart",
     text: restartedText(machine?.name ?? "Your computer", holds, elsewhere),
-    refs: { waitId: newest.id },
+    // Words of its own, each as good as the run that kept that program: none of them may be gone.
+    refs: {
+      waitId: newest.id,
+      ...(holds.every((h) => h.runId) ? { goesOn: "1", alsoRunIds: holds.map((h) => h.runId).join(",") } : {}),
+    },
   });
   const keptBy = stopped.find((h) => h.runId)?.runId;
   const delivered = await db.transaction(async (tx) => {

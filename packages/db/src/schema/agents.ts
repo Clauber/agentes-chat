@@ -642,6 +642,11 @@ export const rightHandSeats = pgTable(
      * person, and never handed to anyone else: at most one row per workspace, removed ones included.
      */
     agentFolder: boolean().notNull().default(false),
+    /**
+     * The MCP servers this person turned off (`false`) or added (`true`) for their own right hand, by name. Null, or a
+     * name that isn't there: the ones the agents that answer them use, where it thinks (`rightHandServers`).
+     */
+    toolServers: jsonb().$type<Record<string, boolean>>(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     removedAt: timestamp({ withTimezone: true }),
   },

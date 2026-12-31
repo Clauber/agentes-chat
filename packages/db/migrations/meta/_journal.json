@@ -3697,6 +3697,13 @@
       "when": 1798660354204,
       "tag": "0581_skill_approver_role",
       "breakpoints": true
+    },
+    {
+      "idx": 582,
+      "version": "7",
+      "when": 1798674672954,
+      "tag": "0582_right_hand_own_rights",
+      "breakpoints": true
     }
   ]
 }

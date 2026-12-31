@@ -915,7 +915,7 @@ describe("context tools through the Tool Gateway", () => {
     expect(results[2]?.content).toContain("credential");
     expect(results[3]?.content).toContain("Ana prefers short status updates");
     // Expanded, it names the person whose words it is (ADR 0167).
-    expect(results[4]?.content).toContain(`[fact · ana, ${new Date().toISOString().slice(0, 10)}]`);
+    expect(results[4]?.content).toContain(`[fact · "ana", ${new Date().toISOString().slice(0, 10)}]`);
     const [note] = await f.db.select().from(schema.contextItems).where(eq(schema.contextItems.id, rememberedId));
     // Asked by a person: human evidence, attributed to them, with the message as source.
     expect(note).toMatchObject({

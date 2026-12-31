@@ -73,7 +73,7 @@ import { ACTIVE_RUN_STATUSES } from "./run-inbox";
 import type { SystemStopReason } from "./runs";
 import { codeRunning } from "./sandbox";
 import { insertOriginRange } from "./threads";
-import { quotedUntrusted } from "./untrusted";
+import { quotedLabel, quotedName, quotedUntrusted } from "./untrusted";
 import { withoutTrailingSlashes } from "./url-text";
 import { within } from "./within";
 
@@ -466,8 +466,8 @@ export async function codeSessionBrief(
   const lines = [
     "# This conversation: a code session",
     local
-      ? `A person opened this session to work on the project "${row.repo}", a local git repository on your computer (\`${row.repoDir}\`, no remote): "${row.title}".`
-      : `A person opened this session to work on ${row.repo}: "${row.title}".`,
+      ? `A person opened this session to work on the project "${row.repo}", a local git repository on your computer (\`${row.repoDir}\`, no remote): ${quotedLabel(row.title)}.`
+      : `A person opened this session to work on ${row.repo}: ${quotedLabel(row.title)}.`,
   ];
   if (n >= 2)
     lines.push(
@@ -524,15 +524,15 @@ export async function codeSessionBrief(
       .where(and(eq(schema.agents.orgId, row.orgId), inArray(schema.agents.id, [row.agentId, agentId])));
     const lead = team.find((a) => a.id === row.agentId);
     const me = team.find((a) => a.id === agentId);
-    const name = lead?.name ?? "The session's agent";
+    const name = lead ? quotedName(lead.name) : "The session's agent";
     lines.push(
       `${name} works in this session's worktree; you were called in to help (read, review, test). Don't change its files.`,
     );
     if (lead && row.worktreeState === "ready" && row.worktreePath)
       lines.push(
         me?.machineId && me.machineId === row.machineId
-          ? `It is on your computer too, beside your folder: \`../${agentFolderOf(lead)}/${row.worktreePath}\` (branch \`${row.branch ?? "?"}\`). Read what you need there; if you can't, ask ${lead.name}.`
-          : `It is on ${lead.name}'s computer, not yours: ask ${lead.name} for what you need to read.`,
+          ? `It is on your computer too, beside your folder: \`../${agentFolderOf(lead)}/${row.worktreePath}\` (branch \`${row.branch ?? "?"}\`). Read what you need there; if you can't, ask ${name}.`
+          : `It is on ${name}'s computer, not yours: ask ${name} for what you need to read.`,
       );
   }
   return lines.join("\n");

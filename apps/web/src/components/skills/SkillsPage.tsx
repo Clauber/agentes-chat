@@ -3,6 +3,7 @@ import { useAgentSkills, useSkillAction, useSkillSettings, useSkills } from "@ag
 import { cardInstallAgent, cardInstallOf } from "@agenteschat/client/lib/action-cards";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { can } from "@agenteschat/client/lib/permissions";
+import { rightHandLockText, teamSkillsLocked } from "@agenteschat/client/lib/right-hand";
 import {
   myChangeText,
   skillChangeLine,
@@ -49,7 +50,7 @@ import { Trans } from "@/i18n/Trans";
 import { usePageTitle } from "@/lib/page-title";
 import { STORAGE_KEYS, sessionStore } from "@/lib/storage";
 import { useToast } from "@/lib/toast";
-import { ByFace, SkillFaces, SkillMark, skillLine, skillTitle, useSkillNames } from "./common";
+import { ByFace, RightHandLock, SkillFaces, SkillMark, skillLine, skillTitle, useSkillNames } from "./common";
 import { SkillAccessDialog } from "./SkillAccessDialog";
 import { SkillAgentsDialog } from "./SkillAgentsDialog";
 import { TeachSkillDialog } from "./TeachSkillDialog";
@@ -89,6 +90,7 @@ export function SkillsPage({
   const action = useSkillAction(org.id);
   const look = useRightHandLook();
   const forAgent = forAgentId ? dir.agentById.get(forAgentId) : undefined;
+  const forLock = forAgent && teamSkillsLocked(forAgent) ? rightHandLockText(t, org, forAgent) : undefined;
   const agentSkills = useAgentSkills(org.id, forAgentId ?? "", Boolean(forAgent));
   const [filter, setFilter] = useState<Filter>("all");
   const [q, setQ] = useState("");
@@ -243,7 +245,7 @@ export function SkillsPage({
               <span className="sk-state" data-s="ok">
                 {t("skills.page.knows")}
               </span>
-            ) : (
+            ) : forLock && !s.ownerUserId ? null : (
               <Button size="sm" disabled={action.isPending} onClick={() => teach(s)}>
                 {t("skills.page.teach")}
               </Button>
@@ -484,6 +486,7 @@ export function SkillsPage({
         </Toolbar>
       )}
 
+      {forLock && <RightHandLock text={forLock} />}
       {skills.isLoading && <LoadingList count={5} avatar={false} />}
       {skills.isError && !skills.data && <ErrorState error={skills.error} onRetry={() => void skills.refetch()} />}
       {skills.isSuccess && everything.length === 0 && (

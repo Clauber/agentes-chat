@@ -2923,7 +2923,7 @@
       "tooManyPeople": "Scegli al massimo 500 persone.",
       "tooManyAgents": "Scegli al massimo 200 agenti.",
       "sentence": {
-        "none": "Ancora nessun agente lo usa.",
+        "none": "Ancora nessun agente scelto.",
         "personalAll": "I tuoi agenti lo usano quando glielo chiedi.",
         "everyAgent": "Tutti gli agenti",
         "personal_one": "{{agents}} lo usa quando glielo chiedi.",

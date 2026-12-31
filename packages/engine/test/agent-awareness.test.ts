@@ -106,14 +106,14 @@ describe("connectors the agent can't use yet", () => {
     expect(prompt).toContain("Organization connectors you can't use yet (about you only");
     // A server's tools work as they come in (ADR 0016 addendum of 2026-12-09): it is among what Dev can do, not
     // among what it can't use yet.
-    expect(prompt).toContain("- metrics: `metrics_issue_read`");
+    expect(prompt).toContain('- "metrics": `metrics_issue_read`');
     const cantYet = prompt.slice(
       prompt.indexOf("Organization connectors you can't use yet"),
       prompt.indexOf("If someone asks for something from these connectors"),
     );
     expect(cantYet).not.toContain("metrics");
     expect(prompt).not.toContain("classify the tools");
-    expect(prompt).toContain("- GitHub: connected, but the tools were not enabled for you");
+    expect(prompt).toContain('- "GitHub": connected, but the tools were not enabled for you');
     expect(prompt).toContain("Never say the connector doesn't exist.");
   });
 

@@ -10,6 +10,7 @@ import {
   type NotificationSource,
 } from "./notifications";
 import { requirePermission } from "./organizations";
+import { quotedLabel, quotedName } from "./untrusted";
 
 const { agents, notifications } = schema;
 
@@ -157,7 +158,7 @@ export function waitingOnPersonBlock(
   return [
     "# Already waiting on this person",
     "Other agents asked the person you answer for these, and nobody answered yet:",
-    ...here.map((r) => `- ${r.agentName}, here: "${cutText(r.question, 200)}"`),
+    ...here.map((r) => `- ${quotedName(r.agentName)}, here: ${quotedLabel(r.question)}`),
     // The read stops one past the cap, this conversation's first: past it, where the rest was asked is unknown.
     ...(asked.length > here.length ? ["- more, here or in other conversations"] : []),
     ...(elsewhere > 0 ? [`- ${elsewhere} ${more}in other conversations`] : []),

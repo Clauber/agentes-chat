@@ -160,7 +160,7 @@ describe("what it changes", () => {
     expect(up).toContain("These agents report to you: @dev");
     expect(up).toContain("team_status");
     const down = linePrompt(team, f.agent.id);
-    expect(down).toContain("You report to @nina (Sales)");
+    expect(down).toContain('You report to @nina ("Sales")');
     expect(down).toContain("ask it with ask_agent");
     expect(down).toContain("approvals stay with people");
   });

@@ -2665,7 +2665,7 @@
       "tooManyPeople": "最多选择 500 名成员。",
       "tooManyAgents": "最多选择 200 个智能体。",
       "sentence": {
-        "none": "还没有智能体使用它。",
+        "none": "还没有选择智能体。",
         "personalAll": "你提出要求时，你的智能体会使用它。",
         "everyAgent": "所有智能体",
         "personal_other": "你提出要求时，{{agents}} 会使用它。",

@@ -1,12 +1,13 @@
 import { and, desc, type Executor, eq, gt, isNull, planOnce, rowsOf, type SQL, schema, sql } from "@agenteschat/db";
 import { messageRoot, samePrincipal, UUID } from "./authority";
 import { CONFIDENTIAL_STUB, confidentialThreadSql } from "./confidential";
-import { ago, cutText, fromNow } from "./format";
+import { ago, fromNow } from "./format";
 import { messageLink } from "./message-links";
 import { inTheApp } from "./own-reach";
 import { type AgentRun, replyThreadOf } from "./runs";
 import { channelReaderSql, everyReaderSql } from "./task-access";
 import type { ToolContext } from "./tools/types";
+import { quotedLabel } from "./untrusted";
 
 const { agentQuestions, agents, approvals, browserHandoffs, channels, contextProposals, messages, secretRequests } =
   schema;
@@ -266,7 +267,7 @@ const KIND_TEXT: Record<OpenRequest["kind"], string> = {
 
 /** One request as the agent reads it: id, what, where (a proposed change has no one place: its card goes where asked). */
 export const openRequestLine = (r: OpenRequest) =>
-  `- ${r.id}: ${KIND_TEXT[r.kind]}, "${cutText(r.what, 200)}"${
+  `- ${r.id}: ${KIND_TEXT[r.kind]}, ${quotedLabel(r.what)}${
     r.kind === "change" ? "" : `, ${r.channelKind === "dm" ? "in a DM" : `in #${r.channelName}`}`
   }`;
 
@@ -373,7 +374,7 @@ export function openApprovalLine(a: OpenApproval, now = Date.now()) {
       : a.inThread
         ? `in a thread in #${a.channelName}`
         : `in #${a.channelName}`;
-  return `- ${a.here ? `${a.id}: ` : ""}"${cutText(a.title, 200)}" (\`${a.tool}\`), ${where}${a.link ? ` (${a.link})` : ""}, ${when}`;
+  return `- ${a.here ? `${a.id}: ` : ""}${quotedLabel(a.title)} (\`${a.tool}\`), ${where}${a.link ? ` (${a.link})` : ""}, ${when}`;
 }
 
 /** "# Your open requests", read every turn; null with none. */

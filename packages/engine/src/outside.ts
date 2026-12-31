@@ -111,7 +111,7 @@ async function conversationScope(db: Executor, run: Pick<OutsideRun, "orgId" | "
 
 /**
  * Whether the run's conversation holds words neither `person` typed (`ownTyped`) nor `agentId` wrote: a colleague's,
- * another agent's, an app's or a relayed message. The agent's own `send_dm` posts (`meta.agentDm`, `meta.surfaceRelay`)
+ * another agent's, an app's, a relayed message or one they passed on. The agent's own `send_dm` posts (`meta.agentDm`, `meta.surfaceRelay`)
  * carry what someone else asked it to pass on, so they count as others' words, unless they went to the person's own
  * outside chat (`own`). They are in the agent's context, so a change made in that turn may be theirs rather than the
  * person's (ADR 0092 §5).
@@ -130,7 +130,8 @@ export async function conversationHasOthers(
     .where(
       and(
         scope.where,
-        sql`not coalesce((${messages.authorUserId} = ${person} and ${ownTypedSql()})
+        sql`not coalesce((${messages.authorUserId} = ${person} and ${ownTypedSql()}
+            and not ${messages.meta} ? 'forwarded')
           or (${messages.authorType} = 'agent' and ${messages.authorAgentId} = ${agentId}
             and not ${messages.meta} ? 'agentDm' and not (${messages.meta} ? 'surfaceRelay' and not coalesce(${messages.meta}->'surfaceRelay' ? 'own', false))), false)`,
       ),
@@ -182,8 +183,8 @@ async function readOutsideItself(db: Executor, run: OutsideRun): Promise<boolean
 /**
  * One of the run's tool results came from outside, a computer turn still at work began a call of its own that reads
  * there (`readOutside` on its trail: `harnessTried` has it only once the turn ended), or a message carrying outside
- * content (`carriesOutside`: a forwarded one, say) was steered into it while it worked. One statement: every run asks
- * this.
+ * content (`carriesOutside`: a forwarded one, say) was steered into it while it worked, or heard of while it waited
+ * (`whileHeld`). One statement: every run asks this.
  */
 async function stepReadOutside(db: Executor, run: OutsideRun): Promise<boolean> {
   const [step] = await db
@@ -198,7 +199,8 @@ async function stepReadOutside(db: Executor, run: OutsideRun): Promise<boolean> 
             eq(agentRunSteps.kind, "context"),
             sql`(${agentRunSteps.data}->>'readOutside' = 'true' or exists (select 1 from messages m
               where m.org_id = ${run.orgId} and ${carriesOutsideSql(sql.raw("m.meta"))}
-                and m.id in (select jsonb_array_elements_text(${agentRunSteps.data}->'steeredMessageIds')::uuid)))`,
+                and m.id in (select jsonb_array_elements_text(
+                  coalesce(${agentRunSteps.data}->'steeredMessageIds', ${agentRunSteps.data}->'heardMessageIds'))::uuid)))`,
           ),
         ),
       ),

@@ -274,7 +274,7 @@ describe("work in code sessions, read elsewhere", () => {
     const dm = await openPersonAgentDm(f.db, f.org.id, f.owner.id, f.agent.id);
 
     const { text } = await promptOf(await runIn(dm.id));
-    expect(text).toContain("# Your recent work with ana in other conversations");
+    expect(text).toContain('# Your recent work with "ana" in other conversations');
     expect(text).toMatch(/- the code session "Fix the coupon line", \d+ min ago: edited src\/cart\.ts \(\+12 −3\)/);
     expect(text).toMatch(
       /- the code session "Fix the coupon line", \d+ min ago: create_issue → Created #3 Round coupons down/,

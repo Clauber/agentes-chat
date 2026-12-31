@@ -2,6 +2,7 @@ import { isWaitingHandoff, useBrowserHandoffMutations } from "@agenteschat/clien
 import { entryButton, entryLine, entryState } from "@agenteschat/client/lib/agent-computer";
 import { computerName } from "@agenteschat/client/lib/computer";
 import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
+import { AGENT_PAGE } from "@agenteschat/i18n/agent-page";
 import { Button, Icon, SettingRow } from "@agenteschat/ui";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
@@ -37,7 +38,11 @@ export function ComputerNow() {
   const toast = useToast();
   const { agent, viewer, g, can, openWork } = useAgentEdit();
   // The Cloud's agents all work on the workspace's own computer: nothing to pick.
-  const picks = useComputerEdition(org.id) === "selfhost" && ownsOrManages(viewer);
+  const decides = ownsOrManages(viewer);
+  const picks = AGENT_PAGE.picksComputer.shows({
+    picksComputers: useComputerEdition(org.id) === "selfhost",
+    decides,
+  });
   const change = picks && can("machine") ? () => openWork("computer") : undefined;
   const where = useWhere();
   const view = useAgentComputer(agent, { runs: true });
@@ -67,10 +72,11 @@ export function ComputerNow() {
     />
   ) : null;
   // Its state only for whoever may watch it, and never one edition's words before the other's.
-  if (view.forbidden || !view.ready || !f) return place;
+  if (!view.ready || !f) return place;
   const state = entryState(f, now);
   // No computer: who may pick one reads that and opens the choice; anyone else reads the line alone.
-  if (state.kind === "noComputer" && ownsOrManages(viewer)) return place;
+  const computer = state.kind !== "noComputer";
+  if (!AGENT_PAGE.watchesComputer.shows({ watches: !view.forbidden, computer, decides })) return place;
   const opens = state.kind !== "noComputer";
   const last = view.steps.at(-1);
   const line = entryLine(t, state, {

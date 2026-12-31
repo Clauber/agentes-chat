@@ -19,9 +19,10 @@ export const BUDGET = {
    * question for the person's location or a choice shows in the chat; 797: the calls for a change to a skill, a wiki
    * folder's repository and who may use an app, and what each is refused for, on code that already filled 796; 798:
    * what Home shows and in what order, ADR 0135, a few lines on code that already filled 797; 799: Home's own name on
-   * the card of a widget taken off it, ADR 0135, three lines on code that already filled 798).
+   * the card of a widget taken off it, ADR 0135, three lines on code that already filled 798; 801: the
+   * English words of the tool servers a person's right hand uses, ADR 0137, over a KiB on code that already filled 799).
    */
-  startJs: 799,
+  startJs: 801,
   /**
    * The stylesheets index.html loads (119: the widgets' six kinds and their agent's foot, ADR 0135; 120: the dark
    * fields' soft rim, its top highlight and short shadow, shared by every field, search, filter and the composer; 121:
@@ -79,9 +80,10 @@ export const BUDGET = {
    * 0319; 417: who sees and edits a skill, what its evaluation found and the way of a change to it, a sync's preview
    * and what it can't settle by itself, and who may use each app, ADR 0348, 0319 and 0350; 418: whose notifications a
    * person gets, by name, on words that already filled 417; 419: the phone's widget with the agents at work, on words
-   * that already filled 418.
+   * that already filled 418; 420: the tool servers a person's right hand uses, ADR 0137, on words that already
+   * filled 419.
    */
-  locale: 419,
+  locale: 420,
 } as const;
 
 const kib = (bytes: number) => Math.round(bytes / 1024);

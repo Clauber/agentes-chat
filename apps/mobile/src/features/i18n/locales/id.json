@@ -2665,7 +2665,7 @@
       "tooManyPeople": "Pilih paling banyak 500 orang.",
       "tooManyAgents": "Pilih paling banyak 200 agen.",
       "sentence": {
-        "none": "Belum ada agen yang menggunakannya.",
+        "none": "Belum ada agen yang dipilih.",
         "personalAll": "Agenmu menggunakannya saat kamu minta.",
         "everyAgent": "Semua agen",
         "personal_other": "{{agents}} menggunakannya saat kamu minta.",

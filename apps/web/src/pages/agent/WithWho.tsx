@@ -4,6 +4,7 @@ import { audienceSummary, editorsMode, editorsOf, editorsSummary, modeOf } from 
 import { upcomingAt } from "@agenteschat/client/lib/format";
 import { isRightHand } from "@agenteschat/client/lib/right-hand";
 import { zoneOf } from "@agenteschat/client/lib/routines";
+import { AGENT_PAGE } from "@agenteschat/i18n/agent-page";
 import {
   Avatar,
   Button,
@@ -52,11 +53,15 @@ export function WithWho() {
   const ownerRole = agent.ownerRoleId ? dir.roleById.get(agent.ownerRoleId) : undefined;
   // Alone in a personal workspace, being its owner and who talks to it say nothing new while they hold what they hold
   // there (the person's, everyone or only them): Settings keeps both, and a list of people always shows (ADR 0159).
-  const ownerShown = !(solo && agent.ownerUserId === me.user.id);
-  const audienceShown = !solo || modeOf(agent) === "people";
+  const ownerShown = AGENT_PAGE.owner.shows({ solo, mine: agent.ownerUserId === me.user.id });
+  const audienceShown = AGENT_PAGE.audience.shows({ solo, audiencePicked: modeOf(agent) === "people" });
   // Who edits how it works (ADR 0085 addendum of 2026-11-17), the same way: alone, only once it names someone. Nobody
   // edits how the right hand works (ADR 0137).
-  const editorsShown = !isRightHand(agent) && (!solo || editorsMode(editorsOf(agent)) === "people");
+  const editorsShown = AGENT_PAGE.editors.shows({
+    rightHand: isRightHand(agent),
+    solo,
+    editorsPicked: editorsMode(editorsOf(agent)) === "people",
+  });
   const channels = (detail.data?.channels ?? []).filter((c) => saved.channels?.includes(c.id) ?? true);
   // A one-off that already fired and finished is past: Routines keeps it under its done ones.
   const mine = (routines.data ?? []).filter((r) => r.agentId === agent.id && !isDoneOnce(r));
@@ -126,32 +131,38 @@ export function WithWho() {
         )}
       </SettingRows>
 
-      <EditDialog
-        open={open === "owner"}
-        onClose={() => setOpen(null)}
-        title={t("newAgent.owner")}
-        fields={["owner"]}
-        // Choosing an owner who was in the lists takes them out of them (OwnerEditor): Cancel puts them all back.
-        reverts={["owner", "audience", "editors"]}
-      >
-        <OwnerEditor />
-      </EditDialog>
-      <EditDialog
-        open={open === "audience"}
-        onClose={() => setOpen(null)}
-        title={t("audience.title", g)}
-        fields={["audience"]}
-      >
-        <AudienceEditor />
-      </EditDialog>
-      <EditDialog
-        open={open === "editors"}
-        onClose={() => setOpen(null)}
-        title={t("editors.title", g)}
-        fields={["editors"]}
-      >
-        <EditorsEditor note />
-      </EditDialog>
+      {ownerShown && (
+        <EditDialog
+          open={open === "owner"}
+          onClose={() => setOpen(null)}
+          title={t("newAgent.owner")}
+          fields={["owner"]}
+          // Choosing an owner who was in the lists takes them out of them (OwnerEditor): Cancel puts them all back.
+          reverts={["owner", "audience", "editors"]}
+        >
+          <OwnerEditor />
+        </EditDialog>
+      )}
+      {audienceShown && (
+        <EditDialog
+          open={open === "audience"}
+          onClose={() => setOpen(null)}
+          title={t("audience.title", g)}
+          fields={["audience"]}
+        >
+          <AudienceEditor />
+        </EditDialog>
+      )}
+      {editorsShown && (
+        <EditDialog
+          open={open === "editors"}
+          onClose={() => setOpen(null)}
+          title={t("editors.title", g)}
+          fields={["editors"]}
+        >
+          <EditorsEditor note />
+        </EditDialog>
+      )}
       <EditDialog
         open={open === "channels"}
         onClose={() => setOpen(null)}

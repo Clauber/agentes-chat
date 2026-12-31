@@ -1113,7 +1113,6 @@ export const helpNl: Partial<Record<HelpSlug, HelpDocument>> = {
               "**Instellingen\u00a0›\u00a0Meldingen**: Wat je hier als melding bereikt. De inbox bewaart alles.",
               "**Instellingen\u00a0›\u00a0Apps van agentes.chat**: Dezelfde workspace op je computer en je telefoon, met je account.",
               "**Instellingen\u00a0›\u00a0Algemeen**: Naam, tijdzone en wat elke agent over de werkruimte weet.",
-              "**Instellingen\u00a0›\u00a0Rechterhand**: De assistent die met ieder het team opbouwt, in hun DM.",
               "**Instellingen\u00a0›\u00a0Leden**: Wie er in de werkruimte zit.",
               "**Instellingen\u00a0›\u00a0Uitnodigingen**: Wie erin kan en wat diegene krijgt.",
               "**Instellingen\u00a0›\u00a0Rollen**: Elke rol voegt rechten, kanalen en agents toe.",

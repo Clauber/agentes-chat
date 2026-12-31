@@ -10,9 +10,18 @@ import { ConflictError, ForbiddenError, NotFoundError, TooManyError, ValidationE
 import { publishAgentsChanged } from "./events";
 import { cutText, cutTextEnd } from "./format";
 import { notifySkillChange, reaskSkillChange, resolveSkillChange } from "./notification-producers";
-import { type Membership, requirePermission } from "./organizations";
+import { can, getMembership, type Membership, requirePermission } from "./organizations";
 import { BusyJobError, enqueue } from "./outbox";
-import { answersForSkill, decidesForSkill, personSkillLevel, type SkillLevel, seesSkill } from "./skill-access";
+import {
+  decidesForSkill,
+  onRightHand,
+  personSkillLevel,
+  rightHandSkills,
+  type SkillLevel,
+  seesSkill,
+  waitsForAdmins,
+  writesSkillNow,
+} from "./skill-access";
 import { assertNoSecretAdded, checkSkillChange, type SkillFileChange } from "./skill-check";
 import { failedCheck, flaggedCheck, type SkillCheck } from "./skill-check-result";
 import { queueSkillDescribe } from "./skill-library";
@@ -162,21 +171,29 @@ export interface SkillChangeDetail extends SkillChangeView {
   conflict: boolean;
 }
 
+/** Who reads a change, and whether the right hand has its skill on (`onRightHand`). */
+interface ChangeViewer {
+  userId: string;
+  membership: Membership;
+  rightHand: boolean;
+}
+
+/** Whether they decide on the skill: `decidesForSkill`, and only administrators where the right hand has it on. */
+const decides = (s: SkillRow, v: ChangeViewer) =>
+  v.rightHand ? can(v.membership, "administrator") : decidesForSkill(s, v.userId, v.membership);
+
 /**
  * Who answers for the skill decides, their own change from before included, and so do the people of the role that
- * approves. With nobody responsible, who manages agents does. None but the person responsible decides what they made.
+ * approves. With nobody responsible, who manages agents does. None but the person responsible, or an administrator on
+ * one the right hand has on, decides what they made.
  */
-const mayDecide = (c: SkillChangeRow, s: SkillRow, userId: string, membership: Membership) =>
-  decidesForSkill(s, userId, membership) && (c.byUserId !== userId || s.responsibleUserId === userId);
+const mayDecide = (c: SkillChangeRow, s: SkillRow, v: ChangeViewer) =>
+  decides(s, v) && (v.rightHand || c.byUserId !== v.userId || s.responsibleUserId === v.userId);
 
-export function skillChangeView(
-  c: SkillChangeRow,
-  s: SkillRow,
-  viewer: { userId: string; membership: Membership } | null,
-): SkillChangeView {
+export function skillChangeView(c: SkillChangeRow, s: SkillRow, viewer: ChangeViewer | null): SkillChangeView {
   const mine = !!viewer && c.byUserId === viewer.userId;
   // What each agent did and said is for who made the change and who decides it: others may not even see the agent.
-  const inside = mine || (!!viewer && decidesForSkill(s, viewer.userId, viewer.membership));
+  const inside = mine || (!!viewer && decides(s, viewer));
   const { tests, ...check } = c.check ?? {};
   return {
     id: c.id,
@@ -199,7 +216,7 @@ export function skillChangeView(
     note: c.note,
     createdAt: c.createdAt.toISOString(),
     mine,
-    mayDecide: !!viewer && c.status === "waiting" && mayDecide(c, s, viewer.userId, viewer.membership),
+    mayDecide: !!viewer && c.status === "waiting" && mayDecide(c, s, viewer),
   };
 }
 
@@ -769,13 +786,16 @@ export async function settleSkillChange(deps: SkillChangeDeps, orgId: string, ch
     const held = await keep({ status: "waiting", hold, ...(opinion ? { opinions: [opinion] } : {}) });
     if (held) await tellHeld(deps, s, held);
   };
-  const suggested = c.hold === "suggested";
+  // What everyone's right hand obeys goes in by an administrator, whoever edits the skill or approves for them.
+  const author = c.byUserId ? await getMembership(deps.db, c.byUserId, orgId) : null;
+  const admins = await waitsForAdmins(deps.db, s, author);
+  const suggested = c.hold === "suggested" || admins;
   const agentsOwn = !c.byUserId && !after.outside;
   if (flaggedCheck(check)) return wait("found");
   if (check.unchecked && !(agentsOwn && !suggested)) return wait("unchecked");
   let decision: Decision | null = null;
   if (suggested) {
-    const said = await approverSays(deps, s, c, check);
+    const said = admins ? null : await approverSays(deps, s, c, check);
     if (said === "busy" && patient) throw new BusyJobError("the agent that approves is busy", PLAN_AGAIN_MS);
     if (!said || said === "busy") return wait("suggested");
     if (!said.ok) return wait("agent", said.opinion);
@@ -929,7 +949,7 @@ async function changeFor(db: Database, actorId: string, orgId: string, changeId:
   const found = await loadChange(db, orgId, changeId);
   if (found.skill.ownerUserId || !seesSkill(found.skill, actorId, membership))
     throw new NotFoundError("This change is no longer here");
-  return { ...found, membership };
+  return { ...found, viewer: { userId: actorId, membership, rightHand: await onRightHand(db, found.skill) } };
 }
 
 /**
@@ -944,6 +964,7 @@ export async function openSkillChanges(
 ): Promise<SkillChangeView[]> {
   const s = await skillFor(db, actorId, orgId, id, "read");
   const membership = await membershipOf(db, actorId, orgId);
+  const viewer = { userId: actorId, membership, rightHand: await onRightHand(db, s) };
   const rows = await db
     .select()
     .from(skillChanges)
@@ -951,7 +972,7 @@ export async function openSkillChanges(
     .orderBy(desc(skillChanges.createdAt));
   return rows
     .filter((c) => c.status !== "returned" || isBackWith(c, actorId))
-    .map((c) => skillChangeView(c, s, { userId: actorId, membership }));
+    .map((c) => skillChangeView(c, s, viewer));
 }
 
 /**
@@ -966,15 +987,17 @@ export async function waitingSkillChanges(db: Database, actorId: string, orgId: 
     .innerJoin(skills, eq(skills.id, skillChanges.skillId))
     .where(and(eq(skillChanges.orgId, orgId), inArray(skillChanges.status, OPEN), isNull(skills.deletedAt)))
     .orderBy(asc(skillChanges.createdAt));
+  const lodi = rows.length > 0 ? await rightHandSkills(db, orgId) : new Set<string>();
   const decide = new Map<string, number>();
   const next = new Map<string, SkillChangeView>();
   const mine = new Map<string, "checking" | "returned" | "waiting">();
   for (const { change: c, skill: s } of rows) {
     if (c.byUserId === actorId && (c.status !== "returned" || isBackWith(c, actorId)))
       mine.set(s.id, c.status as "checking" | "returned" | "waiting");
-    if (c.status !== "waiting" || !mayDecide(c, s, actorId, membership)) continue;
+    const viewer = { userId: actorId, membership, rightHand: lodi.has(s.id) };
+    if (c.status !== "waiting" || !mayDecide(c, s, viewer)) continue;
     decide.set(s.id, (decide.get(s.id) ?? 0) + 1);
-    if (!next.has(s.id)) next.set(s.id, skillChangeView(c, s, { userId: actorId, membership }));
+    if (!next.has(s.id)) next.set(s.id, skillChangeView(c, s, viewer));
   }
   return { decide, next, mine };
 }
@@ -986,7 +1009,7 @@ export async function getSkillChange(
   orgId: string,
   changeId: string,
 ): Promise<SkillChangeDetail> {
-  const { change: c, skill: s, membership } = await changeFor(deps.db, actorId, orgId, changeId);
+  const { change: c, skill: s, viewer } = await changeFor(deps.db, actorId, orgId, changeId);
   if (c.status === "returned" && c.byUserId !== actorId) throw new NotFoundError("This change is no longer here");
   const open = OPEN.includes(c.status);
   const joined = open ? await textWith(deps.db, s, c) : null;
@@ -994,7 +1017,7 @@ export async function getSkillChange(
   const before = (await skillTextAt(deps.db, s, against)) ?? snapshotOf(s);
   const after = joined ?? { description: c.description, body: c.body };
   return {
-    ...skillChangeView(c, s, { userId: actorId, membership }),
+    ...skillChangeView(c, s, viewer),
     before: { description: before.description, body: before.body },
     after,
     files: await changedFiles(deps, s, c, before.version),
@@ -1037,9 +1060,9 @@ async function waitingFor(deps: SkillChangeDeps, actorId: string, orgId: string,
   return found;
 }
 
-function requireDecider(c: SkillChangeRow, s: SkillRow, actorId: string, membership: Membership) {
-  if (mayDecide(c, s, actorId, membership)) return;
-  throw c.byUserId === actorId && decidesForSkill(s, actorId, membership)
+function requireDecider(c: SkillChangeRow, s: SkillRow, viewer: ChangeViewer) {
+  if (mayDecide(c, s, viewer)) return;
+  throw c.byUserId === viewer.userId && decides(s, viewer)
     ? new ForbiddenError("Someone else approves your own change", "skill.own_change")
     : new ForbiddenError("Only who approves this skill's changes decides them", "skill.not_decider");
 }
@@ -1052,8 +1075,8 @@ export async function approveSkillChange(
   changeId: string,
   read: SkillChangeRead = {},
 ) {
-  const { change: c, skill: s, membership } = await waitingFor(deps, actorId, orgId, changeId, ["waiting"]);
-  requireDecider(c, s, actorId, membership);
+  const { change: c, skill: s, viewer } = await waitingFor(deps, actorId, orgId, changeId, ["waiting"]);
+  requireDecider(c, s, viewer);
   const applied = await applyChange(deps, c, { userId: actorId, read });
   await resolveSkillChange(deps, orgId, c.id).catch(() => {});
   await notifySkillChange(deps, applied.skill, applied.change, "approved").catch(() => {});
@@ -1098,10 +1121,10 @@ export async function askSkillOpinion(
   changeId: string,
   agentId: string,
 ) {
-  const { change: c, skill: s, membership } = await waitingFor(deps, actorId, orgId, changeId, ["waiting"]);
-  requireDecider(c, s, actorId, membership);
+  const { change: c, skill: s, viewer } = await waitingFor(deps, actorId, orgId, changeId, ["waiting"]);
+  requireDecider(c, s, viewer);
   const agent = await getAgent(deps.db, orgId, agentId);
-  if (!agent || agent.archivedAt || !canTalkTo(agent, actorId, speakerOf(membership)))
+  if (!agent || agent.archivedAt || !canTalkTo(agent, actorId, speakerOf(viewer.membership)))
     throw new NotFoundError("This agent isn't here for you");
   if (!c.byUserId && c.byAgentId === agentId)
     throw new ValidationError("This agent made the change", "skill.opinion_own");
@@ -1119,7 +1142,7 @@ export async function askSkillOpinion(
     dedupeKey: `${SKILL_OPINION_JOB}:${c.id}:${agentId}:${Date.now()}`,
   });
   await publishAgentsChanged(deps.pubsub, orgId);
-  return skillChangeView(row, s, { userId: actorId, membership });
+  return skillChangeView(row, s, viewer);
 }
 
 /** Has the agent read the change it was asked about, and keeps what it says; one that can't says so. */
@@ -1172,8 +1195,8 @@ export async function refuseSkillChange(
   changeId: string,
   note?: string,
 ) {
-  const { change: c, skill: s, membership } = await waitingFor(deps, actorId, orgId, changeId, ["waiting"]);
-  requireDecider(c, s, actorId, membership);
+  const { change: c, skill: s, viewer } = await waitingFor(deps, actorId, orgId, changeId, ["waiting"]);
+  requireDecider(c, s, viewer);
   const row = await close(deps, c, ["waiting"], {
     status: "refused",
     decidedByUserId: actorId,
@@ -1184,18 +1207,18 @@ export async function refuseSkillChange(
   await resolveSkillChange(deps, orgId, c.id).catch(() => {});
   await notifySkillChange(deps, s, row, "refused").catch(() => {});
   await publishAgentsChanged(deps.pubsub, orgId);
-  return skillChangeView(row, s, { userId: actorId, membership });
+  return skillChangeView(row, s, viewer);
 }
 
 /** Its author takes the change back before anyone decides it. */
 export async function withdrawSkillChange(deps: SkillChangeDeps, actorId: string, orgId: string, changeId: string) {
-  const { change: c, skill: s, membership } = await waitingFor(deps, actorId, orgId, changeId, OPEN);
+  const { change: c, skill: s, viewer } = await waitingFor(deps, actorId, orgId, changeId, OPEN);
   if (c.byUserId !== actorId) throw new ForbiddenError("Only who made a change takes it back", "skill.not_author");
   const row = await close(deps, c, OPEN, { status: "withdrawn", decidedAt: new Date() });
   await auditDecision(deps.db, s, row, actorId, "skill.change_withdrawn");
   await resolveSkillChange(deps, orgId, c.id).catch(() => {});
   await publishAgentsChanged(deps.pubsub, orgId);
-  return skillChangeView(row, s, { userId: actorId, membership });
+  return skillChangeView(row, s, viewer);
 }
 
 /**
@@ -1203,14 +1226,10 @@ export async function withdrawSkillChange(deps: SkillChangeDeps, actorId: string
  * evaluated or back with its author to fix, so taking a failed one back never gets it to the person responsible.
  */
 export async function reopenSkillChange(deps: SkillChangeDeps, actorId: string, orgId: string, changeId: string) {
-  const {
-    change: c,
-    skill: s,
-    membership,
-  } = await waitingFor(deps, actorId, orgId, changeId, ["refused", "withdrawn"]);
+  const { change: c, skill: s, viewer } = await waitingFor(deps, actorId, orgId, changeId, ["refused", "withdrawn"]);
   if (c.status === "withdrawn") {
     if (c.byUserId !== actorId) throw new ForbiddenError("Only who made a change brings it back", "skill.not_author");
-  } else requireDecider(c, s, actorId, membership);
+  } else requireDecider(c, s, viewer);
   if (c.files === "gone") throw filesGone();
   const status = !c.check ? "checking" : failedCheck(c.check) ? "returned" : "waiting";
   const back = {
@@ -1228,7 +1247,7 @@ export async function reopenSkillChange(deps: SkillChangeDeps, actorId: string, 
     if (status === "checking") await queueCheck(deps.db, orgId, c.id, { outside: !!c.byAgentId });
     await publishAgentsChanged(deps.pubsub, orgId);
   }
-  return skillChangeView(row, s, { userId: actorId, membership });
+  return skillChangeView(row, s, viewer);
 }
 
 const auditDecision = (db: Database, s: SkillRow, c: SkillChangeRow, actorId: string, action: string) =>
@@ -1338,7 +1357,7 @@ export async function restoreSkillVersion(
   const membership = await membershipOf(deps.db, actorId, orgId);
   const old = version === s.version ? null : await skillTextAt(deps.db, s, version);
   if (!old) throw new NotFoundError("This version is no longer kept", "skill.version_gone");
-  if (!answersForSkill(s, actorId, membership)) {
+  if (!(await writesSkillNow(deps.db, s, actorId, membership))) {
     const level = personSkillLevel(s, actorId, membership) === "edit" ? "edit" : "suggest";
     const change = await submitSkillChange(
       deps,

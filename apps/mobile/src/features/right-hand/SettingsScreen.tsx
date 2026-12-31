@@ -69,6 +69,7 @@ import { type Directory, useDirectory, useEdition, useMeId } from "../shared/hoo
 import { type PickOption, pickOne } from "../shared/PickerSheet";
 import { errorHaptic, successHaptic } from "../shared/parts";
 import { RightHandApprovalsGroup } from "./Approvals";
+import { RightHandServersRow } from "./ToolServers";
 
 /** Opens Configurações › the right hand (ADR 0137). */
 export const openRightHandSettings = () => router.push("/settings/right-hand" as never);
@@ -96,6 +97,7 @@ export function RightHandSettingsScreen() {
       <PartHeader>{t("rightHand.settings.groupMine")}</PartHeader>
       <GroupedHeader>{t("rightHand.settings.mine")}</GroupedHeader>
       <RightHandMine agent={agent} />
+      <RightHandServersRow agentId={agent.id} />
       <RightHandApprovalsGroup />
       <OwnRows name={agent.name} />
       {managesAgent(agent) ? (

@@ -14,6 +14,7 @@ import { computerNameOf } from "@agenteschat/client/lib/computer";
 import { choiceOf, fromMailLevel } from "@agenteschat/client/lib/mail";
 import { addsConnectors, can as orgCan } from "@agenteschat/client/lib/permissions";
 import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
+import { AGENT_PAGE } from "@agenteschat/i18n/agent-page";
 import {
   Button,
   Card,
@@ -141,7 +142,8 @@ export function AppsCard({ overview }: { overview?: boolean }) {
         onAdd: () => setOpen(`db:${connection.id}`),
       })),
   ];
-  const adds = editable || free.length > 0;
+  // For who doesn't manage it, only their own mailboxes are in the list.
+  const adds = AGENT_PAGE.givesApps.shows({ manages: editable, givesMailbox: free.length > 0 });
   const changesAll = editable && connectors.length > 1;
   // The team's connectors at once: a personal one stays at what its person chose.
   const allConnectors = (l: Level) => {
@@ -380,7 +382,7 @@ function AddApp({ free, primary }: { free: Addable[]; primary?: boolean }) {
       align={primary ? undefined : "end"}
       trigger={
         <Button {...(primary ? { variant: "primary" } : { size: "sm" })} icon="plus">
-          {label}
+          {t("connectors.add")}
         </Button>
       }
     >

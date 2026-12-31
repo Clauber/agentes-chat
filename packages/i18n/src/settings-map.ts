@@ -1,3 +1,4 @@
+import type { AgentPagePart } from "./agent-page";
 import map from "./settings-map.json";
 
 /**
@@ -25,6 +26,15 @@ export interface SettingsMapEntry {
   edition?: "cloud" | "selfhost";
   /** The `offer_open_page` page that opens the screen. */
   page?: string;
+  /** On an agent's page: the parts it stands behind (`AGENT_PAGE`), one list for each way to it. */
+  when?: AgentPagePart[][];
+  /**
+   * What it waits for besides, as every way to it does: a choice made beside it (`chosen`), something to list
+   * (`filled`), or an app, a mailbox or a database the agent uses, whose own row it is in (`app`).
+   */
+  note?: "chosen" | "filled" | "app";
+  /** On an agent's page: the phone app has nothing by this name. */
+  webOnly?: true;
 }
 
 export const SETTINGS_MAP = map as SettingsMapEntry[];

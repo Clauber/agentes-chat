@@ -270,6 +270,13 @@ export const routines = pgTable(
      * thinks with another brain it means nothing, and the agent's is used.
      */
     model: jsonb().$type<{ brain: string; model: string }>(),
+    /**
+     * Its prompt is its creator's own words: written by them in the app, or by a run of the right hand on what they
+     * asked themselves. False when anyone else's may be in it, when someone else's words changed where it
+     * reports (`ownWordsAfter`), or nobody knows: the right hand then works on it with only what was given to it
+     * (`RightHandReach.full`).
+     */
+    ownWords: boolean().notNull().default(false),
     nextRunAt: timestamp({ withTimezone: true }),
     lastRunAt: timestamp({ withTimezone: true }),
     createdByUserId: text().references(() => users.id, { onDelete: "set null" }),

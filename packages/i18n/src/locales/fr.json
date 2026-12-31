@@ -3579,6 +3579,15 @@
       "groupWorkspace": "Pour tout le workspace",
       "groupAdmins": "admins uniquement"
     },
+    "servers": {
+      "hint": "Votre conversation avec {{name}} utilise les serveurs d'outils des agents qui vous répondent, avec les mêmes clés et les mêmes limites. Désactivez-en un pour vous seulement, ou activez-en un de votre propre ordinateur.",
+      "from": "De {{agent}}",
+      "own": "Sur votre ordinateur",
+      "waits": {
+        "room": "Ne démarre pas pour l'instant : les autres remplissent déjà la conversation. Désactivez-en quelques-uns pour faire de la place.",
+        "key": "Ne démarre pas : la clé dont il a besoin ne vous est pas ouverte. Demandez à la personne qui gère le Vault."
+      }
+    },
     "computerYours": "Votre propre espace sur l'ordinateur du workspace. Vous seul pouvez le regarder ou le contrôler.",
     "sharedName": "{{name}} (partagé)",
     "sharedPlace": "Utilisé dans les canaux et pour le travail qui s'exécute tout seul. Tout le workspace partage cet espace. N'y gardez rien de privé.",
@@ -6067,11 +6076,12 @@
       "title": "Quels agents peuvent l'utiliser",
       "textPersonal": "Ils l'utilisent seulement quand vous le leur demandez.",
       "textTeam": "Ils l'utilisent quand une personne qui peut le voir le demande.",
+      "rightHand": "{{name}} utilise ce que vous pouvez utiliser quand vous le demandez dans votre propre conversation, choisi ici ou non.",
       "all": "Tous les agents",
       "allDetail": "Aussi ceux ajoutés plus tard"
     },
     "summary": {
-      "noAgents": "Aucun agent ne peut encore l'utiliser.",
+      "noAgents": "Aucun agent n'est encore choisi.",
       "allAgents": "Tous les agents",
       "inRole": "une personne du rôle {{role}}",
       "personal_one": "{{agents}} peut l'utiliser, seulement quand vous le demandez.",
@@ -7968,7 +7978,9 @@
       "adminsKeeper": "Modifiable uniquement par {{keeper}}",
       "adminsPersonal": "Modifiable uniquement par les personnes qui gèrent cet espace",
       "adminsAndOwner": "Les admins et {{name}} modifient ceci",
-      "adminsAndOwnerPersonal": "{{name}} et les personnes qui gèrent cet espace modifient ceci"
+      "adminsAndOwnerPersonal": "{{name}} et les personnes qui gèrent cet espace modifient ceci",
+      "rightHand": "Seuls les admins modifient ceci, car {{name}} le suit avec tout le monde",
+      "rightHandPersonal": "Seules les personnes qui gèrent cet espace modifient ceci, car {{name}} le suit avec tout le monde"
     },
     "readOnly": {
       "member": "Vous voyez comment {{name}} travaille. Seuls les admins modifient.",
@@ -20342,6 +20354,7 @@
       "permanent": "Le bras droit fait partie de l'espace de travail et reste hors des canaux. Une @mention le joint dans n'importe lequel.",
       "computer": "Chaque personne choisit où travaille son propre bras droit, sous Ordinateur sur sa page.",
       "name": "Le bras droit garde son nom et son @, pour que tout le monde le joigne de la même façon dans l'app et dans les chats liés.",
+      "text": "Seuls les admins modifient les instructions du bras droit et les skills de l'équipe qu'il utilise, car il les suit avec tout le monde.",
       "updateApp": "Cette application est trop ancienne pour appliquer cette carte. Mettez-la à jour ou faites le changement dans les Paramètres.",
       "nobodyNew": "Toutes les personnes de cette carte sont déjà là ou déjà invitées. Ignorez la carte ou renvoyez une invitation sur la page Invitations."
     },

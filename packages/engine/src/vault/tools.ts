@@ -101,7 +101,11 @@ function itemLine(item: VaultItemForAgent, owner: string): string {
       ? [`earlier values kept: ${item.earlier}, if this one fails: \`undo\` of the make password tool`]
       : []),
   ];
-  const at = `${scope}, id ${item.id}${item.behindOwn ? `; not the one a command gets: ${owner}'s own of this name goes first, so if that one is refused, ${owner} updates or deletes it in the Vault` : ""}`;
+  const first =
+    item.behind === "team"
+      ? `the team's of this name was given to you and goes first, so for this one ${owner} gives it to you too in the Vault`
+      : `${owner}'s own of this name goes first, so if that one is refused, ${owner} updates or deletes it in the Vault`;
+  const at = `${scope}, id ${item.id}${item.behind ? `; not the one a command gets: ${first}` : ""}`;
   switch (item.kind) {
     case "login":
       return `- ${item.id} (${scope}), ${siteText(item)}:\n${itemBlock([

@@ -479,7 +479,7 @@ function Skill({
                     {t("skills.one.download")}
                   </MenuItem>
                 )}
-                {you.manages && (
+                {(you.deletes ?? you.manages) && (
                   <>
                     <MenuSeparator />
                     <MenuItem icon="trash" danger onSelect={() => setDialog("remove")}>

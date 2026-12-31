@@ -9,7 +9,8 @@ import { NoMatch } from "./FirstUse";
 /**
  * Agents to choose in a tray, several at once: each one's face, name and role, the chosen ones checked. Each touch
  * counts at once (`onPick`), so there is nothing to confirm. Past a handful, a search stays over them with the title.
- * `onAll`: a row over them chooses everyone, or lets everyone go.
+ * `onAll`: a row over them chooses everyone, or lets everyone go. `locked`: one that isn't theirs to touch, with why
+ * under its name; it stays as it is when everyone changes.
  */
 export function AgentsTray({
   title,
@@ -18,6 +19,7 @@ export function AgentsTray({
   picked,
   onPick,
   onAll,
+  locked,
   after,
 }: {
   title: string;
@@ -28,6 +30,7 @@ export function AgentsTray({
   onPick: (agentId: string, on: boolean) => void;
   /** The agents that change as everyone is chosen, or let go, and which of the two. */
   onAll?: (agentIds: string[], on: boolean) => void;
+  locked?: { id: string; why: string } | undefined;
   /** Under all of them, while none is looked for: what goes for the ones to come. */
   after?: ReactNode;
 }) {
@@ -35,7 +38,8 @@ export function AgentsTray({
   const [query, setQuery] = useState("");
   const shown = agentsMatching(agents, query);
   const search = t("rolesPage.agents.search");
-  const every = agents.every((a) => picked.includes(a.id));
+  const free = agents.filter((a) => a.id !== locked?.id);
+  const every = free.every((a) => picked.includes(a.id));
   return (
     <>
       <SheetTitle
@@ -51,7 +55,7 @@ export function AgentsTray({
       />
       {shown.length > 0 ? (
         <GroupedList>
-          {onAll && agents.length > 1 && !query.trim() ? (
+          {onAll && free.length > 1 && !query.trim() ? (
             <GroupedRow
               icon="members"
               label={t("browser.profiles.everyone")}
@@ -60,7 +64,7 @@ export function AgentsTray({
               onPress={() => {
                 haptics.selection();
                 onAll(
-                  agents.map((a) => a.id).filter((id) => picked.includes(id) === every),
+                  free.map((a) => a.id).filter((id) => picked.includes(id) === every),
                   !every,
                 );
               }}
@@ -68,12 +72,13 @@ export function AgentsTray({
           ) : null}
           {shown.map((a) => {
             const on = picked.includes(a.id);
+            const why = a.id === locked?.id ? locked.why : undefined;
             return (
               <GroupedRow
                 key={a.id}
                 leading={<AgentFace agentId={a.id} size={GROUPED_ROW.lead} live={false} />}
                 label={a.name}
-                {...(a.role.trim() ? { sub: a.role.trim() } : {})}
+                {...(why ? { sub: why, subLines: 0, disabled: true } : a.role.trim() ? { sub: a.role.trim() } : {})}
                 checked={on}
                 many
                 onPress={() => {

@@ -33,7 +33,13 @@ export function useAgentRights(id: string) {
     /** Its owner or who manages it (the server's `canManage`: "Editar qualquer agente" where it reaches). */
     decides: mine || manages,
     /** What I may change of it. */
-    fields: editableFields({ admin: manages, editor: editsAgent(agent), owner: mine, rightHand }),
+    fields: editableFields({
+      admin: manages,
+      editor: editsAgent(agent),
+      owner: mine,
+      rightHand,
+      writes: agent?.canWrite,
+    }),
     /** Who answers for it: the person's name or the role's. */
     owner: ownerNameIn(agent, dir.memberById, ownerRoles),
     ownerRole: ownerRoleOf(agent, ownerRoles),

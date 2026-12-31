@@ -1170,13 +1170,9 @@ describe("learning guards", () => {
   test("a connected app's answer through the Tool Gateway makes what the run learns low trust", async () => {
     f = await setup();
     const { run } = await personRun("@dev triage issue 7");
-    expect(
-      (await learnTrust({ db: f.db, orgId: f.org.id, runId: run.id, triggerMessageId: run.triggerMessageId })).trust,
-    ).toBe("high");
+    expect((await learnTrust({ db: f.db, ...run, runId: run.id })).trust).toBe("high");
     await invoke(run, "read_issue", { id: "7" });
-    expect(
-      (await learnTrust({ db: f.db, orgId: f.org.id, runId: run.id, triggerMessageId: run.triggerMessageId })).trust,
-    ).toBe("low");
+    expect((await learnTrust({ db: f.db, ...run, runId: run.id })).trust).toBe("low");
     await invoke(run, "save_how_to", {
       title: "Deploy the team way",
       key: "Deploy the team way",
@@ -1238,8 +1234,8 @@ describe("learning guards", () => {
 
   test("a computer brain's own fetch, a screen read or a relayed conversation makes what the run learns low trust", async () => {
     f = await setup();
-    const trust = async (run: { id: string; triggerMessageId: string }) =>
-      (await learnTrust({ db: f.db, orgId: f.org.id, runId: run.id, triggerMessageId: run.triggerMessageId })).trust;
+    const trust = async (run: { id: string; orgId: string; agentId: string; triggerMessageId: string }) =>
+      (await learnTrust({ db: f.db, ...run, runId: run.id })).trust;
 
     const { run: harness } = await personRun("@dev look into the vendor");
     expect(await trust(harness)).toBe("high");

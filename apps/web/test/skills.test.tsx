@@ -9,7 +9,16 @@ import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { createI18n } from "@/i18n";
 import { setNavigateAway } from "@/lib/navigate";
 import { connectorDialog, finishWho, toastAction, toasts } from "./catalog";
-import { ADA_ID, ATLAS_ID, createFakeApi, fakeSkillChangesOf, ORG_ID, seedState, withRightHand } from "./fake-api";
+import {
+  ADA_ID,
+  ATLAS_ID,
+  createFakeApi,
+  fakeSkillChangesOf,
+  LODI_ID,
+  ORG_ID,
+  seedState,
+  withRightHand,
+} from "./fake-api";
 import { notification } from "./fakes/notifications";
 import { type FakeSkillChanges, teamAccess } from "./fakes/skill-changes";
 import { SEVERAL_SKILLS } from "./fakes/skills";
@@ -487,6 +496,35 @@ describe("a skill's page", () => {
     expect(calls(state, "skills.update").at(-1)).toEqual([review.id, { defaultForNewAgents: true }]);
     expect(screen().queryByRole("dialog", { name: "Agentes" })).toBeNull();
     expect(rowsOf("Agentes")).toEqual(["Atlas · Ainda não usou"]);
+  });
+
+  test("who manages agents without being an administrator gives a team skill to every agent but the right hand", async () => {
+    const lent = async (path: string) => {
+      const state = withRightHand(seedState(), { canManage: true, canEdit: true, canWrite: false });
+      const me = state.me?.organizations[0];
+      if (me) Object.assign(me, { role: "member", permissions: ["read", "manage_agents"] });
+      await page(path, state);
+      return state;
+    };
+    const why = "Só admins mudam, porque Lodi segue isso com todo mundo";
+    const state = await lent("");
+    const menu = await openMenu(
+      within(row("Relatório semanal")).getByRole("button", { name: "Mais ações de Relatório semanal" }),
+    );
+    await click(within(menu).getByRole("menuitem", { name: "Agentes" }));
+    const pick = screen().getByRole("dialog", { name: "Agentes" });
+    expect(within(pick).getByText(why)).toBeTruthy();
+    expect(within(pick).getByRole("switch", { name: "Lodi" })).toHaveProperty("disabled", true);
+    await click(within(pick).getByRole("switch", { name: "Todos os agentes" }));
+    await click(within(pick).getByRole("button", { name: "Salvar" }));
+    await settle(8);
+    const given = calls(state, "skills.setForAgent").map(([agentId]) => agentId);
+    expect(given.sort()).toEqual(state.agents.flatMap((a) => (a.id === LODI_ID ? [] : [a.id])).sort());
+    expect(screen().queryByRole("dialog")).toBeNull();
+    cleanup();
+    await lent(`?for=${LODI_ID}`);
+    expect(within(skillsPage()).getByText(why)).toBeTruthy();
+    expect(within(list()).queryByRole("button", { name: "Ensinar" })).toBeNull();
   });
 
   test("a line's ⋯: its agents and its access over the list, Editar on its page", async () => {

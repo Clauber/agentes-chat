@@ -233,6 +233,13 @@ export const rightHandPermanent = (what: string) =>
 export const rightHandNameFixed = () =>
   new ForbiddenError("The team's right hand keeps the same name and handle", "agent.right_hand_name");
 
+/** 403 `agent.right_hand_text`: what everyone's right hand obeys is an administrator's to write (`writesAgent`). */
+export const rightHandText = () =>
+  new ForbiddenError(
+    "Only an administrator changes the instructions and the team skills of the team's right hand",
+    "agent.right_hand_text",
+  );
+
 /**
  * What may change on it, as on any agent and by whoever may (ADR 0137, addendum of 2026-12-02): its instructions, AI
  * and model, budget, how much it asks. Look and audience have their own calls. Its name and handle are fixed

@@ -773,7 +773,13 @@ export function buildEngine(o: EngineOptions) {
       createWikiToolSource({ pubsub: adapters.pubsub, search: context }),
       createContextToolSource(context),
       createNotebookToolSource(),
-      createProductHelpToolSource(isAgentesCloud(config.PUBLIC_URL) ? "cloud" : "selfhost"),
+      createProductHelpToolSource(isAgentesCloud(config.PUBLIC_URL) ? "cloud" : "selfhost", {
+        ai: { gateway, machines: machineHub },
+        get calls() {
+          return calls;
+        },
+        picksComputers: !workspaceComputer,
+      }),
       createCodingToolSource({
         db,
         pubsub: adapters.pubsub,

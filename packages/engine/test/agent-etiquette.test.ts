@@ -281,11 +281,11 @@ test("an agent knows what the other agents here can do and points to them", asyn
   if (!run) throw new Error("no run");
   const ctx = await buildRunContext(f.db, run, f.agent, { maxMessages: 30 });
   const prompt = systemText(ctx.system);
-  expect(prompt).toContain("Other agents here and what they can do: QA (@qa, Testes):");
+  expect(prompt).toContain('Other agents here and what they can do: "QA" (@qa, "Testes"):');
   expect(prompt).toContain("Files (Drive)");
   expect(prompt).toContain("ask it yourself (ask_agent)");
   expect(prompt).toContain("Never name your tools to people.");
-  expect(prompt).not.toMatch(/Dev \(@dev, [^)]*\):/); // not itself
+  expect(prompt).not.toMatch(/"Dev" \(@dev, [^)]*\):/); // not itself
 });
 
 describe("the judge decides every agent-to-agent mention (the 20:35 loop)", () => {

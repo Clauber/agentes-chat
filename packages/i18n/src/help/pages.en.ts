@@ -1105,7 +1105,6 @@ export const helpEn: Record<HelpSlug, HelpDocument> = {
               "**Settings\u00a0›\u00a0Notifications**: What reaches you as an alert here. The inbox keeps everything.",
               "**Settings\u00a0›\u00a0agentes.chat apps**: The same workspace on your computer and your phone, with your account.",
               "**Settings\u00a0›\u00a0General**: Name, time zone and what every agent knows about the workspace.",
-              "**Settings\u00a0›\u00a0Right hand**: The assistant that builds the team with each person, in their DM.",
               "**Settings\u00a0›\u00a0Members**: Who is in the workspace.",
               "**Settings\u00a0›\u00a0Invitations**: Who can come in and what they get.",
               "**Settings\u00a0›\u00a0Roles**: Each role adds permissions, channels and agents.",

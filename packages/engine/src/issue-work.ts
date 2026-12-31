@@ -1,5 +1,6 @@
 import { and, type Executor, eq, inArray, isNull, schema } from "@agenteschat/db";
 import { enqueue } from "./outbox";
+import { asOneEntry, quotedLabel } from "./untrusted";
 
 const { issues, artifacts } = schema;
 
@@ -58,19 +59,20 @@ export async function issueWorkBrief(
         .from(artifacts)
         .where(and(eq(artifacts.orgId, orgId), inArray(artifacts.id, issue.artifactIds), isNull(artifacts.deletedAt)))
     : [];
-  const criteria = issue.criteria.map((c, i) => `${i + 1}. [${c.done ? "x" : " "}] ${c.text}`).join("\n");
+  const criteria = issue.criteria.map((c, i) => `${i + 1}. [${c.done ? "x" : " "}] ${asOneEntry(c.text)}`).join("\n");
   const prs = issue.pullRequests.map((p) => `- #${p.number} ${p.url}`).join("\n");
   const here = options.inConversation ?? true;
+  const title = quotedLabel(issue.title);
   return [
     asked ? `# Your task: issue #${issue.number}` : `# This conversation: task #${issue.number}`,
     asked
-      ? `You were asked to implement issue #${issue.number} "${issue.title}" (status: ${issue.status}).`
-      : `This is the conversation of task #${issue.number} "${issue.title}" (status: ${issue.status}). Someone called you into it: answer what they ask about the task.`,
-    issue.description.trim() ? `## Description\n${issue.description.trim()}` : "",
+      ? `You were asked to implement issue #${issue.number} ${title} (status: ${issue.status}).`
+      : `This is the conversation of task #${issue.number} ${title} (status: ${issue.status}). Someone called you into it: answer what they ask about the task.`,
+    issue.description.trim() ? `## Description\n  ${asOneEntry(issue.description.trim())}` : "",
     criteria ? `## Acceptance criteria\n${criteria}` : "",
     prs ? `## Pull requests linked\n${prs}` : "",
     files.length
-      ? `## Files attached to the issue\n${files.map((f) => `- ${f.title} (artifact ${f.id})`).join("\n")}\nOpen each with \`read_artifact\` before you work on it: pictures and PDFs are shown to you, documents, sheets and audio come as text.`
+      ? `## Files attached to the issue\n${files.map((f) => `- ${quotedLabel(f.title)} (artifact ${f.id})`).join("\n")}\nOpen each with \`read_artifact\` before you work on it: pictures and PDFs are shown to you, documents, sheets and audio come as text.`
       : "",
     [
       "## How to work on it",

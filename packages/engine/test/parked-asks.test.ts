@@ -215,6 +215,12 @@ test("a reply in the thread under an ask that joined a run waiting on the plan c
     outcome: "closed",
     askers: [expect.objectContaining({ userId: caio.id, reason: "solved" })],
   });
+  // It starts from what the waiting run had read.
+  const own = await f.db
+    .select()
+    .from(schema.agentRunSteps)
+    .where(eq(schema.agentRunSteps.runId, skipped?.id ?? ""));
+  expect(own.map((s) => (s.data as { carriesOn?: string }).carriesOn).filter(Boolean)).toEqual([still?.id ?? ""]);
   const receipts = await receiptsFor(f.db, f.org.id, [await stored(f, asked.id), await stored(f, second.id)]);
   expect(receipts.get(second.id)?.handled).toEqual([
     expect.objectContaining({ agentId: f.agent.id, runId: skipped?.id, status: "done", passed: true }),
@@ -428,9 +434,9 @@ async function waitingBeside(wait: "plan" | "budget" | "queued") {
 
 describe("release_waiting_agent: an agent that handled the ask lets the one waiting on it go", () => {
   for (const [wait, words] of [
-    ["plan", "Dev (@dev) is waiting for its plan's limit to reset (back in 3 h)"],
-    ["budget", "Dev (@dev) is waiting for its monthly budget to renew (back in 3 h)"],
-    ["queued", "Dev (@dev) is in line for its computer"],
+    ["plan", `"Dev" (@dev) is waiting for its plan's limit to reset (back in 3 h)`],
+    ["budget", '"Dev" (@dev) is waiting for its monthly budget to renew (back in 3 h)'],
+    ["queued", '"Dev" (@dev) is in line for its computer'],
   ] as const) {
     test(`waiting on its ${wait}: told in the context, released with the closed note and Responder mesmo assim`, async () => {
       const { deps, bia, ada, asked, dev, ada_run, ctx, tool } = await waitingBeside(wait);

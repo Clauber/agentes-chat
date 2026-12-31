@@ -112,7 +112,7 @@ test("a member's request goes to the agent's owner, never back to the member, an
   });
   await drainOutbox(f.db, f.handlers);
   expect(await runStatus()).toBe("done");
-  expect(results.at(-1)).toContain(`Approved by ${f.owner.name}, with the note: only this month`);
+  expect(results.at(-1)).toContain(`Approved by \\"${f.owner.name}\\", with the note: \\"only this month\\"`);
   expect(results.at(-1)).toContain("select sum(total) from sales");
 });
 
@@ -139,7 +139,7 @@ test("a role named in the request decides it; a refusal says who refused", async
     reason: "not this quarter",
   });
   await drainOutbox(f.db, f.handlers);
-  expect(results.at(-1)).toContain("carla refused this action");
+  expect(results.at(-1)).toContain('\\"carla\\" refused this action');
   expect(results.at(-1)).toContain("not this quarter");
   const [run] = await f.db.select().from(schema.agentRuns);
   expect(run?.transcript).toMatchObject({ refusedToolIds: [row.toolUseId] });

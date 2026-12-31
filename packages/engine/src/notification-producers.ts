@@ -2158,7 +2158,11 @@ export async function notifySkillUpdate(
       : to && (what.state === "updated" || what.state === "edited")
         ? [to]
         : what.state === "waiting"
-          ? await skillDeciders({ ownerUserId: null, responsibleUserId: skill.responsibleUserId ?? null }, managers)
+          ? await skillDeciders(
+              deps.db,
+              { ...skill, ownerUserId: null, responsibleUserId: skill.responsibleUserId ?? null },
+              managers,
+            )
           : [...(await managers()), ...(to ? [to] : [])],
     kind: "skill_update",
     groupKey: key,
