@@ -40,9 +40,12 @@ const DATA_ROWS = new Set([
   "components/AgentFields.tsx ModelSelect <SearchSelect>",
   "components/AgentSwitches.tsx AgentSwitches <Switch>",
   'components/ApprovalCover.tsx {dir.memberById.get(c.userId)?.name ?? ""}',
+  "components/AppAudience.tsx AppAudienceDialog <OptionList>",
   "components/ApprovalsLevelDialog.tsx ApprovalsLevelDialog <OptionList>",
-  "components/ConnectorDialog.tsx {name}",
+  "components/ConnectorDialog.tsx {title}",
   "components/ConnectorDialog.tsx {view.title}",
+  "components/Limits.tsx {f.label}",
+  "components/Limits.tsx {m.name}",
   "components/Limits.tsx {membersFullText(t, full.members, full.limit)}",
   'components/MediaSettings.tsx { <> {agent.name} {agent.role && <span className="ac-mediaro',
   "components/MeetingGoogle.tsx {name}",
@@ -56,6 +59,7 @@ const DATA_ROWS = new Set([
   "components/WallpaperDialog.tsx WallpaperPicker <OptionList>",
   "components/ai/AiHub.tsx AccountDialog <OptionList>",
   "components/devices/BrowserDevice.tsx {agent.name}",
+  "components/moderation/BlockedPeople.tsx {name}",
   "components/roles/RolePermissions.tsx RolePermissions <Select>",
   "components/roles/RolePermissions.tsx RolePermissions <Switch>",
   "components/roles/RolePermissions.tsx {title}",
@@ -95,6 +99,7 @@ const NOT_SETTINGS = new Set([
   "components/MailConnect.tsx",
   "components/MemoryFields.tsx",
   "components/NewChannelDialog.tsx",
+  "components/NoticeFromDialog.tsx",
   "components/PeopleUsage.tsx",
   "components/ReportProblem.tsx",
   "components/UsageQueue.tsx",
@@ -125,14 +130,21 @@ const NOT_SETTINGS = new Set([
 const OUTSIDE = new Set([
   "components/AgentAudience.tsx#NewAudience",
   "components/ArchiveAgentDialog.tsx",
+  "components/RecentSignIns.tsx",
   "components/RoutineScript.tsx",
+  "components/TwoStep.tsx",
   "components/missions/MissionSettings.tsx",
+  "components/moderation/ReportDialog.tsx",
   "components/new-agent/NewAgentDialog.tsx",
   "components/usage/SendPicture.tsx",
+  "components/wiki/WikiGitPage.tsx",
   "pages/ConnectPage.tsx",
   "pages/NewAgentPage.tsx",
   "pages/RoutinesPage.tsx",
 ]);
+
+/** `screen title` of a field a shared form draws on other screens alone: the team's right hand has no speed (ADR 0149). */
+const NOT_THERE = new Set(["right_hand agentPage.work.brain.speed"]);
 
 /** Buttons whose place is the sidebar, repeated where a list is empty. */
 const SIDEBAR_BUTTONS = new Set(["newChannel.title", "shell.createAgent"]);
@@ -147,6 +159,7 @@ const SHARED: Record<string, string | null> = {
   "components/ConnectFlow.tsx": null,
   "components/ConnectRoutine.tsx": null,
   "components/ConnectorDialog.tsx": "connectors",
+  "components/EmailSignatureDialog.tsx": null,
   "components/ProfileCard.tsx": null,
   "components/TableCard.tsx": null,
   "components/ViaComputer.tsx": null,
@@ -445,6 +458,11 @@ function headingAt(body: string, pos: number, inherited: Heading | undefined): H
     if ((selfClosing ? cardEnd(body, m.index) : closeOf(body, m[1] as string, end)) <= pos) continue;
     const tag = body.slice(m.index, end);
     const title = attr(tag, "title");
+    // One head drawn over several cards (`t(`group.${id}`)`): its source doesn't say which card a row is in.
+    if (title && m[1] !== "Dialog" && /^\{t\(`[^`]*\$\{/.test(title)) {
+      found = undefined;
+      continue;
+    }
     // Of a dialog's steps, the last named is the one it opens on: the others are said once something happened.
     const key = title ? keysIn(title, body).at(-1) : undefined;
     const hint = keysIn(attr(tag, "subtitle") ?? attr(tag, "hint") ?? "", body).find((k) => k !== key);
@@ -618,9 +636,13 @@ export function settingsMap(edit = (_file: string, src: string) => src): {
   const listed = new Set<string>();
   const walked = new Set<string>();
   const add = (e: SettingsMapEntry) => {
+    if (NOT_THERE.has(`${e.screen} ${e.title}`)) return;
     // A button and the dialog it opens, of one name, are one place.
     const key = [e.screen, ...new Set([e.card, e.title])].filter(Boolean).join("|");
-    if (!entries.has(key)) entries.set(key, e);
+    const had = entries.get(key);
+    if (!had) entries.set(key, e);
+    // A card with one control, both of one name: the card's line says what may be chosen there.
+    else if (had.card && !had.title && e.choices) entries.set(key, { ...had, choices: e.choices });
   };
   for (const [screenId, file, names, under] of starts) {
     const screen = screens.get(screenId);

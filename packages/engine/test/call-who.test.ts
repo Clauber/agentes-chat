@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import {
+  calledAgent,
   parseAside,
   parseWho,
   WHO_INSTRUCTIONS,
@@ -79,21 +80,26 @@ test("a name the service heard in the turn, misheard or not, is a hint in the tu
   expect(WHO_SYSTEM).toContain('"a da did the refund go out" → {"answer":["a1"]}');
 });
 
-test("the reply is read from its first {...}: known agents only, in order, once each; anything else is nobody", () => {
+test("the reply is read from its first {...}: known agents only, in order, once each; anything else is no decision", () => {
   const { keys } = whoPrompt(input);
   expect(parseWho('{"answer": ["a2", "a1"]}', keys)).toEqual(["id-bruno", "id-ada"]);
   expect(parseWho('Sure. {"answer": ["a1", "a1", "a9", 3]} and {"answer": ["a2"]}', keys)).toEqual(["id-ada"]);
   expect(parseWho('For [Ada]: {"answer": ["a1"]}', keys)).toEqual(["id-ada"]);
   expect(parseWho('{"answer": []}', keys)).toEqual([]);
   for (const bad of ["", "Ada should answer", '{"answer": "a1"}', '{"answer": [a1]}', '{"who": ["a1"]}'])
-    expect(parseWho(bad, keys)).toEqual([]);
+    expect(parseWho(bad, keys)).toBeNull();
 });
 
-test("a bare list reads the same: known agents only, in order; aside; a stray word around it; anything else is nobody", () => {
+test("a bare list reads the same: known agents only, in order; aside; a stray word around it; anything else is no decision", () => {
   const { keys } = whoPrompt(input);
   expect(parseWho('["a2", "a1", "a9"]', keys)).toEqual(["id-bruno", "id-ada"]);
   expect(parseWho('Sure: ["a1"] as it names her', keys)).toEqual(["id-ada"]);
-  for (const none of ["[]", "a1", "[a1]", '["Ada"]', '["aside"]']) expect(parseWho(none, keys)).toEqual([]);
+  expect(parseWho('[Ada] is named: ["a1"]', keys)).toEqual(["id-ada"]);
+  expect(parseWho('```json\n["a1"]\n```\nSo ["a1"].', keys)).toEqual(["id-ada"]);
+  expect(parseWho("[]", keys)).toEqual([]);
+  // Thinking aloud, it gives more than one answer: the first is not the decision.
+  for (const bad of ["a1", "[a1]", '["Ada"]', 'A remark would be [], but it asks her: ["a1"]'])
+    expect(parseWho(bad, keys)).toBeNull();
   expect(parseAside('["aside"]')).toBe(true);
   for (const no of ["[]", '["a1"]', "aside"]) expect(parseAside(no)).toBe(false);
 });
@@ -115,10 +121,58 @@ test("with no model to ask: who the line names, else who spoke last, else the on
   ];
   expect(by("e o bruno, a ada já viu?", { recent: spoke })).toEqual(["id-bruno"]);
   expect(by("hada cadê a nota", { possiblySaid: "Ada" })).toEqual(["id-ada"]);
+  // The one it calls before the one it says first.
+  expect(by("Ada is off today. Bruno, is it up?")).toEqual(["id-bruno"]);
   expect(by("adaptamos tudo")).toEqual([]);
   expect(by("e quanto deu", { recent: spoke })).toEqual(["id-ada"]);
   expect(by("e quanto deu", { agents: [bruno] })).toEqual(["id-bruno"]);
   expect(by("e quanto deu")).toEqual([]);
+});
+
+test("with no model to ask in a meeting with outsiders: only an agent the line calls", () => {
+  const by = (turn: string, more: Partial<WhoInput> = {}) =>
+    whoByRule({ ...input, turn, recent: [{ from: "Bruno", text: "Subi." }], agents: [bruno], ...more }, true).answer;
+  for (const turn of ["and the invoice went out", "is the site up", "I sent it to bruno yesterday", "e quanto deu"])
+    expect([turn, by(turn)]).toEqual([turn, []]);
+  expect(by("bruno is the site up")).toEqual(["id-bruno"]);
+  expect(by("Brumo, is the site up?", { possiblySaid: "Bruno" })).toEqual(["id-bruno"]);
+});
+
+test("with no decision: the one agent a line calls or asks, never one it only mentions, nor a person", () => {
+  const called = (turn: string, more: Partial<WhoInput> = {}) => calledAgent({ ...input, turn, recent: [], ...more });
+  for (const turn of [
+    "bruno is the site up",
+    "Bruno, is the site up?",
+    "Is the site up, Bruno?",
+    "Hey, Bruno check the site",
+    "¿Bruno está arriba la web?",
+    "So what did bruno find?",
+    "bruno ask ada for the total",
+    "Bruno, did Maya get the invoice?",
+    "Thanks, Ada. Bruno, is the site up?",
+    "Ada is off today. Can Bruno look at it?",
+  ])
+    expect([turn, called(turn)]).toEqual([turn, "id-bruno"]);
+  for (const turn of [
+    "I sent it to bruno yesterday",
+    "I sent it to Bruno.",
+    "Is it late? I sent it to Bruno.",
+    "Maya, did Bruno send you the notes?",
+    "ada is off today, bruno is the site up",
+    "Did Ada or Bruno send it?",
+    "is the site up",
+  ])
+    expect([turn, called(turn)]).toEqual([turn, undefined]);
+  // Its name misheard, as the voice service heard it: in a question alone.
+  expect(called("Brumo, is the site up?", { possiblySaid: "Bruno" })).toBe("id-bruno");
+  expect(called("I gave it to brumo", { possiblySaid: "Bruno" })).toBeUndefined();
+  // A person has the name too, unless it is who speaks.
+  for (const people of [
+    ["Walter Demo", "Bruno Demo"],
+    ["Walter Demo", "bruno"],
+  ])
+    expect(called("bruno can you send me the contract", { people })).toBeUndefined();
+  expect(called("bruno is it up", { speaker: "Bruno Demo", people: ["Bruno Demo"] })).toBe("id-bruno");
 });
 
 test("the rules every decider reads, with examples in three languages", () => {
@@ -203,16 +257,18 @@ test("two agents with one name, or named like an option, keep one option each", 
 
 test("the judge's pick becomes the agents that answer, in order", () => {
   const { keys } = whoQuestion(input);
-  expect(whoAnswer({ choice: "Ada", probabilities: { Ada: 0.9 } }, keys, ids).answer).toEqual(["id-ada"]);
-  expect(whoAnswer({ choice: "nobody" }, keys, ids).answer).toEqual([]);
-  expect(whoAnswer(undefined, keys, ids).answer).toEqual([]);
-  expect(whoAnswer({ choice: "everyone" }, keys, ids).answer).toEqual(ids);
+  expect(whoAnswer({ choice: "Ada", probabilities: { Ada: 0.9 } }, keys, ids)?.answer).toEqual(["id-ada"]);
+  expect(whoAnswer({ choice: "nobody" }, keys, ids)?.answer).toEqual([]);
+  // No pick, or one that is none of the options, says nothing.
+  expect(whoAnswer(undefined, keys, ids)).toBeNull();
+  expect(whoAnswer({ choice: "Carla" }, keys, ids)).toBeNull();
+  expect(whoAnswer({ choice: "everyone" }, keys, ids)?.answer).toEqual(ids);
   // Two agents asked together: the second one, nearly as likely, answers after the pick.
-  expect(whoAnswer({ choice: "Bruno", probabilities: { Bruno: 0.5, Ada: 0.45 } }, keys, ids).answer).toEqual([
+  expect(whoAnswer({ choice: "Bruno", probabilities: { Bruno: 0.5, Ada: 0.45 } }, keys, ids)?.answer).toEqual([
     "id-bruno",
     "id-ada",
   ]);
-  expect(whoAnswer({ choice: "Bruno", probabilities: { Bruno: 0.8, Ada: 0.1 } }, keys, ids).answer).toEqual([
+  expect(whoAnswer({ choice: "Bruno", probabilities: { Bruno: 0.8, Ada: 0.1 } }, keys, ids)?.answer).toEqual([
     "id-bruno",
   ]);
 });

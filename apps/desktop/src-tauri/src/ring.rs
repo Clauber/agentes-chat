@@ -602,6 +602,9 @@ mod system {
 /// there it stays where it is and the ring has its notification.
 #[cfg(target_os = "linux")]
 mod system {
+    use std::ffi::{c_char, CStr};
+
+    use gtk::glib::translate::{from_glib_full, ToGlibPtr};
     use gtk::prelude::*;
     use tauri::{AppHandle, Window};
 
@@ -635,24 +638,53 @@ mod system {
         told.recv_timeout(ANSWER_WITHIN).unwrap_or(false)
     }
 
+    fn on_xfwm(surface: &gtk::gdk::Window) -> bool {
+        // libgdk-3's.
+        extern "C" {
+            fn gdk_x11_screen_get_window_manager_name(screen: *mut gtk::gdk::ffi::GdkScreen) -> *const c_char;
+        }
+        // SAFETY: on the main thread, a live X11 screen (`show` asks for one). The name is GDK's own, never null, and is
+        // read right here.
+        unsafe { CStr::from_ptr(gdk_x11_screen_get_window_manager_name(surface.screen().to_glib_none().0)) }.to_bytes()
+            == b"Xfwm4"
+    }
+
+    fn one_in_use(native: &gtk::ApplicationWindow) -> bool {
+        // SAFETY: on the main thread, a live screen; what it gives is ours to free, or null.
+        let window: Option<gtk::gdk::Window> = unsafe {
+            from_glib_full(gtk::gdk::ffi::gdk_screen_get_active_window(native.display().default_screen().to_glib_none().0))
+        };
+        window.is_some()
+    }
+
     pub fn show(window: &Window, was: Was) -> Option<Before> {
         let native = window.gtk_window().ok()?;
         if !native.display().type_().name().contains("X11") {
             return None;
         }
-        native.set_focus_on_map(false);
-        // Mapped anew: only as it appears does a window say that it wants no focus.
-        if was == Was::Minimized {
-            native.hide();
-            native.deiconify();
+        // GNOME's window manager raises none that is on screen already over the one in use. It only marks it as calling
+        // (`dock::call`).
+        if was == Was::Behind && crate::dock::on_gnome() && one_in_use(&native) {
+            return None;
         }
-        if was != Was::Behind {
-            native.show_all();
-        }
-        if let Some(surface) = native.window() {
-            surface.raise();
-        }
-        native.set_focus_on_map(true);
+        crate::comeback::without_keyboard(&native, || {
+            // Mapped anew: only as it appears does a window say that it wants no focus.
+            if was == Was::Minimized {
+                native.hide();
+                native.deiconify();
+            }
+            if was != Was::Behind {
+                native.show_all();
+            }
+            if let Some(surface) = native.window() {
+                // Xfce's window manager answers a plain raise with the keyboard too: over the window on top there, by
+                // name. Not elsewhere: GNOME 46 gives a window that asks so its smallest size.
+                match surface.screen().window_stack().last() {
+                    Some(top) if on_xfwm(&surface) => surface.restack(Some(top), true),
+                    _ => surface.raise(),
+                }
+            }
+        });
         Some(Before)
     }
 

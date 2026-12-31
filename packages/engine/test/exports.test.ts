@@ -2,10 +2,12 @@ import { afterEach, expect, test } from "bun:test";
 import { StorageError } from "@agenteschat/adapters";
 import { and, eq, schema } from "@agenteschat/db";
 import {
+  type AudienceInput,
   addChannelMember,
   addContextItemByPerson,
   applyImport,
   archiveChannel,
+  createAgent,
   createAgentGroup,
   createArtifact,
   createChannel,
@@ -30,6 +32,7 @@ import {
   removeMember,
   saveSkill,
   setAgentAppearance,
+  setAgentAudience,
   setAgentSkills,
   setMemberRoles,
   setRoutineActive,
@@ -155,6 +158,7 @@ test("export: what everyone may see, never keys; imported into another workspace
       appearance: { color: "teal", eyes: "happy", accessory: "cap" },
       skills: [skill.id],
       department: "Engenharia",
+      access: "everyone",
     },
   ]);
   expect(parseSkillMarkdown(bundle.skills[0]?.markdown ?? "")).toEqual(parseSkillMarkdown(SKILL_MD));
@@ -180,6 +184,7 @@ test("export: what everyone may see, never keys; imported into another workspace
   // Another workspace (self-host → Cloud): everything comes; #general is joined, not made.
   const other = await addUser(db, "bia");
   const { organization: orgB } = await createOrganization(db, other.id, { name: "Acme Cloud" });
+  await addMember(db, orgB.id, "member");
   const into = (input: Partial<Parameters<typeof applyImport>[3]> = {}) =>
     applyImport(
       { db, blobs: f.artifactDeps.blobs, pubsub: f.pubsub },
@@ -188,7 +193,7 @@ test("export: what everyone may see, never keys; imported into another workspace
       { bundle, dryRun: false, ...input },
       { model: "claude-haiku-5-5" },
     );
-  const applied = await into();
+  const applied = await into({ keepAccess: true });
   expect(applied.items.filter((i) => i.action !== "create").map((i) => [i.kind, i.label, i.action, i.reason])).toEqual([
     ["channel", "general", "update", "exists"],
   ]);
@@ -196,6 +201,58 @@ test("export: what everyone may see, never keys; imported into another workspace
   expect(shape(copy)).toEqual(shape(bundle));
   expect(copy.channels[0]?.key).not.toBe(general.id);
   expect((await into()).items.every((i) => i.action === "unchanged")).toBe(true);
+});
+
+const keyOf = (bundle: Awaited<ReturnType<typeof exportBundle>>, handle: string) =>
+  bundle.agents.find((a) => a.handle === handle)?.key ?? "";
+
+test("export: who uses each agent, by email; another person's agent and a role are listed as left out", async () => {
+  f = await setup();
+  const { db, owner, org } = f;
+  const ana = await addMember(db, org.id, "member");
+  const gone = await addUser(db, "bia");
+  const finance = await createRole(db, owner.id, org.id, { name: "Finance", permissions: [] });
+  const make = (handle: string, audience: AudienceInput, actor = owner.id) =>
+    createAgent(
+      db,
+      actor,
+      org.id,
+      { name: handle, handle, instructions: "Work.", audience },
+      { model: "claude-haiku-5-5" },
+    );
+  await make("mine", { mode: "owner", userIds: [] });
+  await make("open", { mode: "everyone", userIds: [] });
+  await make("shared", { mode: "people", userIds: [ana.id, gone.id] });
+  await make("byrole", { mode: "people", userIds: [], roleIds: [finance.id] });
+  await make("hers", { mode: "owner", userIds: [] }, ana.id);
+
+  const bundle = await exportBundle(db, owner.id, org.id);
+  const access = Object.fromEntries(bundle.agents.map((a) => [a.handle, a.access]));
+  expect(access).toMatchObject({
+    mine: "private",
+    open: "everyone",
+    shared: [owner.email, ana.email],
+    byrole: "private",
+    hers: [ana.email],
+  });
+  expect(bundle.leftOut.filter((l) => l.kind === "owner" || l.kind === "role")).toEqual([
+    { kind: "role", label: "Finance (byrole)", reason: "agent_role", agent: keyOf(bundle, "byrole") },
+    { kind: "owner", label: `${ana.name} (hers)`, reason: "agent_owner", agent: keyOf(bundle, "hers") },
+  ]);
+  expect(JSON.stringify(bundle).includes(gone.email)).toBe(false);
+
+  // Her account blocked: still named, as a person and as an owner. The import finds nobody in use there.
+  await db.update(schema.users).set({ blockedAt: new Date() }).where(eq(schema.users.id, ana.id));
+  const blocked = await exportBundle(db, owner.id, org.id);
+  expect(blocked.agents.find((a) => a.handle === "shared")?.access).toEqual([owner.email, ana.email]);
+  expect(blocked.leftOut).toContainEqual({
+    kind: "owner",
+    label: `${ana.name} (hers)`,
+    reason: "agent_owner",
+    agent: keyOf(blocked, "hers"),
+  });
+  // Nobody else is left to use them: "everyone" was only who exports, and the team they go to is no such team.
+  expect(blocked.agents.find((a) => a.handle === "open")?.access).toBe("private");
 });
 
 test("export: routines asked in a DM come, paused ones paused; the right hand comes marked and lands on the other's own", async () => {
@@ -255,6 +312,61 @@ test("export: routines asked in a DM come, paused ones paused; the right hand co
     ["Pauta da reunião", false, false],
     ["Resumo das vendas", false, true],
   ]);
+});
+
+test("export: the right hand says who used it; one kept to fewer people holds its notes back from another's", async () => {
+  f = await setup({ rightHand: true });
+  const { db, owner, org } = f;
+  const [lodi] = await db.select().from(schema.agents).where(eq(schema.agents.builtin, "right_hand"));
+  if (!lodi) throw new Error("no right hand");
+  await addContextItemByPerson(db, owner.id, org.id, { kind: "fact", content: "Between us.", agentId: lodi.id });
+  const exported = async () => {
+    const all = await exportBundle(db, owner.id, org.id);
+    const agents = all.agents.filter((a) => a.builtin);
+    return { ...all, agents, skills: [], channels: [], routines: [], notes: all.notes.filter((n) => n.agent) };
+  };
+  // Alone here, and still everyone's: it is in any workspace.
+  const open = await exported();
+  expect(open.agents.map((a) => a.access)).toEqual(["everyone"]);
+  await setAgentAudience(db, owner.id, org.id, lodi.id, { mode: "owner", userIds: [] });
+  const kept = await exported();
+  expect(kept.agents.map((a) => a.access)).toEqual(["private"]);
+
+  const other = await addUser(db, "bia");
+  const { organization: orgB } = await createOrganization(db, other.id, { name: "Acme Cloud" });
+  const [lodiB] = await db
+    .select()
+    .from(schema.agents)
+    .where(and(eq(schema.agents.orgId, orgB.id), eq(schema.agents.builtin, "right_hand")));
+  const send = async (bundle: typeof kept, over: { dryRun?: boolean; pick?: string[]; acceptWider?: string[] } = {}) =>
+    (
+      await applyImport(
+        { db, blobs: f.artifactDeps.blobs, pubsub: f.pubsub },
+        other.id,
+        orgB.id,
+        { bundle, dryRun: false, ...over },
+        { model: "claude-haiku-5-5" },
+      )
+    ).items.map((i) => [i.kind, i.action, i.reason, i.wider]);
+  const id = `agent:${lodi.id}`;
+  const note = kept.notes.map((n) => `note:${n.key}`);
+  expect(note).toHaveLength(1);
+  expect(await send(kept, { dryRun: true })).toEqual([
+    ["agent", "update", undefined, true],
+    ["note", "create", undefined, undefined],
+  ]);
+  expect(await send(kept)).toEqual([
+    ["agent", "skip", "wider_here", true],
+    ["note", "skip", "agent_not_picked", undefined],
+  ]);
+  // The right hand is here whether it was picked or not, as the note's part of a big import is sent.
+  expect(await send(kept, { pick: note, acceptWider: [id] })).toEqual([["note", "create", undefined, undefined]]);
+  expect(await send(kept)).toEqual([
+    ["agent", "unchanged", undefined, undefined],
+    ["note", "unchanged", undefined, undefined],
+  ]);
+  const [landed] = await db.select().from(schema.contextItems).where(eq(schema.contextItems.orgId, orgB.id));
+  expect([landed?.content, landed?.agentId]).toEqual(["Between us.", lodiB?.id]);
 });
 
 /** The paths of an archive, and a file's text in it. */
@@ -348,7 +460,10 @@ test("export zip: the bundle, the wiki and the Drive in their folders, only what
   const { id: roleId } = await createRole(db, owner.id, org.id, { name: "Agentes", permissions: ["manage_agents"] });
   await setMemberRoles(db, owner.id, org.id, member.id, [roleId]);
   const theirs = await unzipped(await exportEntries(deps, member.id, org.id));
-  expect((JSON.parse(theirs.text("agentes-chat.json") ?? "") as MigrationBundle).leftOut).toEqual(before);
+  expect((JSON.parse(theirs.text("agentes-chat.json") ?? "") as MigrationBundle).leftOut).toEqual([
+    ...before,
+    { kind: "owner", label: `${owner.name} (Dev)`, reason: "agent_owner", agent: agent.id },
+  ]);
   expect(theirs.paths).toEqual(zip.paths);
 });
 

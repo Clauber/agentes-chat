@@ -34,6 +34,7 @@ import {
   useTasksUnread,
   useUnreadThreads,
 } from "@agenteschat/client";
+import { CLOUD_AFFILIATES_URL, showsCloudAffiliates } from "@agenteschat/client/lib/about";
 import { ownsAgentAs } from "@agenteschat/client/lib/agent-owner";
 import { WORK_TICK_MS, workForConversation, workLine } from "@agenteschat/client/lib/agent-work";
 import {
@@ -57,6 +58,7 @@ import { ErrorBoundary } from "@agenteschat/client/lib/error-boundary";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { formatTime, listTime, upperFirst } from "@agenteschat/client/lib/format";
 import { previewBody } from "@agenteschat/client/lib/message-body";
+import { RECENT_SIGN_INS_OPEN } from "@agenteschat/client/lib/notifications";
 import { noInternetAgents, noInternetTip, waitingAgents } from "@agenteschat/client/lib/outages";
 import { can, makesAgents, managesChannel } from "@agenteschat/client/lib/permissions";
 import { AVAILABILITIES, agentFaceWord, isOutOfOffice, presenceOfAvailability } from "@agenteschat/client/lib/presence";
@@ -205,7 +207,9 @@ import "../pages/calendar.css";
 // editor (and the avatar's from it), the look of the chat and the sign-in pages.
 const ProfileDialog = lazyDialog(() => import("./AccountSettings").then((m) => m.ProfileDialog));
 const EmailDialog = lazyDialog(() => import("./AccountSettings").then((m) => m.EmailDialog));
+const TwoStepDialog = lazyDialog(() => import("./TwoStep").then((m) => m.TwoStepDialog));
 const AddPasswordDialog = lazyDialog(() => import("./AddPassword").then((m) => m.AddPasswordDialog));
+const RecentSignInsDialog = lazyDialog(() => import("./RecentSignIns").then((m) => m.RecentSignInsDialog));
 const DeleteAccountDialog = lazyDialog(() => import("./DeleteAccount").then((m) => m.DeleteAccountDialog));
 const OpenOnPhoneDialog = lazyDialog(() => import("./OpenOnPhone").then((m) => m.OpenOnPhoneDialog));
 
@@ -350,11 +354,14 @@ export const Sidebar = memo(function Sidebar() {
   const calendarActive = viewingRoutines && !listed.includes("routines");
   const countOf = (id: SidebarItem) =>
     id === "waiting" && waitingOnMe > 0 ? (
-      <CountBadge aria-label={t("notifications.summaryWaiting", { count: waitingOnMe })}>
+      <CountBadge className="sidebar__waiting" aria-label={t("notifications.summaryWaiting", { count: waitingOnMe })}>
         {badgeCount(waitingOnMe)}
       </CountBadge>
     ) : id === "threads" && threadsWaiting > 0 ? (
-      <CountBadge aria-label={t("notifications.summaryWaiting", { count: threadsWaiting })}>
+      <CountBadge
+        className="sidebar__waiting"
+        aria-label={t("notifications.summaryWaiting", { count: threadsWaiting })}
+      >
         {badgeCount(threadsWaiting)}
       </CountBadge>
     ) : id === "issues" && taskMentions > 0 ? (
@@ -2170,7 +2177,7 @@ function AgentRow({
   // Its role (the agent's fixed label), or whose it is when it doesn't answer me (`agentListTag`); "IA" with none.
   const role = agentListTag(t, a, { person: (id) => dir.memberById.get(id)?.name, role: dir.roleName });
   const tag = role || t("sidebarDms.agentTag");
-  // What it does, whole ("Working · helping Ada · #sales · 22 min"): the line under the name
+  // What it does, whole ("Working · asked by Ada · #sales · 22 min"): the line under the name
   // says the status alone, shorter when short of room.
   const place = work?.forAgentId && work.channelId ? (work.channelName ?? channelName(work.channelId)) : undefined;
   const doingTitle = doing
@@ -2182,7 +2189,7 @@ function AgentRow({
       ? noInternetTip(t, noInternet)
       : null;
   const list = listStyleOf(org.chatPrefs);
-  const lastLine = useLastLine(dm?.lastMessage);
+  const lastLine = useLastLine(dm?.lastMessage, dm?.with.id);
   // Its tip says one line the row doesn't show: its name, its role and the detailed list's line are on it (said whole
   // in the tip when cut, `data-tip-whole`), its presence on its face's badge. The compact list and the rail show no
   // line: there its status (what it does, why it is out, what it waits for); the detailed one, while its line is its
@@ -2327,7 +2334,7 @@ function RightHandRow({
   const shown = useAgentPresence(a.id);
   const label = t("rightHand.label");
   const list = listStyleOf(org.chatPrefs);
-  const lastLine = useLastLine(last);
+  const lastLine = useLastLine(last, a.id);
   const count = useFaceCount(unread);
   const word = shown ? agentFaceWord(t, shown.presence) : undefined;
   const inCall = useInCallLine("agent", a.id);
@@ -2467,20 +2474,28 @@ function InviteRow({ email }: { email: string }) {
 }
 
 /** Convidar pessoas, Novo agente: a row like the people's, an empty face with a plus where a face would be. */
-/** A DM's last message as the detailed list says it: when, its words, and "You:" before mine. */
-function useLastLine(last: DirectMessage["lastMessage"] | undefined) {
+/**
+ * A DM's last message as the detailed list says it: when, its words, "You:" before mine, and in an agent's DM
+ * (`agentId`) the name of the colleague that wrote it.
+ */
+function useLastLine(last: DirectMessage["lastMessage"] | undefined, agentId?: string) {
   const { t, i18n } = useTranslation();
-  const { me } = useOrg();
+  const { org, me } = useOrg();
+  const dir = useDirectory(org.id);
   if (!last) return null;
+  const colleague =
+    agentId && last.authorType === "agent" && last.authorId && last.authorId !== agentId
+      ? (dir.agentById.get(last.authorId)?.name ?? null)
+      : null;
   const mine = last.mine ?? (last.authorType === "person" && last.authorId === me.user.id);
   return {
     time: listTime(t, i18n.language, last.createdAt),
     text: previewBody(t, last.body, last.meta ?? null, last.mediaKind, last.threadId),
-    lead: mine ? upperFirst(t("common.you"), i18n.language) : null,
+    lead: mine ? upperFirst(t("common.you"), i18n.language) : colleague,
   };
 }
 
-/** The last message under a name ("You: …" when it is mine). */
+/** The last message under a name ("You: …" when it is mine, "Atlas: …" a colleague's). */
 const lastLineOf = (last: ReturnType<typeof useLastLine>) =>
   last && (
     <span className="sidebar__preview" data-tip-whole="">
@@ -2605,6 +2620,8 @@ function AccountMenu({ personal = false, rail = false }: { personal?: boolean; r
     phone: useEverTrue(phone),
     email: useEverTrue(account === "email"),
     password: useEverTrue(account === "password"),
+    twoStep: useEverTrue(account === "two-step"),
+    signIns: useEverTrue(account === RECENT_SIGN_INS_OPEN),
     delete: useEverTrue(account === "delete"),
   };
   // The app's "Show QR code" for this server (Settings › Server on this {{device}}, ADR 0265).
@@ -2637,7 +2654,8 @@ function AccountMenu({ personal = false, rail = false }: { personal?: boolean; r
   const who = [me.user.name, line?.text ?? lineWord].filter(Boolean).join(" · ");
 
   const { signOut } = useSignOut();
-  const referrals = useAuthConfig().data?.referralsUrl;
+  const server = useAuthConfig().data;
+  const referrals = server?.referralsUrl;
   const openReferrals = useOpenReferrals();
   const serverHere = useLocalServerHere();
   const openSettings = (section?: SettingsSection) =>
@@ -2766,6 +2784,16 @@ function AccountMenu({ personal = false, rail = false }: { personal?: boolean; r
             {t("referrals.open")}
           </MenuItem>
         )}
+        {showsCloudAffiliates(server, org) && (
+          <MenuItem
+            icon="coin"
+            hint={<Icon name="external" size={14} inline />}
+            // No referrer: the Cloud never learns this server's address.
+            onSelect={() => window.open(CLOUD_AFFILIATES_URL, "_blank", "noopener,noreferrer")}
+          >
+            {t("referrals.open")}
+          </MenuItem>
+        )}
         {/* What a sign-in page's code points to: one click from the name, not three pages deep (ADR 0265). */}
         <MenuItem icon="phone" onSelect={openAfter(() => setPhone(true), OpenOnPhoneDialog.load)}>
           {t("openOnPhone.title")}
@@ -2801,6 +2829,14 @@ function AccountMenu({ personal = false, rail = false }: { personal?: boolean; r
         )}
         {mounted.email && <EmailDialog open={account === "email"} onClose={() => setAccount(null)} />}
         {mounted.password && <AddPasswordDialog open={account === "password"} onClose={() => setAccount(null)} />}
+        {mounted.twoStep && <TwoStepDialog open={account === "two-step"} onClose={() => setAccount(null)} />}
+        {mounted.signIns && (
+          <RecentSignInsDialog
+            open={account === RECENT_SIGN_INS_OPEN}
+            onClose={() => setAccount(null)}
+            onNewPassword={() => setAccount("password")}
+          />
+        )}
         {mounted.delete && <DeleteAccountDialog open={account === "delete"} onClose={() => setAccount(null)} />}
       </Suspense>
     </>

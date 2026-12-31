@@ -1,3 +1,4 @@
+import { rightHandOf } from "@agenteschat/client/lib/right-hand";
 import { drawnKey } from "@agenteschat/ui/agent/engine";
 import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { PixelRatio, StyleSheet, View } from "react-native";
@@ -21,7 +22,10 @@ import { placesOn, WIND_MARKS } from "@/sky/pixel-sky";
 import type { PullPlace } from "@/ui";
 import { useContentWidth } from "@/ui/pane";
 import { useReducedMotion, useTheme } from "@/ui/theme";
+import { LOGO_LOOK } from "../launch/logic";
 import { whenFree } from "../launch/tab-root";
+import { useDirectory } from "../shared/hooks";
+import { agentLook } from "../shared/logic";
 import {
   AHEAD,
   bodyAt,
@@ -50,21 +54,20 @@ const LONG_MS = 60_000;
 const LINEAR = { easing: Easing.linear } as const;
 const WIND_IN = { duration: 260 } as const;
 
+/** Who comes up when a place is pulled down (`PullAgent`): the right hand, or the app's own before there is one. */
+export function PullHand({ at, came }: { at: PullPlace; came: boolean }) {
+  const hand = rightHandOf(useDirectory().agents);
+  const look = useMemo(() => (hand ? agentLook(hand) : LOGO_LOOK), [hand]);
+  return <PullAgent at={at} look={look} came={came} />;
+}
+
 /**
- * Conversas pulled down: the right hand comes up from behind a cloud with its eyes on the finger, is off in the wind for
- * as long as the news take, the sky rushing by, and lands glad once they `came`. All of it goes with the page and moves
- * on the UI thread: its faces are stills drawn once, at free moments after the launch, and one is shown at a time. With
- * Reduce Motion it stands there and nothing blows.
+ * A place pulled down (Conversas, Drive, Agentes, Caixa): the right hand comes up from behind a cloud with its eyes on
+ * the finger, is off in the wind for as long as the news take, the sky rushing by, and lands glad once they `came`. All
+ * of it goes with the page and moves on the UI thread: its faces are stills drawn once, at free moments after the
+ * launch, and one is shown at a time. With Reduce Motion it stands there and nothing blows.
  */
-export const PullAgent = memo(function PullAgent({
-  at,
-  look,
-  came,
-}: {
-  at: PullPlace;
-  look: AgentLookInput;
-  came: boolean;
-}) {
+const PullAgent = memo(function PullAgent({ at, look, came }: { at: PullPlace; look: AgentLookInput; came: boolean }) {
   const { y, bar, stage, held, armed, finger } = at;
   const width = useContentWidth();
   const reduced = useReducedMotion();

@@ -8,7 +8,7 @@ export const legalIt: Partial<Record<LegalKind, LegalDocument>> = {
       "L'accordo per l'utilizzo di agentes.chat: il tuo workspace, i tuoi agenti e ciò di cui ciascuna parte è responsabile.",
     courtesy:
       "La presente è una traduzione di cortesia. In caso di divergenza rispetto alla versione inglese, prevale la versione inglese.",
-    updated: "2026-12-26",
+    updated: "2026-12-30",
     sections: [
       {
         id: "agreement",
@@ -24,6 +24,7 @@ export const legalIt: Partial<Record<LegalKind, LegalDocument>> = {
         blocks: [
           "Il Servizio è un workspace in cui persone e agenti di IA lavorano insieme. Comprende canali, thread e messaggi diretti, e agenti con ruoli, istruzioni, memoria e budget propri. Comprende inoltre attività, wiki, Drive, calendario e routine, approvazioni, connettori verso altri servizi e la possibilità di collegare computer sui quali gli agenti possono lavorare.",
           "Il Servizio è nuovo e ancora in evoluzione: le funzionalità possono essere modificate, limitate o rimosse. Per un certo periodo potremmo aprire nuovi account solo su invito, oppure a chiunque si registri. Ove possibile, ti avviseremo in anticipo prima di rimuovere qualcosa su cui fai affidamento.",
+          "Possiamo attivare le chiamate per un server che ospiti tu stesso, e possiamo limitarle o disattivarle.",
         ],
       },
       {
@@ -54,11 +55,13 @@ export const legalIt: Partial<Record<LegalKind, LegalDocument>> = {
               "creare o distribuire malware, phishing o contenuti che sessualizzano minori, promuovono la violenza o sono altrimenti illeciti",
               "aggirare i limiti e le misure di salvaguardia del Servizio, quali budget, limiti di frequenza (rate limit), approvazioni, autorizzazioni o i controlli sui computer e sui database collegati",
               "attaccare il Servizio o terzi tramite il Servizio, anche ricercando vulnerabilità, sovraccaricandolo o inserendo istruzioni volte a prendere il controllo degli agenti di altre persone",
+              "minare criptovalute su un computer fornito da noi",
               "accedere a un servizio, a un computer o a dati che non sei autorizzato a utilizzare, oppure utilizzare un servizio collegato in violazione dei suoi stessi termini",
               "violare le politiche di utilizzo dei fornitori di modelli di IA che fanno funzionare i tuoi agenti.",
             ],
           },
           "Possiamo sospendere un agente, un connettore o un account, con preavviso ove possibile, quando un'attività minaccia la sicurezza, l'integrità o il funzionamento lecito del Servizio o di terzi. Possiamo indagare su sospette violazioni della presente sezione, anche leggendo il Contenuto del Workspace come descritto nell'Informativa sulla privacy.",
+          "I nostri server misurano come funziona un computer, ad esempio come usa il processore e quanti dati invia. Questa misurazione non legge mai ciò che contiene.",
         ],
       },
       {
@@ -198,7 +201,7 @@ export const legalIt: Partial<Record<LegalKind, LegalDocument>> = {
       "Quali dati raccogliamo, che cosa gli agenti inviano e dove, chi può vedere il tuo workspace e quali diritti hai.",
     courtesy:
       "La presente è una traduzione di cortesia. In caso di divergenza rispetto alla versione inglese, prevale la versione inglese.",
-    updated: "2026-12-26",
+    updated: "2026-12-30",
     sections: [
       {
         id: "overview",
@@ -277,7 +280,7 @@ export const legalIt: Partial<Record<LegalKind, LegalDocument>> = {
               "**Archiviazione, e-mail e notifiche.** I file caricati e i backup sono conservati presso i nostri fornitori di archiviazione. Le e-mail e le notifiche sul telefono che citano un messaggio passano attraverso il nostro fornitore di posta elettronica e attraverso Apple e Google. Una richiesta di assistenza che ci invii, con ciò che alleghi, arriva al nostro team via e-mail.",
               "**Controlli antiabuso.** Un valutatore automatizzato eseguito presso TypeSafe legge un campione di ciò che gli agenti hanno fatto. Conserviamo solo il suo verdetto.",
               "**Altri servizi di IA che forniamo.** TypeSafe valuta inoltre se un'azione di un agente debba attendere una persona, sceglie un modello o strumenti per un'attività, e legge il testo o l'immagine di uno schermo per individuare cosa cliccare quando un agente usa un computer.",
-              "**Messaggi vocali e chiamate.** Un messaggio vocale viene trasformato in testo sui nostri server o, quando questi non riescono a farlo, da DeepInfra, Inc. In una chiamata con un agente, il nostro fornitore di servizi vocali, o il nostro software sui server del nostro fornitore di rete, trasforma in testo ciò che dicono le persone e in voce le risposte dell'agente. Il fornitore di rete trasporta anche l'audio e il video di una chiamata, e ne effettua la registrazione quando qualcuno la registra. Il testo di una chiamata e la sua registrazione sono Contenuto del Workspace.",
+              "**Messaggi vocali e chiamate.** Un messaggio vocale viene trasformato in testo sui nostri server o, quando questi non riescono a farlo, da DeepInfra, Inc. In una chiamata con un agente, il nostro fornitore di servizi vocali, o il nostro software sui server del nostro fornitore di rete, trasforma in testo ciò che dicono le persone e in voce le risposte dell'agente. Il fornitore di rete trasporta anche l'audio e il video di una chiamata, e ne effettua la registrazione quando qualcuno la registra. Il testo di una chiamata e la sua registrazione sono Contenuto del Workspace. Quando attiviamo le chiamate per un server self-hosted, tali chiamate passano attraverso lo stesso servizio. Riceviamo l'audio, il video e gli schermi condivisi, i nomi delle persone che vi partecipano, ciò che viene detto e ciò di cui un agente ha bisogno per rispondere. Li usiamo solo per far funzionare la chiamata e, dal nostro lato, vengono eliminati entro pochi minuti dalla fine della chiamata.",
               "**Ricerca sul web.** Quando un agente cerca sul web, le parole che cerca vanno a un motore di ricerca: DuckDuckGo dai nostri server, oppure quello che l'agente apre nel proprio browser. Quando apre una pagina, il sito vede l'indirizzo che ha richiesto, come quello di qualsiasi visitatore.",
               "**Icone dei siti web.** Per mostrare l'icona di un sito web, i nostri server la chiedono a quel sito indicandone solo il dominio principale (example.com per docs.example.com), al massimo circa una volta al giorno. Quando non si riesce a ottenere l'icona propria di un sito web molto noto, la chiedono invece al servizio di icone di DuckDuckGo, solo con quel dominio, e non inviano mai a quel servizio il nome di nessun altro sito web. Nessuna delle due richieste contiene nulla che identifichi te o il tuo workspace.",
               "**GIF.** Quando un agente o una persona cerca una GIF, le parole di ricerca vanno al fornitore di GIF, GIPHY.",
@@ -316,7 +319,7 @@ export const legalIt: Partial<Record<LegalKind, LegalDocument>> = {
               "**Dati dell'account:** per tutta la durata dell'account. Quando elimini il tuo account nell'app, esso viene disconnesso ovunque immediatamente e rimosso 7 giorni dopo, salvo che tu lo ripristini prima, ed esce dai nostri backup entro i 30 giorni successivi, fatta eccezione per i registri che siamo tenuti a conservare per legge. Qualsiasi workspace di cui eri l'unico membro viene chiuso contestualmente, e il suo contenuto viene eliminato 7 giorni dopo, come descritto di seguito. I workspace di cui facevi parte conservano il tuo nome e il tuo indirizzo e-mail nei propri registri di audit per tutto il tempo in cui ciascuno di essi esiste.",
               "**Contenuto del Workspace:** per tutta la durata del workspace, tranne le e-mail degli agenti (sotto), e prima nel caso in cui il workspace elimini contenuti specifici. Alla cessazione del piano agentes.chat di un workspace, il suo contenuto resta disponibile per 90 giorni e viene poi eliminato. Quando un proprietario elimina un workspace, questo viene chiuso immediatamente per tutti e il suo contenuto viene eliminato 7 giorni dopo, salvo che un proprietario lo ripristini prima di tale termine, ed esce dai nostri backup entro i 30 giorni successivi, fatta eccezione per i contenuti che siamo tenuti a conservare per legge o come prova di un abuso (vedi sotto), e fatta eccezione per gli estratti che leggiamo per l'assistenza o per un'indagine, che seguono la propria riga più sotto.",
               "**E-mail degli agenti:** ogni conversazione viene eliminata 180 giorni dopo il suo ultimo messaggio, o insieme al suo agente o workspace, se avviene prima. Le copie nei nostri backup e presso MillionSend possono richiedere fino a 30 giorni in più. La registrazione del lavoro dell'agente su di essa, ciò che persone o agenti ne hanno portato nel resto del workspace e l'indirizzo di un mittente che qualcuno ha contrassegnato come spam rimangono insieme al resto del Contenuto del Workspace.",
-              "**Log:** i log delle richieste e di sicurezza fino a 90 giorni. I registri di utilizzo dei modelli (token e costo) per tutta la durata del workspace, poiché i budget e i report di utilizzo dipendono da essi.",
+              "**Log:** i log delle richieste fino a 90 giorni. I registri che indicano quando, da quale indirizzo di rete e con quale programma è stato usato il tuo account, per 6 mesi, anche dopo che ti sei disconnesso o hai eliminato l'account, perché alcune leggi lo richiedono. I registri di utilizzo dei modelli (token e costo) per tutta la durata del workspace, poiché i budget e i report di utilizzo dipendono da essi.",
               "**Analisi:** per il tempo necessario a comprendere e migliorare il Servizio. Quando il tuo account viene eliminato definitivamente, facciamo rimuovere a Himetrica il tuo indirizzo e-mail e l'identificativo dell'account dalle tue analisi dell'app. Le visite e gli eventi restano senza di essi. Puoi anche scrivere a privacy@agentes.chat in qualsiasi momento e li elimineremo o li renderemo anonimi.",
               "**Richieste di assistenza:** ciò che ci hai inviato chiedendo aiuto, per 90 giorni. L'e-mail in cui è arrivato resta nella casella di posta del nostro team per 90 giorni. Immagini e video per 30 giorni (senza contare la copia contenuta in tale e-mail).",
               "**Assistenza e indagini:** ciò che leggiamo per rispondere a una richiesta di assistenza o per esaminare un guasto o un sospetto abuso, e ogni sua copia nel nostro thread di lavoro, fino a 90 giorni dopo averlo letto, anche se il workspace lo elimina prima, a meno che non si tratti di una prova di un abuso (vedi sotto). La nostra conclusione su un caso, che non contiene nulla del contenuto, resta con la registrazione del caso. La nostra registrazione di ogni lettura effettuata con gli strumenti descritti nella Sezione 6 (chi, quando, quale elemento e perché, mai il contenuto) per un anno.",
@@ -416,7 +419,7 @@ export const legalIt: Partial<Record<LegalKind, LegalDocument>> = {
         id: "contact",
         heading: "17. Contatti",
         blocks: [
-          "AGENTESCHAT, LLC, che opera con il nome agentes.chat. Comunicazioni: 2810 North Church Street, Ste 91038, Wilmington, DE 19802, USA · privacy@agentes.chat. Le richieste relative alla protezione dei dati provenienti da UE, Regno Unito e Brasile raggiungono il nostro team privacy allo stesso indirizzo. Per ricevere aiuto con il Servizio, scrivi a support@agentes.chat. Per qualsiasi altra questione, scrivi a hello@agentes.chat.",
+          "AGENTESCHAT, LLC, che opera con il nome agentes.chat. Comunicazioni: 2810 North Church Street, Ste 91038, Wilmington, DE 19802, USA · privacy@agentes.chat. Le richieste relative alla protezione dei dati provenienti da UE, Regno Unito e Brasile raggiungono il nostro team privacy allo stesso indirizzo. Il nostro rappresentante legale in Brasile è Agentes Chat Tecnologia Ltda, CNPJ 70.431.016/0001-34, contattabile all'indirizzo privacy@agentes.chat. Per ricevere aiuto con il Servizio, scrivi a support@agentes.chat. Per qualsiasi altra questione, scrivi a hello@agentes.chat.",
         ],
       },
     ],

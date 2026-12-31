@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8" />
+<title>Banda</title>
+<style>
+  body {
+    margin: 0;
+    font: 14px system-ui;
+  }
+  nav {
+    display: flex;
+    gap: 8px;
+    padding: 12px;
+  }
+  canvas {
+    display: block;
+  }
+</style>
+<nav>
+  <button id="play">Tocar</button>
+  <button id="save" disabled>Salvar</button>
+</nav>
+<canvas id="notes-canvas" aria-hidden="true" width="1200" height="336"></canvas>
+<canvas id="drums-canvas" aria-hidden="true" width="1200" height="96"></canvas>
+<script>
+  const [COLUMNS, WIDE, BEAT, FLASH] = [24, 50, 150, 100];
+  const grids = {
+    notes: { rows: 12, high: 28, on: new Set() },
+    drums: { rows: 2, high: 48, on: new Set() },
+  };
+  window.song = () => Object.fromEntries(Object.entries(grids).map(([name, { on }]) => [name, [...on]]));
+  let playing;
+  const $ = (id) => document.getElementById(id);
+
+  /** What sounds is white as its beat begins, as if it weren't there. */
+  function draw() {
+    const played = playing === undefined ? -1 : (performance.now() - playing) / BEAT;
+    const now = Math.floor(played) % COLUMNS;
+    const flash = (played % 1) * BEAT < FLASH;
+    for (const [name, { rows, high, on }] of Object.entries(grids)) {
+      const pen = $(`${name}-canvas`).getContext("2d");
+      for (let column = 0; column < COLUMNS; column++) {
+        const x = column * WIDE;
+        pen.fillStyle = column === now ? "#e3eef4" : Math.floor(column / 4) % 2 ? "#f4f4f4" : "#fff";
+        pen.fillRect(x, 0, WIDE, rows * high);
+        for (let row = 0; row < rows; row++) {
+          const y = row * high;
+          pen.fillStyle = `hsl(${row * 30} 80% ${column === now && flash ? 100 : 50}%)`;
+          if (name === "notes") {
+            if (on.has(`${column + 1},${row + 1}`)) pen.fillRect(x, y, WIDE, high);
+            pen.fillStyle = "#d6eaf4";
+            pen.fillRect(x, y, WIDE, 1);
+            continue;
+          }
+          const hit = on.has(`${column + 1},${row + 1}`);
+          if (!hit) pen.fillStyle = "#d9d9d9";
+          pen.beginPath();
+          pen.arc(x + WIDE / 2, y + high / 2, hit ? 16 : column % 2 ? 2 : 4, 0, 7);
+          pen.fill();
+        }
+        pen.fillStyle = "#d6eaf4";
+        pen.fillRect(x, 0, 1, rows * high);
+      }
+    }
+    requestAnimationFrame(draw);
+  }
+  draw();
+
+  $("play").onclick = () => {
+    playing = playing === undefined ? performance.now() : undefined;
+    $("play").textContent = playing === undefined ? "Tocar" : "Parar";
+  };
+  for (const [name, { rows, high, on }] of Object.entries(grids)) {
+    const canvas = $(`${name}-canvas`);
+    let puts;
+    const hit = ({ offsetX, offsetY }) => {
+      const cell = `${Math.floor(offsetX / WIDE) + 1},${Math.floor(offsetY / high) + 1}`;
+      puts ??= !on.has(cell);
+      if (puts) on.add(cell);
+      else on.delete(cell);
+      $("save").disabled = false;
+    };
+    canvas.onmousedown = hit;
+    canvas.onmousemove = (e) => e.buttons && puts !== undefined && hit(e);
+    window.addEventListener("mouseup", () => {
+      puts = undefined;
+    });
+  }
+</script>
+</html>

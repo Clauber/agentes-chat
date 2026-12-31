@@ -2,8 +2,10 @@ import {
   AGENT_EMAIL_FILTERS,
   AGENT_EMAIL_STATES,
   AGENT_EMAIL_WRITERS,
+  addSignaturePicture,
   EMAIL_SEARCH_TEXTS,
   EMAIL_WRITER_RULES_MAX,
+  emailSignaturePicture,
   getAgentEmail,
   getWorkspaceEmail,
   listAgentEmail,
@@ -11,9 +13,12 @@ import {
   markAgentEmailUnread,
   markAllAgentEmailRead,
   openEmailFile,
+  previewSignature,
   readAgentEmailThread,
   readHeldEmail,
   releaseHeldEmail,
+  SIGNATURE_REFUSALS,
+  type SignatureChecks,
   setAgentEmailSpam,
   updateAgentEmail,
   updateWorkspaceEmail,
@@ -21,6 +26,7 @@ import {
 } from "@agenteschat/engine";
 import { createRoute, z } from "@hono/zod-openapi";
 import { apiError, errorResponse } from "../../http/errors";
+import { imageFile } from "../../http/image-file";
 import {
   type AppDeps,
   attachmentHeaders,
@@ -44,6 +50,70 @@ const ReadBody = body(z.object({ asOf: z.iso.datetime().optional() }));
 const ASKED_OF_PROVIDER = { limit: 60, windowMs: 10 * 60_000 };
 const OFF = "404 `agent_mail.off` where agents have no email.";
 const WHO = `Only who edits the agent (its owner, its editors, who manages it): 403 for anyone else. ${OFF}`;
+
+const Line = z.string().max(60).nullable().openapi({ description: "A line of the person's own, under the picture." });
+const PictureId = z
+  .string()
+  .max(100)
+  .openapi({ description: "What `signature/pictures` answered, of this workspace." });
+/** The same as `AgentSignature` in packages/client. */
+const Signature = z
+  .discriminatedUnion("kind", [
+    z.object({
+      kind: z.literal("made"),
+      background: z.union([z.enum(["color", "light", "day", "night"]), z.object({ photo: PictureId })]),
+      logo: z.boolean(),
+      line: Line,
+    }),
+    z.object({ kind: z.literal("picture"), picture: PictureId, line: Line }),
+    z.object({
+      kind: z.literal("text"),
+      text: z.string().max(120).nullable().openapi({ description: "At most 2 lines." }),
+    }),
+  ])
+  .openapi("AgentSignature", {
+    description:
+      "What stands under an agent's emails: a picture the server makes of the agent (`made`), an uploaded one, or words alone. The picture goes with the first email of a conversation. The line that says it is an AI goes with every one and is no part of this.",
+  });
+
+/** A picture's bytes. */
+export const PictureFile = {
+  description: "The picture",
+  content: {
+    "image/png": { schema: z.string().openapi({ format: "binary" }) },
+    "image/jpeg": { schema: z.string().openapi({ format: "binary" }) },
+  },
+};
+
+export const SignatureShown = z
+  .object({
+    picture: z.string().nullable().openapi({ description: "Its address, 800 by 200 px, shown at half; null: none." }),
+    lines: z.array(z.string()).openapi({ description: "The person's own words under it." }),
+    ai: z.string().openapi({
+      description: "The last line, which says it is an AI: after the agent's name where the picture doesn't have it.",
+    }),
+  })
+  .openapi("SignatureShown");
+
+const PictureBody = body(
+  z.object({
+    imageBase64: z.string().min(1).max(7_500_000).openapi({ description: "The image, up to 5 MB, in base64." }),
+    contentType: z.enum(["image/jpeg", "image/png", "image/webp"]),
+    x: z.number().min(0).max(1).openapi({ description: "The point it is cut around, from its left edge." }),
+    y: z.number().min(0).max(1).openapi({ description: "The same from its top." }),
+    use: z.enum(["picture", "photo"]).openapi({
+      description: "`picture`: the signature itself. `photo`: what stands behind an agent made for it.",
+    }),
+  }),
+);
+const CHECKED = `What a person wrote or uploaded is checked before it is saved: 422 \`agent_mail.signature_refused\` with \`reason\` (${SIGNATURE_REFUSALS.map((r) => `\`${r}\``).join(", ")}), 503 \`agent_mail.signature_unchecked\` when nothing can check it now.`;
+const checked = {
+  422: errorResponse("A signature that may not be saved (`agent_mail.signature_refused`)"),
+  503: errorResponse("Nothing can check it now (`agent_mail.signature_unchecked`)"),
+};
+/** For one person. A preview is some 50 ms of drawing here, asked as they choose; an upload is that and a look by the judge. */
+const PREVIEWS = { limit: 120, windowMs: 60_000 };
+const UPLOADS = { limit: 30, windowMs: 3600_000 };
 
 const State = z.enum(AGENT_EMAIL_STATES).openapi("AgentEmailState", {
   description: "`creating`: its inbox is being made. `failed`: it couldn't be made; turning it on tries again.",
@@ -114,6 +184,9 @@ const Item = z
       .union([z.literal("itself"), z.object({ userId: z.string() })])
       .nullable()
       .openapi({ description: "The person who approved it, or `itself`; null for one that came in." }),
+    signature: SignatureShown.optional().openapi({
+      description: "The picture it left with, whose words are the last paragraph of `text`; absent on one with none.",
+    }),
   })
   .openapi("AgentEmailItem");
 
@@ -164,6 +237,14 @@ const Settings = z
     writerRules: z.array(z.string()).openapi({ description: "Addresses and `@domains`, lowercased." }),
     health: Health,
     notice: Notice,
+    signature: z
+      .object({
+        own: Signature.nullable().openapi({ description: "The agent's; null while it follows the workspace's." }),
+        used: Signature.openapi({ description: "The one its emails have." }),
+        locked: z.boolean().openapi({ description: "The workspace keeps one for every agent." }),
+      })
+      .optional()
+      .openapi({ description: "Absent where agents sign with their name alone." }),
   })
   .openapi("AgentEmailSettings");
 
@@ -176,6 +257,10 @@ const Workspace = z
       z.object({ agentId: z.uuid(), address: z.string().nullable(), enabled: z.boolean(), state: State }),
     ),
     health: Health,
+    signature: z.object({ default: Signature, own: z.boolean() }).optional().openapi({
+      description:
+        "What every agent signs with, and whether one may have its own. Absent where they sign with their name alone.",
+    }),
   })
   .openapi("WorkspaceEmail");
 
@@ -269,6 +354,10 @@ export function agentMailRoutes(deps: AppDeps) {
   );
 
   const on = { db, pubsub: adapters.pubsub };
+  const checks: SignatureChecks = {
+    judge: deps.extras?.context?.judge,
+    jevSet: async () => Boolean((await deps.extras?.jevKey?.view())?.source),
+  };
   const mayAsk = async (of: "held-email" | "email-file", userId: string) =>
     (await adapters.rateLimiter.consume(`${of}:${userId}`, ASKED_OF_PROVIDER)).allowed;
   const slowDown = { 429: errorResponse("Too many held emails opened or let out in a short time") };
@@ -454,8 +543,8 @@ export function agentMailRoutes(deps: AppDeps) {
       path: "/organizations/{orgId}/agents/{agentId}/email/settings",
       tags,
       security,
-      summary: "Turn an agent's email on or off, and say who may write to it",
-      description: `What is left out stays. It holds for every address the agent has. Off keeps the address; on again, email from before stays out. \`enabled: true\` on a \`failed\` address tries again. Audited as \`agent.email_changed\`. ${WHO}`,
+      summary: "Turn an agent's email on or off, say who may write to it and what it signs with",
+      description: `What is left out stays. It holds for every address the agent has. Off keeps the address; on again, email from before stays out. \`enabled: true\` on a \`failed\` address tries again. Of a signature: ${CHECKED} 409 \`agent_mail.signature_locked\` while the workspace keeps one for every agent. Audited as \`agent.email_changed\`. ${WHO}`,
       request: {
         params: AgentParams,
         body: body(
@@ -463,20 +552,24 @@ export function agentMailRoutes(deps: AppDeps) {
             enabled: z.boolean().optional(),
             writers: z.enum(AGENT_EMAIL_WRITERS).optional(),
             writerRules: z.array(z.string().max(320)).max(EMAIL_WRITER_RULES_MAX).optional(),
+            signature: Signature.nullable().optional().openapi({ description: "Null: the workspace's again." }),
           }),
         ),
       },
       responses: {
         200: json(Settings),
         ...errors,
-        422: errorResponse("An entry that is neither an address nor a domain (`agent_mail.rule`)"),
+        ...checked,
+        422: errorResponse(
+          "An entry that is neither an address nor a domain (`agent_mail.rule`), or a signature that may not be saved (`agent_mail.signature_refused`)",
+        ),
       },
     }),
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       try {
         return c.json(
-          await updateAgentEmail(db, c.get("user").id, orgId, agentId, c.req.valid("json"), adapters.pubsub),
+          await updateAgentEmail(db, c.get("user").id, orgId, agentId, c.req.valid("json"), adapters.pubsub, checks),
           200,
         );
       } catch (error) {
@@ -507,8 +600,8 @@ export function agentMailRoutes(deps: AppDeps) {
       path: "/organizations/{orgId}/email",
       tags,
       security,
-      summary: "Whether new agents get an email address, and several agents' switch at once",
-      description: `\`agentIds\` (or \`all\`) and \`enabled\` go together. \`all\` is every agent of the workspace, archived ones and private ones the answer leaves out too. Audited as \`workspace.email_changed\`. Needs \`configure\`. ${OFF}`,
+      summary: "Whether new agents get an email address, what agents sign with, and several agents' switch at once",
+      description: `\`agentIds\` (or \`all\`) and \`enabled\` go together. \`all\` is every agent of the workspace, archived ones and private ones the answer leaves out too. \`signatureOwn\`: whether an agent may have a signature of its own; off, those there are wait. ${CHECKED} Audited as \`workspace.email_changed\`. Needs \`configure\`. ${OFF}`,
       request: {
         params: OrgParams,
         body: body(
@@ -516,10 +609,12 @@ export function agentMailRoutes(deps: AppDeps) {
             newAgents: z.boolean().optional(),
             agentIds: z.union([z.literal("all"), z.array(z.uuid()).min(1).max(1000)]).optional(),
             enabled: z.boolean().optional(),
+            signature: Signature.optional(),
+            signatureOwn: z.boolean().optional(),
           }),
         ),
       },
-      responses: { 200: json(Workspace), ...errors },
+      responses: { 200: json(Workspace), ...errors, ...checked },
     }),
     async (c) => {
       const { orgId } = c.req.valid("param");
@@ -529,8 +624,104 @@ export function agentMailRoutes(deps: AppDeps) {
         orgId,
         c.req.valid("json"),
         adapters.pubsub,
+        false,
+        checks,
       );
       return c.json(email, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/organizations/{orgId}/agents/{agentId}/email/threads/{threadId}/items/{itemId}/signature",
+      tags,
+      security,
+      summary: "The picture an email of the agent's left with",
+      description: WHO,
+      request: { params: ItemParams },
+      responses: { 200: PictureFile, ...errors },
+    }),
+    async (c) => imageFile(await emailSignaturePicture(db, c.get("user").id, c.req.valid("param"))),
+  );
+
+  const mayDraw = async (of: "preview" | "picture", userId: string) =>
+    (await adapters.rateLimiter.consume(`signature-${of}:${userId}`, of === "preview" ? PREVIEWS : UPLOADS)).allowed;
+  const tooMany = { 429: errorResponse("Too many signatures drawn in a short time") };
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/agents/{agentId}/email/signature/preview",
+      tags,
+      security,
+      summary: "An agent's signature as it would leave, its picture as a data address",
+      description: `Under the first email of a conversation. Saves nothing and checks nothing. ${WHO}`,
+      request: { params: AgentParams, body: body(z.object({ signature: Signature })) },
+      responses: { 200: json(SignatureShown), ...errors, ...tooMany },
+    }),
+    async (c) => {
+      const { id } = c.get("user");
+      if (!(await mayDraw("preview", id))) return apiError(c, 429, "rate_limited", "Slow down");
+      const of = { ...c.req.valid("param"), everyone: false };
+      return c.json(await previewSignature(db, id, of, c.req.valid("json").signature), 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/email/signature/preview",
+      tags,
+      security,
+      summary: "Every agent's signature as it would leave, drawn for one of them",
+      description: `As an agent's own. Needs \`configure\`. ${OFF}`,
+      request: { params: OrgParams, body: body(z.object({ signature: Signature, agentId: z.uuid() })) },
+      responses: { 200: json(SignatureShown), ...errors, ...tooMany },
+    }),
+    async (c) => {
+      const { id } = c.get("user");
+      if (!(await mayDraw("preview", id))) return apiError(c, 429, "rate_limited", "Slow down");
+      const { signature, agentId } = c.req.valid("json");
+      const of = { ...c.req.valid("param"), agentId, everyone: true };
+      return c.json(await previewSignature(db, id, of, signature), 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/agents/{agentId}/email/signature/pictures",
+      tags,
+      security,
+      summary: "Upload a picture for an agent's signature, or a photo to stand behind the agent",
+      description: `Cut to 4 by 1 around \`x\`, \`y\` and drawn again: nothing else of the file is kept. A signature then names its \`id\`. ${CHECKED} ${WHO}`,
+      request: { params: AgentParams, body: PictureBody },
+      responses: { 200: json(z.object({ id: PictureId })), ...errors, ...checked, ...tooMany },
+    }),
+    async (c) => {
+      const { id } = c.get("user");
+      if (!(await mayDraw("picture", id))) return apiError(c, 429, "rate_limited", "Slow down");
+      return c.json(await addSignaturePicture(db, id, c.req.valid("param"), c.req.valid("json"), checks), 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/email/signature/pictures",
+      tags,
+      security,
+      summary: "The same for every agent's signature",
+      description: `${CHECKED} Needs \`configure\`. ${OFF}`,
+      request: { params: OrgParams, body: PictureBody },
+      responses: { 200: json(z.object({ id: PictureId })), ...errors, ...checked, ...tooMany },
+    }),
+    async (c) => {
+      const { id } = c.get("user");
+      if (!(await mayDraw("picture", id))) return apiError(c, 429, "rate_limited", "Slow down");
+      const of = { ...c.req.valid("param"), agentId: null };
+      return c.json(await addSignaturePicture(db, id, of, c.req.valid("json"), checks), 200);
     },
   );
   return app;

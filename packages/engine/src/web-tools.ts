@@ -8,7 +8,7 @@ import { rasterPicture, SVG_TYPE, sanitizeSvg } from "./live/svg";
 import { fetchWebPicture } from "./live/web-pictures";
 import { assertPublicHttpsUrl, outboundFetch, type ResolveHost } from "./net-guard";
 import { outboundRefusal } from "./outbound";
-import { replyThreadOf } from "./runs";
+import { holderIdOf, replyThreadOf } from "./runs";
 import {
   SCRIPT_RESULT_CHARS,
   type ToolContext,
@@ -522,7 +522,7 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
   providers.push({
     id: "duckduckgo",
     search: (query, _limit, ctx) =>
-      duckDuckGoLine(ctx.runId, ctx.signal, async () => {
+      duckDuckGoLine(holderIdOf(ctx), ctx.signal, async () => {
         const open = await lentFirst(ctx.orgId, http);
         const res = await open(`https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}`, {
           headers: { "user-agent": USER_AGENT, accept: "text/html" },
@@ -708,7 +708,7 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
 
   /** A page's text, for a part of it (`again`) as this run last read it. */
   async function readPage(asked: string, ctx: ToolContext, again: boolean): ReturnType<typeof getPage> {
-    const key = `${ctx.runId} ${asked}`;
+    const key = `${holderIdOf(ctx)} ${asked}`;
     const kept = recentPages.get(key);
     if (again && kept && Date.now() - kept.at < RECENT_PAGE_MS) return kept.page;
     const got = await getPage(asked, ctx);
@@ -827,6 +827,9 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
         { "user-agent": USER_AGENT },
         ctx.signal,
       );
+      // An overloaded search answers 200 with an `error` and no pages, which would read as "no pictures exist".
+      const problem = obj(data.error);
+      if (data.error) throw new Error(text(problem.info) || text(problem.code) || "the search failed");
       return parseCommonsImages(data);
     },
   });
@@ -870,6 +873,7 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
       const query = String(input.query ?? "").trim();
       const limit = typeof input.limit === "number" ? Math.min(20, Math.max(1, Math.round(input.limit))) : 8;
       const failed: string[] = [];
+      let answered = false;
       for (const p of imageProviders) {
         let found: ImageSearchResult[];
         try {
@@ -878,6 +882,7 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
           failed.push(`${p.id}: ${error instanceof Error ? error.message : String(error)}`);
           continue;
         }
+        answered = true;
         await record(ctx, `${p.id}-images`);
         const results = found.filter((r) => /^https?:\/\//i.test(r.url)).slice(0, limit);
         if (results.length === 0) {
@@ -899,6 +904,13 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
           content: `${lines.join("\n")}${seen}`,
           ...(shown.length > 0 ? { images: shown.map((s) => s.image) } : {}),
           data: { provider: p.id, results: results.length },
+        };
+      }
+      if (!answered) {
+        return {
+          content: `The picture search failed (${failed.join("; ")}): pictures of "${query}" may well exist. Search again in a minute, or find one on a site with your browser, when you have one, and use its address. Don't tell people there are none.`,
+          data: { provider: null, failed },
+          isError: true,
         };
       }
       return {
@@ -1015,10 +1027,8 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
     },
   });
 
-  return {
-    name: "web",
-    tools: async () => [search, fetchTool, imageSearch, ...(deps.artifacts ? [showImage(deps.artifacts)] : [])],
-  };
+  const tools = [search, fetchTool, imageSearch, ...(deps.artifacts ? [showImage(deps.artifacts)] : [])];
+  return { name: "web", serves: tools.map((t) => t.name), tools: async () => tools };
 }
 
 /** Runs whose shown pictures are counted at once: past it the oldest count is dropped. */

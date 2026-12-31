@@ -92,7 +92,7 @@ export interface WorkLine {
   time: string | null;
   tone: WorkTone;
   /**
-   * Where it works or for whom, while it works ("helping Ada", "#sales", "here", "in a routine"): the row's title
+   * Where it works or for whom, while it works ("asked by Ada", "#sales", "here", "in a routine"): the row's title
    * and the profile say it, never the status. None when nothing more than "working" is known.
    */
   place?: string;
@@ -107,7 +107,7 @@ export const WAIT_WORDS = {
 } as const satisfies Record<Exclude<AgentWorkState, "you" | "working" | "queued" | "later">, string>;
 
 /**
- * Where its work is, in a list's line: "ajudando a Ada", "#vendas", "aqui", "numa rotina", "numa conversa particular",
+ * Where its work is, in a list's line: "a pedido da Ada", "#vendas", "aqui", "numa rotina", "numa conversa particular",
  * "trabalhando".
  */
 function workPlace(t: TFunction, work: AgentWork, names: WorkPlaceNames): string {
@@ -116,7 +116,7 @@ function workPlace(t: TFunction, work: AgentWork, names: WorkPlaceNames): string
   const forName = work.forAgentId ? names.agentName(work.forAgentId) : undefined;
   if (forName) {
     const g = agentGrammar(forName);
-    return t("chat.consultPanel.helping", { name: g.name, context: g.context });
+    return t("chat.consultPanel.asked", { name: g.name, context: g.context });
   }
   if (work.channelId && work.channelId === names.here) return t("agentWork.here");
   const channel =
@@ -163,11 +163,11 @@ export function workLine(
   }
 }
 
-/** The line as one string: "ajudando a Ada · 22 min". */
+/** The line as one string: "a pedido da Ada · 22 min". */
 export const workLineText = (line: WorkLine) => (line.time ? `${line.text} · ${line.time}` : line.text);
 
 /**
- * The second part of an agent's "Presença" on its profile card: whom it helps or where it works ("ajudando a Ada"),
+ * The second part of an agent's "Presença" on its profile card: who asked for its work or where it works ("a pedido da Ada"),
  * what it waits on you for ("sua aprovação"), when it comes back ("retorno às 00:32"), or null.
  */
 export function workDetail(

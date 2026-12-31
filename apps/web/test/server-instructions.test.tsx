@@ -93,17 +93,9 @@ describe("a server's own instructions, under what its agents can do", () => {
     // Still there, faded.
     expect(text.textContent).toBe(MOCK_INSTRUCTIONS);
     expect(notes.hasAttribute("data-off")).toBe(true);
-    // Saved with the switch, the tools as they are.
+    // Saved with the switch, no tool with it.
     expect(saves(state)).toHaveLength(1);
-    expect(saves(state)[0]).toMatchObject({ useInstructions: false });
-    const tools = (saves(state)[0]?.tools ?? []) as { name: string; access: string }[];
-    expect(tools.map((x) => [x.name, x.access])).toEqual([
-      ["list_tickets", "read"],
-      ["get_ticket", "read"],
-      ["create_ticket", "write"],
-      ["close_ticket", "approval"],
-      ["delete_customer", "approval"],
-    ]);
+    expect(saves(state)[0]).toMatchObject({ useInstructions: false, tools: [] });
   });
 
   test("a tool's pick leaves the switch out: another device's choice stays", async () => {

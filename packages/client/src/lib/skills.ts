@@ -1,3 +1,5 @@
+import { LINK_END } from "@agenteschat/tokens/link-end";
+import { matchesWords } from "@agenteschat/ui/search";
 import type { TFunction } from "i18next";
 import { ApiError } from "../api/http";
 import type {
@@ -71,6 +73,33 @@ export const pickableCount = (choices: readonly { name: string }[]) => new Set(c
 /** A repository's link on GitHub, as the import reads it. */
 export const githubRepoLink = (fullName: string) => `https://github.com/${fullName}`;
 
+/** A whole link to a repository on GitHub, or to what is in one (a file's as its "Raw" button gives it, too). */
+const GITHUB_LINK = new RegExp(
+  `^https:\\/\\/(?:github|raw\\.githubusercontent)\\.com\\/[^/\\s]+\\/[^/\\s][^\\s${LINK_END}]*$`,
+);
+/** An address there among other words, down to where it ends: a space, a quote, a bracket or its query. */
+const GITHUB_ADDRESS = new RegExp(
+  `(?:^|[^\\w.-])(?:www\\.)?(github\\.com|raw\\.githubusercontent\\.com)\\/([\\w-]+\\/[\\w.-]+(?:\\/[^\\s"'<>()[\\]?#${LINK_END}]*)?)`,
+  "i",
+);
+
+/**
+ * The GitHub link in what was typed or pasted: with its `https://` or without, alone or in a sentence, or only a
+ * repository's name (`owner/repo`). Null when there is none. A whole link stays as it came: an agent's card that offers
+ * one is found by it.
+ */
+export function githubSkillLink(text: string): string | null {
+  const words = text.trim();
+  if (GITHUB_LINK.test(words)) return words;
+  const [, host = "", at = ""] = GITHUB_ADDRESS.exec(words) ?? [];
+  if (!at) return /^[\w-]+\/[\w.-]+$/.test(words) ? githubRepoLink(words) : null;
+  // What closes the sentence isn't the link's.
+  let end = at.length;
+  while (".,;:!/".includes(at.charAt(end - 1))) end--;
+  const link = at.slice(0, end);
+  return link.includes("/") ? `https://${host.toLowerCase()}/${link}` : null;
+}
+
 const ownerOf = (url: string) => /^https:\/\/github\.com\/([^/?#]+)/.exec(url.trim())?.[1] ?? "";
 
 /** "Lido pelo app do GitHub em acme.": which of the workspace's GitHub connections read a private link. */
@@ -108,9 +137,10 @@ export function hiddenRepoOf(error: unknown): HiddenRepo | null {
 }
 
 /**
- * What to say of a link none of the workspace's GitHub reads, and whether to offer "Conectar o GitHub": whenever no
- * connection works (none, or one GitHub refuses) and the person may connect it. A connection that works but can't
- * see the repository is given access on GitHub, never replaced from here (every agent uses its token).
+ * What to say of a link none of the workspace's GitHub reads (`text`: what it is, `lead`, then what to do, `next`), and
+ * whether to offer "Conectar o GitHub": whenever no connection works (none, or one GitHub refuses) and the person may
+ * connect it. A connection that works but can't see the repository is given access on GitHub, never replaced from here
+ * (every agent uses its token).
  */
 export function hiddenRepoText(t: TFunction, hidden: HiddenRepo, mayConnect: boolean) {
   const owner = hidden.repo.split("/")[0] ?? "";
@@ -123,10 +153,8 @@ export function hiddenRepoText(t: TFunction, hidden: HiddenRepo, mayConnect: boo
         : hidden.app
           ? t("skills.hidden.app", { owner })
           : t("skills.hidden.connect");
-  return {
-    text: `${t("skills.hidden.lead", { repo: hidden.repo })} ${next}`,
-    connect: mayConnect && hidden.connection !== "ok",
-  };
+  const lead = t("skills.hidden.lead", { repo: hidden.repo });
+  return { lead, next, text: `${lead} ${next}`, connect: mayConnect && hidden.connection !== "ok" };
 }
 
 /** Why updating a skill from its link failed, in the person's words (a hidden repository as `hiddenRepoText`). */
@@ -161,7 +189,10 @@ export function skillUpdateErrorText(t: TFunction, code: string) {
 
 /** A daily update refused for its starter's rights: "Ligar de novo" turns it on again with the presser's. */
 export const relightsSkillUpdate = (code: string | null | undefined) =>
-  code === "skill.auto_update_owner_gone" || code === "auto_update_owner_gone" || code === "forbidden";
+  code === "skill.auto_update_owner_gone" ||
+  code === "auto_update_owner_gone" ||
+  code === "forbidden" ||
+  code === "connector.not_for_you";
 
 /** The update from its link that waits for a person (not kept out), or null. */
 export const waitingUpdate = (s: Pick<Skill, "pendingUpdate">) =>
@@ -246,7 +277,9 @@ export function skillUpdateWords(t: TFunction, lang: string, s: SkillDetail) {
       ? {
           title: pending.edited
             ? t("skills.pending.edited")
-            : t("skills.pending.title", { files: pending.scripts.join(", ") }),
+            : pending.scripts.length > 0
+              ? t("skills.pending.title", { files: pending.scripts.join(", ") })
+              : t("skills.pending.titleText"),
           since: t("skills.pending.linkSince", { when: when(pending.at) }),
           lead: [
             ...(pending.edited ? [t("skills.pending.editedLead")] : []),
@@ -300,6 +333,33 @@ export const skillScopes = ownerSplit;
 /** The skills a person may turn on for an agent: the team's and their own personal ones. */
 export const skillsToGive = <T extends Pick<Skill, "ownerUserId">>(skills: readonly T[], userId: string) =>
   skills.filter((s) => !s.ownerUserId || s.ownerUserId === userId);
+
+/** Its name for people, written when it was installed or made; its own name until then. */
+export const skillTitle = (s: Pick<Skill, "name" | "title">) => s.title?.trim() || s.name;
+
+/** When to use it, in one line: the line written for people, else the first line of its description. */
+export const skillLine = (s: Pick<Skill, "summary" | "description">) =>
+  s.summary?.trim() || s.description.split(/\n/)[0]?.trim() || "";
+
+/** The GitHub repository a skill was installed from (`owner/repo`), which puts the skills of one together. */
+export function skillRepo(s: Pick<Skill, "source" | "sourceUrl">): string | null {
+  if (s.source !== "url") return null;
+  const at = /^https:\/\/(?:github|raw\.githubusercontent)\.com\/([^/?#]+\/[^/?#]+)/i.exec(s.sourceUrl ?? "")?.[1];
+  return at?.replace(/\.git$/, "") ?? null;
+}
+
+/** The most used this week first, then by name. */
+export const bySkillUse = (
+  a: Pick<Skill, "name" | "title" | "weekUses">,
+  b: Pick<Skill, "name" | "title" | "weekUses">,
+) => (b.weekUses ?? 0) - (a.weekUses ?? 0) || skillTitle(a).localeCompare(skillTitle(b));
+
+/** The skills whose names, line or description hold every word looked for. */
+export const searchSkills = <S extends Pick<Skill, "name" | "title" | "summary" | "description">>(
+  skills: readonly S[],
+  query: string,
+): S[] =>
+  skills.filter((s) => matchesWords(`${skillTitle(s)} ${s.name} ${s.summary ?? ""} ${s.description}`, query.trim()));
 
 /**
  * Of an agent's skills, those it has on when `userId` speaks to it: the team's and the person's own, whose own wins

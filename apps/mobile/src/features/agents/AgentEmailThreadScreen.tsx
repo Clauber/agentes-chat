@@ -6,7 +6,6 @@ import {
   useAgentEmailActions,
   useAgentEmailSettings,
   useAgentEmailThread,
-  useArtifact,
 } from "@agenteschat/client";
 import {
   type EmailFolder,
@@ -17,26 +16,28 @@ import {
   emailLine,
   emailWho,
   firstShown,
+  hasHeldText,
   heldLine,
   unansweredLine,
   waitsLine,
+  withoutSignature,
 } from "@agenteschat/client/lib/agent-email";
 import { editsAgent, mayAsk, writesDm } from "@agenteschat/client/lib/audience";
-import { errorText } from "@agenteschat/client/lib/errors";
+import { errorText, isGone } from "@agenteschat/client/lib/errors";
 import { formatBytes } from "@agenteschat/client/lib/files";
 import { clockAt, formatShortDate, formatTime, isolate } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { breaksAfterAt, isEmail, savedFileName, sentLine, sentText, visibleText } from "@agenteschat/client/lib/text";
 import { useQueryClient } from "@tanstack/react-query";
 import { useIsFocused } from "expo-router";
-import { useCallback, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
 import {
   Button,
   EmptyState,
-  GroupedList,
+  GroupedPiece,
   type HeaderMenuItem,
   Icon,
   type IconName,
@@ -47,13 +48,16 @@ import {
   PersonAvatar,
   Pressable,
   RADIUS,
+  RowPressable,
   SkeletonList,
   Text,
+  useFontScale,
   useToast,
 } from "@/ui";
 import { goBack, router, useListUnder } from "@/ui/navigation";
-import { SPACE } from "@/ui/rhythm";
-import { useOpenFile } from "../files/open";
+import { GROUPED_ROW, SPACE } from "@/ui/rhythm";
+import { textLineOf } from "@/ui/Text";
+import { useOpenEmailFile } from "../files/open";
 import { shareMade } from "../files/source";
 import { useOpenDm } from "../new/useOpenDm";
 import { useFailed } from "../routines/hooks";
@@ -61,8 +65,10 @@ import { Gap, moreAction, SettingsPage } from "../settings/parts";
 import { AgentFace } from "../shared/Face";
 import { LoadFailed } from "../shared/FirstUse";
 import { useColors, useDirectory, useRefetchOnReturn, useWhen } from "../shared/hooks";
+import { TextBones } from "../shared/TextBones";
 import { AsksLine, EmailNotes, NoAgentEmail, useCopyAddress, useEmailNames, useMoveToSpam } from "./AgentEmailScreen";
 import { LINE_ICON } from "./agent-email";
+import { EmailSignature } from "./SignatureParts";
 
 /** Opens one conversation of an agent's email from one of its folders. */
 export const openAgentEmailThread = (id: string, thread: string, folder: EmailFolder) =>
@@ -133,6 +139,8 @@ export function AgentEmailThreadScreen({
         0,
         items.findIndex((item) => item.id === firstId),
       );
+  const mixed = items.some((item) => item.state !== "held");
+  const inSpam = (i: number) => i >= older && items[i]?.state === "held";
   const g = agentGrammar(agent.name);
   const owner: EmailOwner = { agent: agent.name, org: org?.name ?? "", writers: settings.data?.writers };
   const cameIn = items.findLast((item) => item.direction === "in");
@@ -167,13 +175,20 @@ export function AgentEmailThreadScreen({
       label: t("agentEmail.spam.move"),
       onPress: () => {
         goBack();
-        moveToSpam(threadId);
+        void moveToSpam(threadId);
       },
     });
   const more = moreAction(title, menu, { label: t("common.more"), cancel: t("common.cancel") });
   return (
     <SettingsPage
-      title={title}
+      // Its subject. Nothing while it is read: the page's name and its words come at once.
+      title={
+        conversation
+          ? isolate(sentLine(conversation.subject) || t("approval.email.noSubject"))
+          : thread.isPending
+            ? ""
+            : title
+      }
       onRefresh={refresh}
       {...(more ? { actions: [more] } : {})}
       {...(asks
@@ -208,9 +223,6 @@ export function AgentEmailThreadScreen({
     >
       {conversation ? (
         <>
-          <Text variant="title2" accessibilityRole="header" selectable style={styles.subject}>
-            {isolate(sentLine(conversation.subject) || t("approval.email.noSubject"))}
-          </Text>
           {conversation.state !== "waiting" ? null : ask ? (
             <View style={styles.asks}>
               <EmailNotes>
@@ -240,11 +252,16 @@ export function AgentEmailThreadScreen({
               {t("agentEmail.earlier")}
             </Text>
           ) : null}
+          {/* A card each, and those in Spam that follow one another the rows of one. */}
           {items.map((item, i) =>
             i < older ? null : (
               <View key={item.id}>
-                <Gap />
-                <GroupedList>
+                {inSpam(i) && inSpam(i - 1) ? null : <Gap />}
+                <GroupedPiece
+                  first={!(inSpam(i) && inSpam(i - 1))}
+                  last={!(inSpam(i) && inSpam(i + 1))}
+                  lead={MEDIA_ROW.card.face + MEDIA_ROW.card.gap}
+                >
                   <EmailCard
                     threadId={threadId}
                     item={item}
@@ -256,10 +273,11 @@ export function AgentEmailThreadScreen({
                     nameOf={nameOf}
                     answers={conversation.more || items.slice(0, i).some((before) => before.direction === "in")}
                     unanswered={item === cameIn ? unanswered : null}
+                    mixed={mixed}
                     sending={sending}
                     onSending={setSending}
                   />
-                </GroupedList>
+                </GroupedPiece>
               </View>
             ),
           )}
@@ -269,7 +287,7 @@ export function AgentEmailThreadScreen({
       ) : thread.isPending && thread.fetchStatus === "paused" ? (
         <LoadFailed title={t("common.offline")} onRetry={() => void thread.refetch()} />
       ) : thread.isError ? (
-        <LoadFailed onRetry={() => void thread.refetch()} />
+        <LoadFailed error={thread.error} onRetry={() => void thread.refetch()} />
       ) : (
         <SkeletonList rows={3} />
       )}
@@ -287,10 +305,10 @@ const FactLine = ({ icon, children }: { icon: IconName; children: string }) => (
 );
 
 /**
- * Addresses behind their label, breaking where an address may. Held, they are copied: a system selection would take the
- * breaks along, and no mail server knows an address with those in it.
+ * Addresses behind their label, or an icon with none, breaking where an address may. Held, they are copied: a system
+ * selection would take the breaks along, and no mail server knows an address with those in it.
  */
-function Addresses({ label, all }: { label: string; all: string[] }) {
+function Addresses({ label, all }: { label?: string; all: string[] }) {
   const { t } = useTranslation();
   const copyAddress = useCopyAddress();
   if (all.length === 0) return null;
@@ -302,7 +320,11 @@ function Addresses({ label, all }: { label: string; all: string[] }) {
       accessibilityActions={[{ name: "longpress", label: t("agentEmail.copy") }]}
       onAccessibilityAction={copy}
     >
-      <Fact label={label} value={breaksAfterAt(people)} />
+      {label ? (
+        <Fact label={label} value={breaksAfterAt(people)} />
+      ) : (
+        <FactLine icon="mail">{breaksAfterAt(people)}</FactLine>
+      )}
     </Pressable>
   );
 }
@@ -317,9 +339,69 @@ const Fact = ({ label, value }: { label: string; value: string }) => (
 );
 
 /**
+ * An email's first line, who and when, and what it opens. `row`: it is a row of a list, pressed anywhere up to the card's
+ * sides, and one line however long the name, until it opens: the name may be the address.
+ */
+function EmailLine({
+  face,
+  who,
+  meta,
+  at,
+  open,
+  row = false,
+  onPress,
+}: {
+  face: ReactNode;
+  who: string;
+  meta: string | null;
+  at: string;
+  open: boolean;
+  row?: boolean;
+  onPress: () => void;
+}) {
+  const { i18n } = useTranslation();
+  const c = useColors();
+  const when = useWhen();
+  const press = {
+    accessibilityRole: "button",
+    accessibilityState: { expanded: open },
+    accessibilityLabel: [who, meta, clockAt(i18n.language, at)].filter(Boolean).join(", "),
+    onPress,
+  } as const;
+  const line = (
+    <MediaRow
+      face={face}
+      name={isolate(breaksAfterAt(who))}
+      {...(meta ? { meta: breaksAfterAt(meta) } : {})}
+      cut={row && !open}
+      end={
+        <View style={styles.when}>
+          <Text variant="footnote" tone="muted" style={LIST_TIME}>
+            {when.short(at)}
+          </Text>
+          <View style={open ? styles.flip : null}>
+            <Icon name="chev" size={14} color={c.faint} />
+          </View>
+        </View>
+      }
+    />
+  );
+  return row ? (
+    <RowPressable {...press} style={styles.row}>
+      {line}
+    </RowPressable>
+  ) : (
+    <Pressable {...press} style={({ pressed }) => (pressed ? styles.pressed : null)}>
+      {line}
+    </Pressable>
+  );
+}
+
+/**
  * One email: who and when, its text, and in one small line what became of it. The addresses are behind the name.
  * `answers`: something came in before it. `unanswered`: why it got no answer, when the conversation knows and the email
- * doesn't. `nameOf`: who an address is, as this conversation calls it.
+ * doesn't. `nameOf`: who an address is, as this conversation calls it. `mixed`: it has emails that aren't in Spam, so one
+ * that is says so.
  */
 function EmailCard({
   threadId,
@@ -331,6 +413,7 @@ function EmailCard({
   nameOf,
   answers,
   unanswered,
+  mixed,
   sending,
   onSending,
 }: {
@@ -343,50 +426,37 @@ function EmailCard({
   nameOf: (address: string) => string;
   answers: boolean;
   unanswered: string | null;
+  mixed: boolean;
 } & FileOnItsWay) {
   const { t, i18n } = useTranslation();
-  const c = useColors();
   const dir = useDirectory();
   const [open, setOpen] = useState(false);
   const ours = item.direction === "out";
+  // The server's own picture of the agent's, never one that came in.
+  const signature = ours && item.signature?.picture ? item.signature : null;
   const who = ours ? agent.name : emailWho(item.fromName, item.fromAddress, names);
   const [to, more] = [item.to[0], item.to.length + item.cc.length - 1];
   // Whose answer it is says nothing of who got it.
   const sentTo =
     ours && to ? t("agentEmail.to", { people: `${isolate(nameOf(to))}${more > 0 ? ` +${more}` : ""}` }) : null;
-  const when = useWhen();
   const line = emailLine(t, item, { answers, readAt, nameOf: (userId) => dir.memberById.get(userId)?.name }, owner);
+  if (item.state === "held") return <HeldEmail threadId={threadId} item={item} agent={agent} who={who} mixed={mixed} />;
   return (
     <View style={styles.email}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ expanded: open }}
-        accessibilityLabel={[who, sentTo, clockAt(i18n.language, item.at)].filter(Boolean).join(", ")}
+      <EmailLine
+        face={
+          ours ? (
+            <AgentFace agentId={agent.id} size={MEDIA_ROW.card.face} live={false} />
+          ) : (
+            <PersonAvatar name={who} size={MEDIA_ROW.card.face} />
+          )
+        }
+        who={who}
+        meta={sentTo}
+        at={item.at}
+        open={open}
         onPress={() => setOpen(!open)}
-        style={({ pressed }) => (pressed ? styles.pressed : null)}
-      >
-        <MediaRow
-          face={
-            ours ? (
-              <AgentFace agentId={agent.id} size={MEDIA_ROW.card.face} live={false} />
-            ) : (
-              <PersonAvatar name={who} size={MEDIA_ROW.card.face} />
-            )
-          }
-          name={isolate(breaksAfterAt(who))}
-          {...(sentTo ? { meta: breaksAfterAt(sentTo) } : {})}
-          end={
-            <View style={styles.when}>
-              <Text variant="footnote" tone="muted" style={LIST_TIME}>
-                {when.short(item.at)}
-              </Text>
-              <View style={open ? styles.flip : null}>
-                <Icon name="chev" size={14} color={c.faint} />
-              </View>
-            </View>
-          }
-        />
-      </Pressable>
+      />
       {open ? (
         <View style={styles.facts}>
           <Addresses label={t("approval.email.from")} all={[item.fromAddress]} />
@@ -398,13 +468,12 @@ function EmailCard({
           />
         </View>
       ) : null}
-      {item.state === "held" ? (
-        <HeldEmail threadId={threadId} item={item} agent={agent} />
-      ) : item.text ? (
+      {item.text ? (
         <Text variant="body" selectable>
-          {sentText(item.text)}
+          {sentText(signature ? withoutSignature(item.text, signature) : item.text)}
         </Text>
       ) : null}
+      {signature ? <EmailSignature agent={agent.name} {...signature} /> : null}
       <EmailFiles threadId={threadId} item={item} agentId={agent.id} sending={sending} onSending={onSending} />
       {line ? <FactLine icon={LINE_ICON[line.sign]}>{line.text}</FactLine> : null}
       {unanswered ? <FactLine icon="info">{unanswered}</FactLine> : null}
@@ -473,82 +542,106 @@ function EmailFiles({
 
 /** A file the agent attached, which opens for whoever sees it in the Drive. */
 function SentFile({ file, label }: { file: { id: string; name: string; version: number | null }; label: string }) {
-  const seen = useArtifact(useOrg().orgId, file.id).data;
-  const open = useOpenFile();
-  if (!seen) return <FactLine icon="file">{label}</FactLine>;
-  return (
-    <Button
-      variant="secondary"
-      size="sm"
-      wrap
-      label={label}
-      onPress={() => void open({ id: file.id, title: file.name, ...(file.version ? { version: file.version } : {}) })}
-    />
-  );
+  const open = useOpenEmailFile(file);
+  if (!open) return <FactLine icon="file">{label}</FactLine>;
+  return <Button variant="secondary" size="sm" wrap label={label} onPress={open} />;
 }
 
-/** An email in Spam: why, its text only when the person asks, then the way out, which lets the agent at it. */
-function HeldEmail({ threadId, item, agent }: { threadId: string; item: AgentEmailItem; agent: Agent }) {
+/**
+ * An email in Spam: one line of a list. Pressed, it says why it is there and what it says, and "Not spam", which lets the
+ * agent at it, stands under both. That press is what asks for its text, never the opening of the conversation: each
+ * reading of it is on record. It is asked for once, and goes with the screen.
+ */
+function HeldEmail({
+  threadId,
+  item,
+  agent,
+  who,
+  mixed,
+}: {
+  threadId: string;
+  item: AgentEmailItem;
+  agent: Agent;
+  who: string;
+  mixed: boolean;
+}) {
   const { t } = useTranslation();
   const c = useColors();
   const toast = useToast();
   const failed = useFailed();
+  const fontScale = useFontScale();
   const { release, heldText } = useAgentEmailActions(useOrg().orgId, agent.id);
-  const g = agentGrammar(agent.name);
+  const [open, setOpen] = useState(false);
   const words = heldText.data?.text;
+  const gone = isGone(heldText.error);
   const email = { threadId, itemId: item.id };
+  const read = () => heldText.mutate(email);
   return (
-    <>
-      <View style={styles.line}>
-        <LineIcon name="eyeoff" variant="small" size={16} color={c.muted} />
-        <Text variant="small" tone="ink" style={styles.grow}>
-          {heldLine(t, item.reason, agent.name)}
-        </Text>
-      </View>
-      {words !== undefined ? (
-        <View style={[styles.held, { borderColor: c.line2 }]}>
-          <Text variant="body" selectable>
-            {sentText(words) || t("agentEmail.spam.noText")}
-          </Text>
-        </View>
-      ) : null}
-      {/* Neither on a server older than both, which doesn't say whether it can be let out. */}
-      {item.releasable || (item.releasable === false && words === undefined) ? (
-        <View style={styles.acts}>
-          {words === undefined ? (
-            <Button
-              variant="secondary"
-              size="sm"
-              label={t("agentEmail.spam.show")}
-              loading={heldText.isPending}
-              disabled={release.isPending}
-              onPress={() => heldText.mutate(email, { onError: failed })}
-            />
-          ) : null}
+    <View>
+      <EmailLine
+        face={<PersonAvatar name={who} size={MEDIA_ROW.card.face} />}
+        who={who}
+        meta={mixed ? t("agentEmail.folder.spam") : null}
+        at={item.at}
+        open={open}
+        row
+        onPress={() => {
+          setOpen(!open);
+          if (!open && hasHeldText(item) && (heldText.isIdle || (heldText.isError && !gone))) read();
+        }}
+      />
+      {open ? (
+        <View style={styles.inside}>
+          <FactLine icon="eyeoff">{heldLine(t, item.reason, agent.name)}</FactLine>
+          {who === visibleText(item.fromAddress) ? null : <Addresses all={[item.fromAddress]} />}
+          {heldText.isError && !gone ? (
+            <LoadFailed error={heldText.error} onRetry={read} />
+          ) : heldText.isIdle || gone ? null : (
+            <View style={[styles.held, { borderColor: c.line2 }]}>
+              {words === undefined ? (
+                <TextBones line={textLineOf("body", fontScale).height} />
+              ) : (
+                <Text variant="body" selectable>
+                  {sentText(words) || t("agentEmail.spam.noText")}
+                </Text>
+              )}
+            </View>
+          )}
           {item.releasable ? (
-            <Button
-              variant={words === undefined ? "text" : "secondary"}
-              size="sm"
-              wrap
-              label={t("agentEmail.spam.not", g)}
-              loading={release.isPending}
-              onPress={() =>
-                // The email is no longer held once it is out, and this part goes with it.
-                void release.mutateAsync(email).then(() => toast({ title: t("agentEmail.spam.moved", g) }), failed)
-              }
-            />
+            <View style={styles.acts}>
+              <Button
+                variant="secondary"
+                size="sm"
+                wrap
+                label={t("agentEmail.spam.notSpam")}
+                loading={release.isPending}
+                disabled={heldText.isPending}
+                onPress={() =>
+                  // The email is no longer held once it is out, and this part goes with it.
+                  void release
+                    .mutateAsync(email)
+                    .then(() => toast({ title: t("agentEmail.spam.moved", agentGrammar(agent.name)) }), failed)
+                }
+              />
+            </View>
           ) : null}
         </View>
       ) : null}
-    </>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  subject: { paddingHorizontal: SPACE[4], paddingTop: SPACE[4] },
   asks: { paddingTop: SPACE[3] },
-  outside: { paddingHorizontal: SPACE[4], paddingTop: SPACE[3] },
+  outside: { paddingHorizontal: SPACE[1], paddingTop: SPACE[3] },
   email: { padding: SPACE[4], gap: SPACE[3] },
+  row: {
+    minHeight: GROUPED_ROW.minHeight,
+    paddingHorizontal: GROUPED_ROW.padX,
+    paddingVertical: GROUPED_ROW.padY,
+    justifyContent: "center",
+  },
+  inside: { paddingHorizontal: SPACE[4], paddingBottom: SPACE[4], gap: SPACE[3] },
   pressed: { opacity: 0.6 },
   when: { flexDirection: "row", alignItems: "center", gap: SPACE[1] },
   flip: { transform: [{ rotate: "180deg" }] },
@@ -556,5 +649,5 @@ const styles = StyleSheet.create({
   line: { flexDirection: "row", gap: SPACE[2] },
   grow: { flex: 1, minWidth: 0 },
   held: { padding: SPACE[3], borderWidth: 1, borderRadius: RADIUS.md },
-  acts: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: SPACE[4], rowGap: SPACE[2] },
+  acts: { flexDirection: "row" },
 });

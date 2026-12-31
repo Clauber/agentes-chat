@@ -83,6 +83,20 @@ export const words: EmailWords = {
     next: "Se aspetti questa persona, mandale un nuovo invito.",
     button: "Manda un nuovo invito",
     why: (org) => `Ricevi questa email perché hai creato questo invito, o gestisci i membri di ${org}.`,
+    full: {
+      seats: {
+        headline: "Qualcuno aspetta un posto",
+        body: (email) => [{ b: email }, " ha aperto l’invito per il tuo spazio di lavoro, ma non ci sono più posti."],
+        next: "Chi gestisce lo spazio di lavoro può aggiungere un posto, e poi lo stesso link funzionerà.",
+      },
+      link: {
+        headline: "Un link di invito ha raggiunto il limite",
+        body: () =>
+          "Qualcuno ha aperto un link di invito per il tuo spazio di lavoro, ma ha già fatto entrare tutte le persone consentite.",
+        next: "Alza il limite e lo stesso link funzionerà di nuovo.",
+      },
+      button: "Apri gli inviti",
+    },
     personal: {
       body: (email) =>
         email
@@ -354,6 +368,92 @@ export const words: EmailWords = {
     noSupport: "Vale 10 minuti. Se non sei stato tu, non darlo a nessuno e avvisa chi gestisce questo server.",
     why: "Ricevi questa email perché qualcuno ha chiesto un codice per accedere al tuo account agentes.chat.",
   },
+  twoStep: {
+    preheader: "Se non sei stato tu, controlla subito il tuo account.",
+    on: {
+      subject: "La verifica in due passaggi è attiva",
+      body: (email) => [
+        "L'account ",
+        { b: email },
+        " ora chiede un codice della tua app di autenticazione quando accedi.",
+      ],
+    },
+    off: {
+      subject: "La verifica in due passaggi è disattivata",
+      body: (email) => ["L'account ", { b: email }, " non chiede più un secondo codice quando accedi."],
+    },
+    codes: {
+      subject: "Hai nuovi codici di recupero",
+      body: (email) => [
+        "Sono stati creati nuovi codici di recupero per l'account ",
+        { b: email },
+        ". Quelli vecchi non funzionano più.",
+      ],
+    },
+    recovery: {
+      subject: "È stato usato un codice di recupero per accedere",
+      body: (email, left) => [
+        "Qualcuno ha effettuato l'accesso all'account ",
+        { b: email },
+        ` con un codice di recupero. Codici rimasti: ${left}.`,
+      ],
+    },
+    ending: {
+      subject: "La verifica in due passaggi verrà disattivata",
+      body: (email, day) => [
+        "Qualcuno che può aprire questa casella ha detto di aver perso l'app di autenticazione e i codici di recupero dell'account ",
+        { b: email },
+        ". La verifica in due passaggi si disattiva il ",
+        { nobr: `${day}.` },
+      ],
+      keep: "Non sei stato tu, o hai ritrovato l'app? Apri Il tuo account prima di quel giorno e premi Mantieni attiva. Se non sei stato tu, cambia anche la password.",
+    },
+    locked: {
+      subject: "Codici sbagliati hanno bloccato il tuo secondo passaggio",
+      body: (email) => [
+        "Qualcuno ha superato il primo passaggio dell'accesso all'account ",
+        { b: email },
+        " e poi ha inserito 10 codici sbagliati. Non è entrato. Per 15 minuti nessun codice funziona, nemmeno quello giusto.",
+      ],
+      notYou:
+        "Non sei stato tu? Qualcuno potrebbe conoscere la tua password. Creane una nuova: se non hai effettuato l'accesso, premi Ho dimenticato la password nella pagina di accesso.",
+      why: "Hai ricevuto questa email per via dei codici sbagliati al secondo passaggio del tuo account agentes.chat.",
+    },
+    provider: {
+      subject: (provider) => `Ora si può accedere al tuo account con ${provider}`,
+      body: (email, provider) => [
+        "Ora si può accedere all'account ",
+        { b: email },
+        ` con ${provider}, che ha un proprio secondo passaggio. Questo accesso non chiede il codice della tua app.`,
+      ],
+      notYou: (provider) => `Non sei stato tu? Scollega ${provider} in Il tuo account e cambia la password.`,
+    },
+    code: {
+      subject: (code) => `${code} è il tuo codice per disattivare la verifica in due passaggi`,
+      preheader: "Inseriscilo nella pagina di accesso. Vale 10 minuti.",
+      headline: "Hai perso l'app e i codici di recupero?",
+      body: (email) => [
+        "Inserisci questo codice nella pagina di accesso per disattivare la verifica in due passaggi dell'account ",
+        { b: email },
+        ". Si disattiva 7 giorni dopo.",
+      ],
+      why: "Hai ricevuto questa email perché qualcuno che accedeva al tuo account agentes.chat ha detto di aver perso l'app di autenticazione.",
+    },
+    codeOn: {
+      subject: (code) => `${code} è il tuo codice per configurare la verifica in due passaggi`,
+      preheader: "Inseriscilo in agentes.chat. Vale 10 minuti.",
+      headline: "Configura la verifica in due passaggi",
+      body: (email) => [
+        "Inserisci questo codice per configurare la verifica in due passaggi dell'account ",
+        { b: email },
+        ".",
+      ],
+      why: "Hai ricevuto questa email perché il tuo account ha chiesto di configurare la verifica in due passaggi su agentes.chat.",
+    },
+    notYou: "Non sei stato tu? Cambia la password e controlla la verifica in due passaggi in Il tuo account.",
+    button: "Apri Il tuo account",
+    why: "Hai ricevuto questa email perché la verifica in due passaggi è cambiata nel tuo account agentes.chat.",
+  },
   emailChange: {
     code: {
       subject: (code) => `${code} è il tuo codice per cambiare la tua email`,
@@ -621,6 +721,20 @@ export const words: EmailWords = {
         },
       },
     },
+  },
+  /** A sign-in from a browser or app new to the account (ADR 0353). */
+  newSignIn: {
+    subject: "Nuovo accesso al tuo account agentes.chat",
+    preheader: "Da un browser o un'app che il tuo account non aveva mai usato.",
+    headline: "Nuovo accesso al tuo account",
+    body: "È stato effettuato l'accesso al tuo account da un browser o un'app che non aveva mai usato.",
+    facts: { when: "Quando", using: "Con", place: "Da" },
+    notYou:
+      "Non eri tu? Disconnetti gli altri dispositivi e crea una nuova password. Trovi entrambe le cose dietro questo pulsante.",
+    button: "Vedi gli accessi recenti",
+    why: "Ricevi questa email perché è stato effettuato l'accesso al tuo account agentes.chat da un nuovo browser o una nuova app.",
+    phoneApp: "App per telefono",
+    desktopApp: "App desktop",
   },
   githubLinked: {
     subject: "Un account GitHub è stato collegato al tuo account agentes.chat",

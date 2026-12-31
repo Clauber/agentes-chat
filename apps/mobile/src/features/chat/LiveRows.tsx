@@ -1,4 +1,11 @@
-import { elapsedClock, type LiveRun, type TypingWho, usesBrowser } from "@agenteschat/client";
+import {
+  elapsedClock,
+  type LiveRun,
+  type Message,
+  type TypingWho,
+  useSteerStore,
+  usesBrowser,
+} from "@agenteschat/client";
 import {
   type ActivityEntry,
   activitySentence,
@@ -16,6 +23,7 @@ import {
 } from "@agenteschat/client/lib/activity";
 import type { WorkBelow } from "@agenteschat/client/lib/long-work";
 import { barApp, barStep, type ToolLine } from "@agenteschat/client/lib/work";
+import { runsOnLine } from "@agenteschat/client/lib/working-line";
 import { type ComponentProps, type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -49,6 +57,7 @@ import {
   liquidHere,
   PixelStop,
   Pressable,
+  slopOf,
   TakesOver,
   Text,
   TOUCH,
@@ -61,7 +70,7 @@ import { SPACE } from "@/ui/rhythm";
 import { os } from "@/ui/Text";
 import { weightOn, weights } from "@/ui/type-scale";
 import { OnGlass, Rises } from "@/ui/useFieldSurface";
-import { AgentFace, AgentWho } from "../shared/Face";
+import { AgentFace, AgentWho, withAgentFaces } from "../shared/Face";
 import { useNow } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
 import {
@@ -83,7 +92,7 @@ import {
   turnPhrase,
   workingEntries,
 } from "./logic";
-import { useIsPage, useRowLook } from "./look";
+import { useChipLine, useIsPage, useRowLook } from "./look";
 import { useRowDirectory } from "./row-data";
 import { Sheen } from "./Sheen";
 import { useCallLogo } from "./ToolCalls";
@@ -121,6 +130,8 @@ export function browsingRuns(runs: LiveRun[]): LiveRun[] {
 export function WorkingLine({
   runs,
   works = NO_WORKS,
+  messages = NO_MESSAGES,
+  meId = null,
   consults,
   onOpenBrowser,
   onSeeConsult,
@@ -133,6 +144,9 @@ export function WorkingLine({
   runs: LiveRun[];
   /** Long work whose card is further up (`worksBelow`): the line speaks for it as for a run. Its stop is the card's. */
   works?: readonly WorkBelow[];
+  /** The conversation's messages, oldest first, and who reads: whether the work is at the newest one (`runsOnLine`). */
+  messages?: readonly Message[];
+  meId?: string | null;
   consults: ConsultWithDetails[];
   /** "Ver" on that work: goes to its card. */
   onSeeWork?: (anchorId: string) => void;
@@ -164,7 +178,7 @@ export function WorkingLine({
   const said = useLineText();
   const piece = useLinePiece();
   const agentName = (id: string) => dir.agentById.get(id)?.name ?? t("channel.unknownAgent");
-  const atIt = works.length > 0 ? [...works, ...runs] : runs;
+  const atIt = runsOnLine([...works, ...runs], messages, meId, useSteerStore());
   const entries = workingEntries(atIt, consults, agentName);
   const asking = barAsking(entries);
   const agents = entries.filter((e) => e.type === "agent");
@@ -207,8 +221,8 @@ export function WorkingLine({
   const seeLine = talk ? TALK_LINE : (said.text.lineHeight ?? LINE_LINE);
   const pop = reduced ? undefined : FACE_POP;
   // The agents at work open the line with their faces. Whoever does the work leads, in its aura while it works: the
-  // agent at work, or the one a question or hand-off went to (its own wait holds it still). The words name both and no
-  // face repeats: the pile's faces after it are the others.
+  // agent at work, or the one a question or hand-off went to (its own wait holds it still). The words give the other
+  // one its own face; the pile's faces after it are the others at work.
   const worker = talk ? talk.worker : asking ? { id: asking.to, name: asking.toName } : lead;
   const atWork = talk ? talk.atWork : asking ? !asking.yours && !asking.wait : Boolean(lead);
   const faces = talk ? [] : barFaces(entries).filter((e) => e !== lead);
@@ -258,6 +272,7 @@ export function WorkingLine({
           accessible
           accessibilityRole={browsing ? "button" : "text"}
           accessibilityLabel={browsing ? `${label}. ${t("browser.watch.open")}` : label}
+          hitSlop={slopOf(LINE_LINE)}
           style={({ pressed }) => [styles.wordsTap, pressed && styles.pressed]}
         >
           {talk ? (
@@ -330,6 +345,7 @@ export function WorkingLine({
 }
 
 const NO_WORKS: readonly WorkBelow[] = [];
+const NO_MESSAGES: readonly Message[] = [];
 
 /** A style handed to an animated view (the line's sides, at rest narrower with the field's). */
 type AnimatedViewStyle = ComponentProps<typeof Animated.View>["style"];
@@ -509,6 +525,12 @@ type LinePiece = (text: string, style?: StyleProp<TextStyle>, onTextLayout?: (e:
 function useLinePiece(): LinePiece {
   const { colors: c } = useTheme();
   const said = useLineText();
+  const own = useChipLine(LINE_VARIANT);
+  const line = {
+    fontSize: said.text.fontSize ?? own.fontSize,
+    lineHeight: said.text.lineHeight ?? own.lineHeight,
+    cap: said.cap,
+  };
   return (text, style, onTextLayout) => (
     <Text
       variant={LINE_VARIANT}
@@ -519,10 +541,10 @@ function useLinePiece(): LinePiece {
       onTextLayout={onTextLayout}
     >
       {markedParts(text).map((p, i) =>
-        p.agentId ? (
+        p.agentId || p.personId ? (
           // biome-ignore lint/suspicious/noArrayIndexKey: the pieces of one sentence, in order
           <RNText key={i} style={{ color: c.ink }}>
-            <AgentWho agentId={p.agentId} name={p.text} size={14} lead={i === 0} />
+            <AgentWho agentId={p.agentId} personId={p.personId} name={p.text} line={line} lead={i === 0} />
           </RNText>
         ) : p.bold ? (
           // biome-ignore lint/suspicious/noArrayIndexKey: the pieces of one sentence, in order
@@ -539,7 +561,7 @@ function useLinePiece(): LinePiece {
 
 /**
  * People typing or recording here (never me), the web's line above the composer (`ActivityBar`, `data-typing`): the
- * dots (or each verb's own mark while both are at it) and the words, names in ink, no faces. Never inside the agents'
+ * dots (or each verb's own mark while both are at it) and the words, each name after its face. Never inside the agents'
  * working line: that is theirs.
  */
 export function TypingLine({ typing, style }: { typing: TypingWho[]; style?: StyleProp<ViewStyle> }) {
@@ -587,6 +609,7 @@ export function TypingLine({ typing, style }: { typing: TypingWho[]; style?: Sty
  */
 function TalkWords({ lines }: { lines: ConsultLines }) {
   const { colors: c } = useTheme();
+  const line = useChipLine("small");
   return (
     <View style={styles.talk}>
       <View style={styles.talkTop}>
@@ -613,7 +636,7 @@ function TalkWords({ lines }: { lines: ConsultLines }) {
           maxFontSizeMultiplier={CHROME_MAX_SCALE}
           style={lines.tone === "yours" ? { color: c.amberInk } : undefined}
         >
-          {lines.step}
+          {withAgentFaces(lines.step, [{ name: lines.other.name, agentId: lines.other.id }], line)}
         </Text>
       </TakesOver>
     </View>

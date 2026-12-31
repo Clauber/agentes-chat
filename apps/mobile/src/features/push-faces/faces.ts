@@ -67,7 +67,7 @@ export async function writeOtherPushFaces(
   try {
     if (!registrationDue(mark.exists ? mark.textSync() : null, key, Date.now())) return;
     const all = await saveOtherFaces(here, heard.places, { api: createApi, save: writePushFaces, live });
-    if (all && live() && folder.exists) mark.write(keptRegistration(key, Date.now()));
+    if (all && live() && folder.exists) mark.writeSync(keptRegistration(key, Date.now()));
   } catch {}
 }
 
@@ -95,7 +95,7 @@ async function write({ place, agents, people }: PushFacesInput): Promise<void> {
   }
   const keep = () => {
     try {
-      index.write(JSON.stringify(drawn));
+      index.writeSync(JSON.stringify(drawn));
     } catch {}
   };
   let left = KEPT_EVERY;
@@ -114,7 +114,7 @@ async function write({ place, agents, people }: PushFacesInput): Promise<void> {
     if (look && !png) drawn[id] = key;
     if (!png || facesForgotten() !== since) continue;
     try {
-      new File(folder, `${id}.png`).write(png);
+      new File(folder, `${id}.png`).writeSync(png);
       drawn[id] = key;
       if (!look || !keepRing) continue;
       const drawings = await ringNumbers(id, look, PixelRatio.get(), aTurn);

@@ -38,16 +38,16 @@ import kotlin.math.sin
 
 /** The app's own colors on a sheet, where its ring screen stands (`sheetColors`, src/ui/palette.ts). */
 internal class RingColors(val night: Boolean) {
-  val ground = if (night) 0xFF18181B.toInt() else 0xFFF2F2F7.toInt()
+  val ground = if (night) 0xFF1E1E21.toInt() else 0xFFFFFFFF.toInt()
   val ink = if (night) 0xFFF1F1F3.toInt() else 0xFF0D0D0F.toInt()
-  val muted = if (night) 0xFF9D9DA4.toInt() else 0xFF64646B.toInt()
+  val muted = if (night) 0xFFA6A6AD.toInt() else 0xFF64646B.toInt()
   val danger = if (night) 0xFFF08A80.toInt() else 0xFFB42A20.toInt()
 
   /** The rings going out from the face (`RingPage`). */
   val ring = if (night) ink else muted
 
   /** A mark on `ink` or on `danger`. */
-  val mark = if (night) 0xFF18181B.toInt() else 0xFFFFFFFF.toInt()
+  val mark = if (night) 0xFF1E1E21.toInt() else 0xFFFFFFFF.toInt()
 }
 
 /**
@@ -225,7 +225,7 @@ internal class RingScene(
     setPadding(0, over / 2, 0, over - over / 2)
   }
 
-  /** The app's round control (`RoundControl`, src/features/calls/parts.tsx), pressed from 8 dp around it too. */
+  /** The app's round control (`RoundControl`, src/features/calls/parts.tsx), pressed from 8 dp around it and on its words too. */
   private fun button(label: String, icon: Int, fill: Int, press: () -> Unit) =
     LinearLayout(context).apply {
       orientation = LinearLayout.VERTICAL
@@ -250,9 +250,12 @@ internal class RingScene(
         sized(12, 16, CHROME_MAX_SCALE)
         letterSpacing = 0.1f / 12
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        // Pressed as the circle is. A keyboard and a screen reader have the one button above.
+        setOnClickListener { press() }
+        isFocusable = false
       }
-      // 4 under the circle, whose room to press ends 8 lower.
-      addView(under, room(top = -4))
+      // 4 under the circle, whose room to press ends 8 lower. As wide as its words: beside them nothing is pressed.
+      addView(under, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = dp(-4) })
     }
 
   /** The room the bars and the camera's cutout take. */

@@ -157,7 +157,7 @@
   line-height: var(--msg-line);
   border-radius: var(--tab-r);
   box-shadow: none;
-  background: color-mix(in srgb, var(--msg-bubble), var(--ink) 3%);
+  background: var(--pill-ground, color-mix(in srgb, var(--msg-bubble), var(--ink) 3%));
   font-size: var(--text-sm);
 }
 .ac-msg[data-look="bubbles"]
@@ -190,18 +190,13 @@
   font-size: var(--text-sm);
   color: var(--ink);
 }
-.ac-msg[data-look="bubbles"]
-  :is(.ac-msg__text + .ac-eventpill, :is(.ac-visually-hidden, .ac-msg__head) + :is(.rq-open, .run-canceled))
-  .ac-eventpill__action:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--ink) 6%, transparent);
-}
 /* A tab holding the viewer's next step (the kit's small button): the button `--action-clear` from every side, the
    tab's corner the button's plus that room. */
 .ac-msg[data-look="bubbles"]
   :is(.ac-msg__text + .ac-eventpill, :is(.ac-visually-hidden, .ac-msg__head) + :is(.rq-open, .run-canceled))
   > .ac-eventpill__frame:has(.ac-btn:not(.ac-more)) {
   --tab-r: calc(var(--control-r-sm) + var(--action-clear));
-  padding-block: var(--action-clear);
+  padding-block: calc(var(--action-clear) + var(--pill-drop, 0px)) calc(var(--action-clear) - var(--pill-drop, 0px));
   row-gap: var(--action-clear);
 }
 .ac-msg[data-look="bubbles"]
@@ -392,8 +387,8 @@
 }
 .channel__messages[data-look="compact"] .ac-eventpill__actions {
   display: inline-flex;
-  gap: var(--space-3);
-  margin-inline-start: var(--space-3);
+  gap: var(--space-4);
+  margin-inline-start: var(--space-4);
   vertical-align: top;
   font-size: calc(var(--msg-text) - 1.5px);
   line-height: var(--msg-line);

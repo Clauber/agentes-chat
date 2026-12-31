@@ -1,13 +1,13 @@
 import type { ReplyRef } from "@agenteschat/client";
 import { clockAt } from "@agenteschat/client/lib/format";
 import { quoteText } from "@agenteschat/client/lib/media";
-import type { QuotedPassage } from "@agenteschat/client/lib/quotes";
+import type { DraftQuote, QuotedPassage } from "@agenteschat/client/lib/quotes";
 import { postedIso } from "@agenteschat/client/lib/timeline";
 import { cx, Icon, type IconName } from "@agenteschat/ui";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { AuthorFace } from "@/components/AgentAvatar";
-import { useChannelActions } from "@/components/channel-actions";
+import { useChannelActions, useFolds } from "@/components/channel-actions";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
 import "./original-card.css";
@@ -40,55 +40,76 @@ export function OriginalTime({ at }: { at: string }) {
 /**
  * Another message shown inside this one: whole when it was passed on (`ForwardedBlock`), in a few lines when it is
  * answered or quoted. `onOpen` makes the card one link. `gone`: deleted where it was written (ADR 0336), by the mark of
- * how it came here.
+ * how it came here. `note`: what is said about it, a line under its words. `name`: what a screen reader hears before
+ * it. `onRemove`: Delete takes the card out.
  */
 export function OriginalCard({
   size,
   own,
   gone,
   onOpen,
+  onRemove,
   label,
+  name,
+  note,
   children,
 }: {
   size?: "reply" | "quote";
   own: boolean;
   gone?: IconName;
   onOpen?: () => void;
+  onRemove?: () => void;
   label?: string;
+  name?: string;
+  note?: string;
   children?: ReactNode;
 }) {
   const { t } = useTranslation();
   const look = cx("fwd", size && `fwd--${size}`, own && "fwd--own");
+  const said = gone ? (
+    <span className="msg-quote msg-quote--gone">
+      <Icon name={gone} size={14} />
+      {t("channel.quoteGone")}
+    </span>
+  ) : (
+    children
+  );
   if (onOpen)
     return (
-      <button type="button" className={look} aria-label={label} onClick={onOpen}>
-        {children}
+      <button
+        type="button"
+        className={look}
+        aria-label={label}
+        aria-keyshortcuts={onRemove && "Delete Backspace"}
+        onClick={onOpen}
+        onKeyDown={(e) => {
+          if (!onRemove || (e.key !== "Delete" && e.key !== "Backspace")) return;
+          e.preventDefault();
+          onRemove();
+        }}
+      >
+        {name && <span className="ac-visually-hidden">{name}</span>}
+        {said}
+        {note && (
+          <span className="fwd__note" dir="auto">
+            {note}
+          </span>
+        )}
       </button>
     );
   const Box = size ? "span" : "div";
-  return (
-    <Box className={look}>
-      {gone ? (
-        <span className="msg-quote msg-quote--gone">
-          <Icon name={gone} size={14} />
-          {t("channel.quoteGone")}
-        </span>
-      ) : (
-        children
-      )}
-    </Box>
-  );
+  return <Box className={look}>{said}</Box>;
 }
 
 /** The original's words, cut at the card's lines. */
-const Words = ({ children }: { children: string }) => (
+export const Words = ({ children }: { children: string }) => (
   <span className="fwd__words" dir="auto">
     {children}
   </span>
 );
 
 /** Opens a message a reply or a quote names: in the thread it is in, or here. */
-function useOpenOriginal({ messageId, threadId }: { messageId: string; threadId: string | null }) {
+export function useOpenOriginal({ messageId, threadId }: { messageId: string; threadId: string | null }) {
   const actions = useChannelActions();
   return () => {
     // In the channel's timeline a thread's reply isn't a row: it is in its thread. A thread view has no panel.
@@ -97,16 +118,27 @@ function useOpenOriginal({ messageId, threadId }: { messageId: string; threadId:
   };
 }
 
-/** What a message answers. */
-export function ReplyCard({ reply, own }: { reply: ReplyRef; own: boolean }) {
+/** What a message answers; `answering`: over the field, what the one being written answers. */
+export function ReplyCard({ reply, own, answering = false }: { reply: ReplyRef; own: boolean; answering?: boolean }) {
   const { t } = useTranslation();
   const open = useOpenOriginal(reply);
   const name = useAuthorName(reply.author, reply.authorName);
+  const folded = useFolds(reply.author);
   if (reply.deleted) return <OriginalCard size="reply" own={own} gone="reply" />;
   if (!reply.messageId) return <OutsidePost post={reply} own={own} />;
+  // Somebody I blocked: the words stay folded here too, and the message itself is a press away.
+  if (folded)
+    return (
+      <OriginalCard size="reply" own={own} onOpen={open}>
+        <Words>{t("moderation.block.foldedLine")}</Words>
+      </OriginalCard>
+    );
   const excerpt = quoteText(t, reply);
+  const label = answering
+    ? [t("channel.replyingTo", { name }), excerpt].filter(Boolean).join(". ")
+    : t("channel.quoteOf", { name, excerpt });
   return (
-    <OriginalCard size="reply" own={own} onOpen={open} label={t("channel.quoteOf", { name, excerpt })}>
+    <OriginalCard size="reply" own={own} onOpen={open} label={label}>
       <span className="fwd-from">
         <OriginalAuthor author={reply.author} saved={reply.authorName} />
         <OriginalTime at={postedIso(reply.messageId)} />
@@ -147,39 +179,28 @@ function OutsidePost({ post, own }: { post: ReplyRef; own: boolean }) {
   );
 }
 
-/** A passage quoted from another message, where its lines are in the words of whoever quoted it. */
-export function PassageCard({ passage, own }: { passage: QuotedPassage; own: boolean }) {
+/** Who wrote a quoted passage and when, over its words. Nothing where only the words are known. */
+export function PassageFrom({ source, className }: { source: DraftQuote["source"]; className?: string }) {
   const { t } = useTranslation();
-  const open = useOpenOriginal(passage);
-  if (passage.deleted) return <OriginalCard size="quote" own={own} gone="quote" />;
+  if (source?.kind !== "message" || !source.author) return null;
   return (
-    <OriginalCard size="quote" own={own} onOpen={open}>
-      <span className="fwd-from">
-        <OriginalAuthor author={passage.author} saved={passage.authorName} />
-        <OriginalTime at={postedIso(passage.messageId)} />
-        {passage.edited && <span>{t("channel.edited")}</span>}
-      </span>
-      <Words>{passage.text}</Words>
-    </OriginalCard>
+    <span className={cx("fwd-from", className)}>
+      <OriginalAuthor author={source.author} saved={source.authorName ?? ""} />
+      <OriginalTime at={postedIso(source.messageId)} />
+      {source.editedSince && <span>{t("channel.edited")}</span>}
+    </span>
   );
 }
 
-/** The message the composer answers, on the one line of the bar over the field. */
-export function AnsweredLine({ reply }: { reply: ReplyRef }) {
-  const { t } = useTranslation();
-  const name = useAuthorName(reply.author, reply.authorName);
-  if (reply.deleted)
-    return (
-      <>
-        <Icon name="reply" size={16} />
-        <Words>{t("channel.quoteGone")}</Words>
-      </>
-    );
+/** A passage quoted from another message, where its lines are in the words of whoever quoted it. */
+export function PassageCard({ passage, own }: { passage: QuotedPassage; own: boolean }) {
+  const open = useOpenOriginal(passage);
+  if (passage.deleted) return <OriginalCard size="quote" own={own} gone="quote" />;
+  const { text, edited, ...from } = passage;
   return (
-    <>
-      <Icon name="reply" size={16} label={t("channel.replyingTo", { name })} />
-      <OriginalAuthor author={reply.author} saved={reply.authorName} />
-      <Words>{quoteText(t, reply)}</Words>
-    </>
+    <OriginalCard size="quote" own={own} onOpen={open}>
+      <PassageFrom source={{ kind: "message", ...from, editedSince: edited }} />
+      <Words>{text}</Words>
+    </OriginalCard>
   );
 }

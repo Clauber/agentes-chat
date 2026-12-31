@@ -110,22 +110,13 @@ describe("a request card at its worst", () => {
     await settle(4);
     const card = screen().getByRole("group", { name: "Pergunta de Ada" });
     expect(card.classList.contains("rq--ended")).toBe(true);
-    // Answered in a conversation, it folds to one line: its receipt, whole.
-    const receipt = within(card).getByRole("button", { expanded: false });
-    expect(receipt.textContent).toContain("Respondida por João Guilherme de Albuquerque Vasconcelos Neto");
-    expect(receipt.textContent).toContain(LONG_ADDRESS);
-    await act(async () => fireEvent.click(receipt));
-    // What it asked stays its first line.
+    // What it asked stays its first line, its choices under it, and the answer whole where it was typed.
     expect(card.querySelector(".rq__top-words")?.textContent).toContain("Para qual endereço mando a nota fiscal");
-    const answer = card.querySelector(".rq__result-text") as HTMLElement;
-    expect(answer.textContent).toContain("Respondida por João Guilherme de Albuquerque Vasconcelos Neto");
-    expect(answer.querySelector("b")?.textContent).toContain(LONG_ADDRESS);
-    // No choices remain, only the fold back to the receipt (the name over the bubble is the row's, as any message's).
-    expect(
-      within(card)
-        .queryAllByRole("button")
-        .map((button) => button.getAttribute("aria-label") ?? button.textContent),
-    ).toEqual(["Recolher"]);
+    expect(card.querySelectorAll("button.rq__choice:disabled")).toHaveLength(2);
+    expect(card.querySelector(".rq__choice[data-chosen]")?.textContent).toContain(LONG_ADDRESS);
+    expect(card.querySelector(".rq__foot .rq__result-text")?.textContent).toBe(
+      "Respondida por João Guilherme de Albuquerque Vasconcelos Neto",
+    );
   });
 });
 

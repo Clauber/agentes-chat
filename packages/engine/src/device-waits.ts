@@ -543,7 +543,8 @@ export async function deviceWaitAction(
     found?.card.requesterUserId === actorId ||
     (!!agent && ownsAgent(agent, actorId, membership.roleIds)) ||
     (agent ? managesAgent(agent, actorId, membership) : can(membership, "manage_agents"));
-  if (!mayAct) throw new ForbiddenError("Only the person it works for, the agent's owner or an admin can do this");
+  if (!mayAct)
+    throw new ForbiddenError("Only the person the agent works for, the agent's owner or an admin can do this");
   const who = (await firstNames(deps.db, [actorId])).get(actorId) ?? "A person";
   const resumed =
     action === "retry"

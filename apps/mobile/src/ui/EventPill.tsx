@@ -12,6 +12,7 @@ import {
 import {
   ActivityIndicator,
   type LayoutChangeEvent,
+  Text as RNText,
   type StyleProp,
   StyleSheet,
   View,
@@ -19,7 +20,7 @@ import {
   type ViewStyle,
 } from "react-native";
 import { ACT_TEXT_MIN } from "./ActLine";
-import { Button } from "./Button";
+import { BUTTON_SIZES, Button, buttonLabel } from "./Button";
 import { haptics } from "./haptics";
 import { Icon, type IconName } from "./Icon";
 import { LineIcon } from "./LineIcon";
@@ -58,6 +59,8 @@ export interface EventPillProps {
   markColor?: string;
   /** One sentence: what happened ("You stopped Ada", "Routine «Sentry» delivered a report"). It wraps. */
   children: ReactNode;
+  /** The sentence as a screen reader says it, when a mark in it says something more (a check). */
+  said?: string | undefined;
   /** When it happened, after the sentence ("14:16", "4 nov"). */
   time?: string;
   /** Its `EventPillAction`s (a list or a fragment; empty ones left out): words after the sentence, set apart by space. */
@@ -87,6 +90,7 @@ export function EventPill({
   mark,
   markColor,
   children,
+  said,
   time,
   actions,
   below,
@@ -166,7 +170,12 @@ export function EventPill({
           ]}
         >
           {markNode}
-          <Text variant="small" tone={waiting ? "ink" : "ink2"} style={[styles.words, footer ? styles.fill : null]}>
+          <Text
+            variant="small"
+            tone={waiting ? "ink" : "ink2"}
+            style={[styles.words, footer ? styles.fill : null]}
+            accessibilityLabel={said}
+          >
             {children}
             {trailing && clock ? (
               <>
@@ -309,6 +318,7 @@ export function EventPillAction({
           tone={muted ? "muted" : "ink2"}
           numberOfLines={1}
           maxFontSizeMultiplier={CHROME_MAX_SCALE}
+          style={under ? undefined : styles.onBaseline}
         >
           {label}
         </Text>
@@ -319,6 +329,60 @@ export function EventPillAction({
         </View>
       ) : null}
     </Pressable>
+  );
+}
+
+/**
+ * How a waiting line ended, where its `primary` action stood and as tall as it, as the web's: a small check after the
+ * line's words, `words` ("Connected") its name to a screen reader. `over`: that action's own words, whose width it keeps,
+ * so what the line says and what stands under it never move. On a line of its own (the action stood under a long
+ * sentence, or it took no action's place) the check says its words, muted. `quiet`: words alone, for what isn't done.
+ * `pending`: a spinner for the check, while it is on its way.
+ */
+export function EventPillResult({
+  words,
+  over,
+  quiet = false,
+  pending = false,
+}: {
+  words: string;
+  over?: string;
+  quiet?: boolean;
+  pending?: boolean;
+}) {
+  const under = useContext(UnderContext);
+  const { colors: c } = useTheme();
+  const alone = over !== undefined && !under;
+  return (
+    <View
+      style={[under ? styles.primaryUnder : styles.primary, styles.resultSlot]}
+      accessible
+      accessibilityLabel={words}
+    >
+      {over ? (
+        <View aria-hidden style={styles.resultRoom}>
+          <RNText maxFontSizeMultiplier={CHROME_MAX_SCALE} style={buttonLabel(BUTTON_SIZES.sm)}>
+            {over}
+          </RNText>
+        </View>
+      ) : null}
+      <View style={[styles.result, alone ? styles.resultAlone : null]}>
+        {quiet ? null : (
+          <LineIcon size={MARK} variant={alone ? "small" : "footnote"} mark>
+            {pending ? (
+              <ActivityIndicator size="small" color={c.ink2} style={styles.spinner} />
+            ) : (
+              <Icon name="check" size={MARK} own color={c.ok} />
+            )}
+          </LineIcon>
+        )}
+        {alone ? null : (
+          <Text variant="footnote" tone="muted" style={styles.resultWords}>
+            {words}
+          </Text>
+        )}
+      </View>
+    </View>
   );
 }
 
@@ -352,7 +416,7 @@ const styles = StyleSheet.create({
   summaryRow: { alignItems: "center", flexWrap: "wrap", gap: SPACE[2] },
   // The clock flows with the words. If the button would squeeze them, it wraps beneath them.
   summaryMain: { flexBasis: ACT_TEXT_MIN, flexGrow: 1, flexShrink: 0, paddingHorizontal: SPACE[1], paddingVertical: 0 },
-  trailing: { marginLeft: "auto", maxWidth: "100%" },
+  trailing: { maxWidth: "100%" },
   fill: { flexGrow: 1 },
   footer: { gap: SPACE[2], paddingHorizontal: SPACE[2], paddingBottom: SPACE[2] },
   start: { alignItems: "flex-start" },
@@ -367,7 +431,8 @@ const styles = StyleSheet.create({
     // The same room on both sides, as the web's pill.
     paddingHorizontal: 12,
   },
-  mainBeside: { flexShrink: 1, minWidth: 0 },
+  // On the middle of a button taller than the line (Android's 40).
+  mainBeside: { flexShrink: 1, minWidth: 0, alignSelf: "center" },
   // From the words' edge: the mark where the message's words start.
   mainStart: { paddingLeft: 0 },
   // Centre the whole event. When the sentence wraps, all its lines start beside the mark, as on the web.
@@ -399,6 +464,15 @@ const styles = StyleSheet.create({
   // The button beside the sentence keeps the line's middle, and under it stands a step off the sentence.
   primary: { justifyContent: "center", paddingLeft: 4 },
   primaryUnder: { justifyContent: "center", paddingTop: 4, paddingBottom: 8 },
+  // As tall as the small button it takes the place of.
+  result: { minHeight: BUTTON_SIZES.sm.height, flexDirection: "row", alignItems: "center", gap: 4 },
+  resultWords: { flexShrink: 1 },
+  // A button's room before it is wider than a mark's: the check stands by the last word.
+  resultAlone: { marginLeft: -SPACE[3] },
+  resultSlot: { flexShrink: 1 },
+  resultRoom: { height: 0, overflow: "hidden", paddingHorizontal: BUTTON_SIZES.sm.padding },
+  // Smaller letters on the sentence's middle end half a point over its baseline.
+  onBaseline: { transform: [{ translateY: 0.5 }] },
   onLine: { height: 18, justifyContent: "center" },
   spinner: { transform: [{ scale: 0.7 }] },
   dim: { opacity: 0.6 },

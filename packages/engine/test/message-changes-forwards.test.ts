@@ -651,6 +651,18 @@ describe("what a copy's words reached", () => {
     }
   });
 
+  test("a page a message was sent beside is outside words to its run and the next one's, and to its own once deleted", async () => {
+    const pages = [{ url: "https://loja.example.com/", title: "Loja" }];
+    const said = [await post("oi"), await post("resume", { meta: { pages } }), await post("e o frete?")];
+    const runs = await Promise.all(said.map((m) => runOf(m.id)));
+    const read = () => Promise.all(runs.map((run) => runReadOutsideById(f.db, f.org.id, run.id)));
+    expect(await read()).toEqual([false, true, true]);
+    const beside = said[1]?.id as string;
+    expect((await pass(beside)).meta.forwarded).toMatchObject({ outside: true });
+    await remove(beside);
+    expect(await read()).toEqual([false, true, false]);
+  });
+
   test("the apps are told of every copy, as of an edited message", async () => {
     const said = await post("vender o abacaxi");
     const sent = await pass(said.id);

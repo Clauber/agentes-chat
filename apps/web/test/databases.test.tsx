@@ -3,6 +3,7 @@ import { setupDom } from "@agenteschat/ui/testing/dom";
 
 setupDom();
 
+import { ApiError } from "@agenteschat/client";
 import { defaultDatabasePolicy } from "@agenteschat/client/lib/databases";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { connectionLine, openConnection, openStore, pick, service } from "./catalog";
@@ -60,7 +61,7 @@ describe("Apps → Database", () => {
     expect(`${listed} ${detail.textContent}`).not.toMatch(/MCP server|scope/i);
   });
 
-  test("connect → o que faz → quem pode usar → regras, with plain errors and the read-only user help", async () => {
+  test("three steps: its address, which databases, which agent; the likeliest one is picked and reads it at once", async () => {
     const { api, state, databases } = databaseApi();
     const store = await openCatalog(api);
     await pick(store, "Banco de dados");
@@ -76,86 +77,133 @@ describe("Apps → Database", () => {
     expect(state.calls.some((c) => c.method === "databases.connect")).toBe(false);
 
     await type(within(flow()).getByLabelText("Nome"), "Produção");
-    await type(
-      within(flow()).getByLabelText("Endereço do banco"),
-      "postgres://agentes_leitura:pw@db.acme.com:6543/app",
-    );
+    // Where it is comes from the address.
+    await type(within(flow()).getByLabelText("Endereço do banco"), "postgres://agentes_leitura:pw@ep-1.neon.tech/app");
+    expect(within(flow()).getByRole("combobox", { name: "Onde fica o banco" }).textContent).toContain("Neon");
     databases.nextError = "blocked_host";
     await click(within(flow()).getByRole("button", { name: "Conectar" }));
     await settle(4);
     expect(within(flow()).getByRole("alert").textContent).toContain("Esse servidor não é permitido.");
 
-    databases.canWrite = true;
     await click(within(flow()).getByRole("button", { name: "Conectar" }));
     await settle(4);
-    expect(state.calls.filter((c) => c.method === "databases.connect").at(-1)?.args[1]).toMatchObject({
-      provider: "supabase",
+    expect(state.calls.filter((c) => c.method === "databases.connect").at(-1)?.args[1]).toEqual({
+      provider: "neon",
       label: "Produção",
+      url: "postgres://agentes_leitura:pw@ep-1.neon.tech/app",
     });
-    // Step 2: the three tools, all "Consulta"; a user that can write gets the read-only recommendation.
-    expect(screen().getByRole("dialog", { name: "O que Produção faz" })).toBeTruthy();
-    expect(flow().textContent).toContain("Esse usuário pode alterar dados.");
+    // Its server has others: which ones, the one of the address already chosen.
+    expect(screen().getByRole("dialog", { name: "Bancos" })).toBeTruthy();
+    expect(flow().textContent).toContain("O servidor tem 4 bancos.");
+    expect(within(flow()).getByRole("radio", { checked: true }).textContent).toBe("Só este banco");
+    expect(flow().textContent).toContain("Os agentes vão ler app.");
     await click(within(flow()).getByRole("button", { name: "Continuar" }));
     await settle(4);
-    // Step 3: only "Sem acesso" and "Ler".
-    expect(screen().getByRole("dialog", { name: "Quem pode usar Produção" })).toBeTruthy();
-    const ada = within(flow()).getByRole("radiogroup", { name: "Nível de Ada" });
+    expect(state.calls.some((c) => c.method === "databases.update")).toBe(false);
+
+    expect(screen().getByRole("dialog", { name: "Qual agente vai usar?" })).toBeTruthy();
+    expect(flow().textContent).toContain("Produção conectado");
+    expect(within(flow()).getByRole("checkbox", { name: /^Ada/ }).getAttribute("aria-checked")).toBe("true");
     expect(
-      within(ada)
-        .getAllByRole("radio")
-        .map((r) => r.textContent),
-    ).toEqual(["Sem acesso", "Ler"]);
-    await click(within(ada).getByRole("radio", { name: "Ler" }));
-    await click(within(flow()).getByRole("button", { name: "Continuar" }));
+      within(flow())
+        .getByRole("checkbox", { name: /^Atlas/ })
+        .getAttribute("aria-checked"),
+    ).toBe("false");
+    await click(within(flow()).getByRole("button", { name: "Pronto" }));
     await settle(6);
-    const granted = state.calls.find((c) => c.method === "databases.setAgent");
-    expect(granted?.args[1]).toBe(ADA_ID);
-    expect(granted?.args[3]).toEqual({
-      level: "read",
-      policy: { tables: [], hiddenColumns: ["public.customers.cpf"], dailyQueryCap: null, timeoutSeconds: 15 },
-    });
-    // Step 4: Ada's rules, starting from the sensitive columns already hidden.
-    expect(screen().getByRole("dialog", { name: "Regras em Produção" })).toBeTruthy();
-    expect(flow().textContent).toContain("public.customers.cpf");
-    await click(within(flow()).getByLabelText("orders"));
-    await click(within(flow()).getByRole("radio", { name: "30 segundos" }));
-    await click(within(flow()).getByRole("button", { name: "Salvar regras" }));
-    await settle(6);
-    expect(state.calls.filter((c) => c.method === "databases.setAgent").at(-1)?.args[3]).toEqual({
-      level: "read",
-      policy: {
-        tables: ["public.orders"],
-        hiddenColumns: ["public.customers.cpf"],
-        dailyQueryCap: null,
-        timeoutSeconds: 30,
-      },
-    });
-    // Back in Settings › Connectors, its line: name, read-only, where, who reads it.
+    // With the sensitive columns already hidden.
+    expect(state.calls.filter((c) => c.method === "databases.setAgent").map((c) => [c.args[1], c.args[3]])).toEqual([
+      [
+        ADA_ID,
+        {
+          level: "read",
+          policy: { tables: [], hiddenColumns: ["public.customers.cpf"], dailyQueryCap: null, timeoutSeconds: 15 },
+        },
+      ],
+    ]);
+    expect(screen().getByText("Produção conectado.")).toBeTruthy();
+    expect(screen().getByText("Ada pode usar.")).toBeTruthy();
+    // In Settings › Connectors, its line: name, read-only, where, who reads it.
     await backToSettings();
     const row = connectionLine("Produção");
     expect(row.textContent).toContain("Só lê");
-    expect(row.textContent).toContain("agentes_leitura@db.acme.com/app");
+    expect(row.textContent).toContain("agentes_leitura@ep-1.neon.tech/app");
     expect(row.textContent).toContain("1 agente");
   });
+
+  test("an agent unchecked after a save that failed halfway loses the access it got; a user that writes is said so", async () => {
+    const { api, databases } = databaseApi();
+    databases.server = ["app"];
+    databases.canWrite = true;
+    const store = await openCatalog(api);
+    await pick(store, "Banco de dados");
+    await type(within(flow()).getByLabelText("Endereço do banco"), "postgres://reader:pw@db.acme.com/app");
+    await click(within(flow()).getByRole("button", { name: "Conectar" }));
+    await settle(6);
+    expect(flow().textContent).toContain("Esse usuário pode alterar dados.");
+    const save = databases.client.setAgent;
+    databases.client.setAgent = async (orgId, agentId, ...rest) => {
+      if (agentId === ATLAS_ID) throw new ApiError(500, "internal", "down");
+      return save(orgId, agentId, ...rest);
+    };
+    await click(within(flow()).getByRole("checkbox", { name: /^Atlas/ }));
+    await click(within(flow()).getByRole("button", { name: "Pronto" }));
+    await settle(6);
+    expect(databases.connections[0]?.agents).toEqual([{ agentId: ADA_ID }]);
+    databases.client.setAgent = save;
+    await click(within(flow()).getByRole("checkbox", { name: /^Ada/ }));
+    await click(within(flow()).getByRole("button", { name: "Pronto" }));
+    await settle(6);
+    expect(databases.connections[0]?.agents).toEqual([{ agentId: ATLAS_ID }]);
+    expect(screen().getByText("Atlas pode usar.")).toBeTruthy();
+  });
+
+  test("a server with no other database asks nothing about it; Ninguém por enquanto, and the ×, say nobody uses it", async () => {
+    for (const leave of ["Ninguém por enquanto", "Fechar"]) {
+      const { api, state, databases } = databaseApi();
+      databases.server = ["app"];
+      const store = await openCatalog(api);
+      await pick(store, "Banco de dados");
+      await type(within(flow()).getByLabelText("Endereço do banco"), "postgres://reader:pw@db.acme.com/app");
+      await click(within(flow()).getByRole("button", { name: "Conectar" }));
+      await settle(6);
+      expect(screen().getByRole("dialog", { name: "Qual agente vai usar?" }).textContent).toContain("app conectado");
+      await click(within(flow()).getByRole("button", { name: leave }));
+      await settle(4);
+      expect(screen().getByText("Nenhum agente pode usar ainda.")).toBeTruthy();
+      expect(state.calls.some((c) => c.method === "databases.setAgent")).toBe(false);
+      cleanup();
+    }
+  });
 });
+
+/** Connected, Ada and Atlas picked, then Ajustar on the notice: who can use it, and on to their rules. */
+const connectForBoth = async (api: ReturnType<typeof createFakeApi>) => {
+  const store = await openCatalog(api);
+  await pick(store, "Banco de dados");
+  await type(within(flow()).getByLabelText("Nome"), "Produção");
+  await type(within(flow()).getByLabelText("Endereço do banco"), "postgres://reader:pw@db.acme.com:6543/app");
+  await click(within(flow()).getByRole("button", { name: "Conectar" }));
+  await settle(4);
+  await click(within(flow()).getByRole("button", { name: "Continuar" }));
+  await settle(4);
+  await click(within(flow()).getByRole("checkbox", { name: /^Atlas/ }));
+  await click(within(flow()).getByRole("button", { name: "Pronto" }));
+  await settle(6);
+  await click(screen().getByRole("button", { name: "Ajustar" }));
+  await settle(4);
+  for (const name of ["Ada", "Atlas"]) {
+    const level = within(flow()).getByRole("radiogroup", { name: `Nível de ${name}` });
+    expect(within(level).getByRole("radio", { checked: true }).textContent).toBe("Ler");
+  }
+  await click(within(flow()).getByRole("button", { name: "Continuar" }));
+  await settle(6);
+};
 
 describe("Regras em: remove all, copy to other agents", () => {
   test("Remover tudo empties the hidden columns with Desfazer, Copiar regras gives Atlas Ada's rules", async () => {
     const { api, state } = databaseApi();
-    const store = await openCatalog(api);
-    await pick(store, "Banco de dados");
-    await type(within(flow()).getByLabelText("Nome"), "Produção");
-    await type(within(flow()).getByLabelText("Endereço do banco"), "postgres://reader:pw@db.acme.com:6543/app");
-    await click(within(flow()).getByRole("button", { name: "Conectar" }));
-    await settle(4);
-    await click(within(flow()).getByRole("button", { name: "Continuar" }));
-    await settle(4);
-    for (const name of ["Ada", "Atlas"]) {
-      const level = within(flow()).getByRole("radiogroup", { name: `Nível de ${name}` });
-      await click(within(level).getByRole("radio", { name: "Ler" }));
-    }
-    await click(within(flow()).getByRole("button", { name: "Continuar" }));
-    await settle(6);
+    await connectForBoth(api);
     expect(screen().getByRole("dialog", { name: "Regras em Produção" })).toBeTruthy();
     const hidden = () => within(flow()).queryAllByRole("button", { name: /^Remover public\./ });
 
@@ -198,20 +246,7 @@ describe("Regras em: remove all, copy to other agents", () => {
 describe("Regras em: undo a copy", () => {
   test("Desfazer after Copiar regras gives Atlas back its own unsaved edits", async () => {
     const { api, state } = databaseApi();
-    const store = await openCatalog(api);
-    await pick(store, "Banco de dados");
-    await type(within(flow()).getByLabelText("Nome"), "Produção");
-    await type(within(flow()).getByLabelText("Endereço do banco"), "postgres://reader:pw@db.acme.com:6543/app");
-    await click(within(flow()).getByRole("button", { name: "Conectar" }));
-    await settle(4);
-    await click(within(flow()).getByRole("button", { name: "Continuar" }));
-    await settle(4);
-    for (const name of ["Ada", "Atlas"]) {
-      const level = within(flow()).getByRole("radiogroup", { name: `Nível de ${name}` });
-      await click(within(level).getByRole("radio", { name: "Ler" }));
-    }
-    await click(within(flow()).getByRole("button", { name: "Continuar" }));
-    await settle(6);
+    await connectForBoth(api);
     // Atlas's own edit, then Ada's rules copied over it.
     await click(within(flow()).getByRole("radio", { name: "Atlas" }));
     await settle(4);
@@ -273,48 +308,70 @@ describe("the agent's database access", () => {
 });
 
 describe("Quais bancos: one database, or every database of the server", () => {
-  test("follows whether the address names a database; every database sends wholeServer and the prefix", async () => {
-    const { api, state } = databaseApi();
-    const store = await openCatalog(api);
+  const connect = async (url: string) => {
+    const made = databaseApi();
+    const store = await openCatalog(made.api);
     await pick(store, "Banco de dados");
-    const scope = () => within(flow()).getByRole("radiogroup", { name: "Quais bancos" });
-    const checked = () => within(scope()).getByRole("radio", { checked: true }).textContent;
-    // No address yet: every database, with the prefix field and the role that reads them all.
-    expect(checked()).toBe("Todos do servidor");
-    expect(flow().textContent).toContain("Para quem tem um banco por cliente.");
+    await type(within(flow()).getByLabelText("Endereço do banco"), url);
+    await click(within(flow()).getByRole("button", { name: "Conectar" }));
+    await settle(4);
+    const calls = (method: string) => made.state.calls.filter((c) => c.method === `databases.${method}`);
+    return { ...made, sent: calls("connect").at(-1)?.args[1], updates: () => calls("update").map((c) => c.args[2]) };
+  };
+  const next = async () => {
+    await click(within(flow()).getByRole("button", { name: "Continuar" }));
+    await settle(4);
+  };
+  const choose = (name: string) =>
+    click(within(within(flow()).getByRole("radiogroup", { name: "Quais bancos" })).getByRole("radio", { name }));
+
+  test("the help's SQL follows whether the address names a database", async () => {
+    const { api } = databaseApi();
+    await pick(await openCatalog(api), "Banco de dados");
     expect(flow().textContent).toContain("grant pg_read_all_data to agentes_leitura;");
     await type(within(flow()).getByLabelText("Endereço do banco"), "postgres://reader:pw@db.acme.com:6543/app");
-    expect(checked()).toBe("Só este banco");
-    expect(within(flow()).queryByLabelText("Só os que começam com")).toBeNull();
     expect(flow().textContent).toContain("grant connect on database app");
-    await type(within(flow()).getByLabelText("Endereço do banco"), "postgres://reader:pw@db.acme.com:6543");
-    expect(checked()).toBe("Todos do servidor");
-    await type(within(flow()).getByLabelText("Só os que começam com"), "cliente_");
-    await type(within(flow()).getByLabelText("Nome"), "Clientes");
-    await click(within(flow()).getByRole("button", { name: "Conectar" }));
-    await settle(4);
-    expect(state.calls.filter((c) => c.method === "databases.connect").at(-1)?.args[1]).toMatchObject({
-      url: "postgres://reader:pw@db.acme.com:6543",
-      wholeServer: true,
-      databasePrefix: "cliente_",
-    });
-    expect(screen().getByText("Clientes conectado com 3 bancos.")).toBeTruthy();
   });
 
-  test("picking Só este banco for an address without a name sends no wholeServer", async () => {
-    const { api, state } = databaseApi();
-    const store = await openCatalog(api);
-    await pick(store, "Banco de dados");
-    await type(within(flow()).getByLabelText("Endereço do banco"), "postgres://reader:pw@db.acme.com");
-    await click(
-      within(within(flow()).getByRole("radiogroup", { name: "Quais bancos" })).getByRole("radio", {
-        name: "Só este banco",
-      }),
-    );
-    await click(within(flow()).getByRole("button", { name: "Conectar" }));
-    await settle(4);
-    const sent = state.calls.filter((c) => c.method === "databases.connect").at(-1)?.args[1] as Record<string, unknown>;
-    expect(sent.wholeServer).toBeUndefined();
+  test("an address with no database opens the whole server; how their names start narrows it", async () => {
+    const { sent, updates } = await connect("postgres://reader:pw@db.acme.com:6543");
+    expect(sent).toMatchObject({ url: "postgres://reader:pw@db.acme.com:6543", wholeServer: true });
+    expect(within(flow()).getByRole("radio", { checked: true }).textContent).toBe("Todos do servidor");
+    await type(within(flow()).getByLabelText("Só os que começam com"), "cliente_");
+    await next();
+    expect(updates()).toEqual([{ wholeServer: true, databasePrefix: "cliente_" }]);
+    expect(flow().textContent).toContain("Qual agente vai usar?");
+  });
+
+  test("a database called `postgres` goes by where it is, unless the person names it", async () => {
+    const { sent } = await connect("postgres://reader:pw@db.abc.supabase.co/postgres");
+    expect(sent).toMatchObject({ provider: "supabase", label: "Supabase" });
+    cleanup();
+    expect((await connect("postgres://reader:pw@db.example.com/postgres")).sent).not.toHaveProperty("label");
+  });
+
+  test("an address with no database, kept to one", async () => {
+    const { updates } = await connect("postgres://reader:pw@db.acme.com");
+    expect(flow().textContent).not.toContain("Os agentes vão ler");
+    await choose("Só este banco");
+    // Nobody typed its name, so the step says which one it is, and it goes by that name.
+    expect(flow().textContent).toContain("Os agentes vão ler cliente_a.");
+    await next();
+    expect(updates()).toEqual([{ wholeServer: false, label: "cliente_a" }]);
+    expect(flow().textContent).toContain("cliente_a conectado");
+  });
+
+  test("one opened to the whole server says what its read-only user needs; a refusal stays on the step", async () => {
+    const { databases, updates } = await connect("postgres://reader:pw@db.acme.com/app");
+    expect(flow().textContent).not.toContain("grant pg_read_all_data");
+    await choose("Todos do servidor");
+    expect(flow().textContent).toContain("grant pg_read_all_data to reader;");
+    databases.nextError = "no_databases";
+    await next();
+    expect(within(flow()).getByRole("alert").textContent).toContain("Esse usuário não consegue abrir nenhum banco");
+    await next();
+    expect(updates().at(-1)).toEqual({ wholeServer: true, databasePrefix: "", label: "db.acme.com" });
+    expect(flow().textContent).toContain("Qual agente vai usar?");
   });
 
   test("the agent's page: Todos os bancos or Só estes, rules for every database", async () => {

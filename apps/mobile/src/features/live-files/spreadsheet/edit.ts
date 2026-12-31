@@ -58,16 +58,25 @@ export function sheetProblem(error: unknown): CellProblem {
   return { key: "failed" };
 }
 
-/** Writes what the person typed into a cell; the problem when it couldn't. */
+/** The most parentheses left open that are closed for the person. */
+const LEFT_OPEN = 16;
+
+/**
+ * Writes what the person typed into a cell; the problem when it couldn't. Parentheses left open at a formula's end are
+ * closed, as every spreadsheet does: "=SUM(B2:B9" is all it takes. `dry`: writes nothing, only answers whether it could.
+ */
 export function commitCell(
   doc: Y.Doc,
   at: { sheet: string; row: number; col: number },
   text: string,
   locale: SheetLocale,
-  now?: Date,
+  dry = false,
 ): { ok: true } | { ok: false; problem: CellProblem } {
   try {
-    const result = setInput(doc, at, text, locale, LOCAL, now ? { now } : {});
+    const write = (words: string) => setInput(doc, at, words, locale, LOCAL, { dry });
+    let result = write(text);
+    for (let n = 1; n <= LEFT_OPEN && !result.ok && result.error.code === "unclosed_paren"; n++)
+      result = write(text + ")".repeat(n));
     return result.ok ? result : { ok: false, problem: formulaProblem(result.error) };
   } catch (error) {
     return { ok: false, problem: sheetProblem(error) };
@@ -81,33 +90,3 @@ export function boxLabel(box: GridBox, size: { rows: number; cols: number }): st
 
 /** A cell's address ("B4"). */
 export const cellLabel = (row: number, col: number) => `${colName(col)}${row + 1}`;
-
-/** Where a formula being typed takes a cell reference now: after "=", "(", an operator or the argument separator. */
-export function takesReference(text: string, caret: number, locale: Pick<SheetLocale, "argSep">): boolean {
-  if (!text.startsWith("=")) return false;
-  const before = text.slice(0, Math.max(0, Math.min(caret, text.length))).trimEnd();
-  const last = before.charAt(before.length - 1);
-  return last === "=" || last === "(" || last === locale.argSep || "+-*/^&<>:".includes(last);
-}
-
-/**
- * A reference tapped while typing a formula, put where the caret is: the text and where the caret goes after it. A
- * reference just put there (the caret right after it) is swapped for the new one, so tapping around picks a cell.
- */
-export function insertReference(
-  text: string,
-  caret: number,
-  ref: string,
-  lastInserted: { start: number; end: number } | null,
-): { text: string; caret: number; inserted: { start: number; end: number } } {
-  const at = Math.max(0, Math.min(caret, text.length));
-  const start = lastInserted && lastInserted.end === at ? lastInserted.start : at;
-  const next = text.slice(0, start) + ref + text.slice(at);
-  const end = start + ref.length;
-  return { text: next, caret: end, inserted: { start, end } };
-}
-
-/** The keys over the keyboard while a formula is typed, in the person's language (`;` between arguments in pt-BR). */
-export function formulaKeys(locale: Pick<SheetLocale, "argSep">): string[] {
-  return ["=", "(", ")", locale.argSep, ":", "$", "+", "-", "*", "/"];
-}

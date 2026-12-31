@@ -172,4 +172,20 @@ test("one click: our GitHub App adds the webhook to the repository, or says no a
   expect(await refused.json()).toMatchObject({
     error: { code: "webhook.github_no_access", params: { repo: "acme/web" } },
   });
+
+  // The team's GitHub is only for some people, and not for who asks: the steps by hand are what they have (ADR 0350).
+  await t.db.insert(schema.connectorConnections).values({
+    orgId: w.orgId,
+    connector: "github",
+    label: "GitHub",
+    serverUrl: "https://api.githubcopilot.com/mcp/",
+    authType: "github_app",
+    toolPrefix: "github",
+    audienceEveryone: false,
+  });
+  expect((await w.setup("github")).oneClick).toBe(false);
+  const closed = await w.api("/webhooks/github/repository", { json: { repo: "acme/app" } });
+  expect(closed.status).toBe(403);
+  expect(await closed.json()).toMatchObject({ error: { code: "connector.not_for_you" } });
+  expect(made).toHaveLength(1);
 });

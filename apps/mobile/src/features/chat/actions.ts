@@ -1,4 +1,5 @@
 import type { AgentAction, AgentActionKind, AgentActionTarget } from "@agenteschat/client";
+import { removalIcon } from "@agenteschat/client/lib/actions";
 import type { IconName } from "@/ui";
 import { type AppHref, chatHref, routineHref } from "../links/logic";
 import { isSafeId } from "../shared/logic";
@@ -41,13 +42,15 @@ export const RECEIPT_ICONS: Record<AgentActionKind, IconName> = {
 };
 
 /** A kind a newer server sends that this build doesn't know yet gets the plain check. */
-export const receiptIcon = (kind: AgentActionKind): IconName => RECEIPT_ICONS[kind] ?? "checkc";
+export const receiptIcon = (a: Pick<AgentAction, "kind" | "params">): IconName =>
+  removalIcon(a) ?? RECEIPT_ICONS[a.kind] ?? "checkc";
 
 /**
  * Where tapping the target goes, the thing itself, where it is fixed or removed: the issue, the routine, the channel,
- * the thread, the memory or the skill (the phone has no wiki screens yet: null, the text is not a link).
+ * the thread, the memory or the skill (the phone has no wiki screens yet: null, the text is not a link). `agentId`:
+ * who did it, whose own list holds the memory once it is archived or old.
  */
-export function targetHref(target: AgentActionTarget, channelId: string): AppHref | null {
+export function targetHref(target: AgentActionTarget, channelId: string, agentId: string): AppHref | null {
   switch (target.type) {
     case "issue":
       return typeof target.number === "number" ? `/issues/${target.number}` : null;
@@ -58,7 +61,7 @@ export function targetHref(target: AgentActionTarget, channelId: string): AppHre
     case "thread":
       return target.id ? chatHref(channelId, target.id) : null;
     case "memory":
-      return isSafeId(target.id) ? `/memory/${target.id}` : null;
+      return isSafeId(target.id) ? `/memory/${target.id}?agent=${agentId}` : null;
     case "skill":
       return isSafeId(target.id) ? `/settings/skills/${target.id}` : null;
     default:

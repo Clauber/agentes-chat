@@ -1,9 +1,23 @@
-import type { Skill } from "@agenteschat/client";
+import type { Skill, SkillChange } from "@agenteschat/client";
 import { useAgentSkills, useSkillAction, useSkillSettings, useSkills } from "@agenteschat/client";
 import { cardInstallAgent, cardInstallOf } from "@agenteschat/client/lib/action-cards";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { can } from "@agenteschat/client/lib/permissions";
-import { skillRemovalText, skillScopes, skillsSplit } from "@agenteschat/client/lib/skills";
+import {
+  myChangeText,
+  skillChangeLine,
+  skillReview,
+  skillsToDecide,
+  skillViewer,
+} from "@agenteschat/client/lib/skill-changes";
+import {
+  bySkillUse,
+  searchSkills,
+  skillRemovalText,
+  skillRepo,
+  skillScopes,
+  skillsSplit,
+} from "@agenteschat/client/lib/skills";
 import {
   Button,
   Dialog,
@@ -30,29 +44,24 @@ import { useOrg } from "@/components/org-context";
 import { InstallSkillDialog } from "@/components/Skills";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
+import { TYPED_VALUES } from "@/i18n";
+import { Trans } from "@/i18n/Trans";
 import { usePageTitle } from "@/lib/page-title";
 import { STORAGE_KEYS, sessionStore } from "@/lib/storage";
 import { useToast } from "@/lib/toast";
-import { SkillFaces, SkillMark, skillLine, skillTitle } from "./common";
+import { ByFace, SkillFaces, SkillMark, skillLine, skillTitle, useSkillNames } from "./common";
+import { SkillAccessDialog } from "./SkillAccessDialog";
 import { SkillAgentsDialog } from "./SkillAgentsDialog";
 import { TeachSkillDialog } from "./TeachSkillDialog";
 import "./skills.css";
 
-type Filter = "all" | "agents" | "mine";
-
-/** The GitHub repository a skill was installed from (`owner/repo`), to group the skills of one together. */
-const repoOf = (s: Pick<Skill, "source" | "sourceUrl">) => {
-  if (s.source !== "url" || !s.sourceUrl) return null;
-  const m = /^https:\/\/github\.com\/([^/?#]+)\/([^/?#]+)/i.exec(s.sourceUrl);
-  return m ? `${m[1]}/${m[2]?.replace(/\.git$/, "")}` : null;
-};
-
-const fold = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+type Filter = "all" | "mine" | "agents";
 
 /**
  * Skills, a page of its own: what the team knows, by how much the agents used it this week, each with who knows it.
  * "For" picks an agent: then each row says whether it already knows the skill, or teaches it in one click. "Teach
  * something new" writes a skill from the person's own words; a GitHub link or a .zip come in from its footer or the ⋯.
+ * The changes that wait for the person come first, each opening its skill on it.
  * `install`/`connected`/`agent`: back from connecting GitHub while reading a link (the dialog reads it again).
  */
 export function SkillsPage({
@@ -68,7 +77,7 @@ export function SkillsPage({
   agent?: string;
   teach?: boolean;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
   const navigate = useNavigate();
   const toast = useToast();
@@ -93,8 +102,8 @@ export function SkillsPage({
     cardInstallAgent(cardInstallOf(sessionStore.get(STORAGE_KEYS.skillInstallFor)), install, cardAgent),
   );
   const [removing, setRemoving] = useState<Skill | null>(null);
-  /** "Teach another agent", from a skill's ⋯. */
-  const [sharing, setSharing] = useState<Skill | null>(null);
+  /** "Agentes" and "Acessos", from a skill's ⋯. */
+  const [opening, setOpening] = useState<{ what: "agents" | "access"; skill: Skill } | null>(null);
   /** The repositories whose skills are open in the list. */
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
   useEffect(() => {
@@ -113,19 +122,18 @@ export function SkillsPage({
   const split = skillsSplit(dir.members.length, everything);
   // Who may add: the team's library is who manages agents'; anyone keeps skills of their own where skills split.
   const mayTeach = admin || split;
-  const nameOf = (id: string) => dir.agentById.get(id)?.name ?? t("channel.unknownAgent");
-  const personName = (id: string) => dir.memberById.get(id)?.name ?? t("channel.unknownPerson");
+  const names = useSkillNames();
+  const nameOf = names.agent;
+  const personName = names.person;
   const has = new Set((agentSkills.data ?? []).filter((s) => s.enabled).map((s) => s.id));
 
   const listed = useMemo(() => {
     const pool = forAgent ? [...scopes.team, ...scopes.mine] : [...scopes.team, ...scopes.mine, ...scopes.others];
-    const query = fold(q.trim());
-    return pool
-      .filter((s) => !query || fold(`${skillTitle(s)} ${s.name} ${s.summary ?? ""} ${s.description}`).includes(query))
-      .sort((a, b) => (b.weekUses ?? 0) - (a.weekUses ?? 0) || skillTitle(a).localeCompare(skillTitle(b)));
+    return searchSkills(pool, q).sort(bySkillUse);
   }, [scopes.team, scopes.mine, scopes.others, q, forAgent]);
   const learned = listed.filter((s) => s.origin === "agent");
-  const mine = listed.filter((s) => s.ownerUserId === me.user.id);
+  const mine = listed.filter((s) => (s.ownerUserId ?? s.responsibleUserId) === me.user.id);
+  const waiting = skillsToDecide(everything);
   const shown = filter === "agents" ? learned : filter === "mine" ? mine : listed;
 
   const teach = (s: Skill) => {
@@ -143,33 +151,65 @@ export function SkillsPage({
     );
   };
 
-  const stateOf = (s: Skill) => {
-    if (s.pendingUpdate && !s.pendingUpdate.dismissed)
-      return (
-        <span className="sk-state" data-s="wait">
-          {t(s.pendingUpdate.edited ? "skills.page.chooseVersion" : "skills.waitingChip")}
-        </span>
-      );
-    return null;
-  };
-  const byLine = (s: Skill) => {
+  const notesOf = (s: Skill): string[] => {
     if (s.ownerUserId)
-      return (
-        <span className="sk-by">
-          ·{" "}
-          {s.ownerUserId === me.user.id
-            ? t("skills.page.onlyYours")
-            : t("skills.personal.of", { name: personName(s.ownerUserId) })}
+      return [
+        s.ownerUserId === me.user.id
+          ? t("skills.page.onlyYours")
+          : t("skills.personal.of", { name: personName(s.ownerUserId) }),
+      ];
+    const mine = myChangeText(t, s);
+    return [
+      ...(s.origin === "agent" && s.ownerAgentId
+        ? [t("skills.page.learnedBy", agentGrammar(nameOf(s.ownerAgentId)))]
+        : []),
+      ...(s.access?.everyone === "none" ? [t("skills.page.few")] : []),
+      ...(mine ? [mine] : []),
+    ];
+  };
+
+  // Names and titles are typed by people: text, never markup.
+  const says = (key: "waits" | "wants", values: Record<string, unknown>) => (
+    <Trans i18nKey={`skills.page.${key}`} values={values} components={{ b: <b /> }} {...TYPED_VALUES} />
+  );
+  /** A change that waits for the person: whose, what for or what its evaluation found, and the way to it. */
+  const waitRow = ({ skill: s, change: c }: { skill: Skill; change: SkillChange }) => {
+    const found = skillReview(t, c, names)
+      .find((l) => l.tone === "look")
+      ?.text?.replace(/\.$/, "");
+    const count = s.toDecide ?? 1;
+    const to = { to: "/org/$orgId/skills/$skillId", params: { orgId: org.id, skillId: s.id } } as const;
+    return (
+      <li key={s.id} className="sk-row sk-wait__row">
+        <span className="sk-wait__face">
+          <ByFace by={c.by} size="md" />
         </span>
-      );
-    if (s.origin === "agent" && s.ownerAgentId)
-      return <span className="sk-by">· {t("skills.page.learnedBy", agentGrammar(nameOf(s.ownerAgentId)))}</span>;
-    return null;
+        <span className="sk-row__text">
+          <Link className="sk-row__link sk-wait__link" {...to} search={{ change: c.id }}>
+            {count > 1
+              ? says("waits", { count, skill: skillTitle(s) })
+              : says("wants", {
+                  name: c.by?.type === "agent" ? names.agent(c.by.id) : names.person(c.by?.id ?? ""),
+                  skill: skillTitle(s),
+                })}
+          </Link>
+          <small>{skillChangeLine(t, i18n.language, c, found)}</small>
+        </span>
+        <span className="sk-row__end">
+          <Button asChild size="sm">
+            <Link {...to} search={{ change: c.id }}>
+              {t("skills.page.review")}
+            </Link>
+          </Button>
+        </span>
+      </li>
+    );
   };
 
   const row = (s: Skill, inGroup = false) => {
     const others = Boolean(s.ownerUserId && s.ownerUserId !== me.user.id);
     const weekUses = s.weekUses ?? 0;
+    const you = skillViewer(s, me.user.id, admin);
     return (
       <li key={s.id} className="sk-row" data-for={forAgent ? true : undefined} data-in-group={inGroup || undefined}>
         <SkillMark skill={s} />
@@ -182,7 +222,12 @@ export function SkillsPage({
                 {skillTitle(s)}
               </Link>
             )}
-            {byLine(s)}
+            {notesOf(s).map((note) => (
+              <span key={note} className="sk-by">
+                <i>·</i>
+                {note}
+              </span>
+            ))}
           </span>
           {!others && <small>{skillLine(s)}</small>}
         </span>
@@ -211,12 +256,37 @@ export function SkillsPage({
             </MoreMenu>
           ) : (
             <>
-              {stateOf(s)}
-              {!others && (admin || s.ownerUserId) && (
+              {s.pendingUpdate && !s.pendingUpdate.dismissed && you.answers && (
+                <span className="sk-state">
+                  {t(s.pendingUpdate.edited ? "skills.page.chooseVersion" : "skills.waitingChip")}
+                </span>
+              )}
+              {!others && (admin || you.level !== "use" || !s.ownerUserId) && (
                 <MoreMenu label={t("drive.folderMore", { name: skillTitle(s) })}>
-                  <MenuItem icon="agent" onSelect={() => setSharing(s)}>
-                    {t("skills.one.teachOther")}
-                  </MenuItem>
+                  {(admin || s.ownerUserId) && (
+                    <MenuItem icon="agent" onSelect={() => setOpening({ what: "agents", skill: s })}>
+                      {t("skills.one.agents")}
+                    </MenuItem>
+                  )}
+                  {you.level !== "use" && !s.myChange && (
+                    <MenuItem
+                      icon="edit"
+                      onSelect={() =>
+                        void navigate({
+                          to: "/org/$orgId/skills/$skillId",
+                          params: { orgId: org.id, skillId: s.id },
+                          search: { edit: 1 },
+                        })
+                      }
+                    >
+                      {t("skills.edit")}
+                    </MenuItem>
+                  )}
+                  {!s.ownerUserId && s.access && (
+                    <MenuItem icon="members" onSelect={() => setOpening({ what: "access", skill: s })}>
+                      {t("skills.access.title")}
+                    </MenuItem>
+                  )}
                 </MoreMenu>
               )}
             </>
@@ -239,7 +309,10 @@ export function SkillsPage({
         <span className="sk-row__text">
           <span className="sk-row__name ac-captop">
             <b>{repo}</b>
-            <span className="sk-by">· {t("skills.page.inRepo", { count: skills.length })}</span>
+            <span className="sk-by">
+              <i>·</i>
+              {t("skills.page.inRepo", { count: skills.length })}
+            </span>
           </span>
           <small>{skills.map(skillTitle).join(", ")}</small>
         </span>
@@ -277,12 +350,12 @@ export function SkillsPage({
   const rows = (items: Skill[]) => {
     const byRepo = new Map<string, Skill[]>();
     for (const s of items) {
-      const repo = repoOf(s);
+      const repo = skillRepo(s);
       if (repo) byRepo.set(repo, [...(byRepo.get(repo) ?? []), s]);
     }
     const done = new Set<string>();
     return items.flatMap((s) => {
-      const repo = repoOf(s);
+      const repo = skillRepo(s);
       const group = repo ? byRepo.get(repo) : undefined;
       if (!repo || !group || group.length < 2 || q.trim()) return [row(s)];
       if (done.has(repo)) return [];
@@ -302,7 +375,7 @@ export function SkillsPage({
       <ul className="sk-list" aria-label={t("skills.title")}>
         <li className="sk-colhead" aria-hidden="true">
           <span>{t("skills.page.colSkill")}</span>
-          <span>{t("skills.page.colWho")}</span>
+          <span>{t("skills.page.colAgents")}</span>
           {!forAgent && <span>{t("skills.page.colWeek")}</span>}
           <span />
         </li>
@@ -315,13 +388,12 @@ export function SkillsPage({
       {t("skills.page.teachNew")}
     </Button>
   );
-  // What there is to choose from: with neither the agents' nor the person's own, every skill is the team's.
   const views: SegmentedOption<Filter>[] = [
     { value: "all", label: t("skills.page.all"), hint: listed.length },
+    { value: "mine", label: t("skills.page.responsible"), hint: mine.length },
     ...(learned.length > 0 || filter === "agents"
       ? [{ value: "agents" as const, label: t("skills.page.learned"), hint: learned.length }]
       : []),
-    ...(split ? [{ value: "mine" as const, label: t("skills.page.mine"), hint: mine.length }] : []),
   ];
   const agentOptions = [
     { value: "", label: t("skills.page.forEveryone") },
@@ -372,6 +444,12 @@ export function SkillsPage({
         }
       />
 
+      {!forAgent && waiting.length > 0 && (
+        <section className="sk-wait" aria-labelledby="sk-wait">
+          <h2 id="sk-wait">{t("skills.page.waiting")}</h2>
+          <ul>{waiting.map(waitRow)}</ul>
+        </section>
+      )}
       {everything.length > 0 && (
         <Toolbar
           search={
@@ -385,7 +463,7 @@ export function SkillsPage({
             />
           }
         >
-          {!forAgent && views.length > 1 && (
+          {!forAgent && (
             <Segmented
               size="sm"
               label={t("skills.page.filters")}
@@ -452,7 +530,20 @@ export function SkillsPage({
         forAgentId={returned !== undefined ? returnedFor : forAgent?.id}
         scope={split ? (admin ? "team" : "personal") : undefined}
       />
-      {sharing && <SkillAgentsDialog skill={sharing} onClose={() => setSharing(null)} />}
+      {opening?.what === "agents" && (
+        <SkillAgentsDialog
+          skill={opening.skill}
+          newAgents={!opening.skill.ownerUserId && skillViewer(opening.skill, me.user.id, admin).manages}
+          onClose={() => setOpening(null)}
+        />
+      )}
+      {opening?.what === "access" && (
+        <SkillAccessDialog
+          skill={opening.skill}
+          readOnly={!skillViewer(opening.skill, me.user.id, admin).manages}
+          onClose={() => setOpening(null)}
+        />
+      )}
       <Dialog
         open={removing !== null}
         onOpenChange={(o) => !o && setRemoving(null)}

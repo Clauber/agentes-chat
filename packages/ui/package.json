@@ -18,12 +18,17 @@
       "default": "./src/agent/engine.js"
     },
     "./agent/aura": "./src/agent/aura.ts",
+    "./agent/crew": "./src/agent/crew.ts",
     "./agent/group": "./src/agent/group.ts",
     "./agent/stickers": "./src/agent/stickers.ts",
     "./camera/catalog": "./src/camera/catalog.ts",
     "./camera/scenes": "./src/camera/scenes.ts",
     "./camera/hand": "./src/camera/hand.ts",
     "./camera/office": "./src/camera/office.ts",
+    "./person/engine": {
+      "types": "./src/person/engine.d.ts",
+      "default": "./src/person/engine.js"
+    },
     "./computer/portrait": {
       "types": "./src/computer/portrait.d.ts",
       "default": "./src/computer/portrait.js"
@@ -43,11 +48,13 @@
     "./sky/horizon": "./src/sky/horizon.ts",
     "./sky/chart": "./src/sky/chart.ts",
     "./sky/accent": "./src/sky/accent.ts",
+    "./sky/agent": "./src/sky/agent.ts",
     "./sky/avatar": "./src/sky/avatar.ts",
     "./sky/wallpaper": "./src/sky/wallpaper.ts",
     "./sky/call-art": "./src/sky/call-art.ts",
     "./sky/workspace": "./src/sky/workspace.ts",
     "./sky/team": "./src/sky/team.ts",
+    "./home-team/horizon": "./src/home-team/horizon.ts",
     "./usage/city": "./src/usage/city.ts",
     "./usage/days": "./src/usage/days.ts",
     "./usage/pen": "./src/usage/pen.ts",
@@ -70,9 +77,11 @@
     "./org-logo": "./src/org-logo.ts",
     "./plan-state": "./src/plan-state.ts",
     "./recurrence": "./src/recurrence.ts",
+    "./replaced": "./src/replaced.ts",
     "./search": "./src/search.ts",
     "./timezones": "./src/timezones.ts",
     "./brand/flags": "./src/brand/flags.ts",
+    "./brand/all-flags": "./src/brand/all-flags.ts",
     "./blocks/spec": "./src/blocks/spec.ts",
     "./widgets/custom": "./src/widgets/custom.ts",
     "./widgets/look": "./src/widgets/look.ts",
@@ -90,6 +99,7 @@
   "dependencies": {
     "@agenteschat/i18n": "workspace:*",
     "@agenteschat/tokens": "workspace:*",
+    "country-flag-icons": "1.6.20",
     "radix-ui": "^1.8.1",
     "uqr": "0.1.3"
   },

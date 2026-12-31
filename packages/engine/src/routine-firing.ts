@@ -1,6 +1,6 @@
 import type { PubSub } from "@agenteschat/adapters";
 import { COMMAND_MAX_SECONDS } from "@agenteschat/adapters/call-time";
-import { and, type Database, desc, eq, inArray, isNull, lt, ne, or, schema, sql } from "@agenteschat/db";
+import { and, type Database, desc, type Executor, eq, inArray, isNull, lt, ne, or, schema, sql } from "@agenteschat/db";
 import { asksPlanOwner } from "./ai-accounts/plan-ask";
 import { type AiStatusDeps, backgroundAiState, rightHandWorkAi } from "./ai-status";
 import { stopRun } from "./cancel";
@@ -15,7 +15,7 @@ import { endRoutineRun, enqueueAiLook, ROUTINE_AI_WAIT_CLEAR_MS } from "./routin
 import { routineThinker } from "./routine-model";
 import { endOpenRoutineRun, pauseRoutine, ROUTINE_CATCH_UP_MS, routineJobAlive } from "./routine-state";
 import { AGENTS_PAUSED_WAIT } from "./run-state";
-import { type AgentRun, waitsForComputer } from "./runs";
+import { type AgentRun, outageParkedOf, waitsForComputer } from "./runs";
 
 const { agents, routines, routineRuns, agentRuns, agentRunSteps, machines } = schema;
 
@@ -234,6 +234,9 @@ export async function routineRunWaitingForComputer(
  * - waiting for a person (an approval, an answer) since before the previous slot: it gives way
  *   (`superseded`; its approvals expire); a newer wait keeps it and the slot is `previous_waiting`,
  *   as does a wait on its plan's owner (`insertPlanAsk`) however old: that ask expires on its own;
+ * - in line for room on its computer (`previous_in_line`), or yet to go on after a pause of all agents
+ *   (`previous_paused`): it keeps its place however long, and the slot is skipped;
+ * - parked on an outage of its AI: as a wait for a person, but a slot it skips says `previous_outage`;
  * - handed off already: its report is out, so the turn left of it holds nothing, and neither does a
  *   run that stopped moving (`ROUTINE_STALL_MS`: it is let go as `stalled`).
  * An event run never replaces another: it waits for the one working to end (gathered again). It only
@@ -322,8 +325,8 @@ export async function makeWayForRun(
     }
     // In line for room on an online computer, or to go on after a pause of all agents: it keeps its place and this slot
     // gives way.
-    if (ar.status === "waiting_input" && (usageWait?.code === "busy" || usageWait?.code === AGENTS_PAUSED_WAIT))
-      return blocked("previous_waiting");
+    if (ar.status === "waiting_input" && usageWait?.code === "busy") return blocked("previous_in_line");
+    if (ar.status === "waiting_input" && usageWait?.code === AGENTS_PAUSED_WAIT) return blocked("previous_paused");
     if (ar.status === "waiting_input" && ar.waitingMachineId) {
       const code = waitsForComputer(usageWait?.code) ? "waiting_computer" : "waiting_ai";
       leaving.push({ rr, ar, code, stalledOn: ar.waitingMachineId, reason: usageWait?.code });
@@ -343,7 +346,8 @@ export async function makeWayForRun(
       leaving.push({ rr, ar, code: "superseded" });
       continue;
     }
-    return blocked("previous_waiting");
+    // Parked on an outage it waits for no one, so the slot it skips doesn't say a person is asked.
+    return blocked(outageParkedOf(ar) ? "previous_outage" : "previous_waiting");
   }
   for (const { rr, ar, code, stalledOn, reason } of leaving) {
     await giveWay(rr, ar, code);
@@ -359,13 +363,13 @@ export const AGENT_QUEUE_POLL_MS = 60_000;
 
 /**
  * One routine of an agent at a time on schedule: a scheduled run whose agent is working on another routine's run
- * goes back in line (`queued`, `event.waitingFor` names that routine for Rotinas) and looks again every
- * `AGENT_QUEUE_POLL_MS`, for at most `AGENT_QUEUE_MS` after its slot; then it starts beside it. Two runs of one
- * agent at once shared its computer and its temp files. A manual or event run never waits here. Returns whether it
- * went back in line.
+ * goes back in line (`queued`, `event.waitingFor` names that routine for Rotinas) and looks again as the agent becomes
+ * free (`wakeNextRoutine`), at the latest every `AGENT_QUEUE_POLL_MS`, for at most `AGENT_QUEUE_MS` after its slot; then
+ * it starts beside it. Two runs of one agent at once shared its computer and its temp files. A manual or event run never
+ * waits here. Returns whether it went back in line.
  */
 export async function queueBehindAgentRoutine(
-  deps: FiringDeps,
+  deps: { db: Executor },
   routine: Pick<RoutineRow, "id" | "orgId" | "agentId">,
   run: Pick<RunRow, "id" | "orgId" | "trigger" | "at">,
   now = new Date(),
@@ -408,6 +412,20 @@ export async function queueBehindAgentRoutine(
     });
     return true;
   });
+}
+
+/**
+ * `queueBehindAgentRoutine` in the transaction that starts the run, one routine of an agent at a time: two that look in
+ * the same instant each find the agent free, and only a start the other can see tells them apart.
+ */
+export async function behindAsItStarts(
+  tx: Executor,
+  routine: Pick<RoutineRow, "id" | "orgId" | "agentId">,
+  run: Pick<RunRow, "id" | "orgId" | "trigger" | "at">,
+): Promise<boolean> {
+  if (run.trigger !== "schedule") return false;
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`routine-start:${routine.agentId}`}))`);
+  return queueBehindAgentRoutine({ db: tx }, routine, run);
 }
 
 /** A run that waits for its agent's AI to be back: in line, not at work. */
@@ -579,8 +597,8 @@ export async function haltRoutineRuns(
   deps: FiringDeps,
   orgId: string,
   routineId: string,
-  /** `except`: a routine run left alone (the one that ended its own routine). */
-  end: { code: string; byUserId?: string | null; except?: string },
+  /** `except`: a routine run left alone (the one that ended its own routine). `only`: just these. */
+  end: { code: string; byUserId?: string | null; except?: string; only?: string[] },
 ): Promise<number> {
   const open = await deps.db
     .select({ rr: routineRuns, ar: agentRuns })
@@ -593,6 +611,7 @@ export async function haltRoutineRuns(
         inArray(routineRuns.status, ["queued", "starting", "started", "reported"]),
         isNull(routineRuns.finishedAt),
         end.except ? ne(routineRuns.id, end.except) : undefined,
+        end.only ? inArray(routineRuns.id, end.only) : undefined,
       ),
     )
     // Not yet started first: a run gathered behind the one stopped never starts from its ending.

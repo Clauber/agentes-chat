@@ -556,6 +556,21 @@
                   "left"
                 ]
               },
+              "stats": {
+                "type": "object",
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "string",
+                      "maxLength": 40
+                    }
+                  ]
+                },
+                "description": "With `ended`, how the guest's meeting went, logged by core with the call and never kept: numbers and short codes, never words or names."
+              },
               "at": {
                 "type": "string",
                 "maxLength": 40
@@ -1571,7 +1586,7 @@
       "post": {
         "tags": ["Voice"],
         "summary": "What happened in calls: who came and went, agents' states, activity, what was said, rooms closed",
-        "description": "Each event is safe to send twice. Up to 200 a request, applied in order.",
+        "description": "Each event is safe to send twice. Up to 200 a request, applied in order. One this server can't read is left out.",
         "requestBody": {
           "required": true,
           "content": {
@@ -1975,7 +1990,7 @@
       "post": {
         "tags": ["Voice"],
         "summary": "Which agents answer a person's turn, in order",
-        "description": "An agent's own AI reads the turn, what was said before it and who is in the call, or a rule picks where none can. Where the switch leaves the workspace out, the model `VOICE_WHO_MODEL` names does, recorded as router usage. Answers 409 (`call.who_failed`) when it can't answer in time: nobody answers that turn.",
+        "description": "An agent's own AI reads the turn, what was said before it and who is in the call, or a rule picks where none can (in an outside meeting, only an agent the turn calls). Where the switch leaves the workspace out, the model `VOICE_WHO_MODEL` names does, recorded as router usage. When it fails, can't be read or isn't in time, the one agent the turn calls or asks answers; with none, and in an outside meeting, it is 409 (`call.who_failed`): nobody answers that turn.",
         "requestBody": {
           "required": true,
           "content": {
@@ -2210,7 +2225,7 @@
       "post": {
         "tags": ["Voice"],
         "summary": "A call control an agent moves when someone asks it out loud: start or stop the recording, invite someone, stop its work, keep its pace",
-        "description": "Moves as the person who asked, with their permissions: a refusal (`recording.forbidden`, `call.invitee_not_found`, …) comes back with a message the agent can say. Starting a recording already on, or stopping one that is off or work already over, is done. `pace` answers `kept`: false when who asked can't change the agent, so it holds for this call alone.",
+        "description": "Moves as the person who asked, with their permissions: a refusal (`recording.forbidden`, `call.invitee_not_found`, `call.not_named`, …) comes back with a message the agent can say. Starting a recording already on, or stopping one that is off or work already over, is done. `pace` answers `kept`: false when who asked can't change the agent, so it holds for this call alone.",
         "requestBody": {
           "required": true,
           "content": {

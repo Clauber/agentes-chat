@@ -56,6 +56,9 @@ const GONE = { name: "NotFoundError", code: "agent_group.not_found" };
 const shape = (groups: AgentGroupView[], names: Record<string, string>) =>
   groups.map((g) => [g.name, g.agentIds.map((id) => names[id] ?? id)]);
 
+/** As who sees no money reads them. */
+const withoutMoney = (groups: AgentGroupView[]) => groups.map(({ monthlyBudgetNanoUsd: _, ...g }) => g);
+
 describe("agent groups", () => {
   test("a name is set under the workspace's lock, held until it is committed", async () => {
     const w = await workspace();
@@ -89,7 +92,7 @@ describe("agent groups", () => {
     // An index past the end is the end.
     groups = await updateAgentGroup(w.deps, w.owner.id, w.org.id, produto, { index: 9 });
     expect(groups.map((g) => g.name)).toEqual(["Integrations", "Produto e marketing"]);
-    expect(await listAgentGroups(w.db, w.member.id, w.org.id)).toEqual(groups);
+    expect(await listAgentGroups(w.db, w.member.id, w.org.id)).toEqual(withoutMoney(groups));
   });
 
   test("a second sector of the same name, in any case or spacing, is refused; so is renaming onto one", async () => {
@@ -197,6 +200,7 @@ describe("agent groups", () => {
         icon: "person",
         leadUserId: null,
         backupUserId: null,
+        monthlyBudgetNanoUsd: null,
       },
     ]);
     const rows = await w.db.select().from(schema.agents).where(eq(schema.agents.orgId, w.org.id));
@@ -215,7 +219,7 @@ describe("agent groups", () => {
       () => moveAgentToGroup(w.deps, w.member.id, w.org.id, w.ada.id, { groupId: id }),
     ];
     for (const attempt of refused) await expect(attempt()).rejects.toBeInstanceOf(ForbiddenError);
-    expect(await listAgentGroups(w.db, w.member.id, w.org.id)).toEqual(groups);
+    expect(await listAgentGroups(w.db, w.member.id, w.org.id)).toEqual(withoutMoney(groups));
     const stranger = await addUser(w.db, "zoe");
     await expect(listAgentGroups(w.db, stranger.id, w.org.id)).rejects.toBeInstanceOf(ForbiddenError);
   });

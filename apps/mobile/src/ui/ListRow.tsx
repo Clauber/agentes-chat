@@ -1,12 +1,12 @@
 import { type ReactNode, useState } from "react";
 import { type LayoutChangeEvent, Platform, type PressableProps, StyleSheet, type TextStyle, View } from "react-native";
 import { Icon } from "./Icon";
-import { LIST_ROW, listRowAccessories, listRowBand, pastTwoLines, ROOMY_ROW, SIDE } from "./list-row";
+import { LIST_ROW, listRowAccessories, listRowBand, pastTwoLines, ROOMY_ROW, timeUnderTitle } from "./list-row";
 import { useRowSize } from "./RoomyPage";
 import { Disclosure } from "./RowMarks";
 import { RowPressable } from "./RowPressable";
 import { rippleOf } from "./ripple";
-import { os, Text, textLineOf } from "./Text";
+import { os, Text, type TextTone, textLineOf } from "./Text";
 import { useRowType } from "./text-scale";
 import { useTheme } from "./theme";
 import { rowLines, weights } from "./type-scale";
@@ -43,8 +43,8 @@ export interface ListRowProps extends Omit<PressableProps, "style" | "children">
    * Unsaid, its page's (`RoomyPage`).
    */
   roomy?: boolean;
-  /** The avatar column's content. */
-  leading: ReactNode;
+  /** The avatar column's content. None: no column, the words start at the list's edge (the tasks of the agent named above). */
+  leading?: ReactNode;
   /**
    * How tall `leading` is when it isn't a face of the column's 40 (a 30 tile, a task's check): the row keeps it on the
    * title's first line by it (`listRowBand`).
@@ -58,6 +58,8 @@ export interface ListRowProps extends Omit<PressableProps, "style" | "children">
   titleLines?: number;
   /** On the right of line 1 (the time, faint; darker when unread). */
   time?: string | null;
+  /** The tone of a conversation's row's time, when it says something by itself (a task's date that passed). */
+  timeTone?: TextTone;
   /** A small faint line under the title (what and where: "Missão · #canal"). */
   over?: ReactNode;
   /** Line 2 (a string is drawn in the readable secondary color, up to two lines), or it given how many lines it has. */
@@ -93,7 +95,11 @@ export interface ListRowProps extends Omit<PressableProps, "style" | "children">
   opens?: boolean;
   /** Pinned on top: a small pin before the time, so what the person pinned reads as pinned. */
   pinned?: boolean;
+  /** Out of reach among rows that aren't (one that can't be picked while others are): it steps back. */
+  dimmed?: boolean;
 }
+
+export const DIMMED = 0.45;
 
 /**
  * One full-width row of a list: no card, the
@@ -114,6 +120,7 @@ export function ListRow({
   titleLines = 1,
   titleAside,
   time,
+  timeTone = "muted",
   over,
   sub,
   subLines = 2,
@@ -125,18 +132,14 @@ export function ListRow({
   chevron = false,
   pinned = false,
   opens = true,
+  dimmed = false,
   ...press
 }: ListRowProps) {
   const { colors: c } = useTheme();
   const { fontScale, fullWidth } = useRowType();
   const size = useRowSize(asked);
   const roomy = size === ROOMY_ROW;
-  const { separate, showDivider, showChevron } = listRowAccessories(os, {
-    fullWidth,
-    titleLines,
-    chevron,
-    divider: divider && !roomy,
-  });
+  const { showDivider, showChevron } = listRowAccessories(os, { fullWidth, chevron, divider: divider && !roomy });
   // The badge or state stays on the preview's first line: centred on a two-line preview it sat between lines. It takes
   // that line's height, no more: as tall as itself it made an unread row's words 2 taller than a read one's.
   const previewLine = textLineOf("small", fontScale, LIST_PREVIEW).height;
@@ -163,6 +166,22 @@ export function ListRow({
   // A row with no second line has the dot on its title's line instead, before the time (a line of its own for it made
   // the row taller; after the time it moved that time off the list's right edge).
   const dotOnTitle = end === null ? dotMark : null;
+  const clock =
+    time && roomy ? (
+      <Text variant="footnote" tone={timeTone} style={LIST_TIME}>
+        {time}
+      </Text>
+    ) : time ? (
+      <Text
+        variant={TIME_VARIANT}
+        // The secondary ink on Android, as Material's trailing text; darker when unread on both.
+        tone={unread ? "ink2" : ANDROID ? "muted" : "faint"}
+        style={[LIST_TIME, ANDROID ? ANDROID_TIME : null, unread && styles.unreadTime]}
+      >
+        {time}
+      </Text>
+    ) : null;
+  const clockUnder = timeUnderTitle(fullWidth, time);
   // Read or not, a conversation's name keeps one weight: a list of bold and lighter names reads as noise.
   const name = roomy ? styles.roomyName : unread ? styles.unreadName : null;
   return (
@@ -170,22 +189,18 @@ export function ListRow({
       android_ripple={rippleOf(c.ripple)}
       {...press}
       hold={opens && !ANDROID}
-      style={[styles.row, size.row, background ? { backgroundColor: background } : null]}
+      style={[
+        styles.row,
+        size.row,
+        background ? { backgroundColor: background } : null,
+        dimmed ? { opacity: DIMMED } : null,
+      ]}
     >
-      {showDivider ? (
-        <View style={[styles.divider, separate && styles.fullDivider, { backgroundColor: c.separator }]} />
-      ) : null}
+      {showDivider ? <View style={[styles.divider, { backgroundColor: c.separator }]} /> : null}
       {/* The row's parts on one line, as tall as the taller of the face and the words, centred in the row. */}
-      <View style={separate ? styles.column : [styles.line, { gap: size.gap }]}>
-        {separate ? (
-          <View style={styles.marks}>
-            {leading}
-            {showChevron ? <Disclosure /> : null}
-          </View>
-        ) : (
-          <View style={[styles.avatar, { width: size.avatar }, band]}>{leading}</View>
-        )}
-        <View style={separate ? styles.wideText : styles.tx} {...measure}>
+      <View style={[styles.line, { gap: size.gap }]}>
+        {leading ? <View style={[styles.avatar, { width: size.avatar }, band]}>{leading}</View> : null}
+        <View style={styles.tx} {...measure}>
           <View style={styles.l1}>
             {typeof title === "string" && titleAside ? (
               <View style={[styles.shrink, styles.titleRow, { height: titleLine }]}>
@@ -205,27 +220,15 @@ export function ListRow({
             ) : (
               <View style={styles.shrink}>{title}</View>
             )}
-            {time || (pinMark && !roomy) || dotOnTitle ? (
+            {(clock && !clockUnder) || (pinMark && !roomy) || dotOnTitle ? (
               <View style={[styles.time, styles.timeRow, { minHeight: titleLine }]}>
                 {dotOnTitle}
                 {roomy ? null : pinMark}
-                {time && roomy ? (
-                  <Text variant="footnote" tone="muted" style={LIST_TIME}>
-                    {time}
-                  </Text>
-                ) : time ? (
-                  <Text
-                    variant={TIME_VARIANT}
-                    // The secondary ink on Android, as Material's trailing text; darker when unread on both.
-                    tone={unread ? "ink2" : ANDROID ? "muted" : "faint"}
-                    style={[LIST_TIME, ANDROID ? ANDROID_TIME : null, unread && styles.unreadTime]}
-                  >
-                    {time}
-                  </Text>
-                ) : null}
+                {clockUnder ? null : clock}
               </View>
             ) : null}
           </View>
+          {clockUnder ? clock : null}
           {over}
           {sub || end ? (
             <View style={styles.l2}>
@@ -250,7 +253,7 @@ export function ListRow({
           ) : null}
         </View>
         {/* The chevron stands beside the face, on the same band of the words' first lines. */}
-        {showChevron && !separate ? (
+        {showChevron ? (
           <View style={[styles.end, band]}>
             <Disclosure />
           </View>
@@ -265,10 +268,6 @@ const styles = StyleSheet.create({
   // The face, the words and what ends the row, as tall as the taller of the face and the words; the words centred in
   // it, so a line shorter than the face sits on the face's middle.
   line: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center" },
-  column: { flex: 1, minWidth: 0, gap: 8 },
-  marks: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  wideText: { gap: LINE_GAP },
-  fullDivider: { left: SIDE },
   divider: { position: "absolute", top: 0, left: LIST_INSET, right: 0, height: StyleSheet.hairlineWidth },
   dot: { width: 10, height: 10, borderRadius: 5 },
   // The face's column, down the words as far as its band (`listRowBand`), the face in the band's middle: the words'

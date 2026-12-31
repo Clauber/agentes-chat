@@ -222,6 +222,8 @@ export interface ComposerProps {
   onFiles?: (files: File[], folder?: DroppedFolder) => void;
   /** Inside the card, above the text (e.g. "Respondendo a Ana" with the quoted line). */
   header?: ReactNode;
+  /** Inside the card, over the files: what the message quotes, a card each (in `ComposerFiles`). */
+  quotes?: ReactNode;
   /** Inside the card, above the text's row (e.g. files being uploaded, as `ComposerFile`). */
   attachments?: ReactNode;
   /** Something is attached: the message may go without text. */
@@ -261,6 +263,8 @@ export interface ComposerAddLabels {
   tip?: string;
   /** With `mentions`: the item that puts an "@" at the caret ("Mencionar um agente"). */
   mention?: string;
+  /** What only this app can put in the message, as `MenuItem`s ("Outras abas", "Apontar na página"): it leads. */
+  items?: ReactNode;
 }
 
 /**
@@ -637,6 +641,7 @@ export function Composer({
   pickerLabels,
   onFiles,
   header,
+  quotes,
   attachments,
   notice,
   canSendEmpty,
@@ -1192,7 +1197,7 @@ export function Composer({
   const canCall = Boolean(mentions && add?.mention);
   // A command starts the message: offered while the box is empty, where a "/" opens their list.
   const canCommand = Boolean(commands && commands.list.length > 0 && !value);
-  const addMenu = add && (canAttach || emoji || canCall || canCommand) && (
+  const addMenu = add && (add.items || canAttach || emoji || canCall || canCommand) && (
     <span className="ac-composer__add">
       <Menu
         side="top"
@@ -1221,6 +1226,7 @@ export function Composer({
           />
         }
       >
+        {add.items}
         {canAttach && (
           <MenuItem icon="attach" onSelect={onAttach ?? (() => fileInput.current?.click())}>
             {attachLabel}
@@ -1289,7 +1295,7 @@ export function Composer({
           data-disabled={disabled || undefined}
           data-dragging={dragging || undefined}
           data-voice={recording ? rec.phase : undefined}
-          data-esc-layer={recording || attachments ? "" : undefined}
+          data-esc-layer={recording || quotes || attachments ? "" : undefined}
           onMouseDown={(e) => {
             if ((e.target as HTMLElement).closest(COMPOSER_CONTROLS)) return;
             // Keeps the caret where it was.
@@ -1327,8 +1333,9 @@ export function Composer({
         >
           {header && <div className="ac-composer__header">{header}</div>}
           {pills && <div className="ac-composer__pills">{pills}</div>}
-          {(attachments || (voice && recording)) && (
+          {(quotes || attachments || (voice && recording)) && (
             <div className="ac-composer__attachments">
+              {quotes}
               {voice && recording && take(voice)}
               {attachments && <ComposerFiles>{attachments}</ComposerFiles>}
             </div>

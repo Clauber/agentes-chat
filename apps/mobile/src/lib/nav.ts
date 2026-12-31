@@ -47,26 +47,32 @@ export interface NativeStackRoute {
  *
  * Only keep tabs that actually appeared. A cold link has the same stack shape but no outgoing screen.
  * Mounting both fragments together there can cover the toolbar of the incoming conversation.
+ *
+ * A screen drawn opaque never turns see-through while it is up: `opaque` holds the keys of those that were. The tabs
+ * under an opaque screen are detached, and as they come back under a see-through one react-native-screens attaches
+ * every screen above them, the attached one too, which closes the app. It happened to a screen opened in place as it
+ * dropped that mark (`stillHref`, the start screen at launch), and to one left right over the tabs as the screen
+ * under it was taken out.
  */
 export function androidStackProps(
   tabsShown: boolean,
   routes: readonly NativeStackRoute[] | undefined,
   route: NativeStackRoute,
-  tone?: string,
+  opaque: Set<string>,
 ) {
   const overTabs =
     tabsShown &&
     routes?.[0]?.name === "(tabs)" &&
     route.key !== undefined &&
+    !opaque.has(route.key) &&
     route.name !== "(tabs)" &&
     route.name !== "images" &&
     !isStill(route.params) &&
     // The descriptor for a new route can be read while the router still reports the previous stack.
     (routes.length === 1 || routes[1]?.key === route.key);
-  return {
-    ...(overTabs ? { stackPresentation: "transparentModal" as const } : {}),
-    ...(tone !== undefined ? { headerConfig: { backgroundColor: tone } } : {}),
-  };
+  if (overTabs) return { stackPresentation: "transparentModal" as const };
+  if (route.key !== undefined) opaque.add(route.key);
+  return {};
 }
 
 export { contrastRatio } from "@agenteschat/ui/sky/math";
@@ -108,19 +114,23 @@ export function pushOnce<A extends unknown[]>(push: (...args: A) => void, now: (
 /**
  * Work that makes something and opens it, once per tap. `pushOnce` can't tell a double tap there: each thing made is a
  * screen of its own. Asked again while it runs, or within `AGAIN_MS` of having opened (its screen is still coming in
- * over what was tapped), it does nothing. What failed can be tried again at once.
+ * over what was tapped), it does nothing. What failed can be tried again at once. It answers as the work ends.
  */
 export function onePerTap(rest = (ms: number) => new Promise<void>((done) => setTimeout(done, ms))) {
   let going = false;
+  const free = () => {
+    going = false;
+  };
   return async (work: () => Promise<void>): Promise<void> => {
     if (going) return;
     going = true;
     try {
       await work();
-      await rest(AGAIN_MS);
-    } finally {
-      going = false;
+    } catch (failed) {
+      free();
+      throw failed;
     }
+    void rest(AGAIN_MS).then(free);
   };
 }
 

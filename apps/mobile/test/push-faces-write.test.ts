@@ -30,7 +30,7 @@ mock.module("expo-file-system", () => ({
     }
     textSync = () => files?.get(this.name) ?? "";
     delete = () => files?.delete(this.name);
-    write(what: string | Uint8Array) {
+    writeSync(what: string | Uint8Array) {
       if (!files) throw new Error("no such folder");
       if (full && this.name.endsWith(".png")) throw new Error("no space left");
       if (this.name === "index.json") kept.push(Object.keys(JSON.parse(String(what))).length);

@@ -72,8 +72,8 @@ export interface DialogProps {
   /** The × in its place but off, while a save is on its way: closing then would look like undoing it. */
   closeDisabled?: boolean;
   /**
-   * One width per kind: `sm` 440 (a confirm, a short form), `md` 600 (a form or a list, the default), `lg` 960 (an
-   * editor, a dialog with `DialogSections`), `xl` 1200 (a store of many things beside its sections, the app store),
+   * One width per kind: `sm` 440 (a confirm, a short form), `md` 600 (a form or a list, the default), `table` 680
+   * (a list in columns), `lg` 960 (an editor, a dialog with `DialogSections`), `xl` 1200 (a store of many things beside its sections, the app store),
    * `full` the window less a margin.
    */
   size?: DialogSize;
@@ -111,13 +111,31 @@ export interface DialogProps {
    */
   bare?: boolean;
   /**
+   * It stays as tall as it has been since it opened: for a list narrowed in place (a search with kinds under it), so
+   * what the person presses doesn't move from under the pointer.
+   */
+  steady?: boolean;
+  /**
    * It holds what the person wrote and hasn't saved: a press outside or Esc asks "Discard changes?" in the dialog
    * instead of closing it, and its own buttons and × close it as ever.
    */
   unsaved?: boolean;
 }
 
-export type DialogSize = "sm" | "md" | "lg" | "xl" | "full";
+export type DialogSize = "sm" | "md" | "table" | "lg" | "xl" | "full";
+
+/** Writes the tallest an element has been as its `--tallest`, for as long as it is mounted (`Dialog`'s `steady`). */
+const keepTallest = (el: HTMLElement | null) => {
+  if (!el || typeof ResizeObserver === "undefined") return;
+  let tallest = 0;
+  const seen = new ResizeObserver(() => {
+    if (el.offsetHeight <= tallest) return;
+    tallest = el.offsetHeight;
+    el.style.setProperty("--tallest", `${tallest}px`);
+  });
+  seen.observe(el);
+  return () => seen.disconnect();
+};
 
 export interface DialogShellProps {
   open: boolean;
@@ -135,6 +153,8 @@ export interface DialogShellProps {
   /** The field it starts on; without it, the dialog itself (`Dialog`'s `initialFocus`). */
   initialFocus?: RefObject<HTMLElement | null>;
   describedBy?: boolean;
+  /** `Dialog`'s `steady`. */
+  steady?: boolean;
   scrimProps?: { onDoubleClick?: () => void };
   contentProps?: Omit<HTMLAttributes<HTMLDivElement>, "className" | "style" | "onKeyDown">;
   children: ReactNode;
@@ -157,6 +177,7 @@ export function DialogShell({
   ignoreOutside,
   initialFocus,
   describedBy = true,
+  steady = false,
   scrimProps,
   contentProps,
   children,
@@ -202,6 +223,7 @@ export function DialogShell({
           )}
         </RDialog.Overlay>
         <RDialog.Content
+          ref={steady ? keepTallest : undefined}
           className={className}
           style={style}
           onEscapeKeyDown={(e) => {
@@ -309,6 +331,7 @@ export function Dialog({
   cover,
   initialFocus,
   bare = false,
+  steady = false,
   unsaved = false,
 }: DialogProps) {
   return (
@@ -319,6 +342,7 @@ export function Dialog({
         "ac-dialog",
         size !== "md" && `ac-dialog--${size}`,
         sectionTitle && "ac-dialog--sectioned",
+        steady && "ac-dialog--steady",
         className,
       )}
       scrimClassName={scrimClassName}
@@ -327,6 +351,7 @@ export function Dialog({
       onEscapeKeyDown={onEscapeKeyDown}
       ignoreOutside={ignoreOutside}
       describedBy={!!description}
+      steady={steady}
       initialFocus={initialFocus}
     >
       {cover && !bare && <div className="ac-dialog__cover">{cover}</div>}
@@ -451,6 +476,8 @@ export interface DialogSearchListProps {
   focusableList?: boolean;
   /** False hides the search field (a short list doesn't need one). */
   search?: boolean;
+  /** What narrows the list, under the search and still with it while the list scrolls (a `Segmented` of its kinds). */
+  filter?: ReactNode;
 }
 
 /** The searchable-list variant: search box on top, scrolling list, empty message. */
@@ -465,6 +492,7 @@ export function DialogSearchList({
   listLabel,
   focusableList,
   search = true,
+  filter,
 }: DialogSearchListProps) {
   return (
     <>
@@ -477,6 +505,7 @@ export function DialogSearchList({
             value={query}
             onChange={(e) => onQueryChange(e.target.value)}
           />
+          {filter}
         </div>
       )}
       {/* With a search the list keeps a floor, so a search that narrows it never shrinks the dialog under the field. */}

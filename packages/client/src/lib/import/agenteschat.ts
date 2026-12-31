@@ -1,5 +1,5 @@
 import { normalizeAppearance } from "@agenteschat/tokens/look";
-import type { ApiRule, BundleNote, BundleTodo } from "../../api/types";
+import type { ApiRule, BundleAgent, BundleNote, BundleTodo } from "../../api/types";
 import {
   cleanUrl,
   cronTrigger,
@@ -38,6 +38,8 @@ const LEFT_OUT_KINDS = new Set<string>([
   "messaging",
   "task",
   "team",
+  "owner",
+  "role",
   "secret",
   "redacted",
   "file",
@@ -68,6 +70,7 @@ Use exactly this shape:
       "handle": "<the same as key>",
       "role": "<its role or title, in one line>",
       "department": "<the name of the team or department it is in, or null>",
+      "access": "<everyone, private, or a list of people's emails, as the rules say, or null>",
       "instructions": "<its full standing instructions or system prompt, word for word>",
       "model": "<the model it runs on, or null>",
       "appearance": {},
@@ -97,7 +100,8 @@ Use exactly this shape:
 Rules:
 - "agents" has one entry for every agent I have, and the same goes for every skill, scheduled task and group chat. An export with only you in it is wrong when I have other agents. If you are a single assistant, you are one agent.
 - If you really can't read another agent's instructions from here, still list it with its name and role and "instructions": "". I will paste this request in that agent's own chat to fill it in.
-- Use each agent's name, in lowercase with hyphens, as its "key", so the same agent gets the same key every time I export.
+- Use each agent's name, in lowercase with hyphens, as its "key", so the same agent gets the same key every time I export. When two agents have the same name, add each one's department to its key.
+- "access" is who can use the agent today: "everyone" when my whole team can, "private" when only I can, else a list with the email of each person who can and nothing else, such as ["ana@example.com", "bia@example.com"]: only the addresses, no names, notes or exceptions. Write null when your product doesn't tell you. Never guess it.
 - Copy instructions, skills and routine prompts exactly. Do not summarize or shorten them.
 - A skill's "markdown" is its whole SKILL.md: the frontmatter with a lowercase, hyphenated name and a description, then the body.
 - A task that runs once uses "trigger": { "at": "<ISO 8601 date and time with its offset>" }. A task that starts on an event (an email, a message, a webhook) goes in "leftOut" with kind "routine".
@@ -128,25 +132,21 @@ export function parse(files: ImportFile[], d: Draft) {
     const key = d.skill(str(s.markdown), str(s.key));
     if (key) skills.set(str(s.key), key);
   }
-  // A reply's keys are guesses too. An agent goes by its name, which stays when the model picks another key; a
-  // routine by its agent and name and a note by what it says, so two exports never collide.
-  const keys = new Map<string, string>();
-  const taken = new Set<string>();
-  for (const a of list(b.agents).map(obj)) {
-    const given = str(a.key);
-    const named = slug(str(a.name)) || slug(str(a.handle)) || given;
-    const key = !reply ? given : taken.has(named) ? `${named}-${slug(given) || taken.size}` : named;
-    taken.add(key);
-    for (const ref of [given, str(a.handle).replace(/^@/, ""), str(a.name)]) {
-      if (ref && !keys.has(ref.toLowerCase())) keys.set(ref.toLowerCase(), key);
-    }
-    d.agent({
+  // A reply's keys are guesses too. An agent goes by its name (`replyKeys`), which stays when the model picks another
+  // key; a routine by its agent and name and a note by what it says, so two exports never collide.
+  const said = list(b.agents).map(obj);
+  const keys = reply ? replyKeys(said) : said.map((a) => str(a.key));
+  const refs = refsOf(said, keys);
+  for (const [i, a] of said.entries()) {
+    const key = keys[i] ?? "";
+    const added = d.agent({
       key,
       ...(!reply && a.builtin === "right_hand" ? { builtin: "right_hand" as const } : {}),
       name: str(a.name),
-      handle: str(a.handle),
+      handle: str(a.handle) || (key.split("/")[0] ?? ""),
       role: str(a.role),
       department: str(a.department),
+      access: accessOf(a.access),
       instructions: str(a.instructions),
       model: str(a.model) || undefined,
       appearance: normalizeAppearance(a.appearance),
@@ -155,12 +155,16 @@ export function parse(files: ImportFile[], d: Draft) {
         return key ? [key] : [];
       }),
     });
+    if (!added) d.left("other", str(a.name));
   }
   // What names an agent may use its key, its handle or its name; with a single agent, any name means it.
   const agentOf = (ref: unknown) => {
     const wanted = str(ref).replace(/^@/, "");
     const only = d.agents.length === 1 ? d.agents[0]?.key : undefined;
-    return keys.get(wanted.toLowerCase()) ?? (reply ? only : undefined) ?? wanted;
+    const meant = refs.get(wanted.toLowerCase());
+    // Two agents answer to it: never a third whose key is that word.
+    if (meant === "" && keys.includes(wanted)) return "";
+    return meant || (reply && only) || wanted;
   };
   for (const c of list(b.channels).map(obj)) {
     d.channel({
@@ -201,8 +205,80 @@ export function parse(files: ImportFile[], d: Draft) {
     d.need(kind, str(t.label), list(t.agents).map(agentOf), cleanUrl(str(t.url)) || undefined);
   }
   for (const l of list(b.leftOut).map(obj)) {
-    d.left(LEFT_OUT_KINDS.has(str(l.kind)) ? (str(l.kind) as LeftOutKind) : "other", str(l.label));
+    const kind = LEFT_OUT_KINDS.has(str(l.kind)) ? (str(l.kind) as LeftOutKind) : "other";
+    d.left(kind, str(l.label), str(l.agent) ? agentOf(l.agent) : undefined);
   }
+}
+
+/**
+ * A reply's agents by name. Agents of one name are told apart by their department, then by what they were told to do,
+ * never by their order or the app's keys: those change from one export to the next, and would put one agent's
+ * instructions in another that other people use.
+ */
+function replyKeys(agents: Record<string, unknown>[]): string[] {
+  const short = (text: string) => sha256(text).slice(0, 16);
+  let keys = agents.map((a) => slug(str(a.name)) || slug(str(a.handle)) || str(a.key));
+  const split = (by: (i: number) => string | number) => {
+    const twins = new Set(keys.filter((k, i) => keys.indexOf(k) !== i));
+    keys = keys.map((k, i) => (twins.has(k) ? `${k}/${by(i)}` : k));
+  };
+  split((i) => short(str(agents[i]?.department).toLowerCase()));
+  split((i) => short(str(agents[i]?.instructions)));
+  split((i) => i + 1);
+  return keys;
+}
+
+/** The agent each key, handle or name means, in that order; "" when it is two agents', so neither gets what is the other's. */
+function refsOf(agents: Record<string, unknown>[], keys: string[]): Map<string, string> {
+  const refs = new Map<string, string>();
+  for (const field of ["key", "handle", "name"]) {
+    const level = new Map<string, string>();
+    for (const [i, a] of agents.entries()) {
+      const ref = str(a[field]).replace(/^@/, "").toLowerCase();
+      if (ref) level.set(ref, level.has(ref) ? "" : (keys[i] ?? ""));
+    }
+    for (const [ref, key] of level) if (!refs.has(ref)) refs.set(ref, key);
+  }
+  return refs;
+}
+
+const ADDRESS = /^[^\s<>,;"@]+@[^\s<>,;"@]+$/;
+
+/** The addresses of a text that holds nothing else, `<…>` around one aside; null when anything else is said. */
+function addressesIn(text: string): string[] | null {
+  const parts = text
+    .split(/[\s,;]+/)
+    .filter(Boolean)
+    .map((part) => part.replace(/^<(.*)>$/, "$1"));
+  return parts.length > 0 && parts.every((part) => ADDRESS.test(part)) ? parts : null;
+}
+
+/**
+ * Who could use an agent there: the word asked for, or people as addresses alone, in a text or a list (as text or
+ * `{ email }`). Nothing said is unknown; anything else said is `private`: words around an address may be shutting that
+ * person out, and an agent here from before must not take them for silence.
+ */
+function accessOf(said: unknown): BundleAgent["access"] {
+  if (said === undefined || said === null || (typeof said === "string" && !said.trim())) return undefined;
+  if (said === "everyone") return said;
+  if (!Array.isArray(said)) return addressesIn(str(said)) ?? "private";
+  const people: string[] = [];
+  const words: string[] = [];
+  for (const p of said) {
+    const fields = obj(p);
+    const alone = Object.keys(fields).every((field) => field === "email");
+    const text = str(p) || Object.values(fields).map(str).filter(Boolean).join(" ");
+    const found = addressesIn(text);
+    if (found && alone) people.push(...found);
+    // Whole when its words are an address too: `{ except: … }` must find nobody.
+    else if (text) words.push(found ? JSON.stringify(p) : text);
+    // Something said in a shape we don't read (`{ except: [ … ] }`): words too, not a blank.
+    else if (p && typeof p === "object" && Object.keys(p).length > 0) words.push(JSON.stringify(p));
+  }
+  // One entry with anything else may be about the others ("everyone except", then an address): nobody of the list gets
+  // in. What it says is kept, which finds nobody here, so the preview shows it.
+  if (words.length > 0) return words;
+  return people.length > 0 ? people : "private";
 }
 
 /** Only the three shapes we take; the server checks the rest (a rule is our `ApiRule`). */

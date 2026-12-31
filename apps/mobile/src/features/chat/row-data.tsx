@@ -1,4 +1,11 @@
-import { type OrgRole, type OrgSummary, type RunConsultation, useConsultations, useRoles } from "@agenteschat/client";
+import {
+  type OrgRole,
+  type OrgSummary,
+  type RunConsultation,
+  useConsultations,
+  useFoldedPeople,
+  useRoles,
+} from "@agenteschat/client";
 import { groupsByRun } from "@agenteschat/client/lib/consult-group";
 import {
   createContext,
@@ -108,6 +115,8 @@ function consultsStore(first: RowConsults): ConsultsStore {
 }
 
 const RowConsultsStoreContext = createContext<ConsultsStore | null>(null);
+/** The people whose messages this conversation shows as one line (`useFoldedPeople`): changes only as I block. */
+const RowFoldedContext = createContext<ReadonlySet<string>>(new Set());
 
 export function consultsOf(channelId: string, list: RunConsultation[] | undefined, loaded: boolean): RowConsults {
   const byId = new Map<string, RunConsultation>();
@@ -184,7 +193,9 @@ function WorkspaceReads({
 
 /** A conversation's part: the questions its agents asked, read once for its rows. */
 export function ConversationRowData({ channelId, children }: { channelId: string; children: ReactNode }) {
-  const list = useConsultations(useOrgId(), channelId, Boolean(channelId));
+  const orgId = useOrgId();
+  const folded = useFoldedPeople(orgId, channelId);
+  const list = useConsultations(orgId, channelId, Boolean(channelId));
   const consults = useMemo(
     () => consultsOf(channelId, list.data, list.isSuccess),
     [channelId, list.data, list.isSuccess],
@@ -194,11 +205,21 @@ export function ConversationRowData({ channelId, children }: { channelId: string
   store.put(consults);
   // biome-ignore lint/correctness/useExhaustiveDependencies: told again each time the questions are new.
   useLayoutEffect(() => store.tell(), [store, consults]);
-  return <RowConsultsStoreContext.Provider value={store}>{children}</RowConsultsStoreContext.Provider>;
+  return (
+    <RowFoldedContext.Provider value={folded}>
+      <RowConsultsStoreContext.Provider value={store}>{children}</RowConsultsStoreContext.Provider>
+    </RowFoldedContext.Provider>
+  );
 }
 
 /** The organization's agents and people (`useDirectory`). */
 export const useRowDirectory = (): Directory => useContext(RowDirectoryContext);
+
+/** Whether what `author` wrote shows here as one line: a person I blocked, outside our direct conversation (ADR 0347). */
+export function useRowFolds(author: { type: string; id: string | null } | undefined): boolean {
+  const folded = useContext(RowFoldedContext);
+  return author?.type === "person" && author.id !== null && folded.has(author.id);
+}
 
 /** The signed-in person's id (`useMeId`). */
 export const useRowMeId = (): string | null => useContext(RowPeopleContext).meId;

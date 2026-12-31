@@ -1,7 +1,7 @@
 /**
  * happy-dom has no layout: each message in a conversation's list (`.channel__messages`) stands 40 px under the one
- * before it, the list scrolled by its scrollTop; a short thread's under its panel's spacer. With a `listHeight`, the
- * list's own box spans that much from the top. Returns the way back.
+ * before it, the list scrolled by its scrollTop and its rows moved by the shift it holds (`listMover`); a short thread's
+ * under its panel's spacer. With a `listHeight`, the list's own box spans that much from the top. Returns the way back.
  */
 export function layOutRows(listHeight?: number) {
   const proto = HTMLElement.prototype as { getBoundingClientRect(): DOMRect };
@@ -12,7 +12,8 @@ export function layOutRows(listHeight?: number) {
     const list = this.closest<HTMLElement>(".channel__messages");
     if (!list || !this.classList.contains("ac-msg")) return own.call(this);
     const spacer = list.closest(".thread-panel") ? 300 : 0;
-    const top = spacer + [...list.querySelectorAll(".ac-msg")].indexOf(this) * 40 - list.scrollTop;
+    const held = Number.parseFloat(list.style.getPropertyValue("--anchor-held")) || 0;
+    const top = spacer + [...list.querySelectorAll(".ac-msg")].indexOf(this) * 40 - list.scrollTop + held;
     return { top, bottom: top + 40, height: 40, left: 0, right: 800, width: 800 } as DOMRect;
   };
   return () => {

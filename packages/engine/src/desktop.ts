@@ -790,7 +790,7 @@ export function createDesktopControl(deps: DesktopControlDeps) {
             ? { id: seat.id, handle: h.handle, name: seatName(h.name, { userId: SHARED_SEAT, person: null }) }
             : { id: h.agentId, handle: h.handle, name: h.name };
           await deps.hub
-            .call(h.machineId, { op: "desktop.session.start", agent }, { timeoutMs: 30_000 })
+            .call(h.machineId, { op: "desktop.session.start", agent }, { timeoutMs: 30_000, notUse: true })
             .catch(() => {});
         }),
       );
@@ -849,7 +849,7 @@ export async function stopAgentHold(
   const { db } = deps;
   if (!(await mayStopHolds(db, userId, orgId, agentId))) {
     throw new ForbiddenError(
-      "Only people who may use this agent's computer, and admins, can stop what it keeps running",
+      "Only people who may use this agent's computer, and admins, can stop what the agent keeps running",
     );
   }
   const row = await liveHold(deps, orgId, agentId, holdId);

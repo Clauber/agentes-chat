@@ -23,6 +23,7 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@agenteschat/tokens": "workspace:*",
     "fractional-indexing": "4.0.0",
     "lib0": "0.2.120",
     "y-protocols": "1.0.7",

@@ -1,5 +1,5 @@
 import { type InvitationPreview, useAuthConfig } from "@agenteschat/client";
-import { deviceFailure, networkThrow } from "@agenteschat/client/lib/errors";
+import { deviceFailure, networkThrow, TWO_STEP_NEEDED } from "@agenteschat/client/lib/errors";
 import { INVITATION_MAIL_PARAM } from "@agenteschat/client/lib/guards";
 import { humanCheckHeaders, withHumanCheck } from "@agenteschat/client/lib/human-check";
 import { isPersonal, modeKey } from "@agenteschat/client/lib/workspace-mode";
@@ -25,6 +25,7 @@ import { forgetInvite } from "./invite";
 import { endInviteFlow, setInviteFlow, updateEmailInvite, useInviteFlow } from "./invite-flow";
 import { CloseIfFirst, ErrorLine, InviteCrew, InviteTerms, LockedEmail, OrgLine, useAgentsLine } from "./invite-parts";
 import { EMAIL_ACTIONS, emailStart } from "./invite-steps";
+import { SecondStep } from "./SecondStep";
 import { LAST_EMAIL, NameHint, Quiet } from "./sign-in-parts";
 
 /**
@@ -62,6 +63,8 @@ export function EmailSteps({
   const [error, setError] = useState<string | null>(null);
   const [wrong, setWrong] = useState(false);
   const [pending, setPending] = useState(false);
+  // The password was right and the account asks for its second step (ADR 0352).
+  const [second, setSecond] = useState(false);
   const [secret, setSecret] = useState(false);
   const [wink, setWink] = useState(false);
   const running = useRef(false);
@@ -145,6 +148,7 @@ export function EmailSteps({
           }),
         ),
       );
+      if (refused?.code === TWO_STEP_NEEDED) return setSecond(true);
       if (refused) {
         haptics.warning();
         if (refused.status === 401) {
@@ -155,11 +159,14 @@ export function EmailSteps({
         return;
       }
       haptics.success();
-      rememberSignIn("email");
-      void writeValue(LAST_EMAIL, invited);
-      await session.refresh().catch(() => {});
-      await join();
+      await signedIn();
     });
+  const signedIn = async () => {
+    rememberSignIn("email");
+    void writeValue(LAST_EMAIL, invited);
+    await session.refresh().catch(() => {});
+    await join();
+  };
 
   // A provider's session, or one made on the new password's screen over this one: joining is this screen's, once it
   // is on top again, so the workspace opens in its place.
@@ -301,6 +308,16 @@ export function EmailSteps({
       break;
   }
 
+  if (second)
+    return (
+      <SecondStep
+        onDone={() => void run(signedIn)}
+        onStartOver={() => {
+          setSecond(false);
+          setPassword("");
+        }}
+      />
+    );
   return (
     <AuthScaffold
       title={title}

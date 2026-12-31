@@ -7,12 +7,13 @@ import {
   cardState,
   cardStateText,
   cardWaits,
+  idleDays,
   isOpen,
   taskAgentId,
 } from "@agenteschat/client/lib/issues";
 import { stepPhrase } from "@agenteschat/client/lib/work";
 import { bodyTones } from "@agenteschat/ui/agent/engine";
-import { memo, type ReactNode, useCallback } from "react";
+import { memo, useCallback } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
@@ -27,7 +28,6 @@ import {
   Text,
   type TextProps,
   TOOL_H,
-  TOUCH,
   textLineOf,
   useFontScale,
   useReducedMotion,
@@ -84,7 +84,7 @@ export function ColumnHeader({ label, count, onNew }: { label: string; count: nu
 }
 
 /** A task's title, whole, with its `code` as the inline code pill and its **bold** (the web card's); no links. */
-export function TaskTitle({ title, ...text }: { title: string } & Omit<TextProps, "children">) {
+function TaskTitle({ title, ...text }: { title: string } & Omit<TextProps, "children">) {
   return (
     <Text {...text}>
       <CodeWords text={title} />
@@ -131,20 +131,17 @@ const FACES_MAX = 3;
  * Several: their faces overlapping, three at most and then "+N", read out as their names; only the agent whose run it
  * is moves.
  */
-export function AssigneeFace({
+function AssigneeFace({
   issue,
   size,
   live,
-  ring,
   running,
 }: {
   issue: Pick<Issue, "assignees" | "work">;
   size: number;
   live: boolean;
-  /** The surface the faces stand on, which rings each of several (default a card's). */
-  ring?: string;
-  /** At work by the card's state (its conversation's work counts too, `cardState`); else by its run's. */
-  running?: boolean;
+  /** At work by the card's state: its conversation's work counts too (`cardState`). */
+  running: boolean;
 }) {
   const { t } = useTranslation();
   const c = useColors();
@@ -158,9 +155,7 @@ export function AssigneeFace({
     <Face
       who={who}
       size={who.type === "agent" ? side : side - 4}
-      mode={
-        working(who) && (running ?? state === "running") ? "run" : working(who) && state === "stalled" ? "rest" : "idle"
-      }
+      mode={working(who) && running ? "run" : working(who) && state === "stalled" ? "rest" : "idle"}
       live={live}
     />
   );
@@ -178,7 +173,7 @@ export function AssigneeFace({
       {issue.assignees.slice(0, FACES_MAX).map((who, k) => (
         <View
           key={`${who.type}:${who.id}`}
-          style={[styles.facesTile, { backgroundColor: ring ?? c.raised }, k > 0 && styles.facesOverlap]}
+          style={[styles.facesTile, { backgroundColor: c.raised }, k > 0 && styles.facesOverlap]}
         >
           {face(who, size - 4)}
         </View>
@@ -192,13 +187,7 @@ export function AssigneeFace({
   );
 }
 
-/** The task's GitHub link as a chip: `repo#12`, with GitHub's mark. */
-export function GithubChip({ url }: { url: string }) {
-  const c = useColors();
-  return <Chip label={githubLinkLabel(url)} leading={<SocialMark provider="github" color={c.muted} size={12} />} />;
-}
-
-/** A state's mark: what calls on a person, or stopped, in the attention color; none at work (the face says it). */
+/** A state's mark: what calls on a person, or stopped; none at work (the face says it). */
 const CARD_STATE_ICON: Record<Exclude<CardState["kind"], "running">, IconName> = {
   approval: "shield",
   question: "help",
@@ -207,37 +196,38 @@ const CARD_STATE_ICON: Record<Exclude<CardState["kind"], "running">, IconName> =
 };
 
 /** The one state of a task in words, as the web's card says it: "Pergunta algo", "Parado há 2 dias". */
-export function useCardState(i: Issue) {
+function useCardState(i: Issue) {
   const { t } = useTranslation();
   const state = cardState(i, Boolean(i.conversation?.working));
-  return { state, words: state ? cardStateText(t, state) : null };
+  const days = idleDays(i);
+  const idle = days === null ? null : t("issues.idle.chip", { count: days });
+  return { state, words: state ? cardStateText(t, state) : idle };
 }
 
 /**
- * A state's mark and words, beside who has it on a card, after the name in a row. At work, the words alone: the face of
- * who has it wears its aura (`AssigneeFace`'s `running`, ADR 0084 §26). Stopped, in the quiet words: nobody works on
- * it and nothing is asked of the person, as the web's card says it.
+ * A state's mark and words, beside who has it on a card. At work, the words alone and quiet: the face of who has it
+ * wears its aura (`AssigneeFace`'s `running`, ADR 0084 §26). Stopped, quiet too: nobody works on it and nothing is
+ * asked of the person, as the web's card says it. No state: nobody touched it for a month.
  */
-export function StateWords({ state, words }: { state: CardState; words: string }) {
+function StateWords({ state, words }: { state: CardState | null; words: string }) {
   const c = useColors();
-  const rest = state.kind === "stalled";
+  const calls = state !== null && state.kind !== "stalled" && state.kind !== "running";
   return (
     <View style={[styles.inline, styles.state]}>
-      {state.kind === "running" ? null : (
+      {state?.kind === "running" ? null : (
         <Icon
-          name={state.kind === "blocked" && state.blocked.reason === "failed" ? "info" : CARD_STATE_ICON[state.kind]}
+          name={
+            !state
+              ? "clock"
+              : state.kind === "blocked" && state.blocked.reason === "failed"
+                ? "info"
+                : CARD_STATE_ICON[state.kind]
+          }
           size={14}
-          color={rest ? c.muted : c.warn}
+          color={calls ? c.ink : c.muted}
         />
       )}
-      <Text
-        variant="small"
-        style={[
-          !rest && styles.bold,
-          styles.shrink,
-          { color: state.kind === "running" ? c.agent : rest ? c.muted : c.ink },
-        ]}
-      >
+      <Text variant="small" tone={calls ? "ink" : "muted"} style={[calls && styles.bold, styles.shrink]}>
         {words}
       </Text>
     </View>
@@ -245,9 +235,9 @@ export function StateWords({ state, words }: { state: CardState; words: string }
 }
 
 /**
- * A card's one row of facts, wrapping between facts: the number, the project, the label, the priority, the date in words (in the
- * attention color today, tomorrow and once late), the criteria, GitHub, the conversation's count with my mentions. Only
- * what `cardKeeps` says is news, and one label, as the web's board card.
+ * A card's one row of facts, wrapping between facts: the number, the project, the label, the priority, the date in
+ * words (in ink today and tomorrow, in red once it passed), the criteria, GitHub, the conversation's count with my
+ * mentions. Only what `cardKeeps` says is news, and one label, as the web's board card.
  */
 function CardFacts({
   issue: i,
@@ -286,7 +276,7 @@ function CardFacts({
       ) : null}
       {i.priority !== "normal" && keeps.priority ? (
         <View style={styles.inline}>
-          <Icon name="flag" size={12} color={i.priority === "high" ? c.warn : c.faint} />
+          <Icon name="flag" size={12} color={i.priority === "high" ? c.ink2 : c.faint} />
           <Text variant="caption" tone="muted">
             {t(`issues.priority.${i.priority}`)}
           </Text>
@@ -294,8 +284,12 @@ function CardFacts({
       ) : null}
       {due ? (
         <View style={styles.inline}>
-          <Icon name="clock" size={12} color={due.tone ? c.warn : c.faint} />
-          <Text variant="caption" style={due.tone ? [styles.bold, { color: c.warn }] : { color: c.muted }}>
+          <Icon name="clock" size={12} color={due.tone === "late" ? c.danger : due.tone ? c.ink2 : c.faint} />
+          <Text
+            variant="caption"
+            tone={due.tone === "late" ? "danger" : due.tone ? "ink2" : "muted"}
+            style={due.tone ? styles.bold : null}
+          >
             {t("mobile.issues.until", { date: due.text })}
           </Text>
         </View>
@@ -407,7 +401,7 @@ export const BoardCard = memo(function BoardCard({
           {i.backgroundWork.result.text}
         </Text>
       ) : null}
-      {who || state ? (
+      {who || words ? (
         <View style={styles.who}>
           {who && others.length > 0 ? (
             // Several have it: their faces say who, as the web's card does.
@@ -422,7 +416,7 @@ export const BoardCard = memo(function BoardCard({
               </Text>
             </View>
           ) : null}
-          {state && words ? <StateWords state={state} words={words} /> : null}
+          {words ? <StateWords state={state} words={words} /> : null}
         </View>
       ) : null}
     </PressScale>
@@ -450,70 +444,18 @@ export function ProjectDot({ color }: { color?: string | null | undefined }) {
   );
 }
 
-/**
- * A task's project on its card (among the facts, `caption`) and its row (in the row's second line, `small`): the dot
- * and the name, which wraps whole inside the line.
- */
-export function ProjectName({
-  project,
-  variant = "caption",
-}: {
-  project: IssueProjectRef;
-  variant?: "caption" | "small";
-}) {
-  const mark = mediaRowAxis(12, textLineOf(variant, useFontScale())).face;
+/** A task's project among its card's facts: the dot and the name, which wraps whole inside the line. */
+function ProjectName({ project }: { project: IssueProjectRef }) {
+  const mark = mediaRowAxis(12, textLineOf("caption", useFontScale())).face;
   return (
     <View style={[styles.inline, styles.wraps]}>
       <View style={{ marginTop: mark }}>
         <ProjectDot color={project.color} />
       </View>
-      <Text variant={variant} tone="muted" style={styles.shrink}>
+      <Text variant="caption" tone="muted" style={styles.shrink}>
         {project.name}
       </Text>
     </View>
-  );
-}
-
-/** The strip's value line at the default text size: one line makes the 32 control. */
-const PROP_LINE = textLineOf("subhead", 1).height;
-
-/**
- * A field on a strip: 32 high in the field look, its icon or face and its value; a press opens its picker, the field
- * giving under the finger as the app's controls do (`PressScale`). A value wider than the screen wraps inside it, never
- * cut, its icon or face on the first line.
- */
-export function PropChip({
-  label,
-  value,
-  icon,
-  leading,
-  onPress,
-}: {
-  label: string;
-  value: string;
-  icon?: IconName;
-  leading?: ReactNode;
-  onPress: () => void;
-}) {
-  const c = useColors();
-  const line = textLineOf("subhead", useFontScale()).height;
-  return (
-    <PressScale
-      fill={false}
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={`${label}: ${value}`}
-      hitSlop={{ top: (TOUCH - TOOL_H) / 2, bottom: (TOUCH - TOOL_H) / 2 }}
-      style={styles.propBox}
-      contentStyle={[styles.prop, { backgroundColor: c.sunken, borderColor: c.line2 }]}
-    >
-      <View style={{ height: line, justifyContent: "center" }}>
-        {leading ?? (icon ? <Icon name={icon} size={16} color={c.muted} /> : null)}
-      </View>
-      <Text variant="subhead" style={styles.propText}>
-        {value}
-      </Text>
-    </PressScale>
   );
 }
 
@@ -521,21 +463,6 @@ const styles = StyleSheet.create({
   // An icon's 12 box with the 8 dot in its middle, so the dot sits where a fact's mark does.
   dotBox: { width: 12, height: 12, alignItems: "center", justifyContent: "center" },
   dot: { width: 8, height: 8, borderRadius: 4 },
-  prop: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: 6,
-    minHeight: TOOL_H,
-    maxWidth: "100%",
-    paddingLeft: 10,
-    paddingRight: 12,
-    paddingVertical: (TOOL_H - PROP_LINE) / 2,
-    borderRadius: 10,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  propText: { fontWeight: "600", flexShrink: 1 },
-  // The field's width at most the line it sits on: a long value wraps inside it.
-  propBox: { maxWidth: "100%" },
   card: { borderRadius: 20, overflow: "hidden" },
   cardIn: { paddingHorizontal: 12, paddingVertical: 12, gap: 8 },
   inline: { flexDirection: "row", alignItems: "center", gap: 4 },

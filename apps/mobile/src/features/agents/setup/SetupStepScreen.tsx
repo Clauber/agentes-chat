@@ -5,6 +5,7 @@ import {
   useAgentBrain,
   useAgentDetail,
   useApi,
+  useApprovalRules,
   useCatalog,
   useConfirmSetup,
   useConnections,
@@ -25,9 +26,11 @@ import {
 } from "@agenteschat/client/lib/access-levels";
 import { channelsAfter, sameAudience } from "@agenteschat/client/lib/agent-edit";
 import { hasAgentOwner } from "@agenteschat/client/lib/agent-owner";
+import { amountProblem, amountText } from "@agenteschat/client/lib/amounts";
 import { audienceOf, audiencePatch, managesAgent } from "@agenteschat/client/lib/audience";
 import { firstName } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
+import { readBudget } from "@agenteschat/client/lib/new-agent";
 import { addsAgentsTo } from "@agenteschat/client/lib/permissions";
 import { rolePicksInSight } from "@agenteschat/client/lib/personal-view";
 import { planOf } from "@agenteschat/client/lib/plans";
@@ -54,23 +57,34 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
-import { EmptyState, GroupedFooter, GroupedHeader, GroupedList, GroupedRow, type IconName, RoleMark } from "@/ui";
-import { ROW_TILE } from "@/ui/IconTile";
+import {
+  EmptyState,
+  GROUPED_ROW,
+  GroupedFooter,
+  GroupedHeader,
+  GroupedList,
+  GroupedRow,
+  type IconName,
+  RoleMark,
+  RowBones,
+} from "@/ui";
 import { router } from "@/ui/navigation";
 import { openAgentAi } from "../../ai/AgentAiScreen";
 import { PlanReplies } from "../../ai/parts";
 import { useWidenAsk } from "../../chat/ReachLines";
 import { ConnectorIcon } from "../../connectors/ConnectorIcon";
 import { openTemplatesAfterAbout } from "../../right-hand/FirstRun";
-import { RowBones } from "../../roles/parts";
 import { useFailed } from "../../routines/hooks";
 import { resourceName, useConnectedById, useSetLevels } from "../../settings/hooks";
 import { Gap, SettingsPage, useUnsavedGuard } from "../../settings/parts";
+import { Face } from "../../shared/Face";
+import { LoadFailed } from "../../shared/FirstUse";
 import { useDirectory, useMeId, useOwnsAgent } from "../../shared/hooks";
 import { ownerRoleOf } from "../../shared/owner";
 import { pickOne } from "../../shared/PickerSheet";
 import { goBack, successHaptic, tapHaptic } from "../../shared/parts";
 import { TextArea } from "../../shared/TextArea";
+import { AgentMissing } from "../AgentMissing";
 import { BudgetField } from "../BudgetSection";
 import { useAgentChannels } from "./useAgentChannels";
 
@@ -90,14 +104,21 @@ export const openSetupStep = (agentId: string, step: SetupStep, text?: string | 
     params: { id: agentId, step, ...(text ? { text: text.slice(0, 500) } : {}) },
   });
 
+/** Opens who talks to an agent, at one of its choices. */
+export const openAudience = (agentId: string, mode?: AudienceMode) =>
+  router.push({ pathname: "/agent-step/[id]", params: { id: agentId, step: "who", ...(mode ? { mode } : {}) } });
+
 export function SetupStepScreen({
   agentId,
   step,
   text,
+  mode,
 }: {
   agentId: string;
   step: string | undefined;
   text?: string | undefined;
+  /** Who talks to it opens at this choice, instead of the one it has. */
+  mode?: string | undefined;
 }) {
   const { t } = useTranslation();
   const { org } = useOrg();
@@ -112,7 +133,7 @@ export function SetupStepScreen({
   if (!agent || (!agent.setup && known !== "who") || !known || (firstRun ? !firstRunScreen : known === "about")) {
     return (
       <SettingsPage title={t("agentSetup.title")}>
-        <EmptyState icon="agent" title={t("mobile.agentEdit.missing")} />
+        {agent ? <EmptyState icon="agent" title={t("mobile.agentEdit.missing")} /> : <AgentMissing />}
       </SettingsPage>
     );
   }
@@ -124,7 +145,7 @@ export function SetupStepScreen({
     case "where":
       return <WhereStep agent={agent} />;
     case "who":
-      return <WhoStep agent={agent} />;
+      return <WhoStep agent={agent} mode={MODES.find((m) => m === mode)} />;
     default:
       return <HowStep agent={agent} />;
   }
@@ -164,11 +185,12 @@ function AboutYouStep({ typed }: { typed: string | null }) {
   return (
     <SettingsPage
       title={t("agentSetup.firstRun.about.titlePersonal")}
+      subtitle={t("agentSetup.firstRun.about.descPersonal")}
       // Saving: the bar's spinner where Save was, the page locked under it.
       busy={save.isPending}
       action={{
         label: t("common.save"),
-        disabled: !text || !settings.isSuccess,
+        disabled: !text || !settings.data,
         onPress: () =>
           save.mutate(
             { context: text },
@@ -184,42 +206,53 @@ function AboutYouStep({ typed }: { typed: string | null }) {
           ),
       }}
     >
-      <GroupedFooter>{t("agentSetup.firstRun.about.descPersonal")}</GroupedFooter>
-      <GroupedList>
-        {LIFE_AREAS.map((area) => (
-          <GroupedRow
-            key={area}
-            label={t(`teamPlan.lifeArea.${area}`)}
-            checked={picked.has(area)}
-            many
-            onPress={() => toggle(area)}
-          />
-        ))}
-      </GroupedList>
-      <GroupedHeader
-        {...(other
-          ? {}
-          : {
-              hint: {
-                name: t("common.about", { label: t("agentSetup.firstRun.about.linePersonal") }),
-                text: t("agentSetup.firstRun.about.optionalPersonal"),
-              },
-            })}
-      >
-        {t("agentSetup.firstRun.about.linePersonal")}
-      </GroupedHeader>
-      {/* The list draws the field's surface, as Edit agent's fields. */}
-      <GroupedList>
-        <TextArea
-          value={shown}
-          onChangeText={setLine}
-          accessibilityLabel={t("agentSetup.firstRun.about.linePersonal")}
-          minHeight={88}
-          scrollEnabled={false}
-          editable={!save.isPending}
-          style={styles.bare}
-        />
-      </GroupedList>
+      <Gap />
+      {/* Nothing to pick or write before what is saved is here: it would go over it unseen. */}
+      {!settings.data ? (
+        settings.isError ? (
+          <LoadFailed error={settings.error} onRetry={() => void settings.refetch()} />
+        ) : (
+          <Bones />
+        )
+      ) : (
+        <>
+          <GroupedList>
+            {LIFE_AREAS.map((area) => (
+              <GroupedRow
+                key={area}
+                label={t(`teamPlan.lifeArea.${area}`)}
+                checked={picked.has(area)}
+                many
+                onPress={() => toggle(area)}
+              />
+            ))}
+          </GroupedList>
+          <GroupedHeader
+            {...(other
+              ? {}
+              : {
+                  hint: {
+                    name: t("common.about", { label: t("agentSetup.firstRun.about.linePersonal") }),
+                    text: t("agentSetup.firstRun.about.optionalPersonal"),
+                  },
+                })}
+          >
+            {t("agentSetup.firstRun.about.linePersonal")}
+          </GroupedHeader>
+          {/* The list draws the field's surface, as Edit agent's fields. */}
+          <GroupedList>
+            <TextArea
+              value={shown}
+              onChangeText={setLine}
+              accessibilityLabel={t("agentSetup.firstRun.about.linePersonal")}
+              minHeight={88}
+              scrollEnabled={false}
+              editable={!save.isPending}
+              style={styles.bare}
+            />
+          </GroupedList>
+        </>
+      )}
     </SettingsPage>
   );
 }
@@ -234,6 +267,7 @@ function FirstRunAppsStep() {
   const dir = useDirectory();
   const catalog = useCatalog();
   const connections = useConnections(orgId);
+  const failed = [catalog, connections].filter((q) => q.isError && !q.data);
   const connected = new Set((connections.data ?? []).filter((x) => !x.revokedAt).map((x) => x.connector));
   const list = firstRunAppList(
     catalog.data?.connectors ?? [],
@@ -243,13 +277,22 @@ function FirstRunAppsStep() {
   return (
     <SettingsPage title={t(modeKey(org, "agentSetup.firstRun.apps.title"))}>
       <Gap />
-      {catalog.isPending || connections.isPending ? <Bones /> : null}
+      {failed.length > 0 ? (
+        <LoadFailed
+          error={failed[0]?.error}
+          onRetry={() => {
+            for (const q of failed) void q.refetch();
+          }}
+        />
+      ) : catalog.isPending || connections.isPending ? (
+        <Bones />
+      ) : null}
       {list.length > 0 ? (
         <GroupedList>
           {list.map(({ def, suggested }) => (
             <GroupedRow
               key={def.id}
-              leading={<ConnectorIcon def={def} label={connectorName(t, def)} size={ROW_TILE} />}
+              logo={<ConnectorIcon def={def} label={connectorName(t, def)} size="row" />}
               label={connectorName(t, def)}
               {...(suggested ? { sub: t("agentSetup.suggested") } : {})}
               value={t("agentSetup.firstRun.apps.connect")}
@@ -292,7 +335,7 @@ function useStepSave(agent: Agent, step: SetupStep, typed = false) {
     try {
       // `false`: the person said no to a question on the way (a wider audience); nothing is confirmed.
       if ((await save()) === false) return;
-      await confirm.mutateAsync(step);
+      if (agent.setup) await confirm.mutateAsync(step);
       successHaptic();
       leave();
       goBack();
@@ -316,6 +359,7 @@ function AppsStep({ agent }: { agent: Agent }) {
   const { t } = useTranslation();
   const { orgId, org } = useOrg();
   const access = useAgentAccess(orgId, agent.id);
+  const rules = useApprovalRules(orgId, agent.id).data ?? null;
   const items = useConnectedById();
   const setLevels = useSetLevels();
   const { busy, run } = useStepSave(agent, "apps");
@@ -356,6 +400,9 @@ function AppsStep({ agent }: { agent: Agent }) {
       {/* No lead sentence: a row that asks first says so on its level ("Read and write · asks for approval"). */}
       <Gap />
       {access.isPending ? <Bones /> : null}
+      {access.isError && !access.data ? (
+        <LoadFailed error={access.error} onRetry={() => void access.refetch()} />
+      ) : null}
       {access.isSuccess && ordered.length === 0 ? (
         <GroupedFooter>{t(modeKey(org, "agentSetup.apps.empty"), { org: org?.name ?? "" })}</GroupedFooter>
       ) : null}
@@ -365,11 +412,11 @@ function AppsStep({ agent }: { agent: Agent }) {
             const name = resourceName(t, r, items);
             const item = r.connectionId ? items.get(r.connectionId) : undefined;
             const l = level(r);
-            const asks = asksAt(r, l, agent.approvalsLevel).length > 0;
+            const asks = asksAt(r, l, agent.approvalsLevel, rules).length > 0;
             return (
               <GroupedRow
                 key={r.id}
-                leading={<ConnectorIcon def={item?.def ?? null} image={item?.image} label={name} size={ROW_TILE} />}
+                logo={<ConnectorIcon def={item?.def ?? null} image={item?.image} label={name} size="row" />}
                 label={name}
                 {...(suggestionOf(r) ? { sub: t("agentSetup.suggested") } : {})}
                 // That it asks first, on the level's own line ("Read and write · asks for approval"), never a line
@@ -449,12 +496,22 @@ function WhereStep({ agent }: { agent: Agent }) {
   return (
     <SettingsPage
       title={t("agentSetup.where.title", g)}
+      subtitle={t("agentSetup.where.desc")}
       busy={busy}
       action={{ label: ok, onPress: () => void save(), disabled: !ready }}
     >
-      <GroupedFooter>{t("agentSetup.where.desc")}</GroupedFooter>
       <Gap />
-      {!ready ? <Bones /> : null}
+      {ready ? null : (detail.isError && !detail.data) || visible.failed ? (
+        <LoadFailed
+          error={detail.error}
+          onRetry={() => {
+            if (detail.isError) void detail.refetch();
+            if (visible.failed) visible.retry();
+          }}
+        />
+      ) : (
+        <Bones />
+      )}
       {ready && order.length === 0 ? <GroupedFooter>{t("newAgent.noChannels")}</GroupedFooter> : null}
       {ready && order.length > 0 ? (
         <GroupedList>
@@ -463,7 +520,7 @@ function WhereStep({ agent }: { agent: Agent }) {
             return (
               <GroupedRow
                 key={ch.id}
-                icon="hash"
+                icon={ch.visibility === "public" ? "hash" : "lock"}
                 label={ch.name}
                 {...(sub ? { sub } : {})}
                 checked={picked.has(ch.id)}
@@ -484,8 +541,9 @@ const MODES: AudienceMode[] = ["everyone", "people", "owner"];
  * "Who talks to Leo": everyone, some people and roles, or only its owner; on a plan, whether it serves others. A
  * personal workspace (ADR 0159) says it in plain words and a family picks people: its roles come into sight only when
  * one is picked already or one exists besides the base and admin ones (`rolePicksInSight`). The choice is the same.
+ * From the agent's page it may open at another choice than the saved one (`mode`): leaving it as it opened asks nothing.
  */
-function WhoStep({ agent }: { agent: Agent }) {
+function WhoStep({ agent, mode: at }: { agent: Agent; mode: AudienceMode | undefined }) {
   const { t } = useTranslation();
   const { orgId, org } = useOrg();
   const api = useApi();
@@ -495,13 +553,15 @@ function WhoStep({ agent }: { agent: Agent }) {
   const roles = useRoles(orgId);
   const widen = useWidenAudience(orgId, agent.id);
   const ask = useWidenAsk(agent);
-  const { busy, run } = useStepSave(agent, "who");
   const g = agentGrammar(agent.name);
   const planKind = agent.brain && agent.brain.kind !== "model" ? agent.brain.kind : null;
   const brain = useAgentBrain(orgId, agent.id, planKind !== null).data;
   const saved = audienceOf(agent);
-  const [audience, setAudience] = useState<AgentAudience>(saved);
+  const [opened] = useState<AgentAudience>(at ? { ...saved, mode: at } : saved);
+  const [audience, setAudience] = useState(opened);
   const [share, setShare] = useState<boolean | null>(null);
+  const planChanged = Boolean(brain && share !== null && share === brain.onlyOwner);
+  const { busy, run } = useStepSave(agent, "who", planChanged || !sameAudience(audience, opened));
   const owner = agent.ownerUserId;
   const ownerName = owner ? dir.memberById.get(owner)?.name : undefined;
   const ownerIsMe = Boolean(meId && owner === meId);
@@ -554,7 +614,7 @@ function WhoStep({ agent }: { agent: Agent }) {
         const next = audiencePatch(audience);
         if (!(await widen.saveAsync(next, ask(next)))) return false;
       }
-      if (planKind && brain && share !== null && share === brain.onlyOwner) {
+      if (planChanged) {
         await api.agents.setBrain(orgId, agent.id, { onlyOwner: !share });
         await qc.invalidateQueries({ queryKey: keys.agentBrain(orgId, agent.id) });
       }
@@ -593,7 +653,7 @@ function WhoStep({ agent }: { agent: Agent }) {
             {roleList.map((r) => (
               <GroupedRow
                 key={r.id}
-                leading={<RoleMark color={r.color} icon={r.icon} size={30} />}
+                leading={<RoleMark color={r.color} icon={r.icon} />}
                 label={r.name}
                 checked={pickedRoles.has(r.id)}
                 many
@@ -603,7 +663,7 @@ function WhoStep({ agent }: { agent: Agent }) {
             {people.map((m) => (
               <GroupedRow
                 key={m.userId}
-                icon="person"
+                leading={<Face who={{ type: "person", id: m.userId }} size={GROUPED_ROW.lead} live={false} />}
                 label={m.name}
                 checked={pickedPeople.has(m.userId)}
                 many
@@ -633,7 +693,7 @@ function WhoStep({ agent }: { agent: Agent }) {
 
 /** "How Leo works": its instructions, its monthly limit when it pays per use, its model on its AI's screen. */
 function HowStep({ agent }: { agent: Agent }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { orgId, org } = useOrg();
   const owns = useOwnsAgent();
   const update = useUpdateAgent(orgId, agent.id);
@@ -648,10 +708,12 @@ function HowStep({ agent }: { agent: Agent }) {
   // Its owner: the person, or one who holds the role that answers for it (ADR 0085, addendum of 2026-11-21).
   const picksModel = onApi && (manages || owns(agent));
   const [instructions, setInstructions] = useState(agent.instructions);
-  const [budget, setBudget] = useState(agent.monthlyBudgetUsd == null ? "" : String(agent.monthlyBudgetUsd));
-  const typed = budget.trim().replace(",", ".");
-  const amount = typed === "" ? null : Number(typed);
-  const budgetOk = amount === null || (Number.isFinite(amount) && amount >= 0);
+  const [budget, setBudget] = useState(
+    agent.monthlyBudgetUsd == null ? "" : amountText(i18n.language, agent.monthlyBudgetUsd),
+  );
+  const { amount, invalid } = readBudget(budget, i18n.language);
+  // A saved 0 left as it is is no mistake.
+  const budgetOk = !invalid || amount === agent.monthlyBudgetUsd;
   const newBudget = seesBudget && amount !== (agent.monthlyBudgetUsd ?? null);
   const { busy, run } = useStepSave(agent, "how", instructions !== agent.instructions || newBudget);
   const save = () =>
@@ -693,7 +755,7 @@ function HowStep({ agent }: { agent: Agent }) {
             {t("agentSetup.how.budget")}
           </GroupedHeader>
           <BudgetField value={budget} onChangeText={setBudget} editable={!busy} label={t("agentSetup.how.budget")} />
-          {budgetOk ? null : <GroupedFooter>{t("agent.budgetInvalid")}</GroupedFooter>}
+          {budgetOk ? null : <GroupedFooter wrong>{amountProblem(t, i18n.language, budget)}</GroupedFooter>}
         </>
       ) : null}
       {picksModel ? (

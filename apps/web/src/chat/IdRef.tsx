@@ -23,7 +23,7 @@ export function IdRef({ id, text, shown }: { id: string; text: string; shown?: R
   if (query.isPending) {
     return (
       <span className="channel-ref id-ref" aria-busy="true">
-        <Icon name="more" />
+        <Icon name="more" className="ac-pillmark" />
       </span>
     );
   }
@@ -50,7 +50,7 @@ export function IdRef({ id, text, shown }: { id: string; text: string; shown?: R
         className="channel-ref id-ref"
         onClick={inPlace ? (e) => inPlaceClick(e, () => inPlace.issue(number)) : undefined}
       >
-        <Icon name="issues" />#{number} {ref.title}
+        <Icon name="issues" className="ac-pillmark" />#{number} {ref.title}
       </Link>
     );
   }

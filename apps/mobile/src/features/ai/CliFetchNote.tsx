@@ -4,7 +4,9 @@ import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
 import { Button } from "@/ui";
+import { SPACE } from "@/ui/rhythm";
 import { Meter } from "../settings/parts";
+import { useErrorToast } from "../shared/hooks";
 import { Note } from "./parts";
 
 /**
@@ -17,6 +19,7 @@ export function CliFetchNote({ machineId, cli }: { machineId: string; cli: strin
   const { orgId } = useOrg();
   const machine = useMachines(orgId).data?.find((m) => m.id === machineId);
   const retry = useRetryCliFetch(orgId);
+  const failed = useErrorToast();
   const shown = machine && cli ? shownFetch(machine, cli) : undefined;
   const line = machine && shown ? cliFetchLine(t, machine.cliFetch?.[shown], shown, machine.name) : null;
   if (!machine || !shown || !line) return null;
@@ -27,7 +30,7 @@ export function CliFetchNote({ machineId, cli }: { machineId: string; cli: strin
           {line.text}
         </Note>
         {line.percent !== null ? (
-          <View style={styles.bar}>
+          <View style={styles.under}>
             <Meter value={line.percent} max={100} label={line.text} />
           </View>
         ) : null}
@@ -39,14 +42,14 @@ export function CliFetchNote({ machineId, cli }: { machineId: string; cli: strin
       <Note icon="x" inset live>
         {line.text}
       </Note>
-      <View style={styles.action}>
+      <View style={styles.under}>
         <Button
           variant="secondary"
           size="sm"
           label={t("common.retry")}
           disabled={retry.isPending || !machine.online}
           loading={retry.isPending}
-          onPress={() => retry.mutate({ machineId: machine.id, cli: shown })}
+          onPress={() => retry.mutate({ machineId: machine.id, cli: shown }, { onError: failed })}
         />
       </View>
     </View>
@@ -55,6 +58,5 @@ export function CliFetchNote({ machineId, cli }: { machineId: string; cli: strin
 
 const styles = StyleSheet.create({
   block: { gap: 8 },
-  bar: { paddingHorizontal: 16 },
-  action: { paddingHorizontal: 16, alignItems: "flex-start" },
+  under: { paddingHorizontal: SPACE[1] },
 });

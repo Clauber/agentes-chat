@@ -630,11 +630,10 @@ describe("what an agent picks and reaches", () => {
     expect(await inGeneral("list_issues", { issue: task.id })).toMatchObject({
       output: { content: expect.stringContaining("Só do dono") },
     });
-    // The owner is an administrator, so the run reaches it; someone else's run doesn't.
+    // The owner opens it in the app, being an administrator; an agent reads for them what they take part in.
     const anas = await createIssue(deps(), person(ana.id), f.org.id, { title: "Da Ana", audience: only(ana.id) });
-    expect(await inDm("list_issues", { issue: anas.id })).toMatchObject({
-      output: { content: expect.stringContaining("Da Ana") },
-    });
+    expect(await seen(f.owner.id)).toContain("Da Ana");
+    expect(await inDm("list_issues", { issue: anas.id })).toMatchObject({ output: { isError: true } });
     const bias = await runContext(f);
     await f.db
       .update(schema.messages)

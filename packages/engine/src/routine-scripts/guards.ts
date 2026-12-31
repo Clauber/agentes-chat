@@ -1,5 +1,6 @@
 import { and, type Executor, eq, inArray, isNull, schema, sql, type Transaction } from "@agenteschat/db";
 import { sha256 } from "../crypto";
+import { withToldThere } from "../surfaces/told-there";
 import { canonicalJson } from "../tools/json-schema";
 
 const { routines, routineScripts, approvals } = schema;
@@ -16,7 +17,8 @@ export function scriptWork(r: Work): string {
       agent: r.agentId,
       creator: r.createdByUserId,
       trigger: r.triggerType,
-      target: r.target,
+      // Where its report is also told changes nothing of the work.
+      target: withToldThere(r.target, null),
       prompt: r.prompt,
       report: r.report,
       access: r.access,

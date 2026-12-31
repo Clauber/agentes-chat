@@ -8,6 +8,7 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { frameClock } from "@/agent/clock";
+import { AiSharingHost } from "@/features/ai-sharing/AiSharingHost";
 import { WorkspaceRowData } from "@/features/chat/row-data";
 import { RowEnvProvider } from "@/features/chat/row-env";
 import { HomeWidgetWork } from "@/features/home-widgets/HomeWidgetWork";
@@ -145,6 +146,8 @@ export function AppProviders({ children }: { children: ReactNode }) {
                                     {children}
                                     {/* Every picker (`pickOne`) and Android's action menus, in the app's sheet, once for the whole app. */}
                                     <PickerHost />
+                                    {/* The question before the first thing sent to where agents are (ADR 0346). */}
+                                    <AiSharingHost />
                                   </ToastHost>
                                 </PushProvider>
                               </RealtimeProvider>

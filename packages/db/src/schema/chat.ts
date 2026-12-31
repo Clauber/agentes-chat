@@ -95,7 +95,10 @@ export const channelReads = pgTable(
      * "Visto" never goes back. Null until then.
      */
     seenAt: timestamp({ withTimezone: true }),
-    /** Muted by this person: never looks unread to them; mentions of them still count. */
+    /**
+     * Muted by this person: never looks unread to them, mentions of them still count, and nothing said there alerts a
+     * device of theirs, but for what waits on them (ADR 0071, amendment of 2026-12-29).
+     */
     muted: boolean().notNull().default(false),
   },
   (t) => [
@@ -258,6 +261,11 @@ export const messages = pgTable(
     index().on(t.channelId, t.threadId, t.createdAt).where(sql`${t.threadId} is not null`),
     // Deleting a person or an agent sets their messages' author to null: without these it scans every partition.
     index().on(t.authorUserId).where(sql`${t.authorUserId} is not null`),
+    // Whether a person wrote in a thread, asked for each unread reply. Without it Postgres reads the whole thread, or
+    // every message that person ever wrote.
+    index("messages_thread_writer_idx")
+      .on(t.threadId, t.authorUserId)
+      .where(sql`${t.threadId} is not null and ${t.authorUserId} is not null`),
     index().on(t.authorAgentId).where(sql`${t.authorAgentId} is not null`),
     // A run's messages (learning from its turn, the tools that look back at what it posted): no channel to bound by.
     index().on(t.agentRunId).where(sql`${t.agentRunId} is not null`),
@@ -374,6 +382,7 @@ export const threadFollows = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     following: boolean().notNull(),
+    /** The epoch: a follow they didn't choose since they muted the channel (`FOLLOW_NOT_CHOSEN` in the engine). */
     updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [

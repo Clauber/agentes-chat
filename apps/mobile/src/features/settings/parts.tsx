@@ -1,5 +1,5 @@
 import { formatTimeLeft } from "@agenteschat/client/lib/actions";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, type Ref, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   ActionSheetIOS,
@@ -11,11 +11,11 @@ import {
   View,
   type ViewStyle,
 } from "react-native";
-import { KeyboardAwareScrollView, KeyboardController, KeyboardStickyView } from "react-native-keyboard-controller";
+import { type KeyboardAwareScrollViewRef, KeyboardController } from "react-native-keyboard-controller";
 import { LayoutAnimationConfig } from "react-native-reanimated";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   Button,
+  confirmAction,
   GroupedList,
   GroupedRow,
   type HeaderAction,
@@ -23,51 +23,28 @@ import {
   IconButton,
   type IconName,
   Locked,
-  RefreshControl,
+  SCREEN_X,
   Text,
   useToast,
 } from "@/ui";
-import { DRAG_DISMISS, KeyboardBar, TOOLBAR_HEIGHT } from "@/ui/auth/AuthScaffold";
-import { NavBarScrim, useScrolledBar } from "@/ui/navigation";
-import { usePane, useReadableSide } from "@/ui/pane";
-import { ToastKeyboardLift } from "@/ui/Toast";
+import { SPACE } from "@/ui/rhythm";
 import { Note } from "../ai/parts";
 import { useHoldScreen } from "../shared/hold-screen";
 import { useColors, useNow, usePullRefresh } from "../shared/hooks";
+import { PaperScreen } from "../shared/PaperScreen";
 import { showActionSheet } from "../shared/PickerSheet";
-import { PushedLargeTitle } from "../shared/PushedLargeTitle";
-import { BottomBar, copyText, type HeaderWordAction, MONO, PushedHeader, successHaptic } from "../shared/parts";
+import { copyText, type HeaderWordAction, MONO, successHaptic } from "../shared/parts";
 import { useSplitGuard } from "../shared/SplitPanes";
 
 /**
- * What the workspace's settings screens share (each one a screen pushed with the platform's push, as Você's): the
- * page on the grouped gray under the native bar, the system's action list and confirmation (the web's menus and
- * dialogs), a form's guard against leaving with changes and its return key, a terminal command with Copiar, and a
- * progress bar.
+ * What the workspace's settings screens share (each one a screen pushed with the platform's push, as Você's): their
+ * page, the system's action list and confirmation (the web's menus and dialogs), a form's guard against leaving with
+ * changes and its return key, a terminal command with Copiar, and a progress bar.
  */
 
 /** How long "Copiado" stays on a command's copy row. */
 const COPIED_MS = 1800;
-/** Between a focused field and the keyboard when the page scrolls it into view. */
-const FIELD_CLEARANCE = 24;
-
 const ANDROID = Platform.OS === "android";
-
-/**
- * A settings screen: the native bar (back, the system's title, a word that saves on the right) over the grouped gray,
- * what the page is about as its first line; the page scrolls under the bar (on Android the bar takes the bars' tone
- * once it does, `useScrolledBar`, and with nothing docked at the foot the three-button navigation keeps its band,
- * `NavBarScrim`). A focused field scrolls clear of the keyboard on both systems (the keyboard library's scroll view:
- * with its provider on, Android no longer resizes the window by itself), and a drag down the page takes the keyboard
- * with it. `largeTitle`: a list of places to go (the workspace's settings, Skills, the audit) takes the pushed lists'
- * large title instead (`PushedLargeTitle`, as Drive and Connectors), with no word in the bar and no form under it.
- * `onRefresh`: a list read from the server is read again on a pull.
- */
-export function SettingsPage({ readOnly = false, ...props }: SettingsPageProps) {
-  const lock = useReadOnlyLock();
-  const page = readOnly ? { ...props, actions: [lock, ...(props.actions ?? [])] } : props;
-  return page.largeTitle ? <LargeTitlePage {...page} /> : <CompactPage {...page} />;
-}
 
 /** A member's page only admins change: a lock in the bar, its tap says why (the greyed form already shows it). */
 function useReadOnlyLock(): HeaderAction {
@@ -79,12 +56,10 @@ function useReadOnlyLock(): HeaderAction {
 
 interface SettingsPageProps {
   title: string;
-  /**
-   * What the page is about (whose role, which channel, a skill's version): a line at the top of the page, under the
-   * system's own title. The navigator's bar has no line under its title, and one drawn there with it floated over the
-   * content as it scrolled under the bar.
-   */
+  /** What the page is about (whose role, which channel, a skill's version): a line under its title. */
   subtitle?: string | undefined;
+  /** Its facts (`PageChip`), under the title. */
+  chips?: ReactNode;
   action?: HeaderWordAction;
   /** An icon button on the bar's right in place of a word. Prefer `actions`. */
   right?: ReactNode;
@@ -96,10 +71,7 @@ interface SettingsPageProps {
    * word to save with). A page that shows a member nothing at all keeps `ReadOnlyNote` as its one line instead.
    */
   readOnly?: boolean;
-  /**
-   * The action's word is saving, the page locked under it: on Android the word's button keeps its place, with its own
-   * spinner; on iOS, and on a page with no word, a spinner in the word's place.
-   */
+  /** The action's word is saving, the page locked under it. */
   busy?: boolean;
   /** The page's form is sending: its controls are off, the page still scrolls. */
   locked?: boolean;
@@ -110,12 +82,12 @@ interface SettingsPageProps {
    * it; Android has no such bar, its keyboard's action key walks the fields (`NEXT_FIELD`) and closes on the last.
    */
   toolbar?: boolean;
-  /** The page's one main action, docked under it ("Done" at the end of a guide); it rides over the keyboard. */
+  /** The page's one main action, at its foot ("Done" at the end of a guide); it rides over the keyboard. */
   bottom?: ReactNode;
-  /** A list screen: the system's large title (drawn on Android), folding into the bar as the list scrolls. */
-  largeTitle?: boolean;
-  /** A large-title list with a search: the list makes room for the keyboard (a form page always does). */
-  keyboard?: boolean;
+  /** Or the glass that floats there (`Dock`), the room the page keeps for it, and the page's own scroll. */
+  dock?: ReactNode;
+  dockHeight?: number;
+  scroll?: Ref<KeyboardAwareScrollViewRef>;
   /** A pull reads the page's lists again; the spinner shows only for the person's own pull (`usePullRefresh`). */
   onRefresh?: () => Promise<unknown>;
   children?: ReactNode;
@@ -123,44 +95,20 @@ interface SettingsPageProps {
 
 const NOTHING_TO_READ = () => Promise.resolve();
 
-/** The page's pull to refresh, when it reads something from the server (`onRefresh`). */
-function usePageRefresh(onRefresh: (() => Promise<unknown>) | undefined) {
-  const pull = usePullRefresh(onRefresh ?? NOTHING_TO_READ);
-  return onRefresh ? <RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} /> : undefined;
+/**
+ * A settings screen: a page (`PaperScreen`) whose rows and cards stand 16 in, with what a form of the workspace needs.
+ * Its word saves (`action`), and says so while it does (`busy`); a page someone may only read is greyed and says why.
+ * `onRefresh`: a list read from the server is read again on a pull.
+ */
+export function SettingsPage({ readOnly = false, ...props }: SettingsPageProps) {
+  const lock = useReadOnlyLock();
+  return <FormPage {...props} {...(readOnly ? { actions: [lock, ...(props.actions ?? [])] } : {})} />;
 }
 
-/** A list of the workspace's settings under a large title: no subtitle, word or docked action (those are forms'). */
-function LargeTitlePage({
-  title,
-  right,
-  actions,
-  locked = false,
-  frozen = false,
-  keyboard = false,
-  onRefresh,
-  children,
-}: SettingsPageProps) {
-  const refreshControl = usePageRefresh(onRefresh);
-  return (
-    <PushedLargeTitle
-      title={title}
-      grouped
-      keyboard={keyboard}
-      {...(refreshControl ? { refreshControl } : {})}
-      {...(actions ? { actions } : right ? { right } : {})}
-    >
-      <View style={styles.body}>
-        <Locked when={locked || frozen} readable={frozen && !locked}>
-          <LayoutAnimationConfig skipEntering>{children}</LayoutAnimationConfig>
-        </Locked>
-      </View>
-    </PushedLargeTitle>
-  );
-}
-
-function CompactPage({
+function FormPage({
   title,
   subtitle,
+  chips,
   action,
   right,
   actions,
@@ -169,82 +117,43 @@ function CompactPage({
   frozen = false,
   toolbar = false,
   bottom,
+  dock,
+  dockHeight = 0,
+  scroll,
   onRefresh,
   children,
-}: SettingsPageProps) {
+}: Omit<SettingsPageProps, "readOnly">) {
   const c = useColors();
-  const insets = useSafeAreaInsets();
-  const side = useReadableSide();
-  const refreshControl = usePageRefresh(onRefresh);
-  // In a pane (ADR 0212) the bar is the pane's: no navigator's bar to tone.
-  const onScroll = useScrolledBar(usePane() === null);
-  // The docked action rides over the keyboard (over the system's bar too, with a form's ‹ ›): what it covers there
-  // (its height less the home indicator's room, which drops behind the keyboard) is kept clear of a focused field.
-  const [dockHeight, setDockHeight] = useState(0);
-  const toolbarRoom = toolbar ? TOOLBAR_HEIGHT : 0;
-  // With the keyboard up, what of the docked action drops behind it: the home indicator's room, less the ‹ › bar it
-  // stands on with a form's. It rises by the keyboard's height less this.
-  const behind = insets.bottom - toolbarRoom;
-  const docked = bottom ? Math.max(0, dockHeight - insets.bottom) : 0;
-  const bar = toolbarRoom + docked;
+  const pull = usePullRefresh(onRefresh ?? NOTHING_TO_READ);
+  // While it saves: on Android the word's button keeps its place, with its own spinner; on iOS, and on a page with no
+  // word, a spinner in the word's place.
+  const end =
+    busy && action && ANDROID
+      ? { action: { ...action, busy: true } }
+      : busy
+        ? { right: <ActivityIndicator color={c.muted} /> }
+        : action
+          ? { action }
+          : actions
+            ? { actions }
+            : { right };
   return (
-    <View style={[styles.fill, { backgroundColor: c.grouped }]}>
-      <PushedHeader
-        title={title}
-        solid={false}
-        grouped
-        {...(busy && action && ANDROID
-          ? { action: { ...action, busy: true } }
-          : busy
-            ? { right: <ActivityIndicator color={c.muted} /> }
-            : action
-              ? { action }
-              : actions
-                ? { actions }
-                : right
-                  ? { right }
-                  : {})}
-      />
-      <KeyboardAwareScrollView
-        style={styles.fill}
-        contentInsetAdjustmentBehavior="automatic"
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode={DRAG_DISMISS}
-        bottomOffset={bar + FIELD_CLEARANCE}
-        extraKeyboardSpace={toolbarRoom}
-        {...(onScroll ? { onScroll } : {})}
-        {...(refreshControl ? { refreshControl } : {})}
-        // A docked action holds the home indicator's room itself.
-        // On a large screen the form keeps to the readable column (ADR 0212).
-        contentContainerStyle={[
-          styles.body,
-          { paddingHorizontal: BODY_SIDE + side, paddingBottom: bottom ? 24 : 24 + insets.bottom },
-        ]}
-      >
-        {subtitle ? (
-          <Text variant="footnote" tone="muted" style={styles.line}>
-            {subtitle}
-          </Text>
-        ) : null}
-        {/* What is there as the screen opens doesn't fade in; what loads while it is watched does (`Loaded`). */}
-        <Locked when={locked || busy || frozen} readable={frozen && !locked && !busy}>
-          <LayoutAnimationConfig skipEntering>{children}</LayoutAnimationConfig>
-        </Locked>
-      </KeyboardAwareScrollView>
-      {bottom ? (
-        <KeyboardStickyView offset={{ opened: behind }} onLayout={(e) => setDockHeight(e.nativeEvent.layout.height)}>
-          {/* Android: the snackbar keeps over the action as it rises, the keyboard's height less `behind`. */}
-          <ToastKeyboardLift lift={behind}>
-            <BottomBar bottom={insets.bottom} ridesKeyboard>
-              {bottom}
-            </BottomBar>
-          </ToastKeyboardLift>
-        </KeyboardStickyView>
-      ) : (
-        <NavBarScrim color={c.grouped} />
-      )}
-      {toolbar ? <KeyboardBar /> : null}
-    </View>
+    <PaperScreen
+      title={title}
+      subtitle={subtitle}
+      chips={chips}
+      {...end}
+      foot={bottom}
+      dock={dock}
+      dockHeight={dockHeight}
+      {...(scroll ? { scroll } : {})}
+      toolbar={toolbar}
+      pull={onRefresh ? pull : undefined}
+    >
+      <Locked when={locked || busy || frozen} readable={frozen && !locked && !busy} style={styles.body}>
+        <LayoutAnimationConfig skipEntering>{children}</LayoutAnimationConfig>
+      </Locked>
+    </PaperScreen>
   );
 }
 
@@ -258,10 +167,12 @@ export function useUnsavedGuard(dirty: boolean): () => void {
   const { t } = useTranslation();
   const leaving = useRef(false);
   const ask = (repeat: () => void) =>
-    Alert.alert(t("mobile.agentEdit.discardTitle"), t("mobile.agentEdit.discardText"), [
-      { text: t("mobile.agentEdit.keepEditing"), style: "cancel" },
-      { text: t("mobile.agentEdit.discard"), style: "destructive", onPress: repeat },
-    ]);
+    confirmAction({
+      title: t("mobile.agentEdit.discardTitle"),
+      text: t("mobile.agentEdit.discardText"),
+      action: t("mobile.agentEdit.discard"),
+      onConfirm: repeat,
+    });
   useHoldScreen(dirty, ({ repeat }) => {
     if (leaving.current) return repeat();
     ask(repeat);
@@ -326,10 +237,7 @@ export function ResendCode({
   );
 }
 
-/**
- * What a member reads on a page only admins change: the lock and its line where the groups' footers start (on the
- * page's edge it stood 12 left of every other line).
- */
+/** What a member reads on a page only admins change: the lock and its line, where the groups' footers start. */
 export function ReadOnlyNote() {
   const { t } = useTranslation();
   return (
@@ -344,24 +252,68 @@ export function Gap() {
   return <View style={styles.gap} />;
 }
 
+/** What few need, behind one line. */
+export function Folded({ label, opens = false, children }: { label: string; opens?: boolean; children: ReactNode }) {
+  const [open, setOpen] = useState(opens);
+  return (
+    <>
+      <View style={styles.fold}>
+        <Button variant="text" size="sm" wrap label={label} expanded={open} onPress={() => setOpen(!open)} />
+      </View>
+      {open ? children : null}
+    </>
+  );
+}
+
+/**
+ * What a page says off its cards, in its own words, whole: what is about to happen, before the cards that say the rest.
+ * It starts where the groups' names do.
+ */
+export function Lead({ children }: { children: ReactNode }) {
+  return (
+    <Text variant="body" tone="ink2" style={styles.lead}>
+      {children}
+    </Text>
+  );
+}
+
+/** The name of a part of a long page that holds groups of its own, over the first one's. */
+export function PartHeader({ children }: { children: string }) {
+  return (
+    <Text variant="title3" accessibilityRole="header" style={styles.part}>
+      {children}
+    </Text>
+  );
+}
+
 export interface ActionChoice {
   label: string;
+  /** What it holds now, under its name. */
+  sub?: string | undefined;
   /** What leads its row. Every choice of a menu has one, or none does. */
   icon?: IconName;
   destructive?: boolean;
   /** The one in use: checked. */
   checked?: boolean;
+  /** Another kind of action starts here: a menu draws its line over it. */
+  starts?: boolean;
   onPress: () => void;
 }
 
 /**
- * A short menu of actions (the web's "…" menus: Sair / Apagar conta, Tirar foto / Escolher da galeria): the app's own
- * sheet on every system, a title and a list as a conversation's "…" is, never the system's action sheet (a floating
- * stack of buttons that looks like no other part of the app). Picking a value (a person, a level, a language, a
- * time) is `pickOne`'s, with faces, checks and a search.
+ * A short menu of actions (the web's "…" menus: Sair / Apagar conta, Tirar foto / Escolher da galeria), from what the
+ * finger pressed or on the app's own sheet (`showActionSheet`), never the system's action sheet (a floating stack of
+ * buttons that looks like no other part of the app). A title that asks or explains something says so (`question`): a
+ * menu shows none. Picking a value (a person, a level, a language, a time) is `pickOne`'s, with faces, checks and a
+ * search.
  */
-export function chooseAction(title: string, options: ActionChoice[], cancel: string) {
-  if (showActionSheet(title, options)) return;
+export function chooseAction(
+  title: string,
+  options: ActionChoice[],
+  cancel: string,
+  { question }: { question?: boolean } = {},
+) {
+  if (showActionSheet(title, options, { question })) return;
   // No host mounted (it is at the app's root, so only before the app is up): the system's own.
   if (Platform.OS === "ios") {
     const destructive = options.findIndex((o) => o.destructive);
@@ -410,32 +362,18 @@ export function moreAction(
         title,
         items
           .filter((i) => !i.disabled)
-          .map((i) => ({ label: i.label, icon: i.icon, destructive: i.destructive, onPress: i.onPress })),
+          .map((i, at, all) => ({
+            label: i.label,
+            sub: i.sub,
+            icon: i.icon,
+            destructive: i.destructive,
+            checked: i.checked,
+            starts: at > 0 && i.section !== all[at - 1]?.section,
+            onPress: i.onPress,
+          })),
         words.cancel,
       ),
   };
-}
-
-/** The system's confirmation before something that can't be undone here (the web's confirm dialogs). */
-export function confirmAction({
-  title,
-  text,
-  action,
-  cancel,
-  destructive = true,
-  onConfirm,
-}: {
-  title: string;
-  text?: string | undefined;
-  action: string;
-  cancel: string;
-  destructive?: boolean;
-  onConfirm: () => void;
-}) {
-  Alert.alert(title, text, [
-    { text: cancel, style: "cancel" },
-    { text: action, style: destructive ? "destructive" : "default", onPress: onConfirm },
-  ]);
 }
 
 /**
@@ -550,15 +488,14 @@ export function Meter({
   );
 }
 
-/** A form page's sides on a phone (the readable column's margins add to them on a large screen). */
-const BODY_SIDE = 16;
-
 const styles = StyleSheet.create({
-  fill: { flex: 1 },
-  body: { paddingHorizontal: BODY_SIDE, paddingTop: 4 },
-  gap: { height: 14 },
-  // The page's line, in the lists' text column (the footers'); what follows brings its own room above it.
-  line: { paddingHorizontal: 16, paddingBottom: 8 },
+  fold: { paddingHorizontal: SPACE[1], paddingTop: SPACE[3] },
+  // On a large screen the page's readable column adds its margins to them.
+  body: { paddingHorizontal: SCREEN_X },
+  gap: { height: SPACE[4] },
+  lead: { paddingHorizontal: SPACE[1] },
+  // The first group's name brings its own room over it: the two stand together.
+  part: { paddingHorizontal: SPACE[1], paddingTop: SPACE[8], marginBottom: -SPACE[3] },
   // The command's words where the rows' words start (16 in), as a grouped row's.
   command: { flexDirection: "row", alignItems: "center", gap: 8, paddingLeft: 16, paddingRight: 8, paddingVertical: 8 },
   commandText: { flex: 1, minWidth: 0 },

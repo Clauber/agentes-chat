@@ -1,22 +1,10 @@
-import type { VaultCertificateInput } from "@agenteschat/client";
 import { bytesToBase64 } from "@agenteschat/client/lib/secret-box";
-import { CERTIFICATE_FILE, CERTIFICATE_MAX_BYTES } from "@agenteschat/client/lib/vault";
+import { type CertificateDraft, certificateFileProblem } from "@agenteschat/client/lib/vault";
 import { Field } from "@agenteschat/ui";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FileField } from "@/components/FileField";
 import { SecretInput } from "@/components/SecretInput";
-
-/** A certificate as a form edits it: its file, read here in base64, and its password. Empty strings are "none". */
-export type CertificateDraft = Required<VaultCertificateInput>;
-export const NO_CERTIFICATE: CertificateDraft = { fileName: "", file: "", password: "" };
-
-/** What the server takes: no password at all rather than an empty one. */
-export const certificateInput = ({ fileName, file, password }: CertificateDraft): VaultCertificateInput => ({
-  fileName,
-  file,
-  ...(password ? { password } : {}),
-});
 
 /** A certificate's file and password, in a new item or in place of a saved one. */
 export function CertificateFields({
@@ -31,9 +19,8 @@ export function CertificateFields({
   const { t } = useTranslation();
   const [refused, setRefused] = useState<string | null>(null);
   const pick = async (file: File) => {
-    if (!CERTIFICATE_FILE.test(file.name)) return setRefused(t("errors.vault.certificateType"));
-    if (file.size === 0) return setRefused(t("vault.import.unreadable"));
-    if (file.size > CERTIFICATE_MAX_BYTES) return setRefused(t("errors.vault.certificateTooLarge"));
+    const problem = certificateFileProblem(file.name, file.size);
+    if (problem) return setRefused(t(problem));
     try {
       const bytes = await file.arrayBuffer();
       setRefused(null);

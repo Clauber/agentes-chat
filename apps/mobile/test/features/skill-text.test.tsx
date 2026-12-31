@@ -1,35 +1,46 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { useSkills } from "@agenteschat/client";
+import { withRightHand } from "../../../web/test/fake-api";
 import {
   asked,
   controls,
   field,
-  meWithRole,
   ORG_ID,
-  on,
   phone,
   press,
   pressable,
   seedState,
+  settle,
   show,
-  submit,
-  swipeBack,
   type,
   words,
 } from "../render";
 
-const { InstallSkillScreen, SkillScreen } = await import("../../src/features/settings/SkillsScreen");
+const { SkillScreen } = await import("../../src/features/skills/SkillScreen");
+const { writings } = await import("../../src/features/skills/writings");
+const { drafts } = await import("../../src/lib/drafts");
 
 const WAS = "# Relatório semanal\n\nDecisões, entregas e pendências.";
+const TEXT = "Text";
+const ASK = "Ask Lodi for a change";
+/** Shaped like a key, and nobody's. */
+const KEY = `sk-ant-api03-${"aB3dE5fG7h".repeat(9)}-QwErTyAA`;
+
+let id = "";
+afterEach(() => {
+  writings.drop(`ask-skill:${id}`);
+  drafts.set(`ask-skill:${id}`, "");
+});
 
 /** The page of a skill written by hand; `elsewhere` saves its text from another place meanwhile. */
-async function page(state = seedState()) {
-  let id = "";
+async function page() {
+  const state = withRightHand(seedState());
   const Report = () => {
-    id = useSkills(ORG_ID).data?.find((skill) => skill.source === "manual")?.id ?? "";
+    id = useSkills(ORG_ID).data?.find((s) => s.source === "manual")?.id ?? "";
     return id ? <SkillScreen id={id} /> : null;
   };
   const { api } = await show(<Report />, { state });
+  await settle(3);
   const now = () => api.skills.get(ORG_ID, id);
   const elsewhere = async (body: string) => {
     const { description, version } = await now();
@@ -40,102 +51,86 @@ async function page(state = seedState()) {
 }
 
 describe("a skill's text changed by someone else while it was edited here", () => {
-  test("what was typed stays, over what changed since editing began, and saves on the new version", async () => {
+  test("what was typed stays, under what changed since editing began, and saves on the new version", async () => {
     const { elsewhere, saved } = await page();
     await press("Edit");
-    await type("Text", "Mine.");
+    await type(TEXT, "Mine.");
     await elsewhere("Theirs.");
-    await press("Save as v2");
-    expect(field("Text").value).toBe("Mine.");
-    expect(words()).toMatch(/Changes− # Relatório semanal.*\+ Theirs\./s);
+    await press("Save");
+    expect(field(TEXT).value).toBe("Mine.");
+    expect(words()).toMatch(/Changes.*Decisões, entregas e pendências\..*Theirs\./s);
     expect(await saved()).toBe("Theirs.");
     await elsewhere("Theirs again.");
-    await press("Save as v3");
-    expect(field("Text").value).toBe("Mine.");
-    expect(words()).toMatch(/Changes− # Relatório semanal.*\+ Theirs again\./s);
-    await press("Save as v4");
+    await press("Save");
+    expect(field(TEXT).value).toBe("Mine.");
+    expect(words()).toMatch(/Changes.*Theirs again\./s);
+    await press("Save");
     expect(await saved()).toBe("Mine.");
-  });
-
-  test("what Lodi suggested stays until it is saved, on the new version", async () => {
-    const { elsewhere, saved } = await page();
-    await type("Ask Lodi", "Add the sales");
-    await press("Ask");
-    await elsewhere("Theirs.");
-    await press("Apply as v2");
-    expect(await saved()).toBe("Theirs.");
-    await press("Apply as v3");
-    expect(await saved()).toBe(`${WAS}\n\nAdd the sales`);
-    expect(pressable(/^Apply/)).toBeNull();
+    expect(controls()).toContain("Edit");
   });
 });
 
-test("a text saved, then edited again: going back asks again before it drops the new words", async () => {
+test("going back asks before it drops the new words, and says nothing where there are none", async () => {
   await page();
   await press("Edit");
-  await type("Text", "Mine.");
-  await press("Save as v2");
+  await press("Close");
   await press("Edit");
-  await type("Text", "Mine, longer.");
-  await swipeBack();
-  expect(phone.back).toBe(0);
-  await press("Keep editing");
-  expect(field("Text").value).toBe("Mine, longer.");
-});
-
-test("Lodi's suggestion edited first is the person's own text: saved without the words asked", async () => {
-  const { lastSave } = await page();
-  await type("Ask Lodi", "Add the sales");
-  await press("Ask");
-  await press("Edit first");
-  expect(field("Text").value).toBe(`${WAS}\n\nAdd the sales`);
-  await type("Text", "Mine.");
-  await press("Save as v2");
-  expect(lastSave()).toEqual({ description: "Monta o resumo da semana.", body: "Mine.", version: 1 });
-});
-
-test("Lodi isn't asked over text not saved: Edit first would replace it", async () => {
-  await page();
-  await press("Edit");
-  expect(words()).not.toContain("Ask Lodi");
-  await type("Text", "Mine.");
-  await press("Read");
-  expect(words()).not.toContain("Ask Lodi");
-  await press("Edit");
-  expect(field("Text").value).toBe("Mine.");
+  await type(TEXT, "Mine, longer.");
+  await press("Close");
+  await press("Cancel");
+  expect(field(TEXT).value).toBe("Mine, longer.");
+  await press("Close");
   await press("Discard");
-  expect(field("Ask Lodi").value).toBe("");
+  await press("Edit");
+  expect(field(TEXT).value).toBe(WAS);
 });
 
-test("who may not change a skill reads it, and is offered nothing that would", async () => {
-  const state = seedState();
-  meWithRole(state, ["post"]);
-  await page(state);
-  expect(words()).toContain("Decisões, entregas e pendências.");
-  expect(words()).not.toContain("Ask Lodi");
-  expect(controls().filter((name) => !name.endsWith("(off)"))).toEqual([]);
+test("what Lodi suggested, edited first, is the person's own text: saved without the words asked", async () => {
+  const { lastSave } = await page();
+  await press(ASK);
+  await type(ASK, "Add the sales");
+  await press("Send");
+  await settle(4);
+  await press("Edit first");
+  expect(field(TEXT).value).toBe(`${WAS}\n\nAdd the sales`);
+  await type(TEXT, "Mine.");
+  await press("Save");
+  expect(lastSave()).toEqual({ description: "Monta o resumo da semana.", body: "Mine.", version: 1 });
+  expect(controls()).toContain(ASK);
 });
 
-test("while a text is being saved it takes no typing, which the save would drop", async () => {
+test("while a text is being saved it takes no typing, which the save would drop, and isn't closed", async () => {
   const { api } = await page();
   api.skills.saveText = () => new Promise(() => {});
   await press("Edit");
-  await type("Text", "Mine.");
-  await press("Save as v2");
-  await expect(type("Text", "More.")).rejects.toThrow("is off");
+  await type(TEXT, "Mine.");
+  await press("Save");
+  await expect(type(TEXT, "More.")).rejects.toThrow("is off");
+  await press("Close");
+  expect(field(TEXT).value).toBe("Mine.");
 });
 
-test("the keyboard walks a skill's fields: its bar is there, and Next goes on to the one after", async () => {
+test("a text with nothing in it, or longer than a skill holds, isn't saved", async () => {
   await page();
-  expect(on().queryByRole("toolbar")).toBeNull();
   await press("Edit");
-  expect(on().getByRole("toolbar")).toBeTruthy();
-  await submit("When to use");
-  expect(document.activeElement).toBe(field("Text"));
-  await show(<InstallSkillScreen />);
-  expect(on().queryByRole("toolbar")).toBeNull();
-  await press("Write");
-  expect(on().getByRole("toolbar")).toBeTruthy();
-  await submit("Name");
-  expect(document.activeElement).toBe(field(/When to use/));
+  expect(pressable("Save")).toBeNull();
+  await type(TEXT, "");
+  expect(pressable("Save")).toBeNull();
+  await type(TEXT, "x".repeat(200_001));
+  expect(pressable("Save")).toBeNull();
+  await type(TEXT, "Mine.");
+  expect(pressable("Save")).not.toBeNull();
+});
+
+test("a key typed in it is asked about first, and goes to the Vault with the text left to go on with", async () => {
+  const { lastSave } = await page();
+  await press("Edit");
+  await type(TEXT, `Mine. The key is ${KEY}`);
+  await press("Save");
+  expect(lastSave()).toBeUndefined();
+  await press(/Vault/);
+  expect(phone.opened.at(-1)).toMatch(/vault/);
+  await press("Edit");
+  expect(field(TEXT).value).toStartWith("Mine.");
+  expect(field(TEXT).value).not.toContain(KEY);
 });

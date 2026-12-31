@@ -12,7 +12,9 @@ import type {
 } from "@agenteschat/client";
 import { hiddenAgentIds, hiddenDm, opensDm } from "@agenteschat/client/lib/audience";
 import type { ChatAgentList } from "@agenteschat/client/lib/chat-look";
+import { latestFirst } from "@agenteschat/client/lib/format";
 import { type GroupFaceMembers, groupFaceOf } from "@agenteschat/client/lib/group-conversations";
+import { MISSIONS_RETIRED } from "@agenteschat/client/lib/missions-retired";
 import { dmActivityAt } from "@agenteschat/client/lib/recent";
 import type { ServerCheck, ServerProblem } from "@agenteschat/client/lib/server";
 import { toggleFavorite } from "@agenteschat/client/lib/sidebar-view";
@@ -108,24 +110,23 @@ export type ConversationRow =
 /**
  * Every message with replies is a thread on the server (an agent's answer
  * too). The list shows the ones that are conversations of their own: a
- * mission, a titled or range thread, or one where two people talk.
+ * mission, a titled or range thread, or one where two people talk. And whatever waits on me, or mentions me in a
+ * thread I don't follow: the server sends that one for the mention alone.
  */
-export function isListedThread(t: Pick<ThreadInfo, "mission" | "title" | "context" | "participants" | "state">) {
+export function isListedThread(
+  t: Pick<ThreadInfo, "mission" | "title" | "context" | "participants" | "state" | "needsYou" | "following">,
+) {
   if (t.state === "archived") return false;
-  if (t.mission) return true;
+  if (t.mission || t.needsYou || t.following === false) return true;
   if (t.title?.trim() || t.context) return true;
   return t.participants.filter((p) => p.type === "person" && p.id).length >= 2;
 }
 
-export const threadTitle = (t: Pick<ThreadInfo, "title" | "rootText">) => t.title?.trim() || previewOf(t.rootText);
+/** `gone`: what says its first message was deleted, in the reader's language (the server says it in English). */
+export const threadTitle = (t: Pick<ThreadInfo, "title" | "rootText" | "rootDeleted">, gone?: string) =>
+  t.title?.trim() || (t.rootDeleted && gone) || previewOf(t.rootText);
 
-/**
- * Two of the server's times (ISO, all written the same way), the later first: compared as plain text, which orders
- * them as a language's collation does at a fraction of its cost (the home sorts every row on each change).
- */
-export const latestFirst = (a: string, b: string) => (a < b ? 1 : a > b ? -1 : 0);
-
-export { hiddenAgentIds };
+export { hiddenAgentIds, latestFirst };
 
 /**
  * One list: threads and missions, DMs and channels, by the latest activity (channels without any last, by
@@ -139,18 +140,21 @@ export function buildConversations(input: {
   hiddenAgents?: ReadonlySet<string>;
   /** A personal workspace (ADR 0159): its channels are group conversations, shown by their agents. */
   personal?: boolean;
+  /** `threadTitle`'s. */
+  gone?: string;
 }): ConversationRow[] {
   const rows: ConversationRow[] = [];
   const dmWith = new Map(input.dms.map((d) => [d.channelId, d.with]));
   for (const t of input.threads) {
     if (!isListedThread(t)) continue;
-    const m = t.mission ?? null;
+    // Missions are retired (ADR 0029): an open one is a thread like any other in the lists.
+    const m = MISSIONS_RETIRED ? null : (t.mission ?? null);
     rows.push({
       kind: m ? "mission" : "thread",
       key: `t:${t.id}`,
       channelId: t.channelId,
       threadId: t.id,
-      title: threadTitle(t),
+      title: threadTitle(t, input.gone),
       channelName: t.channelName,
       channelKind: t.channelKind,
       dmWith: t.channelKind === "dm" ? (dmWith.get(t.channelId) ?? null) : null,
@@ -193,7 +197,8 @@ export function buildConversations(input: {
       with: d.with,
       last: d.lastMessage
         ? {
-            author: d.lastMessage.authorType === "agent" ? { type: "agent", id: d.with.id } : null,
+            author:
+              d.lastMessage.authorType === "agent" ? { type: "agent", id: d.lastMessage.authorId ?? d.with.id } : null,
             text: previewOf(d.lastMessage.body),
             ...(d.lastMessage.threadId && { threadId: d.lastMessage.threadId }),
             ...(d.lastMessage.meta ? { meta: d.lastMessage.meta } : {}),
@@ -422,6 +427,29 @@ export const withoutQuietGeneral = (rows: ConversationRow[], hide: boolean) =>
   hide ? rows.filter((r) => !isQuietGeneral(r)) : rows;
 
 /**
+ * The rows without the agents the person took off their list (`hidden`, ADR 0260's addendum), as on the web's sidebar:
+ * they are back in their place while their DM has something unread, something there waits on the person, or it is the
+ * conversation `open` beside the list.
+ */
+export const onMyList = (
+  rows: ConversationRow[],
+  hidden: ReadonlySet<string>,
+  waits: (row: ConversationRow) => boolean,
+  open: string | null = null,
+) =>
+  hidden.size === 0
+    ? rows
+    : rows.filter(
+        (r) =>
+          r.kind !== "dm" ||
+          r.with.type !== "agent" ||
+          !hidden.has(r.with.id) ||
+          hasUnreadMark(r) ||
+          r.channelId === open ||
+          waits(r),
+      );
+
+/**
  * The agents to start a conversation with, as rows: each a DM with no channel (`channelId: ""`), opened on press (a
  * pinned agent never talked to, on the home's strip). Agents hidden from me are left out, and so is any whose DM the
  * server wouldn't open for me (`opensDm`): one I only edit, or someone's private agent under a mere "Edit agents" (ADR
@@ -641,7 +669,7 @@ export function listedSectors<T>(agentsApart: boolean, sectors: readonly T[] | u
 }
 
 /**
- * One part of Seções: Favoritos, one of the person's channel sections, the channels in none, the direct messages; with
+ * One part of Seções: Favoritos, one of the person's own sections, the channels in none, the direct messages; with
  * the agents apart, Agentes and each sector too.
  */
 export interface HomeSectorSection {
@@ -654,24 +682,30 @@ export interface HomeSectorSection {
 }
 
 /**
- * Seções, as the web's sidebar (ADR 0260): each of the person's own sections with its channels in their order, then
- * the channels in none, then Mensagens diretas with people and agents together, by latest activity. In Setores
- * (`sectors`: the workspace's sectors in their order, from `listedSectors`, ADR 0260's addendum of 2026-12-17) the DMs
- * with agents leave Mensagens diretas, as on the web with the agents apart: Agentes holds the ones in no sector, then
- * each sector its own, each by latest activity, and Mensagens diretas the people. `favorites` (the strip's rows, while
- * the strip is off) lead in a part of their own and leave the one they would sit in, as there. Threads and missions stay
- * in Recentes and Threads. An empty part is left out.
+ * Seções, as the web's sidebar (ADR 0260): each of the person's own sections with its channels and agents in their
+ * order (an agent never talked to is one to start, from `starters`), then the channels in none, then Mensagens diretas
+ * with people and agents together, by latest activity. In Setores (`sectors`: the workspace's sectors in their order,
+ * from `listedSectors`, ADR 0260's addendum of 2026-12-17) the DMs with agents leave Mensagens diretas, as on the web
+ * with the agents apart: Agentes holds the ones in no sector, then each sector its own, each by latest activity, and
+ * Mensagens diretas the people. `favorites` (the strip's rows, while the strip is off) lead in a part of their own and
+ * leave the one they would sit in, as there. Threads and missions stay in Recentes and Threads. An empty part is left
+ * out.
  */
 export function sectorSections(
   rows: readonly ConversationRow[],
   sections: readonly { id: string; name: string; channelIds: readonly string[] }[],
   sectors: readonly { id: string; name: string; agentIds: readonly string[] }[] | null = null,
   favorites: readonly ConversationRow[] = [],
+  starters: readonly ConversationRow[] = [],
 ): HomeSectorSection[] {
   const led = new Set(favorites.map((r) => r.key));
   const ordered = recentRows([...rows]).filter((r) => !led.has(r.key));
   const channelRows = ordered.filter((r) => r.kind === "channel");
-  const byId = new Map(channelRows.map((r) => [r.kind === "channel" ? r.channelId : "", r]));
+  // A section holds a channel by its id, an agent by its favorite's key.
+  const byId = new Map<string, ConversationRow>();
+  for (const r of [...starters, ...ordered]) byId.set(r.kind === "channel" ? r.channelId : (favoriteKeyOf(r) ?? ""), r);
+  // A favorite's conversation can stand apart from the agent's row to start.
+  for (const f of favorites) byId.delete(favoriteKeyOf(f) ?? "");
   const placed = new Set<string>();
   const parts: HomeSectorSection[] = [{ key: "favorites", kind: "favorites", group: null, rows: [...favorites] }];
   for (const g of sections) {
@@ -689,7 +723,7 @@ export function sectorSections(
     group: null,
     rows: channelRows.filter((r) => r.kind === "channel" && !placed.has(r.channelId)),
   });
-  const dms = ordered.filter((r) => r.kind === "dm");
+  const dms = ordered.filter((r) => r.kind === "dm" && !placed.has(favoriteKeyOf(r) ?? ""));
   if (!sectors) {
     parts.push({ key: "dms", kind: "dms", group: null, rows: dms });
     return parts.filter((s) => s.rows.length > 0);

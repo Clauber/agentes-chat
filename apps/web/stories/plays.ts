@@ -67,7 +67,7 @@ export async function pressInHead(item: string | RegExp) {
 /** Waits for a dialog (named `name` when given) and checks it shows. */
 export async function dialogOpen(name?: string | RegExp) {
   const dialog = await within(document.body).findByRole("dialog", name ? { name } : {}, { timeout: 5000 });
-  await expect(dialog).toBeVisible();
+  await waitFor(() => expect(dialog).toBeVisible());
   return dialog;
 }
 

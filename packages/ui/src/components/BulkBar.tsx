@@ -1,6 +1,7 @@
 import { type ReactNode, useCallback, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { cx } from "../cx";
+import { holdFoot } from "../foot-room";
 import { Button } from "./Button";
 import { Checkbox } from "./Checkbox";
 
@@ -57,7 +58,8 @@ export interface BulkBarProps {
 }
 
 /**
- * On a bar at the screen's foot: toasts rise over it while it is mounted.
+ * On a bar at the screen's foot: what floats in the window's corners keeps above it (`holdFoot`) and a list gets room
+ * under its last row while it is mounted.
  *
  * The toolbar lives in a portal. Signal it only on mount and unmount so an unrelated message arriving
  * needn't invalidate the whole document through :root:has(). Two bars can overlap during a page change.
@@ -68,7 +70,9 @@ export function reserveRoom(bar: HTMLDivElement | null) {
   const doc = bar.ownerDocument;
   bars.set(doc, (bars.get(doc) ?? 0) + 1);
   doc.documentElement.toggleAttribute("data-bulkbar", true);
+  const release = holdFoot(bar);
   return () => {
+    release?.();
     const left = (bars.get(doc) ?? 1) - 1;
     bars.set(doc, left);
     if (!left) doc.documentElement.removeAttribute("data-bulkbar");

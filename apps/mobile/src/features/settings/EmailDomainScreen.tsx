@@ -15,12 +15,13 @@ import { errorText } from "@agenteschat/client/lib/errors";
 import { can } from "@agenteschat/client/lib/permissions";
 import { useIsFocused } from "expo-router";
 import type { TFunction } from "i18next";
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Share, StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
 import {
   Button,
+  confirmAction,
   EmptyState,
   GroupedFooter,
   GroupedHeader,
@@ -40,7 +41,7 @@ import { useFailed } from "../routines/hooks";
 import { LoadFailed } from "../shared/FirstUse";
 import { useDirectory } from "../shared/hooks";
 import { copyText, goBack, successHaptic } from "../shared/parts";
-import { confirmAction, Gap, SettingsPage } from "./parts";
+import { Folded, Gap, SettingsPage } from "./parts";
 
 /**
  * The workspace's own domain for its agents' email (ADR 0333), one step at a time as the web's dialogs: type it, add
@@ -67,7 +68,11 @@ export function EmailDomainScreen() {
   if (query.data === undefined)
     return (
       <SettingsPage title={title}>
-        {query.isError ? <LoadFailed onRetry={() => void query.refetch()} /> : <SkeletonList rows={4} />}
+        {query.isError ? (
+          <LoadFailed error={query.error} onRetry={() => void query.refetch()} />
+        ) : (
+          <SkeletonList rows={4} />
+        )}
       </SettingsPage>
     );
   const domain = query.data;
@@ -138,7 +143,6 @@ export function EmailDomainScreen() {
         ? t("agentEmail.domain.removeText", { home })
         : t(domain.wasReady ? "agentEmail.domain.removeIdle" : "agentEmail.domain.removeUnused"),
       action: t("agentEmail.domain.remove"),
-      cancel: t("common.cancel"),
       onConfirm: () =>
         remove.mutate(undefined, {
           onSuccess: () => {
@@ -173,7 +177,6 @@ export function EmailDomainScreen() {
           <GroupedRow
             label={t("agentEmail.domain.used.stop")}
             labelLines={0}
-            accent
             centered
             onPress={() =>
               use.mutate(false, {
@@ -370,7 +373,7 @@ function RecordSteps({
         <>
           {count}
           {host && left > 0 ? (
-            <View style={add.length > 0 ? styles.open : styles.openAlone}>
+            <View style={add.length > 0 ? null : styles.openAlone}>
               <Button variant="primary" wide wrap label={open} onPress={() => openLink(host.url(domain.zone))} />
             </View>
           ) : null}
@@ -384,19 +387,6 @@ function RecordSteps({
           <Records records={found} state="found" />
         </Folded>
       ) : null}
-    </>
-  );
-}
-
-/** What few need, behind one line. */
-function Folded({ label, opens = false, children }: { label: string; opens?: boolean; children: ReactNode }) {
-  const [open, setOpen] = useState(opens);
-  return (
-    <>
-      <View style={styles.fold}>
-        <Button variant="text" size="sm" wrap label={label} expanded={open} onPress={() => setOpen(!open)} />
-      </View>
-      {open ? children : null}
     </>
   );
 }
@@ -482,10 +472,8 @@ function useCopied() {
 }
 
 const styles = StyleSheet.create({
-  lead: { paddingHorizontal: SPACE[4], paddingTop: SPACE[4], gap: SPACE[1] },
+  lead: { paddingHorizontal: SPACE[1], paddingTop: SPACE[4], gap: SPACE[1] },
   choice: { gap: SPACE[2] },
-  open: { paddingHorizontal: SPACE[4] },
-  openAlone: { paddingHorizontal: SPACE[4], paddingTop: SPACE[4] },
-  fold: { paddingHorizontal: SPACE[4], paddingTop: SPACE[3] },
+  openAlone: { paddingTop: SPACE[4] },
   refused: { paddingTop: SPACE[2], gap: SPACE[3] },
 });

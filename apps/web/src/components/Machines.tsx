@@ -24,7 +24,9 @@ import {
   computerKind,
   computerShape,
   computerState,
+  egressOnlyEndedText,
   folderName,
+  geminiHeldWayOut,
   hostDescKey,
   isPaused,
   MACHINE_TOOLS,
@@ -58,6 +60,9 @@ import {
   MenuSeparator,
   MoreMenu,
   ProviderLogo,
+  Select,
+  SettingNote,
+  Tip,
 } from "@agenteschat/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
@@ -75,9 +80,10 @@ import { Trans } from "@/i18n/Trans";
 import { useToast } from "@/lib/toast";
 import { BrowserProfilesCard } from "./browser/BrowserProfiles";
 import { MachineBrowserCard } from "./browser/MachineBrowserCard";
+import { AgentProxyCard } from "./computer/AgentProxy";
 import { Egress } from "./computer/Egress";
 import { MachineDesktopUseCard } from "./desktop/MachineDesktopUseCard";
-import { MachineChip, osOf, TerminalFallback } from "./machine-bits";
+import { CommandBlock, MachineChip, osOf, TerminalFallback } from "./machine-bits";
 import { ComputerTitle, SetupFacts, useSetupView } from "./WorkspaceComputer";
 
 /** "Pausado até 16:24" (another day: "Pausado até 18 out 09:00"), "Pausado"; null when not paused now. */
@@ -475,12 +481,32 @@ function FoldersCard({ machine: m, onReduce }: { machine: Machine; onReduce: (r:
     agents.data?.find((a) => a.id === id)?.name ?? m.agents.find((a) => a.id === id)?.name ?? "";
   const access = m.access;
   const shared = sharedFolderOf(access);
-  const folders = allowedFolders(access);
+  const [agentId, setAgentId] = useState<string>();
+  const folders = allowedFolders(access).filter((f) => !agentId || f.agents.includes(agentId));
   // This very Mac with an app too old to report: update it from here (agentes for Mac, ADR 0036).
   const here = useIsThisMac(org.id, m.id);
   return (
     <Card aria-labelledby="sec-machine-folders">
       <CardHeader id="sec-machine-folders" icon="drive" title={t("machines.access.folders")} />
+      {m.canManage && (m.agents.length > 0 || agentId) && (
+        <Field label={t("machines.page.agents")}>
+          <Select
+            value={agentId ?? ""}
+            onValueChange={(id) => setAgentId(id || undefined)}
+            options={[
+              { value: "", label: t("vault.access.allAgents") },
+              ...(agentId && !m.agents.some((a) => a.id === agentId)
+                ? [{ value: agentId, label: nameOf(agentId) || agentId, disabled: true }]
+                : []),
+              ...m.agents.map((a) => ({
+                value: a.id,
+                label: a.name,
+                leading: <AgentAvatar agentId={a.id} size="sm" name={a.name} />,
+              })),
+            ]}
+          />
+        </Field>
+      )}
       {!access && m.canManage && here ? (
         <div className="row" style={{ gap: 12, alignItems: "center", flexWrap: "wrap" }}>
           <p className="small muted" style={{ margin: 0, flex: 1, minWidth: 200 }}>
@@ -563,19 +589,23 @@ function FoldersCard({ machine: m, onReduce }: { machine: Machine; onReduce: (r:
                   )}
                   {canReduceAccess(m) && (
                     <MoreMenu label={label}>
-                      <MenuItem icon="trash" danger onSelect={() => onReduce({ kind: "folder", path: f.path })}>
-                        {t("machines.access.removeAll")}
-                      </MenuItem>
-                      {f.agents.length > 0 && <MenuSeparator />}
-                      {f.agents.map((id) => (
-                        <MenuItem
-                          key={id}
-                          icon="close"
-                          onSelect={() => onReduce({ kind: "folder", path: f.path, agent: { id, name: nameOf(id) } })}
-                        >
-                          {t("machines.access.removeAgent", { name: nameOf(id) })}
+                      {!agentId && (
+                        <MenuItem icon="trash" danger onSelect={() => onReduce({ kind: "folder", path: f.path })}>
+                          {t("machines.access.removeAll")}
                         </MenuItem>
-                      ))}
+                      )}
+                      {!agentId && f.agents.length > 0 && <MenuSeparator />}
+                      {f.agents
+                        .filter((id) => !agentId || id === agentId)
+                        .map((id) => (
+                          <MenuItem
+                            key={id}
+                            icon="close"
+                            onSelect={() => onReduce({ kind: "folder", path: f.path, agent: { id, name: nameOf(id) } })}
+                          >
+                            {t("machines.access.removeAgent", { name: nameOf(id) })}
+                          </MenuItem>
+                        ))}
                     </MoreMenu>
                   )}
                 </span>
@@ -584,6 +614,7 @@ function FoldersCard({ machine: m, onReduce }: { machine: Machine; onReduce: (r:
           })}
         </List>
       )}
+      {m.canManage && !here && m.folderPick && <AskFolder key={agentId ?? ""} machine={m} agentId={agentId} />}
     </Card>
   );
 }
@@ -601,6 +632,7 @@ function ToolsCard({ machine: m, onReduce }: { machine: Machine; onReduce: (r: R
     tool === "cursor" || tool === "opencode" || tool === "grok" || tool === "antigravity" || tool === "devin"
       ? (access.tools[tool] ?? access.tools.codex)
       : access.tools[tool];
+  const held = isOn("antigravity") ? geminiHeldWayOut(t, m) : null;
   return (
     <Card aria-labelledby="sec-machine-tools">
       <CardHeader id="sec-machine-tools" icon="cog" title={t("machines.access.tools")} />
@@ -662,6 +694,12 @@ function ToolsCard({ machine: m, onReduce }: { machine: Machine; onReduce: (r: R
           );
         })}
       </List>
+      {held && (
+        <>
+          <SettingNote icon="alert">{held.text}</SettingNote>
+          {held.command && <CommandBlock command={held.command} />}
+        </>
+      )}
       {here && oneClick?.kind !== "allow" && !MACHINE_TOOLS.every(isOn) && <ToolsOffHereNote />}
     </Card>
   );
@@ -683,6 +721,7 @@ function GrantCard({ machine: m }: { machine: Machine }) {
   const system = m.mode === "system";
   const allowExample = `${system ? "sudo " : ""}agentes-runner folders allow ${path} --agent ${agent}`;
   const app = allowsInApp(m.os);
+  if (m.canManage && m.folderPick && !here) return null;
   return (
     <Card aria-labelledby="sec-machine-grant">
       <CardHeader id="sec-machine-grant" icon="lock" title={t("machines.access.grantTitle")} />
@@ -693,8 +732,6 @@ function GrantCard({ machine: m }: { machine: Machine }) {
           </p>
           <OpenThisMacButton section="folders">{t("machines.thisMac.openFolders")}</OpenThisMacButton>
         </div>
-      ) : m.canManage && m.folderPick ? (
-        <AskFolder machine={m} />
       ) : m.canManage ? (
         <>
           <p className="small" style={{ margin: 0 }}>
@@ -721,46 +758,55 @@ function GrantCard({ machine: m }: { machine: Machine }) {
  * "Liberar uma pasta": the app on the computer opens its folder picker there; until a folder comes back from it, a
  * line says it waits for the person there.
  */
-function AskFolder({ machine: m }: { machine: Machine }) {
+function AskFolder({ machine: m, agentId }: { machine: Machine; agentId?: string }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const toast = useToast();
   const ask = useAskMachineFolder(org.id);
   // A folder allowed there (picked, or any other way, a folder already allowed given to more agents too) ends the wait.
-  const folders = JSON.stringify(m.access?.folders ?? []);
+  const folders = JSON.stringify(
+    agentId
+      ? (m.access?.folders.filter((f) => f.agents.includes(agentId)).map((f) => f.path) ?? [])
+      : (m.access?.folders ?? []),
+  );
   const [askedAt, setAskedAt] = useState<string | null>(null);
-  const asked = askedAt !== null && askedAt === folders;
+  if (askedAt !== null && askedAt !== folders) setAskedAt(null);
+  const asked = askedAt !== null;
   return (
-    <div className="row machine-grant__ask" style={{ gap: 12, alignItems: "center", flexWrap: "wrap" }}>
-      <p className="small" style={{ margin: 0, flex: 1, minWidth: 200 }}>
-        {asked ? (
+    <div
+      className="row machine-grant__ask"
+      style={{ gap: 12, alignItems: "center", justifyContent: "flex-end", flexWrap: "wrap" }}
+    >
+      {asked && (
+        <p className="small" style={{ margin: 0, flex: 1, minWidth: 200 }}>
           <span className="ac-iconline" role="status">
             <Icon name="spinner" size={14} />
             {t("machines.access.pickWaiting", { machine: m.name })}
           </span>
-        ) : (
-          t("machines.access.pickText", { machine: m.name })
-        )}
-      </p>
-      <Button
-        variant="primary"
-        icon="drive"
-        loading={ask.isPending}
-        onClick={() =>
-          ask.mutate(
-            { machineId: m.id },
-            {
-              onSuccess: () => {
-                setAskedAt(folders);
-                toast.show(t("machines.access.picked", { machine: m.name }));
+        </p>
+      )}
+      <Tip button tip={t("machines.access.pickText", { machine: m.name })} look="ac-msg__tip">
+        <Button
+          variant="primary"
+          icon="drive"
+          loading={ask.isPending}
+          disabled={Boolean(agentId && !m.agents.some((a) => a.id === agentId))}
+          onClick={() =>
+            ask.mutate(
+              { machineId: m.id, ...(agentId ? { agentId } : {}) },
+              {
+                onSuccess: () => {
+                  setAskedAt(folders);
+                  toast.show(t("machines.access.picked", { machine: m.name }));
+                },
+                onError: (err) => toast.show(errorText(t, err), "error"),
               },
-              onError: (err) => toast.show(errorText(t, err), "error"),
-            },
-          )
-        }
-      >
-        {t("machines.access.pick")}
-      </Button>
+            )
+          }
+        >
+          {t("machines.access.pick")}
+        </Button>
+      </Tip>
     </div>
   );
 }
@@ -889,7 +935,7 @@ export function MachineAccessCards({ machine: m }: { machine: Machine }) {
   const [reduce, setReduce] = useState<Reduce | null>(null);
   return (
     <>
-      <FoldersCard machine={m} onReduce={setReduce} />
+      <FoldersCard key={m.id} machine={m} onReduce={setReduce} />
       <ToolsCard machine={m} onReduce={setReduce} />
       <MachineBrowserCard machine={m} onTurnOff={() => setReduce({ kind: "tool", tool: "browser" })} />
       {profilesApply(m) && <BrowserProfilesCard machine={m} />}
@@ -945,6 +991,7 @@ export function MachinePage({ machineId }: { machineId: string }) {
   // where agents work and who connected it.
   // The workspace computer's agents have no internet now (lent "only" and that computer carries nothing, or ours).
   const cutOff = Boolean(managed && (m.egressOffline || (m.online && m.egressWaiting) || m.noInternet === "ours"));
+  const onlyEnded = egressOnlyEndedText(t, m);
   const details = [
     m.kind === "host" && (
       <span key="host" className="small">
@@ -1017,6 +1064,11 @@ export function MachinePage({ machineId }: { machineId: string }) {
           )}
           {paused && <span className="small muted">{t("machines.pausedHint")}</span>}
           {cutOff && <Egress machine={m} />}
+          {onlyEnded && (
+            <span role="status" className="setup-line small">
+              {onlyEnded}
+            </span>
+          )}
         </div>
         {details.length > 0 && (
           <Disclosure summary={t("common.details")} className="machine-page__more">
@@ -1033,9 +1085,12 @@ export function MachinePage({ machineId }: { machineId: string }) {
         </p>
       )}
       {managed ? (
-        <p className="page__note">
-          <HelpLink slug="workspace-computer">{t("computers.about")}</HelpLink>
-        </p>
+        <>
+          <AgentProxyCard machineId={m.id} canChange={m.canManage} />
+          <p className="page__note">
+            <HelpLink slug="workspace-computer">{t("computers.about")}</HelpLink>
+          </p>
+        </>
       ) : (
         <MachineAccessCards machine={m} />
       )}

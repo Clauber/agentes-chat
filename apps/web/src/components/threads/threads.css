@@ -644,7 +644,7 @@ html:not([data-pointer]) .thread-context__link:focus-visible {
   -webkit-user-select: none;
 }
 .thsel-row:hover {
-  background: color-mix(in srgb, var(--ink) 3%, transparent);
+  background: color-mix(in srgb, var(--ink) calc(3% + var(--tint-lift)), transparent);
 }
 .thsel-row__msg {
   flex: 1;
@@ -957,7 +957,9 @@ html:not([data-pointer]) .thsel-cap__handle:focus-visible,
  */
 .thread-line {
   /* What the line stands on: the page, or its row's soft plate. Its faces are cut out of that, or of the line's own
-     plate over it (`--stack-ring`), which is opaque so the two are always one color. */
+     plate over it (`--stack-ring`), which is opaque so the two are always one color. `--line-plate` is what the row's
+     `--plate-soft` comes to over the page, as a share of ink. */
+  --line-plate: 4%;
   --line-ground: var(--surface);
   --stack-ring: var(--line-ground);
   display: inline-flex;
@@ -977,19 +979,27 @@ html:not([data-pointer]) .thsel-cap__handle:focus-visible,
   cursor: pointer;
   transition: background-color 0.15s;
 }
+/* Two on one line, the comments' and the replies': the second reaches 6 back, and stands 10 from the first. On the first
+   one's end, so that a second that wraps under it keeps its edge. */
+.thread-line:has(+ .thread-line) {
+  margin-inline-end: var(--space-4);
+}
+[data-theme="dark"] .thread-line {
+  --line-plate: 6%;
+}
 .ac-msg:not([data-look="bubbles"]):is(:hover, :has(.thread-line[aria-pressed="true"])) .thread-line {
-  --line-ground: color-mix(in srgb, var(--ink) 3.5%, var(--surface));
+  --line-ground: color-mix(in srgb, var(--ink) var(--line-plate), var(--surface));
 }
 /* The open thread's row under the pointer wears both plates. */
 .ac-msg:not([data-look="bubbles"]):hover:has(.thread-line[aria-pressed="true"]) .thread-line {
-  --line-ground: color-mix(in srgb, var(--ink) 7%, var(--surface));
+  --line-ground: color-mix(in srgb, var(--ink) calc(var(--line-plate) * 1.85), var(--surface));
 }
 .thread-line:hover {
-  --stack-ring: color-mix(in srgb, var(--ink) 3.5%, var(--line-ground));
+  --stack-ring: color-mix(in srgb, var(--ink) calc(3.5% + var(--tint-lift)), var(--line-ground));
   background: var(--stack-ring);
 }
 .thread-line[aria-pressed="true"] {
-  --stack-ring: color-mix(in srgb, var(--ink) 6%, var(--line-ground));
+  --stack-ring: color-mix(in srgb, var(--ink) calc(6% + var(--tint-lift)), var(--line-ground));
   background: var(--stack-ring);
 }
 html:not([data-pointer]) .thread-line:focus-visible {

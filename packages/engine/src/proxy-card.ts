@@ -1,14 +1,16 @@
 import type { PubSub } from "@agenteschat/adapters";
 import { type ProxyAddress, parseProxyUrl, proxyLabel, proxyUrlOf } from "@agenteschat/adapters/proxy-dial";
 import { and, arrayOverlaps, desc, eq, gte, inArray, isNull, schema, sql } from "@agenteschat/db";
+import { LINK_END } from "@agenteschat/tokens/link-end";
 import { type AgentProxyDeps, setAgentProxy, testAgentProxy } from "./agent-proxies";
 import { cardPlace, NO_PERSON_READS } from "./consultations";
 import { publishDelivery } from "./delivery";
 import { ConflictError, NotFoundError } from "./errors";
 import { publishMessageCreated } from "./events";
 import { ownBodySql } from "./message-origin";
-import { insertMessage, messageView } from "./messages";
+import { messageView } from "./messages";
 import type { Notice } from "./notices";
+import { postOffer } from "./offer-cards";
 import { personBehindCall } from "./requester";
 import { deliverNoticeToRun } from "./run-resume";
 import { bodyCode } from "./run-tools";
@@ -50,6 +52,8 @@ function untrailed(raw: string) {
   return raw.slice(0, end);
 }
 
+const PROXY_ADDRESS = new RegExp(`\\b(?:socks5h?|https?):\\/\\/[^\\s<>"'\`${LINK_END}]+`, "gi");
+
 /** What a saved proxy's password reads as in the conversation afterwards. */
 const HIDDEN = "•••";
 
@@ -59,7 +63,7 @@ const HIDDEN = "•••";
  */
 export function proxiesIn(text: string): ProxyAddress[] {
   const out: ProxyAddress[] = [];
-  for (const [found] of text.matchAll(/\b(?:socks5h?|https?):\/\/[^\s<>"'`]+/gi)) {
+  for (const [found] of text.matchAll(PROXY_ADDRESS)) {
     const raw = untrailed(found);
     const p = parseProxyUrl(raw);
     if (!p || p.password === HIDDEN) continue;
@@ -164,18 +168,14 @@ export function offerProxyTool(deps: { pubsub?: PubSub }, scope: string): ToolDe
           why: String(input.why ?? "").trim(),
         },
       };
-      const [run] = await ctx.db.select({ hop: agentRuns.hop }).from(agentRuns).where(eq(agentRuns.id, ctx.runId));
-      const message = await insertMessage(ctx.db, {
-        orgId: ctx.orgId,
-        ...at,
-        author: { type: "agent", agentId: ctx.agentId, runId: ctx.runId, hop: run?.hop ?? 0 },
+      const { messageId, where } = await postOffer(deps, ctx, at, {
         body: `Use the proxy ${label}`,
         meta: { ...bodyCode(PROXY_CARD, { name: label }), actionCard: card },
       });
-      if (deps.pubsub) await publishMessageCreated(deps.pubsub, messageView(message));
       return {
-        content: `Posted the card to use ${label} for ${machine ? `the computer ${machine.name}` : "every computer of the workspace"}. Who may set it saves it there and sees where agents come out; you get a notice then. Don't repeat the address or its password.`,
-        data: { actionCard: { messageId: message.id } },
+        content:
+          `Posted the card to use ${label} for ${machine ? `the computer ${machine.name}` : "every computer of the workspace"}. Who may set it saves it there and sees where agents come out; you get a notice then. Don't repeat the address or its password. ${where}`.trim(),
+        data: { actionCard: { messageId } },
       };
     },
   };
@@ -285,16 +285,17 @@ export async function saveProxyFromCard(deps: AgentProxyDeps, actorId: string, o
         )
         .returning({ id: contextItems.id });
       for (const c of noted) await enqueueIndex(deps.db, { orgId, kind: "context_item", sourceId: c.id });
-      // In stored transcripts and an inbox row's quote the password is a JSON string's contents.
+      // In a stored run (its transcript, and what a turn at work keeps for its reply) and an inbox row's quote the
+      // password is a JSON string's contents.
       await deps.db
         .update(agentRuns)
-        .set({ transcript: without(agentRuns.transcript) })
+        .set({ transcript: without(agentRuns.transcript), bridge: without(agentRuns.bridge) })
         .where(
           and(
             eq(agentRuns.orgId, orgId),
             eq(agentRuns.channelId, source.channelId),
             gte(agentRuns.createdAt, since),
-            sql`strpos(${agentRuns.transcript}::text, ${inJson}) > 0`,
+            sql`(strpos(${agentRuns.transcript}::text, ${inJson}) > 0 or strpos(${agentRuns.bridge}::text, ${inJson}) > 0)`,
           ),
         );
       await deps.db

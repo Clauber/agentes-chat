@@ -140,7 +140,10 @@ export const callParticipants = pgTable(
      */
     screenBy: text().$type<"ask" | "work" | "stopped" | "empty">(),
     invitedByUserId: text().references(() => users.id, { onDelete: "set null" }),
-    /** People only, brought into a direct conversation's live call from outside it: they get the call and nothing else of it. */
+    /**
+     * Brought into a direct conversation's live call from outside it: a person, or an agent in another agent's. They get
+     * the call from then on and nothing else of it.
+     */
     guest: boolean().notNull().default(false),
     joinedAt: timestamp({ withTimezone: true }),
     /** Null in a guest's `left` seat: they pressed Leave, so they come back as someone new. One who dropped may be back. */
@@ -155,6 +158,11 @@ export const callParticipants = pgTable(
      * have been lost, and then the device still names the older). One not in here is of a device whose seat another took.
      */
     mediaSessions: text().array(),
+    /**
+     * People only: they came in from an app that asks before anything goes to AI companies (ADR 0346), so no agent is
+     * brought in while their account has no yes.
+     */
+    sharingAsked: boolean().notNull().default(false),
     updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [

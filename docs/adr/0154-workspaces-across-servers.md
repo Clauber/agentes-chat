@@ -61,15 +61,17 @@ One list of workspaces, grouped by server, in both apps; switching keeps every s
   place of "Novo workspace" on agentes.chat; on any other server "Novo workspace" stays, under that server's own
   workspaces, since that window can't make a workspace there. Choosing a workspace on another server switches the
   window there.
-- New unread notifications on a server not open in the window show as the system's notification, named after the
-  workspace and server (found by the minute's check, so up to a minute late); clicking it opens that workspace.
+- What is new on a server or account the window isn't on shows as the system's notification, in its own words and at
+  once (addendum of 2026-12-27); clicking it opens it there. A server from before that addendum is only counted: how
+  many are new, named after the workspace and server, found by the minute's check.
 - Preferences › Servers lists each server's workspaces.
 
 ## Consequences
 
 - A person on Cloud and a self-hosted server sees both in one list, on the phone and the desktop, without signing in
   again each time.
-- The phone keeps a session per server and asks each one for its workspaces; the desktop asks each one every minute.
+- The phone keeps a session per server and asks each one for its workspaces; the desktop asks each one every minute
+  for its workspaces and counts, and keeps one light connection to each for its notifications.
 - Another account on the same server isn't supported yet.
 - Self-hosted Android pushes still share the relay's cap per phone across all of its servers (ADR 0152).
 
@@ -138,3 +140,52 @@ middle of Você and a page, so people with several workspaces lived four taps fr
 
 Code: `apps/mobile/src/features/menu/WorkspaceRows.tsx`, `logic.ts` (`menuWorkspaces`, `placeName`),
 `features/me/workspaces-logic.ts` (`workspaceLabel`); tests `apps/mobile/test/features/menu.test.ts`.
+
+## Addendum (2026-12-27): on the desktop, every server and account tells its notifications as they come
+
+The phone registers with every server it is signed in to, so each one's push comes at once and says who wrote what. The
+desktop app did this only for the workspaces of the server and account open in its window (ADR 0071, amendment of
+2026-12-26). It asked the others how many were new, every minute, or every five with the window hidden, and could only
+say the number.
+
+- **One light connection per server** (`listening.rs`), held by the app's native side with that server's own session:
+  `GET /api/notices`, an answer that never ends (`text/event-stream`). One carries every account signed in there. The app
+  has them only when something isn't on its page: with one server and account there is none. A connection is one
+  idle socket, on which the server writes a line every 25 s. Chosen over asking sooner, which costs a server the lists and
+  counts of every account each time and still says no words, and over the page's own socket (`/api/ws`), which is one per
+  workspace, shows the person online there, holds their pushes back and wakes their agents' computers.
+- **The server** (`apps/server/src/realtime/notices.ts`) follows each person's own topics and writes a notification
+  there the moment the open app would hear it, in the words of its push and named after its workspace, of the kinds the
+  desktop app tells. So it obeys what they chose there: kinds turned off, muted threads, read, done, snoozed, a group
+  once. A notification that only waits in the inbox (`quiet`, or written while they were in another call) is never told,
+  and of a workspace its people can't read, suspended for one, not even how many. It costs nothing to anyone without
+  such a connection: no job and no query runs for it. Sessions that ended and workspaces joined or left are read once a
+  minute for all connections together.
+- **The app** says it with the system's notification, also with the window in front, since the page there tells nothing
+  of it: the open page is still given only the other servers' names, workspaces and counts, never a notification. What is of
+  the page's own server and account is left to the page. A click opens it at its place, on its server and account
+  (`?open=`, `?as=`). It takes its turn with the page's (ADR 0265, addendum of the same day).
+- **A session never goes to another server.** Each connection has the cookies the window keeps for that server
+  (`sent_to`) and follows no redirect. Another account in the window, or one signed out, opens it anew, checked also
+  before anything is told. A server removed from the app or signed out of is closed at once, with what still waited its
+  turn. A window with no cookie left is signed out everywhere: only a web view that doesn't answer leaves the lines as
+  they are. The server refuses a request with an `Origin` or without the app's header.
+- **Told once.** Each event says up to when everything was heard, by the server's clock. Back after a cut, a restart or
+  a night, the app sends that back and hears what was news meanwhile and is still unread. Each row keeps when it last
+  was news to the person's devices (`notifications.alerted_at`): written, a reminder, a snooze that ended, a call missed
+  again. What merges into it leaves that as it was, so it is the same notification, and what only waits in the inbox has
+  none. Up to three are told as they are, more as one line with how many per workspace (three workspaces at most). A
+  connection that outlived the computer's sleep is opened anew, so what waited in it comes the same way. A first
+  connection hears nothing of before. The minute's counts go on for the menu, and tell only for a server whose
+  connection has been away for a minute, past what it told already: the inbox's own number, what only waits there too.
+- **The page** moves to the account an address names (`?as=`) also when the app sends it there without loading it again,
+  as it does for a notification of the open server's other account.
+- **A call** there shows its notification at once, with the system's sound, and the app's icon calls again every 3 s
+  until it is answered, declined, missed or 45 s went by (not on GNOME, ADR 0265). The ring itself is that server's
+  page's, once a click opens it.
+- **Older ones.** A server from before answers 404: the app keeps to its counts and asks again every five minutes. An app
+  from before never asks and counts as it did. A server that is off is tried again within half a minute, after a
+  release every app at its own moment, and a server that stops ends its connections one by one.
+
+Not covered: the sounds a person turned off in another server's page are kept in that page, so the app's notification of
+that server is silent, a call's aside.

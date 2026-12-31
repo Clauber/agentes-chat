@@ -36,15 +36,7 @@ import {
 } from "@agenteschat/client/lib/guards";
 import { ONBOARDING_STEPS, stepIndex } from "@agenteschat/client/lib/onboarding";
 import { can } from "@agenteschat/client/lib/permissions";
-import {
-  addressesIn,
-  emailsFrom,
-  handleFrom,
-  isEmail,
-  parseAmount,
-  passwordState,
-  slugify,
-} from "@agenteschat/client/lib/text";
+import { addressesIn, emailsFrom, handleFrom, isEmail, passwordState, slugify } from "@agenteschat/client/lib/text";
 import { timeSpan } from "@agenteschat/client/lib/threads";
 import { en, ptBR } from "@agenteschat/i18n";
 import type { TFunction } from "i18next";
@@ -215,15 +207,11 @@ describe("text", () => {
     ]);
     expect(ONBOARDING_STEPS.filter((s) => s.optional).map((s) => s.id)).toEqual(["import", "computer", "team"]);
   });
-  test("password and amounts", () => {
+  test("password", () => {
     expect(passwordState("")).toBe("empty");
     expect(passwordState("curta")).toBe("short");
     expect(passwordState("12345678")).toBe("ok");
     expect(passwordState("x".repeat(129))).toBe("long");
-    expect(parseAmount("40")).toBe(40);
-    expect(parseAmount("40,5")).toBe(40.5);
-    expect(Number.isNaN(parseAmount("abc"))).toBe(true);
-    expect(Number.isNaN(parseAmount("-3"))).toBe(true);
   });
 });
 
@@ -241,24 +229,22 @@ describe("grammar", () => {
     );
   });
 
-  test("one agent, one pronoun: she or he in English as in Portuguese, never it", () => {
+  test("one agent, one pronoun: they in English, she or he in Portuguese, never it", () => {
     const english = createI18n("en");
     const te = english.t.bind(english) as TFunction;
     const ada = agentGrammar("Ada");
     const theo = agentGrammar("Theo");
-    // Her page says "her" in both lines it has for her.
-    expect(te("noAi.agent", ada)).toBe("Ada won't reply because she has no AI\u00a0connected.");
-    expect(te("dm.emptyAgent", ada)).toBe("Ask her to remember, forget or work differently.");
+    expect(te("noAi.agent", ada)).toBe("Ada won't reply because they have no AI\u00a0connected.");
+    expect(te("dm.emptyAgent", ada)).toBe("Ask them to remember, forget or work differently.");
     expect(te("agent.howWorks", ada)).toBe("How Ada works");
     expect(te("agentPage.ficha.with", ada)).toBe("Who Ada works with");
-    expect(te("noAi.signedOut", ada)).toBe("Ada won't reply because her AI is signed\u00a0out.");
-    // No gender in these in English: her context falls back to the one line.
+    expect(te("noAi.signedOut", ada)).toBe("Ada won't reply because their AI is signed\u00a0out.");
     expect(te("proposals.leftOutBy", ada)).toBe("Left out by Ada");
     expect(te("proposals.appliedByAgent", ada)).toBe("Applied by Ada");
-    expect(te("chat.work.block", theo)).toBe("What he did");
-    expect(te("chat.joined.tip", theo)).toBe("Nobody called Theo. He joined to help.");
+    expect(te("chat.work.block", theo)).toBe("What they did");
+    expect(te("chat.joined.tip", theo)).toBe("Nobody called Theo. They joined to help.");
     expect(te("channelMembers.removeAgentBody", ada)).toBe(
-      "She stops reading and answering in this channel. You can add her back later.",
+      "They stop reading and answering in this channel. You can add them back later.",
     );
     expect(te("agent.budgetHelp", { ...ada, ownerNote: "" }).trim()).toBe(
       "At the limit, Ada stops and says so in the channel.",
@@ -266,20 +252,20 @@ describe("grammar", () => {
     expect(te("newAgent.budgetHelp", ada)).toBe("At the limit, Ada stops and says so.");
     expect(te("database.agent.levelText")).toBe("Queries the tables the rules allow, read-only.");
     expect(te("agentPage.memory.counts")).toBe("What's in memory");
-    // Her Access tab says what each level gives her in her own words.
+    // An agent's Access tab says what each level gives them.
     expect(te("access.areaText.context.read", ada)).toBe("Searches messages, summaries and facts in the channels.");
-    expect(te("access.areaText.context.write", ada)).toBe("Searches the context and keeps her own notes.");
+    expect(te("access.areaText.context.write", ada)).toBe("Searches the context and keeps their own notes.");
     expect(te("access.areaText.browser.write", theo)).toBe(
-      "Browses websites in his own browser, on his computer. Logins are kept per agent. Can also use tabs someone explicitly shares through the extension.",
+      "Browses websites in their own browser, on their computer. Logins are kept per agent. Can also use tabs someone explicitly shares through the extension.",
     );
     // The same words behind the area's ⓘ on the web and on the phone, deleting included; none where a level has none.
     expect(areaLevelText(te, "drive", "write", ada)).toBe("Reads, creates, edits, organizes and deletes Drive files.");
-    expect(areaLevelText(te, "context", "write", ada)).toBe("Searches the context and keeps her own notes.");
+    expect(areaLevelText(te, "context", "write", ada)).toBe("Searches the context and keeps their own notes.");
     expect(areaLevelText(te, "skills", "write", ada)).toBe("");
-    // Settings › Computers names each agent's own folder as her page does.
-    expect(te("agentPage.computer.foldersOwn", ada)).toBe("Only uses her own folder.");
-    expect(te("machines.page.agentOwnFolder", ada)).toBe("Only her own folder");
-    expect(te("machines.page.agentFolders", { ...theo, folders: "Desktop" })).toBe("Uses Desktop and his own folder");
+    // Settings › Computers names each agent's own folder as the agent's page does.
+    expect(te("agentPage.computer.foldersOwn", ada)).toBe("Only uses their own folder.");
+    expect(te("machines.page.agentOwnFolder", ada)).toBe("Only their own folder");
+    expect(te("machines.page.agentFolders", { ...theo, folders: "Desktop" })).toBe("Uses Desktop and their own folder");
     // Portuguese says each one's own words, articles and forms too.
     expect(t("chat.joined.tip", agentGrammar("Ada"))).toBe("Ninguém chamou a Ada. Ela entrou para ajudar.");
     expect(t("missions.settings.defaults.title", agentGrammar("Ada"))).toBe("Próximas missões da Ada");
@@ -304,7 +290,7 @@ describe("grammar", () => {
     }
     for (const name of feminine) expect(agentGrammar(name)).toEqual({ name, context: "female" });
     for (const name of masculine) expect(agentGrammar(name)).toEqual({ name, context: undefined });
-    expect(te("noAi.agent", agentGrammar("Iris"))).toBe("Iris won't reply because she has no AI\u00a0connected.");
+    expect(te("noAi.agent", agentGrammar("Iris"))).toBe("Iris won't reply because they have no AI\u00a0connected.");
     expect(t("chat.joined.tip", agentGrammar("Iris"))).toBe("Ninguém chamou a Iris. Ela entrou para ajudar.");
   });
 

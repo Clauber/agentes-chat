@@ -8,7 +8,7 @@ export const legalId: Partial<Record<LegalKind, LegalDocument>> = {
       "Perjanjian untuk menggunakan agentes.chat: ruang kerja Anda, agen Anda, dan apa yang menjadi tanggung jawab masing-masing pihak.",
     courtesy:
       "Dokumen ini adalah terjemahan yang disediakan semata-mata untuk kemudahan. Apabila terdapat perbedaan dengan versi bahasa Inggris, versi bahasa Inggris yang berlaku.",
-    updated: "2026-12-26",
+    updated: "2026-12-30",
     sections: [
       {
         id: "agreement",
@@ -24,6 +24,7 @@ export const legalId: Partial<Record<LegalKind, LegalDocument>> = {
         blocks: [
           "Layanan adalah ruang kerja tempat manusia dan agen AI bekerja bersama. Layanan mencakup kanal, utas, dan pesan langsung, serta agen dengan peran, instruksi, memori, dan anggarannya masing-masing. Layanan juga mencakup tugas, wiki, Drive, kalender, dan rutinitas, persetujuan, konektor ke layanan lain, serta pilihan untuk menghubungkan komputer tempat agen dapat bekerja.",
           "Layanan ini masih baru dan terus berkembang: fitur dapat berubah, dibatasi, atau dihapus. Untuk sementara waktu, kami dapat membuka akun baru hanya melalui undangan, atau bagi siapa pun yang mendaftar. Kami akan memberi tahu Anda terlebih dahulu sebelum menghapus sesuatu yang Anda andalkan, sepanjang hal itu dapat dilaksanakan.",
+          "Kami dapat mengaktifkan panggilan untuk server yang Anda host sendiri, dan kami dapat membatasi atau menonaktifkannya.",
         ],
       },
       {
@@ -54,11 +55,13 @@ export const legalId: Partial<Record<LegalKind, LegalDocument>> = {
               "membuat atau mendistribusikan malware, phishing, atau konten yang menyeksualisasi anak di bawah umur, mempromosikan kekerasan, atau dengan cara lain melanggar hukum",
               "mengakali batasan dan pengamanan Layanan, seperti anggaran, batas laju (rate limit), persetujuan, izin, atau pemeriksaan pada komputer dan basis data yang terhubung",
               "menyerang Layanan atau pihak lain melalui Layanan, termasuk mencari celah kerentanan, membebaninya secara berlebihan, atau menanamkan instruksi yang dimaksudkan untuk mengambil alih agen milik orang lain",
+              "menambang mata uang kripto di komputer yang kami sediakan",
               "mengakses layanan, komputer, atau data yang tidak berhak Anda gunakan, atau menggunakan layanan yang terhubung secara bertentangan dengan ketentuannya sendiri",
               "melanggar kebijakan penggunaan penyedia model AI yang menjalankan agen Anda.",
             ],
           },
           "Kami dapat menangguhkan suatu agen, konektor, atau akun, dengan pemberitahuan sepanjang dapat dilaksanakan, apabila aktivitasnya mengancam keamanan, integritas, atau operasi yang sah dari Layanan atau pihak lain. Kami dapat menyelidiki dugaan pelanggaran terhadap bagian ini, termasuk dengan membaca Konten Ruang Kerja sebagaimana diuraikan dalam Kebijakan Privasi.",
+          "Server kami mengukur cara kerja sebuah komputer, misalnya bagaimana komputer itu menggunakan prosesor dan seberapa banyak data yang dikirimnya. Pengukuran ini tidak pernah membaca apa yang ada di dalamnya.",
         ],
       },
       {
@@ -198,7 +201,7 @@ export const legalId: Partial<Record<LegalKind, LegalDocument>> = {
       "Apa yang kami kumpulkan, apa yang dikirim agen dan ke mana, siapa yang dapat melihat ruang kerja Anda, dan hak-hak yang Anda miliki.",
     courtesy:
       "Dokumen ini adalah terjemahan yang disediakan semata-mata untuk kemudahan. Apabila terdapat perbedaan dengan versi bahasa Inggris, versi bahasa Inggris yang berlaku.",
-    updated: "2026-12-26",
+    updated: "2026-12-30",
     sections: [
       {
         id: "overview",
@@ -277,7 +280,7 @@ export const legalId: Partial<Record<LegalKind, LegalDocument>> = {
               "**Penyimpanan, email, dan notifikasi.** Berkas yang diunggah dan cadangan disimpan di penyedia penyimpanan kami. Email dan notifikasi ponsel yang mengutip suatu pesan melewati penyedia email kami serta melewati Apple dan Google. Permintaan dukungan yang Anda kirimkan kepada kami, beserta apa yang Anda lampirkan, sampai kepada tim kami melalui email.",
               "**Pemeriksaan penyalahgunaan.** Penilai otomatis yang berjalan di TypeSafe membaca sampel dari apa yang dilakukan agen. Kami hanya menyimpan putusannya.",
               "**Layanan AI lain yang kami sediakan.** TypeSafe juga menilai apakah suatu tindakan agen harus menunggu seseorang, memilih model atau alat untuk suatu tugas, dan membaca teks atau gambar layar untuk menemukan apa yang perlu diklik ketika agen menggunakan komputer.",
-              "**Pesan suara dan panggilan.** Pesan suara diubah menjadi teks di server kami sendiri atau, ketika server kami tidak dapat melakukannya, oleh DeepInfra, Inc. Dalam panggilan dengan agen, penyedia layanan suara kami, atau perangkat lunak kami sendiri di server penyedia jaringan kami, mengubah apa yang dikatakan orang menjadi teks dan jawaban agen menjadi suara. Penyedia jaringan tersebut juga menyalurkan suara dan video panggilan, dan membuat rekamannya ketika seseorang merekamnya. Teks panggilan dan rekamannya adalah Konten Ruang Kerja.",
+              "**Pesan suara dan panggilan.** Pesan suara diubah menjadi teks di server kami sendiri atau, ketika server kami tidak dapat melakukannya, oleh DeepInfra, Inc. Dalam panggilan dengan agen, penyedia layanan suara kami, atau perangkat lunak kami sendiri di server penyedia jaringan kami, mengubah apa yang dikatakan orang menjadi teks dan jawaban agen menjadi suara. Penyedia jaringan tersebut juga menyalurkan suara dan video panggilan, dan membuat rekamannya ketika seseorang merekamnya. Teks panggilan dan rekamannya adalah Konten Ruang Kerja. Ketika kami mengaktifkan panggilan untuk server yang di-host sendiri, panggilan tersebut berjalan melalui layanan yang sama. Kami menerima suara dan video panggilan tersebut serta layar yang dibagikan di dalamnya, nama para pesertanya, apa yang dikatakan, dan apa yang dibutuhkan agen untuk menjawab. Kami menggunakannya hanya agar panggilan berfungsi, dan di sisi kami semuanya dihapus dalam beberapa menit setelah panggilan berakhir.",
               "**Pencarian web.** Ketika agen mencari di web, kata-kata yang dicarinya dikirim ke mesin pencari: DuckDuckGo dari server kami, atau mesin pencari yang dibuka agen di perambannya sendiri. Ketika agen membuka suatu halaman, situs tersebut melihat alamat yang dimintanya, sebagaimana halnya dengan pengunjung mana pun.",
               "**Ikon situs web.** Untuk menampilkan ikon suatu situs web, server kami memintanya dari situs tersebut hanya dengan domain utamanya (example.com untuk docs.example.com), paling sering sekitar sekali sehari. Jika ikon milik situs web yang dikenal luas tidak dapat diambil, server kami memintanya dari layanan ikon DuckDuckGo sebagai gantinya, hanya dengan domain tersebut, dan tidak pernah mengirimkan nama situs web lain ke layanan itu. Tidak satu pun dari kedua permintaan itu membawa apa pun yang mengidentifikasi Anda atau ruang kerja Anda.",
               "**GIF.** Ketika agen atau seseorang mencari GIF, kata-kata pencariannya dikirim ke penyedia GIF, GIPHY.",
@@ -316,7 +319,7 @@ export const legalId: Partial<Record<LegalKind, LegalDocument>> = {
               "**Data akun:** selama akun ada. Ketika Anda menghapus akun di aplikasi, akun tersebut segera keluar dari semua perangkat dan dihapus 7 hari kemudian, kecuali Anda memulihkannya sebelum itu, lalu keluar dari cadangan kami dalam waktu 30 hari setelahnya, kecuali catatan yang wajib kami simpan menurut hukum. Setiap ruang kerja tempat Anda menjadi satu-satunya anggota ditutup pada saat yang sama, dan kontennya dihapus 7 hari kemudian sebagaimana diuraikan berikut ini. Ruang kerja tempat Anda pernah berada tetap menyimpan nama dan alamat email Anda dalam log auditnya selama masing-masing ruang kerja itu ada.",
               "**Konten Ruang Kerja:** selama ruang kerja ada, kecuali email agen (di bawah), dan lebih awal apabila ruang kerja menghapus konten tertentu. Ketika paket agentes.chat suatu ruang kerja berakhir, kontennya tetap tersedia selama 90 hari dan kemudian dihapus. Ketika seorang pemilik menghapus ruang kerja, ruang kerja itu segera ditutup bagi semua orang dan kontennya dihapus 7 hari kemudian, kecuali seorang pemilik memulihkannya sebelum itu, dan keluar dari cadangan kami dalam waktu 30 hari setelahnya, kecuali konten yang wajib kami simpan menurut hukum atau sebagai catatan penyalahgunaan (di bawah), dan kecuali petikan yang kami baca untuk dukungan atau suatu penyelidikan, yang mengikuti butirnya sendiri di bawah.",
               "**Email agen:** setiap percakapan dihapus 180 hari setelah pesan terakhirnya, atau bersama agen atau ruang kerjanya jika itu terjadi lebih dahulu. Salinan di cadangan kami dan di MillionSend dapat bertahan hingga 30 hari lebih lama. Catatan pekerjaan agen atas percakapan itu, apa yang dibawa orang atau agen darinya ke bagian lain ruang kerja, dan alamat pengirim yang ditandai seseorang sebagai spam tetap tersimpan bersama Konten Ruang Kerja lainnya.",
-              "**Log:** log permintaan dan keamanan hingga 90 hari. Catatan penggunaan model (token dan biaya) selama ruang kerja ada, karena anggaran dan laporan penggunaan bergantung padanya.",
+              "**Log:** log permintaan hingga 90 hari. Catatan tentang kapan, dari alamat jaringan mana, dan dengan program apa akun Anda digunakan, selama 6 bulan, bahkan setelah Anda keluar atau menghapus akun Anda, karena beberapa undang-undang mewajibkannya. Catatan penggunaan model (token dan biaya) selama ruang kerja ada, karena anggaran dan laporan penggunaan bergantung padanya.",
               "**Analitik:** selama kami membutuhkannya untuk memahami dan meningkatkan Layanan. Saat akun Anda dihapus secara permanen, kami meminta Himetrica menghapus alamat email dan pengenal akun Anda dari analitik aplikasi Anda. Kunjungan dan peristiwa tetap ada tanpa keduanya. Anda juga dapat menulis ke privacy@agentes.chat kapan saja dan kami akan menghapus atau menganonimkannya.",
               "**Permintaan dukungan:** apa yang Anda kirimkan kepada kami ketika meminta bantuan, selama 90 hari. Email yang membawa permintaan tersebut tetap berada di kotak surat tim kami selama 90 hari. Gambar dan video selama 30 hari (tidak termasuk salinan di dalam email tersebut).",
               "**Dukungan dan penyelidikan:** apa yang kami baca untuk menjawab permintaan dukungan atau untuk menelaah gangguan atau dugaan penyalahgunaan, dan setiap salinannya dalam utas kerja kami, hingga 90 hari setelah kami membacanya, bahkan jika ruang kerja menghapusnya lebih awal, kecuali hal itu merupakan catatan penyalahgunaan (di bawah). Kesimpulan kami tentang suatu kasus, yang tidak memuat konten itu sedikit pun, tetap tersimpan bersama catatan kasus tersebut. Catatan kami atas setiap pembacaan yang dilakukan dengan alat-alat yang diuraikan dalam Bagian 6 (siapa, kapan, item yang mana, dan mengapa, tidak pernah kontennya) selama satu tahun.",
@@ -416,7 +419,7 @@ export const legalId: Partial<Record<LegalKind, LegalDocument>> = {
         id: "contact",
         heading: "17. Kontak",
         blocks: [
-          "AGENTESCHAT, LLC, yang menjalankan usaha dengan nama agentes.chat. Pemberitahuan: 2810 North Church Street, Ste 91038, Wilmington, DE 19802, USA · privacy@agentes.chat. Pertanyaan pelindungan data dari UE, Inggris, dan Brasil akan diterima oleh tim privasi kami di alamat yang sama. Untuk bantuan terkait Layanan, kirimkan email ke support@agentes.chat. Untuk hal lainnya, kirimkan email ke hello@agentes.chat.",
+          "AGENTESCHAT, LLC, yang menjalankan usaha dengan nama agentes.chat. Pemberitahuan: 2810 North Church Street, Ste 91038, Wilmington, DE 19802, USA · privacy@agentes.chat. Pertanyaan pelindungan data dari UE, Inggris, dan Brasil akan diterima oleh tim privasi kami di alamat yang sama. Perwakilan hukum kami di Brasil adalah Agentes Chat Tecnologia Ltda, CNPJ 70.431.016/0001-34, yang dapat dihubungi di privacy@agentes.chat. Untuk bantuan terkait Layanan, kirimkan email ke support@agentes.chat. Untuk hal lainnya, kirimkan email ke hello@agentes.chat.",
         ],
       },
     ],

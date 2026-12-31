@@ -22,8 +22,6 @@ import {
   areaValues,
   exportFileName,
   grantCommand,
-  isGithubSkillLink,
-  loneGroup,
   machineFacts,
   missingIdeas,
   NO_COMPUTER,
@@ -38,10 +36,7 @@ import {
   SETTINGS_SECTIONS,
   s3FormOf,
   s3Missing,
-  searchSkills,
   seenText,
-  skillLine,
-  skillSourceKey,
   stepAt,
   storageKey,
   toS3Input,
@@ -108,7 +103,7 @@ describe("the workspace's settings on the phone: who opens what (the web's sub-n
     ];
     // Email (ADR 0333) is there only where the server gives agents an address.
     const agentMail = { domain: "agents.example.com", suffix: null, newAgents: true, ownDomain: false };
-    expect(visibleSections({ ...as("owner", all), agentMail }).length).toBe(SETTINGS_SECTIONS.length);
+    expect(visibleSections({ ...as("owner", all), agentMail }, true).length).toBe(SETTINGS_SECTIONS.length);
     expect(ids(all)).not.toContain("email");
     expect(visibleSections({ ...as("member", ["read"]), agentMail }).map((s) => s.id)).not.toContain("email");
     // Integration apps (ADR 0251): only for who manages connectors.
@@ -119,28 +114,39 @@ describe("the workspace's settings on the phone: who opens what (the web's sub-n
     expect(ids(["read", "post"])).toEqual([
       "members",
       "usage",
-      "connectors",
       "skills",
-      "apps",
-      "vault",
-      "approvals",
       "computers",
+      "vault",
+      "connectors",
+      "apps",
+      "approvals",
     ]);
     expect(ids(["read", "manage_agents"])).toEqual([
       "members",
       "usage",
-      "connectors",
-      "skills",
       "access",
-      "apps",
-      "vault",
-      "approvals",
+      "skills",
       "computers",
+      "vault",
+      "connectors",
+      "apps",
+      "approvals",
     ]);
     expect(ids(["read", "configure"])).toEqual(expect.arrayContaining(["general", "media", "storage"]));
     expect(ids(["read", "view_audit"])).toContain("audit");
     expect(ids(["read", "create_agents"])).toContain("import");
     expect(visibleSections(undefined).map((s) => s.id)).toEqual(["usage", "connectors", "apps", "approvals"]);
+  });
+
+  test("Plan and billing stands with the workspace's own rows, only on a phone that may say where the plan is paid", () => {
+    const org = { id: "o", name: "Acme", role: "owner" as const, permissions: ["read", "manage_billing"] };
+    const listed = (billing: boolean) => visibleSections(org, billing).map((s) => s.id);
+    expect(listed(true)).toEqual(["members", "billing", ...listed(false).filter((id) => id !== "members")]);
+    expect(listed(false)).not.toContain("billing");
+    const personal = { ...org, mode: "personal" as const };
+    const { main, advanced } = personalSections(personal, 0, true);
+    expect(main.map((s) => s.id)).toEqual(["usage", "billing", "connectors", "vault", "computers"]);
+    expect(advanced.map((s) => s.id)).not.toContain("billing");
   });
 
   test("every settings screen is in the stack, pushed", () => {
@@ -169,19 +175,19 @@ describe("a personal workspace's settings on the phone (ADR 0159 §3): one short
     const { main, advanced } = personalSections(owner("personal"), 0);
     expect(ids(main)).toEqual(["general", "usage", "connectors", "vault", "computers"]);
     expect(ids(advanced)).toEqual([
-      "media",
       "members",
       "invites",
       "roles",
-      "skills",
       "access",
+      "skills",
       "apps",
       "approvals",
+      "media",
       "storage",
       "import",
       "audit",
     ]);
-    // The Advanced screen draws Approvals first, ahead of the groups that would otherwise put it after People.
+    // The Advanced screen draws Approvals first, ahead of the groups that would otherwise put it after the roles.
     const { lead, rest } = advancedScreenParts(advanced);
     expect(ids(lead)).toEqual(["approvals"]);
     expect(ids(rest)).toEqual(ids(advanced).filter((id) => id !== "approvals"));
@@ -242,15 +248,6 @@ describe("the workspace's page: one short value per row", () => {
         computers: { count: 0, online: 0 },
       }),
     ).toEqual({ members: "1", access: "0" });
-  });
-
-  test("a group whose one row says its name takes the gap of a group without a header, never its name twice", () => {
-    expect(loneGroup("AI and usage", ["AI and usage"])).toBe(true);
-    // Two rows, another name, or no header at all: as it is.
-    expect(loneGroup("People", ["Members", "Roles"])).toBe(false);
-    expect(loneGroup("Connectors", ["Connectors", "Skills"])).toBe(false);
-    expect(loneGroup("People", ["Members"])).toBe(false);
-    expect(loneGroup(null, ["Vault"])).toBe(false);
   });
 });
 
@@ -340,51 +337,10 @@ describe("Geral", () => {
   });
 });
 
-describe("Skills", () => {
-  const skills = [
-    { name: "Relatório", description: "Quando pedirem um resumo da semana" },
-    { name: "Deploy", description: "Publicar a versão nova" },
-  ];
-
-  test("search by name or what it's for, accents aside", () => {
-    expect(searchSkills(skills, "relatorio")).toEqual([skills[0]]);
-    expect(searchSkills(skills, "versão")).toEqual([skills[1]]);
-    expect(searchSkills(skills, "  ")).toEqual(skills);
-  });
-
-  test("where a skill came from, and only GitHub links install", () => {
-    expect(skillSourceKey({ source: "url", sourceUrl: "https://github.com/acme/skills/tree/main/deploy" })).toBe(
-      "github",
-    );
-    expect(skillSourceKey({ source: "url", sourceUrl: "https://example.com/skill.zip" })).toBe("url");
-    expect(skillSourceKey({ source: "manual", sourceUrl: null })).toBe("manual");
-    expect(isGithubSkillLink(" https://github.com/acme/skills ")).toBe(true);
-    expect(isGithubSkillLink("https://github.com/acme")).toBe(false);
-    expect(isGithubSkillLink("https://gitlab.com/acme/skills")).toBe(false);
-  });
-
-  test("its facts in the list", async () => {
-    const t = await translator("pt-BR");
-    const s = { source: "url" as const, sourceUrl: "https://github.com/acme/s", version: 3, defaultForNewAgents: true };
-    expect(skillLine(t, s, 2)).toBe("GitHub · Em agentes novos · 2 agentes usam");
-    // Made here, its version: its page says them.
-    expect(skillLine(t, { ...s, source: "manual", defaultForNewAgents: false }, 0)).toBe("Nenhum agente usa");
-    expect(skillLine(t, { ...s, source: "manual", defaultForNewAgents: false }, null)).toBe("");
-    expect(skillLine(t, { ...s, autoUpdate: true }, null)).toBe("GitHub · Em agentes novos · Atualiza sozinha");
-    const waiting = { scripts: ["run.sh"], at: "2026-11-03T10:00:00Z", dismissed: false };
-    expect(skillLine(t, { ...s, autoUpdate: true, pendingUpdate: waiting }, null)).toBe(
-      "GitHub · Em agentes novos · Atualização esperando",
-    );
-    expect(skillLine(t, { ...s, pendingUpdate: { ...waiting, edited: true } }, null)).toBe(
-      "GitHub · Em agentes novos · Link e agentes mudaram",
-    );
-  });
-
-  test("a long install's line moves on and stays on the last step", () => {
-    expect(stepAt(0, 0, 3)).toBe(0);
-    expect(stepAt(0, 2600, 3)).toBe(1);
-    expect(stepAt(0, 60_000, 3)).toBe(2);
-  });
+test("a long install's line moves on and stays on the last step", () => {
+  expect(stepAt(0, 0, 3)).toBe(0);
+  expect(stepAt(0, 2600, 3)).toBe(1);
+  expect(stepAt(0, 60_000, 3)).toBe(2);
 });
 
 describe("Computadores", () => {
@@ -626,11 +582,6 @@ test("Sobre o agentes.chat in Você: on every self-hosted server, old ones too; 
   expect(showsAbout(server(true))).toBe(false);
   // Nor before the server says which it is: the Cloud never shows it for a moment.
   expect(showsAbout(undefined)).toBe(false);
-  const me = readFileSync(join(import.meta.dir, "..", "..", "src", "features", "me", "MeScreen.tsx"), "utf8");
-  expect(me).toContain("const server = useAuthConfig().data;");
-  expect(me).toContain("const about = showsAbout(server);");
-  expect(me).toContain("{about ? (");
-  expect(me).toContain('onPress={() => open("/me/about")}');
 });
 
 test("Auditoria says an operator's disclosure of a safety review as the web does: who reviewed, and under it how many items and which days", async () => {

@@ -1,15 +1,17 @@
 import { ImageFormat } from "@shopify/react-native-skia";
 import { requireOptionalNativeModule } from "expo";
+import { File } from "expo-file-system";
 import { Platform } from "react-native";
 import type { AgentLookInput } from "@/agent/looks";
 import { faceKey, stillFace } from "../live-activity/faces";
+import { pushFace } from "../push-faces/native";
 import { suggestionId } from "./picked";
 
 /**
- * The agents in the system's share sheet (ADR 0213), through modules/share-suggestions: each message a person sends to
- * an agent is donated, and iOS offers the conversations used most at the top of its share sheet, beside the person's
- * contacts, with the agent's face. The one picked comes back on the share extension's link (`&to=<id>`), and
- * "Compartilhar com…" opens with that agent chosen. A build without the module (Android, an older build) donates
+ * The people and agents in the system's share sheet (ADR 0213), through modules/share-suggestions: each message sent to
+ * one is donated, and iOS offers the conversations used most at the top of its share sheet, beside the phone's own
+ * contacts, with their face. The one picked comes back on the share extension's link (`&to=<id>`), and
+ * "Compartilhar com…" opens with that one chosen. A build without the module (Android, an older build) donates
  * nothing and reads no pick.
  */
 interface ShareSuggestionsNative {
@@ -51,7 +53,15 @@ export function suggestAgent(orgId: string, agent: { id: string; name: string; l
   void native.donate(suggestionId(orgId, agent.id), agent.name, face).catch(() => false);
 }
 
-/** Signing out: the account's agents leave the share sheet. */
+/** The same for a message to a person: their photo as the pushes' faces keep it, else the app's icon. */
+export async function suggestPerson(orgId: string, person: { id: string; name: string }): Promise<void> {
+  if (!native) return;
+  const uri = pushFace(person.id);
+  const face = uri ? await new File(uri).base64().catch(() => null) : null;
+  await native.donate(suggestionId(orgId, person.id), person.name, face).catch(() => false);
+}
+
+/** Signing out: the account's people and agents leave the share sheet. */
 export async function forgetSuggestions(): Promise<void> {
   faces.clear();
   await native?.forgetAll().catch(() => undefined);

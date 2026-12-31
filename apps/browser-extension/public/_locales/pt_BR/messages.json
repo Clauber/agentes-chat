@@ -5,5 +5,9 @@
   },
   "open": {
     "message": "Abrir agentes.chat"
-  }
+  },
+  "reply": { "message": "Responder" },
+  "askThis": { "message": "Perguntar sobre isto" },
+  "toTask": { "message": "Virar tarefa" },
+  "askPage": { "message": "Perguntar sobre esta página" }
 }

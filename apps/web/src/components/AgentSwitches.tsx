@@ -8,21 +8,23 @@ import { useOrg } from "./org-context";
 
 /**
  * Which agents may use something (a browser profile, a Vault item, ADR 0144): the workspace's agents, each on or off,
- * the main choice raised on top.
+ * the choice of all of them in the first row.
  *
  * Without `all`, that top row turns every agent on or off. With it, the top row is its own choice, every agent now
  * and the ones added later (a Vault item's "all agents"): while it is on, the agents' own switches show on and can't
- * be turned off one by one.
+ * be turned off one by one. `last`: a row after them, for something of its own (the agents made from now on).
  */
 export function AgentSwitches({
   value,
   onChange,
   all,
+  last,
   detail,
 }: {
   value: string[];
   onChange: (ids: string[]) => void;
   all?: { checked: boolean; onChange: (on: boolean) => void; label: string; detail?: string };
+  last?: { checked: boolean; onChange: (on: boolean) => void; label: string; detail: string };
   /** Quiet words beside an agent's name (its address, for the switches of their email). */
   detail?: (agentId: string) => string | undefined;
 }) {
@@ -84,12 +86,24 @@ export function AgentSwitches({
               {face}
               <label className="cflow-agent__name" htmlFor={`${ids}-${a.id}`}>
                 <span>{a.name}</span>
-                {all && a.role && <span className="small muted">{a.role}</span>}
+                {(all || last) && a.role && <span className="small muted">{a.role}</span>}
               </label>
               {toggle}
             </li>
           );
         })}
+        {last && (
+          <li className="cflow-agent">
+            <span className="cflow-agent__all-icon" aria-hidden="true">
+              <Icon name="plus" size={16} />
+            </span>
+            <label className="cflow-agent__name" htmlFor={`${ids}-last`}>
+              <span>{last.label}</span>
+              <span className="small muted">{last.detail}</span>
+            </label>
+            <Switch id={`${ids}-last`} checked={last.checked} aria-label={last.label} onCheckedChange={last.onChange} />
+          </li>
+        )}
       </ul>
     </div>
   );

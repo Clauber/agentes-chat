@@ -1970,11 +1970,11 @@ describe("new-agent rules", () => {
   });
 
   test("budget: empty = default, positive amounts, the rest invalid", () => {
-    expect(readBudget("")).toEqual({ amount: null, invalid: false });
-    expect(readBudget("40,5")).toEqual({ amount: 40.5, invalid: false });
-    expect(readBudget("0").invalid).toBe(true);
-    expect(readBudget("-3").invalid).toBe(true);
-    expect(readBudget("dez").invalid).toBe(true);
+    expect(readBudget("", "pt-BR")).toEqual({ amount: null, invalid: false });
+    expect(readBudget("40,5", "pt-BR")).toEqual({ amount: 40.5, invalid: false });
+    expect(readBudget("0", "pt-BR").invalid).toBe(true);
+    expect(readBudget("-3", "pt-BR").invalid).toBe(true);
+    expect(readBudget("dez", "pt-BR").invalid).toBe(true);
   });
 
   test("presets: levels by catalog connector, channels by name", () => {
@@ -2027,6 +2027,7 @@ describe("new-agent rules", () => {
       ownerUserId: "u1",
       audience: { mode: "everyone" as const, userIds: [] },
       budget: "",
+      locale: "pt-BR",
       modelOk: true,
     };
     expect(stepErrors("role", { ...base, role: null })).toEqual([{ field: "role", code: "required" }]);

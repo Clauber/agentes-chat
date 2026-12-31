@@ -2,7 +2,7 @@ import type { ManagedTask } from "@agenteschat/client";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor } from "storybook/test";
 import { COMPACT_QUERY } from "@/components/NavDrawer";
-import { fakeAgentBrain, LODI_ID, seedDm, withRightHand } from "../../test/fake-api";
+import { type FakeState, fakeAgentBrain, LODI_ID, meWithRole, seedDm, withRightHand } from "../../test/fake-api";
 import { fakeVoiceCalls } from "../../test/fakes/calls";
 import { account, withAccounts } from "../ai-accounts/shared";
 import { ADA_ID, ATLAS_ID, ENG_ID, NOW, ORG_ID, screen } from "../app";
@@ -28,19 +28,33 @@ export const WithAgent: StoryObj = screen(`/org/${ORG_ID}/dm/agent/${ATLAS_ID}`,
   },
 });
 
+const atlasWithoutAi = (s: FakeState) => {
+  seedDm(s, { type: "agent", id: ATLAS_ID }, { ago: 12, body: "The nightly backup finished without errors." });
+  s.aiStatus = {
+    any: true,
+    agents: s.agents.map((a) =>
+      a.id === ATLAS_ID
+        ? { agentId: a.id, state: "no_ai" as const, reason: "no_key" as const }
+        : { agentId: a.id, state: "ready" as const },
+    ),
+  };
+  return s;
+};
+
 /** The agent has no AI yet: the line over the box, Connect under its words on a phone. */
 export const WithAgentNoAi: StoryObj = screen(`/org/${ORG_ID}/dm/agent/${ATLAS_ID}`, {
+  state: atlasWithoutAi,
+  play: async () => {
+    await expect(await onPage(".noai-banner")).toBeVisible();
+  },
+});
+
+/** The same for a member who may not connect one: whom to ask, as words in the line. */
+export const WithAgentNoAiAskOwner: StoryObj = screen(`/org/${ORG_ID}/dm/agent/${ATLAS_ID}`, {
   state: (s) => {
-    seedDm(s, { type: "agent", id: ATLAS_ID }, { ago: 12, body: "The nightly backup finished without errors." });
-    s.aiStatus = {
-      any: true,
-      agents: s.agents.map((a) =>
-        a.id === ATLAS_ID
-          ? { agentId: a.id, state: "no_ai" as const, reason: "no_key" as const }
-          : { agentId: a.id, state: "ready" as const },
-      ),
-    };
-    return s;
+    s.agents = s.agents.map((a) => (a.id === ATLAS_ID ? { ...a, ownerUserId: "u-joao", canManage: false } : a));
+    meWithRole(s, []);
+    return atlasWithoutAi(s);
   },
   play: async () => {
     await expect(await onPage(".noai-banner")).toBeVisible();

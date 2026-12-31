@@ -47,9 +47,9 @@ test("Threads: while picking, a place's box picks its threads at once, and a row
 
   // Nothing picked: no place's box yet.
   expect(document.querySelector(".threads-group__all")).toBeNull();
-  // The row holds the keyboard: its box is what shows in the face's place (`:has(:focus-visible)` in threads.css).
+  // The row holds the keyboard: its box is what shows in the face's place (`:focus-within` in threads.css).
   const css = await Bun.file(new URL("../src/pages/threads.css", import.meta.url)).text();
-  expect(css).toContain(".thread-row:has(:focus-visible) .thread-row__check");
+  expect(css).toContain(".thread-row:focus-within .thread-row__check");
 
   await act(async () => fireEvent.click(screen().getByRole("checkbox", { name: "Selecionar Almoço de sexta" })));
   const eng = screen().getByRole("region", { name: "#eng" });

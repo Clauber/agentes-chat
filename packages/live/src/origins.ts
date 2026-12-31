@@ -13,6 +13,12 @@ export interface LiveOrigin {
 /** The app's own edits (the person at this screen). */
 export const LOCAL: LiveOrigin = Object.freeze({ kind: "local" as const });
 
+/**
+ * What an app tidies up after the person and isn't something they did (an empty box they made and left): it is sent as
+ * any change of theirs, and their undo never stops at it.
+ */
+export const TIDY: LiveOrigin = Object.freeze({ kind: "local" as const });
+
 /** Changes applied from the network. */
 export const REMOTE: LiveOrigin = Object.freeze({ kind: "remote" as const });
 

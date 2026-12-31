@@ -2,13 +2,12 @@ import type { Forwarded } from "@agenteschat/client/lib/forward";
 import { type AgentColorName, mixHex } from "@agenteschat/ui/agent/engine";
 import { StyleSheet, View } from "react-native";
 import { Icon, Text, useTheme } from "@/ui";
-import { RADIUS } from "@/ui/radius";
 import { SPACE } from "@/ui/rhythm";
-import { Face } from "../shared/Face";
 import { useColors } from "../shared/hooks";
 import { ClippedMessage } from "./ClippedMessage";
 import { WordsSurfaceContext } from "./look";
 import { MessageText } from "./MessageText";
+import { Gone, OriginalAuthor, original } from "./OriginalCard";
 import { useRowDirectory } from "./row-data";
 import { useRowEnv } from "./row-env";
 
@@ -26,19 +25,14 @@ export function ForwardedFrom({ forwarded: f, ink }: { forwarded: Forwarded; ink
   const time = f.createdAt ? when.time(f.createdAt) : "";
   const said = [`${before}${name}${after}`, time].filter(Boolean).join(", ");
   return (
-    <View accessible accessibilityLabel={said} style={styles.from}>
+    <View accessible accessibilityLabel={said} style={original.from}>
       <Icon name="forward" size={14} color={ink ?? c.muted} />
       {before.trim() ? (
         <Text variant="caption" tone="muted" style={color}>
           {before.trim()}
         </Text>
       ) : null}
-      <View style={styles.who}>
-        {f.author.id ? <Face who={f.author} size={16} live={false} /> : null}
-        <Text variant="caption" tone="ink2" style={[styles.name, color]}>
-          {name}
-        </Text>
-      </View>
+      <OriginalAuthor author={f.author} name={name} ink={ink} />
       {after.trim() ? (
         <Text variant="caption" tone="muted" style={color}>
           {after.trim()}
@@ -55,7 +49,7 @@ export function ForwardedFrom({ forwarded: f, ink }: { forwarded: Forwarded; ink
 
 /**
  * A message passed on (ADR 0337), whole, on a plate of its own inside the message that brings it, under what its
- * sender said about it. `on`: the colour behind the plate, one step of which it is.
+ * sender said about it, or that it was deleted since (ADR 0336). `on`: the colour behind the plate, one step of which it is.
  */
 export function ForwardedBlock({
   id,
@@ -77,8 +71,15 @@ export function ForwardedBlock({
 }) {
   const { scheme } = useTheme();
   const fill = mixHex(on, ink ?? (scheme === "dark" ? "#ffffff" : "#000000"), ink ? 0.14 : 0.06);
+  const plate = [original.block, under && styles.under, { backgroundColor: fill }];
+  if (forwarded.deleted)
+    return (
+      <View style={plate}>
+        <Gone icon="forward" ink={ink} />
+      </View>
+    );
   return (
-    <View style={[styles.block, under && styles.under, { backgroundColor: fill }]}>
+    <View style={plate}>
       <ForwardedFrom forwarded={forwarded} ink={ink} />
       <WordsSurfaceContext.Provider value={fill}>
         <ClippedMessage id={`${id}-f`} behind={[fill]} ink={ink}>
@@ -95,15 +96,5 @@ export function ForwardedBlock({
 }
 
 const styles = StyleSheet.create({
-  from: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: SPACE[1] },
-  who: { flexDirection: "row", alignItems: "center", gap: SPACE[1], flexShrink: 1 },
-  name: { fontWeight: "600", flexShrink: 1 },
-  block: {
-    alignSelf: "stretch",
-    gap: SPACE[1],
-    paddingHorizontal: SPACE[3],
-    paddingVertical: SPACE[2],
-    borderRadius: RADIUS.md,
-  },
   under: { marginTop: SPACE[2] },
 });

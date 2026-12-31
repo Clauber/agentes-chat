@@ -26,8 +26,10 @@ import {
   pullDown,
   resetPhone,
   ScreenBar,
+  ScreenFoot,
   Stacked,
   SystemAlerts,
+  SystemMenu,
   session,
   spokenActions,
 } from "./native";
@@ -48,7 +50,7 @@ export { phone, Stacked, session };
 setupDom();
 
 const { act, cleanup, configure, fireEvent, render, within } = testing;
-const { ApiProvider } = await import("@agenteschat/client");
+const { ApiProvider, createSnapshot } = await import("@agenteschat/client");
 const { busyRetryDelay, retryBusy } = await import("@agenteschat/client/lib/busy-retry");
 const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
 const { I18nextProvider } = await import("react-i18next");
@@ -57,8 +59,10 @@ const { SessionProvider, useSession } = await import("../src/providers/session")
 const { OrgProvider, useOrgGate } = await import("../src/providers/org");
 const { router } = await import("../src/ui/navigation");
 const { authClient } = await import("../src/lib/auth");
+const { savedSnapshotFor, setActiveSnapshot, snapshotStoreFor } = await import("../src/lib/snapshot");
 const { WorkspaceRowData } = await import("../src/features/chat/row-data");
 const { RowEnvProvider } = await import("../src/features/chat/row-env");
+const { AiSharingHost } = await import("../src/features/ai-sharing/AiSharingHost");
 const { PickerHost } = await import("../src/features/shared/PickerSheet");
 const { ToastHost } = await import("../src/ui/Toast");
 const { ThemeProvider } = await import("../src/ui/theme");
@@ -78,8 +82,11 @@ beforeAll(() => {
     { preconnect: () => {} },
   );
 });
+/** Stops the snapshot of the last screen drawn from following its cache. */
+let unfollow = () => {};
 afterEach(() => {
   cleanup();
+  unfollow();
   session.cookies = {};
   // The app takes the same push twice in a moment as one double tap: the last test's is not this one's.
   router.push("/");
@@ -104,6 +111,17 @@ export async function settle(times = 4) {
   for (let i = 0; i < times; i++) await act(() => new Promise((r) => setTimeout(r, 0)));
 }
 
+/** A part of the app one can leave while the rest of it stays: `go()` takes it away, and what it asked goes on. */
+export function leavable(ui: ReactNode) {
+  let away = () => {};
+  function Place() {
+    const [there, setThere] = useState(true);
+    away = () => setThere(false);
+    return there ? ui : null;
+  }
+  return { place: <Place />, go: () => tell(() => away()) };
+}
+
 /** Leaves the screen drawn: everything on it goes. */
 export const leave = () => cleanup();
 
@@ -126,7 +144,7 @@ function InWorkspace({ children }: { children: ReactNode }) {
  * Draws `ui` for the person `state` has signed in (the seed's: an owner of "Acme"), on its fake server. `server` changes
  * what that one answers; `width` and `height`: the window's, `fontScale`: the system's text size; `seed: false` leaves
  * out the content it makes up (files, tasks, wiki pages); `retries`: a read that fails is tried again as in the app,
- * where without it it has failed for good.
+ * where without it it has failed for good; `kept`: opened on what this phone saved (`saved`), as at a launch.
  */
 export async function show(
   ui: ReactNode,
@@ -139,6 +157,7 @@ export async function show(
     fontScale?: number;
     seed?: boolean;
     retries?: boolean;
+    kept?: boolean;
   } = {},
 ) {
   const { state = seedState(), server, params = {} } = options;
@@ -161,6 +180,13 @@ export async function show(
       queries: { retry, retryDelay: busyRetryDelay, refetchOnWindowFocus: false, networkMode: "always" },
     },
   });
+  // Followed as in the app, and never saved by its clock: a test says when (`saved`).
+  const snapshot = createSnapshot(client, snapshotStoreFor("test"), { revalidate: "stale", saveAfterMs: 2 ** 31 - 1 });
+  const kept = options.kept ? savedSnapshotFor("test") : null;
+  if (kept) snapshot.restoreSaved(kept);
+  setActiveSnapshot(snapshot);
+  unfollow();
+  unfollow = snapshot.start();
   render(
     <ThemeProvider>
       <I18nextProvider i18n={i18n}>
@@ -174,8 +200,10 @@ export async function show(
                       <InWorkspace>
                         <ScreenBar />
                         {ui}
+                        <ScreenFoot />
                       </InWorkspace>
                       <PickerHost />
+                      <AiSharingHost />
                     </ToastHost>
                   </RowEnvProvider>
                 </WorkspaceRowData>
@@ -184,24 +212,45 @@ export async function show(
           </ApiProvider>
         </QueryClientProvider>
       </I18nextProvider>
+      <SystemMenu />
       <SystemAlerts />
     </ThemeProvider>,
   );
   await settle(8);
-  return { state, api, org: ORG_ID };
+  return { state, api, org: ORG_ID, client };
+}
+
+/** This phone saves what `client` holds, as it does when the app leaves the screen, in place of all it had saved. */
+export async function saved(client: InstanceType<typeof QueryClient>) {
+  const store = snapshotStoreFor("test");
+  const before = savedSnapshotFor("test");
+  if (before) {
+    const old = createSnapshot(new QueryClient(), store);
+    old.restoreSaved(before);
+    await old.wipe();
+  }
+  await createSnapshot(client, store).flush();
+}
+
+/** A server that hears every request and answers none. */
+export function silent(api: ApiClient) {
+  for (const part of Object.values(api) as Record<string, unknown>[])
+    for (const [name, call] of Object.entries(part))
+      if (typeof call === "function") part[name] = () => new Promise(() => {});
 }
 
 /** What is on screen, by role, name or text (Testing Library's queries). */
 export const on = (part: HTMLElement = document.body) => within(part);
 
-const PRESSED = ["button", "radio", "checkbox", "switch", "menuitem", "tab", "link"];
+const PRESSED = ["button", "radio", "checkbox", "switch", "menuitem", "menuitemradio", "tab", "link"];
 /** A row is named by its label, then what it says ("Approvals, Only what is risky"): the label alone finds it. */
 const named = (name: string | RegExp) => (said: string) =>
   typeof name === "string" ? said === name || said.startsWith(`${name}, `) : name.test(said);
 
-/** What a finger reaches: the alert or the sheet on top when one is up, else the screen. */
+/** What a finger reaches: the alert, the menu or the sheet on top when one is up, else the screen. */
 const inFront = () =>
   (document.querySelector("[role=alertdialog]") ??
+    document.querySelector("[role=menu]") ??
     [...document.querySelectorAll("[role=dialog]")].at(-1) ??
     document.body) as HTMLElement;
 

@@ -1,6 +1,6 @@
 # 0061. No AI connected, and agents that set up the workspace
 
-- Status: Accepted; amended 2026-11-04 (§5, a plan's panel never waits with no end; §5, the real reason a plan can't sign in yet); addendum 2026-12-21 (one flow to add an AI and to say who uses it, which supersedes §5's Connect dialog wherever no agent waits for an AI); addendum 2026-12-23 ("Connect" always opens Connect)
+- Status: Accepted; amended 2026-11-04 (§5, a plan's panel never waits with no end; §5, the real reason a plan can't sign in yet); addendum 2026-12-21 (one flow to add an AI and to say who uses it, which supersedes §5's Connect dialog wherever no agent waits for an AI); addendum 2026-12-23 ("Connect" always opens Connect); addendum 2026-12-29 (one way out in sight wherever an agent stands still for its AI); addendum 2026-12-30 (an offer taken keeps its card)
 - Date: 2026-10-24
 - Extends: ADR 0032 (brains and the fallback to the model), ADR 0037 (act with undo), ADR 0041 (plan sign-ins on a computer), ADR 0043 (tool groups chosen by the judge), ADR 0053 (who is behind a run)
 - Out of scope for now: invitation and app cards, agents creating agents or changing their own brain, plan sign-in from the phone app
@@ -167,3 +167,30 @@ Consequences: the arrival's stage, Connect's plain dialog, "Quem pensa"'s add sc
 "Connect" on an agent with no AI opened its "Quem pensa" for who manages it, Connect for anyone else, and "Adicionar IA" when the message named a plan. Now every chip, banner, card, receipt, widget, setup step and the agent's page open Connect for that agent, as the phone does, on the plan the message asked for when it named one. A key asked for by a message keeps "Adicionar IA" on the key's step, and a failed run of an agent with no AI opens Connect on it. "Quem pensa" is for an agent that has an AI, or whose account its provider holds. This supersedes "a notice about one agent" (ADR 0032, addenda of 2026-12-08 and 2026-12-21).
 
 The words follow: "Conectar uma IA" for an agent that waits for one, "Adicionar IA" for one more account.
+
+## Addendum (2026-12-29): one way out in sight wherever an agent stands still for its AI
+
+An agent can stand still for its AI in four ways: its plan is used up, its account is signed out, its key was refused or has no credit, or it has no AI at all. Some places had no button for it (a routine's runs), some kept it behind a ⋯ (the note at a plan's limit), and whoever may not change the agent's AI only read who may.
+
+Every such place now shows the same one button, decided by one rule for the web and the phone (`aiWayOut`, `packages/client/src/lib/ai-way-out.ts`):
+
+- "Sign in again", when the account that is signed out is the person's own;
+- "Connect an AI", for an agent that has none, and for whoever may only bring one (a key, or their own plan for the right hand);
+- "Use another AI", for whoever may change it: its "Who thinks", with the accounts listed;
+- "Ask Ana", for everyone else: one press sends the agent's owner an inbox row that opens that same list, or whoever manages the agent when it has no owner (`AdminAsk`, `agent_ai`). Asked again while that row is unread, it gains who asked; once it was read or done, a new row comes. It is done once the agent finishes an answer with its AI: neither a turn its plan cut midway nor a routine on a model of its own (ADR 0331) counts as one.
+
+"Use another AI" and "Ask Ana" are side offers where a sentence stands on one line (the chat's pills, a notice, a routine's run, a failed answer's line): words alone, the kit's link on the web and the plain action on the phone, so the line is as tall as without them (`isSideOffer`). "Connect an AI" and "Sign in again" are what such a line is there for and stay buttons, and in a panel's footer or a task all four are.
+
+What it covers: the note at a plan's limit and the plan's queue, the card of long work paused near that limit (behind its ⋯ for whoever may continue the work, whose button stays "Continue now"), the no-AI cards and banner, a failed answer's line, an account signed out on the agent's page and its computer's, a routine's newest run while its AI is what stops it (not one skipped or missed for a plan, nor one that failed before the agent's last answer), a task that stopped for lack of credit or waits on a plan, a task's work, a widget and a call.
+
+What stays as it was: a model at its own limit keeps "Change model" and a spent budget "Raise the budget", now in sight too. A turn the plan cut in the middle still waits for its own account, which alone can finish it. On a billing hold the plan's own notice speaks, and no button goes with it.
+
+## Addendum (2026-12-30): an offer taken keeps its card
+
+Once taken, an offer became one short line ("Connected: Linear"): its reason and its details were gone, and what stood under it in the conversation moved up at the press.
+
+Now the card stays as it was offered. Its title, the agent's reason and the details stay in their place, and it reads as one line: the mark of what it connects (its own logo where the kit has one), the title and a small check right after its last word, which says how it ended ("Connected") on hover and to a screen reader. What asked for it, the button or the words that say who may, goes and keeps its room, so nothing under it moves in any language: the check takes no room of its own. In Bubbles the line loses its box, as every decided request's has none. No date: the message has its own. A title that wraps beside its button keeps doing so, so no empty row opens between it and its reason. While it is on its way (a voice model downloading) a small spinner stands in the check's place. On the phone a title of more than a line has the check and its words under it, where the button was, and who could only ask reads the check on the title's own line. "Done" still comes from live data, so a reload draws the same card.
+
+It covers an AI, an app or a server to connect, a proxy, a skill to install or update, people to invite and voice messages (`OfferPill` on the web, `OfferShell` on the phone), and an agent's event proposal, which keeps its day and its people and says how it ended on its buttons' row. On the phone the people card is the same card however it is found: done rows no longer fold to a line on the next visit.
+
+What a connected app does (who uses it, how many of its actions ask) is said by the dialog that connects it and on its page, no longer on the card. A proxy that works says where agents come out on the computer's page, and one that doesn't still says why on the card.

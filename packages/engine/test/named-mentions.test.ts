@@ -71,6 +71,7 @@ test("a person's handle written with its accents is that handle", () => {
   const joao = person("João", "joao");
   expect(mentionsByName("@João, pode ver?", [JOAO])).toBe("@joao, pode ver?");
   expect(mentionsByName("**@JOÃO** e @João.", [JOAO])).toBe("**@joao** e @joao.");
+  expect(mentionsByName("看https://x.dev/@João，@João 请确认", [JOAO])).toBe("看https://x.dev/@João，@joao 请确认");
   expect(mentionsByName("@João viu".normalize("NFD"), [JOAO])).toBe("@joao viu".normalize("NFD"));
   expect(mentionsByName("@João viu", [person("", "joao")])).toBe("@joao viu");
   expect(mentionsByName("@Érica, decide?", [person("Érica Lima", "erica")])).toBe("@erica, decide?");

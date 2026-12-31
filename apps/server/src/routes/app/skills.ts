@@ -5,14 +5,19 @@ import {
   agentMadeSkills,
   agentSkillList,
   agentSkillSuggestions,
+  approveSkillChange,
   approveSkillUpdate,
+  askSkillOpinion,
+  changeSkillAccess,
   deleteSkill,
   dismissSkillUpdate,
   draftSkill,
   ForbiddenError,
   getSkill,
+  getSkillChange,
   getSkillFile,
   getSkillSettings,
+  getSkillVersion,
   importPickedSkills,
   importPickedZipSkills,
   importSkillFromUrl,
@@ -20,11 +25,15 @@ import {
   importSkillsZip,
   listSkills,
   NotFoundError,
+  openSkillChanges,
   parseSkillMarkdown,
   proposeSkillRewrite,
   publishAgentsChanged,
+  refuseSkillChange,
+  reopenSkillChange,
   reopenSkillUpdate,
   restoreSkill,
+  restoreSkillVersion,
   revertSkillChange,
   rewriteSkill,
   SKILL_LIMITS,
@@ -40,6 +49,8 @@ import {
   setSkillLocked,
   setSkillSettings,
   setSkillTitle,
+  skillAfterChange,
+  skillChangeView,
   skillHistory,
   skillRecentUses,
   skillZip,
@@ -47,6 +58,9 @@ import {
   updateSkill,
   updateSkillFromSource,
   ValidationError,
+  viewerOfSkill,
+  waitingSkillChanges,
+  withdrawSkillChange,
 } from "@agenteschat/engine";
 import { SKILL_ZIP_BASE64_CHARS } from "@agenteschat/tokens/skills";
 import { createRoute, z } from "@hono/zod-openapi";
@@ -65,6 +79,137 @@ import {
 } from "./context";
 
 const tags = ["Skills"];
+const SkillLevel = z.enum(["edit", "suggest", "use"]);
+const SkillPeople = z.object({ userIds: z.array(z.string()), roleIds: z.array(z.string()) });
+const SkillAccess = z
+  .object({
+    everyone: z.enum(["edit", "suggest", "use", "none"]).openapi({
+      description:
+        "What every member may do; the highest level a person gets, from here or a list, is theirs. `none`: only who is named sees it, and no agent uses it for anyone else.",
+    }),
+    editors: SkillPeople.openapi({ description: "Their change is live once it passes its evaluation, else it waits." }),
+    suggesters: SkillPeople.openapi({ description: "Their change waits for who approves, once it passes." }),
+    users: SkillPeople.openapi({ description: "Who only sees and uses it, while `everyone` is `none`." }),
+    agents: SkillLevel.nullable().openapi({
+      description: "What the agents that have it on may do; null: the workspace's setting.",
+    }),
+    approverAgentId: z.uuid().nullable().openapi({
+      description:
+        "The agent that lets in what others suggest, once it passes; null: a person does. What adds an address, a permission or a file that runs waits for the person responsible either way.",
+    }),
+    approverRoleId: z.uuid().nullable().openapi({
+      description:
+        "The role whose people decide what waits, beside the person responsible: the first to answer does, never on their own change. It takes the place of an agent, and an agent of it; null: the person responsible, or the agent.",
+    }),
+  })
+  .openapi("SkillAccess");
+const SkillViewer = z
+  .object({
+    level: SkillLevel,
+    manages: z.boolean().openapi({ description: "Sets its levels, passes it on, deletes it." }),
+    answers: z.boolean().openapi({
+      description: "Their own change is live at once, and what waits is theirs to decide (each change's `mayDecide`).",
+    }),
+  })
+  .openapi("SkillViewer");
+const SkillOpinion = z
+  .object({
+    agentId: z.uuid(),
+    askedByUserId: z.string().nullable().openapi({ description: "Who asked it; null: it approves this skill." }),
+    state: z.enum(["reading", "done", "failed"]),
+    ok: z.boolean().optional().openapi({ description: "Whether it would let the change in." }),
+    why: z.string().optional(),
+    locale: z.string().optional(),
+    at: z.string(),
+  })
+  .openapi("SkillOpinion");
+const SkillChange = z
+  .object({
+    id: z.uuid(),
+    skillId: z.uuid(),
+    number: z.number(),
+    kind: z.enum(["edit", "rewrite", "upload", "restore", "agent"]),
+    status: z
+      .enum(["checking", "returned", "waiting", "applied", "refused", "withdrawn", "replaced", "undone"])
+      .openapi({
+        description:
+          "`checking`: it is being evaluated; `returned`: it failed (`check`) and is back with its author, who alone reads it; `waiting`: someone decides it; `replaced`: its author's newer one took its place; `undone`: it was live and was taken back.",
+      }),
+    hold: z.enum(["suggested", "found", "unchecked", "outdated", "agent"]).nullable().openapi({
+      description:
+        "Why it waits: its author suggests; the evaluation found something for a person to look at (`check`); no AI could read or try it; the skill changed the same lines meanwhile; the agent that approves left it to the person (`opinions`).",
+    }),
+    by: z.object({ type: z.enum(["person", "agent"]), id: z.string() }).nullable(),
+    viaAgentId: z.uuid().nullable().openapi({ description: "The agent that wrote it for the person." }),
+    words: z.string().nullable().openapi({ description: "What was asked for, in the person's words." }),
+    check: z
+      .object({
+        ok: z.boolean(),
+        by: z.enum(["code", "ai"]),
+        findings: z.array(
+          z.object({
+            kind: z.enum(["address", "script", "unread", "outside", "permissions", "meaning", "test"]).openapi({
+              description:
+                "For a person to look at: `address`, a link, a site, an email address or a phone number the skill didn't have; `script`, a file that runs; `unread`, a file nothing could read; `outside`, the agent had read content from outside the workspace; `permissions`, words on what agents may do. Failed: `meaning`, the AI didn't pass it; `test`, an agent no longer does its work with it (`tests`).",
+            }),
+            value: z.string().optional().openapi({ description: "The address or the file." }),
+          }),
+        ),
+        unchecked: z.boolean().optional().openapi({ description: "No AI could read it, or try it." }),
+        why: z.string().optional().openapi({ description: "One line on what it changes, or on what is wrong." }),
+        tests: z
+          .array(z.object({ agentId: z.uuid(), ask: z.string(), ok: z.boolean(), why: z.string().optional() }))
+          .optional()
+          .openapi({
+            description:
+              "Requests of the work of the agents that have the skill, each done with the skill as it was and with the change. Only for who made the change and who decides it.",
+          }),
+        locale: z.string().optional().openapi({ description: "The language of `why`." }),
+        at: z.string(),
+      })
+      .nullable()
+      .openapi({ description: "Its evaluation; null until there is one." }),
+    baseVersion: z.number(),
+    fromVersion: z.number().nullable().openapi({ description: "The version it brings back." }),
+    appliedVersion: z.number().nullable(),
+    opinions: z.array(SkillOpinion).openapi({
+      description: "What agents asked about it said. Only for who made the change and who decides it.",
+    }),
+    decidedByUserId: z.string().nullable(),
+    decidedByAgentId: z.uuid().nullable().openapi({ description: "The agent that let it in, where one approves." }),
+    decidedAt: z.string().nullable(),
+    note: z.string().nullable().openapi({ description: "The word left with a refusal." }),
+    createdAt: z.string(),
+    mine: z.boolean(),
+    mayDecide: z.boolean(),
+  })
+  .openapi("SkillChange");
+const SkillText = z.object({ description: z.string(), body: z.string() });
+const SkillFileChange = z
+  .object({
+    path: z.string(),
+    before: z.string().nullable().openapi({ description: "Null: a new file, or `large`." }),
+    after: z.string().nullable().openapi({ description: "Null: the file goes, or `large`." }),
+    large: z.boolean().openapi({ description: "Too long, or no text: only its name." }),
+    runs: z.boolean().openapi({ description: "Agents run it." }),
+  })
+  .openapi("SkillFileChange");
+const SkillChangeDetail = SkillChange.extend({
+  before: SkillText,
+  after: SkillText,
+  files: z.array(SkillFileChange),
+  conflict: z.boolean().openapi({
+    description: "It and the skill changed the same lines since: whoever decides edits the text before it goes in.",
+  }),
+}).openapi("SkillChangeDetail");
+const SkillVersion = z
+  .object({
+    version: z.number(),
+    before: SkillText.nullable().openapi({ description: "The version before; null: no longer kept." }),
+    after: SkillText,
+    files: z.array(SkillFileChange),
+  })
+  .openapi("SkillVersion");
 const Skill = z
   .object({
     id: z.uuid(),
@@ -87,6 +232,14 @@ const Skill = z
     ownerUserId: z.string().nullable().openapi({
       description:
         "A personal skill's person: only they read and change it, and agents use it only on runs that person is behind. Null: the team's.",
+    }),
+    responsibleUserId: z
+      .string()
+      .nullable()
+      .openapi({ description: "A team skill's person responsible; null: who manages agents looks after it." }),
+    access: SkillAccess,
+    hidden: z.boolean().optional().openapi({
+      description: "In an agent's list, a skill the reader doesn't see: its name and person alone.",
     }),
     locked: z.boolean().openapi({ description: "Agents can't change it; never archived for disuse." }),
     useCount: z.number(),
@@ -186,6 +339,10 @@ const SkillDetail = Skill.extend({
       }),
     )
     .openapi({ description: "The agents' changes to its text, newest first (the last 20)." }),
+  change: SkillChange.nullable().optional().openapi({
+    description:
+      "After a save by someone who doesn't answer for the skill: their change, while it isn't live (being checked, or waiting). The rest is the skill as it still is.",
+  }),
 }).openapi("SkillDetail");
 const SkillChoice = z
   .object({
@@ -215,6 +372,14 @@ const SkillListItem = Skill.extend({
   agentsCount: z.number().openapi({ description: "Active agents with this skill turned on." }),
   agentIds: z.array(z.uuid()).openapi({ description: "Those agents, by name." }),
   weekUses: z.number().openapi({ description: "How many times agents loaded it in the last 7 days." }),
+  weekByAgent: z.record(z.string(), z.number()).openapi({ description: "Those times by agent, each by its id." }),
+  you: SkillViewer,
+  toDecide: z.number().openapi({ description: "Changes that wait for the reader, who answers for it." }),
+  nextToDecide: SkillChange.nullable().openapi({ description: "Of those, the one that waits the longest." }),
+  myChange: z
+    .enum(["checking", "returned", "waiting"])
+    .nullable()
+    .openapi({ description: "How a change of the reader's own stands: being checked, back to fix, or waiting." }),
 }).openapi("SkillListItem");
 const SkillUse = z
   .object({
@@ -234,7 +399,18 @@ const SkillEvent = z
     at: z.string(),
     kind: z.enum(["created", "installed", "edited", "rewritten", "link", "agent", "restored", "undone"]),
     by: z.object({ type: z.enum(["person", "agent"]), id: z.string() }).nullable(),
-    words: z.string().nullable().openapi({ description: "What the person asked, for `rewritten`." }),
+    words: z
+      .string()
+      .nullable()
+      .openapi({ description: "What the person asked, for `rewritten`, or what an evaluated change was for." }),
+    why: z.string().nullable().openapi({ description: "What it did, in its evaluation's one line." }),
+    version: z.number().nullable().openapi({ description: "The version it made; null: from before they were kept." }),
+    restorable: z.boolean().openapi({
+      description: "That version is kept and isn't the one in use: `…/versions/{version}` shows it and restores it.",
+    }),
+    fromVersion: z.number().nullable().openapi({ description: "The version it brought back." }),
+    approvedByUserId: z.string().nullable().openapi({ description: "Who approved it, when it had waited." }),
+    approvedByAgentId: z.uuid().nullable().openapi({ description: "The agent that let it in, where one approves." }),
     before: z.string().nullable(),
     after: z.string().nullable(),
     undoable: z.boolean().openapi({ description: "The newest change still in place: `…/update/undo` takes it back." }),
@@ -244,8 +420,13 @@ const SkillEvent = z
 const SkillPage = SkillDetail.extend({
   agentIds: z.array(z.uuid()).openapi({ description: "Active agents with it on." }),
   weekUses: z.number(),
+  weekByAgent: z.record(z.string(), z.number()).openapi({ description: "The week's uses by agent, each by its id." }),
   uses: z.array(SkillUse).openapi({ description: "Its last uses, newest first." }),
   history: z.array(SkillEvent).openapi({ description: "What changed, newest first." }),
+  you: SkillViewer,
+  open: z.array(SkillChange).openapi({
+    description: "The changes being checked or waiting, newest first, and the reader's own that came back.",
+  }),
 }).openapi("SkillPage");
 const SkillDraft = z
   .object({
@@ -297,6 +478,7 @@ export function skillDepsOf(deps: AppDeps): SkillDeps {
       },
     },
     pubsub: deps.adapters.pubsub,
+    context: deps.extras?.context,
   };
 }
 
@@ -326,8 +508,21 @@ export function skillRoutes(deps: AppDeps) {
       request: { params: OrgParams },
       responses: { 200: json(z.object({ skills: z.array(SkillListItem) })), ...errors },
     }),
-    async (c) =>
-      c.json({ skills: await listSkills(db, c.get("user").id, c.req.valid("param").orgId, { others: true }) }, 200),
+    async (c) => {
+      const { orgId } = c.req.valid("param");
+      const actor = c.get("user").id;
+      const [list, waiting] = await Promise.all([
+        listSkills(db, actor, orgId, { others: true }),
+        waitingSkillChanges(db, actor, orgId),
+      ]);
+      const skills = list.map((s) => ({
+        ...s,
+        toDecide: waiting.decide.get(s.id) ?? 0,
+        nextToDecide: waiting.next.get(s.id) ?? null,
+        myChange: waiting.mine.get(s.id) ?? null,
+      }));
+      return c.json({ skills }, 200);
+    },
   );
 
   const SkillSettings = z
@@ -417,7 +612,7 @@ export function skillRoutes(deps: AppDeps) {
       summary:
         "Import a skill: a GitHub link (a skill's folder or a file in it, or a folder holding several to pick from), a zip of the folder or of several to pick from (base64), or such a zip sent in a conversation (a Drive file)",
       description:
-        "A private repository (github.com answers 404) is read through the workspace's GitHub: the GitHub App's token for it, else the GitHub connection's, never sent to the app. `github.repo_missing` says in `connection` how the GitHub connection fared (`none`; `refused`: GitHub no longer takes its token; `ok`: it works and can't see the repository) and in `app` whether the GitHub App is installed on some account for the workspace. `github.unreachable`: GitHub didn't answer, try again.",
+        "A private repository (github.com answers 404) is read through the workspace's GitHub: the GitHub App's token for it, else the GitHub connection's, never sent to the app. `github.repo_missing` says in `connection` how the GitHub connection fared (`none`; `refused`: GitHub no longer takes its token; `ok`: it works and can't see the repository) and in `app` whether the GitHub App is installed on some account for the workspace. `github.unreachable`: GitHub didn't answer, try again. `connector.not_for_you`: the workspace's GitHub is only for some people, and not for who asks.",
       request: {
         params: OrgParams,
         body: body(
@@ -558,8 +753,11 @@ export function skillRoutes(deps: AppDeps) {
           ...detail,
           agentIds: listed?.agentIds ?? [],
           weekUses: listed?.weekUses ?? 0,
+          weekByAgent: listed?.weekByAgent ?? {},
           uses: await skillRecentUses(db, actor, orgId, skillId),
           history: await skillHistory(db, detail, orgId),
+          you: await viewerOfSkill(db, actor, orgId, detail),
+          open: detail.ownerUserId ? [] : await openSkillChanges(db, actor, orgId, skillId),
         },
         200,
       );
@@ -685,7 +883,18 @@ export function skillRoutes(deps: AppDeps) {
       tags,
       security,
       summary: "A change to a skill written as the person asks in words, to read before applying (nothing is saved)",
-      request: { params: SkillParams, body: body(z.object({ words: z.string().min(1).max(2000) })) },
+      request: {
+        params: SkillParams,
+        body: body(
+          z.object({
+            words: z.string().min(1).max(2000),
+            text: z
+              .object({ description: z.string().max(1024), body: z.string().max(200_000) })
+              .optional()
+              .openapi({ description: "What the editor holds, not saved yet: the change is made on it." }),
+          }),
+        ),
+      },
       responses: {
         200: json(
           z.object({
@@ -701,16 +910,9 @@ export function skillRoutes(deps: AppDeps) {
       const context = deps.extras?.context;
       if (!context) throw unavailable();
       const { orgId, skillId } = c.req.valid("param");
+      const { words, text } = c.req.valid("json");
       return c.json(
-        await proposeSkillRewrite(
-          context,
-          skills(),
-          c.get("user").id,
-          orgId,
-          skillId,
-          c.req.valid("json").words,
-          plans(),
-        ),
+        await proposeSkillRewrite(context, skills(), c.get("user").id, orgId, skillId, words, plans(), text),
         200,
       );
     },
@@ -782,7 +984,7 @@ export function skillRoutes(deps: AppDeps) {
       path: "/organizations/{orgId}/skills/{skillId}",
       tags,
       security,
-      summary: "Edit a skill (a new version), or toggle 'default for new agents'",
+      summary: "Edit a skill (a new version, or a change that waits: `change`), or toggle 'default for new agents'",
       request: {
         params: SkillParams,
         body: body(
@@ -824,6 +1026,181 @@ export function skillRoutes(deps: AppDeps) {
       if (agentsImprove !== undefined) detail = await setSkillAgentsImprove(db, actor, orgId, skillId, agentsImprove);
       if (detail && Object.values(rest).every((v) => v === undefined)) return c.json(detail, 200);
       return c.json(await updateSkill(skills(), actor, orgId, skillId, rest), 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "patch",
+      path: "/organizations/{orgId}/skills/{skillId}/access",
+      tags,
+      security,
+      summary: "Who sees and edits a team skill, and who answers for it (the person responsible, who manages agents)",
+      description:
+        "What is absent stays. Each list is sent whole; someone on two keeps the higher level. `responsibleUserId` passes it on: that person hears it and is asked about what waits, and the one before keeps editing it.",
+      request: {
+        params: SkillParams,
+        body: body(SkillAccess.partial().extend({ responsibleUserId: z.string().optional() })),
+      },
+      responses: { 200: json(SkillDetail), ...errors },
+    }),
+    async (c) => {
+      const { orgId, skillId } = c.req.valid("param");
+      const input = c.req.valid("json");
+      return c.json(await changeSkillAccess(db, c.get("user").id, orgId, skillId, input, deps.adapters.pubsub), 200);
+    },
+  );
+
+  const VersionParams = SkillParams.extend({ version: z.coerce.number().int().min(1) });
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/organizations/{orgId}/skills/{skillId}/versions/{version}",
+      tags,
+      security,
+      summary: "A version the skill has or had, with what it changed (the last 50 replaced ones are kept)",
+      request: { params: VersionParams },
+      responses: { 200: json(SkillVersion), ...errors },
+    }),
+    async (c) => {
+      const { orgId, skillId, version } = c.req.valid("param");
+      return c.json(await getSkillVersion(skills(), c.get("user").id, orgId, skillId, version), 200);
+    },
+  );
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/skills/{skillId}/versions/{version}/restore",
+      tags,
+      security,
+      summary: "Bring back a version, text and files, as a new one: at once by who answers for it, else a change",
+      request: { params: VersionParams },
+      responses: { 200: json(SkillDetail), ...errors },
+    }),
+    async (c) => {
+      const { orgId, skillId, version } = c.req.valid("param");
+      const actor = c.get("user").id;
+      const { change } = await restoreSkillVersion(skills(), actor, orgId, skillId, version);
+      return c.json(await skillAfterChange(db, actor, orgId, skillId, change), 200);
+    },
+  );
+
+  const ChangeParams = OrgParams.extend({ changeId: z.uuid() });
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/organizations/{orgId}/skill-changes/{changeId}",
+      tags,
+      security,
+      summary: "A change to a team skill, with the text and files before and after (who sees the skill)",
+      request: { params: ChangeParams },
+      responses: { 200: json(SkillChangeDetail), ...errors },
+    }),
+    async (c) => {
+      const { orgId, changeId } = c.req.valid("param");
+      return c.json(await getSkillChange(skills(), c.get("user").id, orgId, changeId), 200);
+    },
+  );
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/skill-changes/{changeId}/approve",
+      tags,
+      security,
+      summary: "Let a waiting change in, as it is or with the text edited (nobody approves their own)",
+      description:
+        "409 `skill.changed_meanwhile`: the skill moved past `version` and the change, or `text`, would go over what it says now; `skill.change_conflict`: both changed the same lines, so send `text`; `skill.change_decided`: someone decided it first; `skill.version_gone`: its files are no longer kept.",
+      request: {
+        params: ChangeParams,
+        body: body(
+          z.object({
+            version: z
+              .number()
+              .int()
+              .min(1)
+              .optional()
+              .openapi({ description: "The skill's version the change was read, or `text` edited, on." }),
+            text: z.object({ description: z.string().max(1024), body: z.string().max(200_000) }).optional(),
+          }),
+        ),
+      },
+      responses: { 200: json(SkillChange), ...errors },
+    }),
+    async (c) => {
+      const { orgId, changeId } = c.req.valid("param");
+      const { skill, change } = await approveSkillChange(
+        skills(),
+        c.get("user").id,
+        orgId,
+        changeId,
+        c.req.valid("json"),
+      );
+      return c.json(skillChangeView(change, skill, null), 200);
+    },
+  );
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/skill-changes/{changeId}/refuse",
+      tags,
+      security,
+      summary: "Keep a waiting change out, with a word for its author or none",
+      request: { params: ChangeParams, body: body(z.object({ note: z.string().max(1000).optional() })) },
+      responses: { 200: json(SkillChange), ...errors },
+    }),
+    async (c) => {
+      const { orgId, changeId } = c.req.valid("param");
+      return c.json(
+        await refuseSkillChange(skills(), c.get("user").id, orgId, changeId, c.req.valid("json").note),
+        200,
+      );
+    },
+  );
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/skill-changes/{changeId}/opinion",
+      tags,
+      security,
+      summary:
+        "Ask an agent what it thinks of a waiting change (who decides it): it answers in a moment, in `opinions`",
+      request: { params: ChangeParams, body: body(z.object({ agentId: z.uuid() })) },
+      responses: { 200: json(SkillChange), ...errors },
+    }),
+    async (c) => {
+      const { orgId, changeId } = c.req.valid("param");
+      const { agentId } = c.req.valid("json");
+      return c.json(await askSkillOpinion(skills(), c.get("user").id, orgId, changeId, agentId), 200);
+    },
+  );
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/skill-changes/{changeId}/withdraw",
+      tags,
+      security,
+      summary: "Take back one's own change before it is decided",
+      request: { params: ChangeParams },
+      responses: { 200: json(SkillChange), ...errors },
+    }),
+    async (c) => {
+      const { orgId, changeId } = c.req.valid("param");
+      return c.json(await withdrawSkillChange(skills(), c.get("user").id, orgId, changeId), 200);
+    },
+  );
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/skill-changes/{changeId}/reopen",
+      tags,
+      security,
+      summary: "Undo a refusal, or taking one's own change back: it waits again",
+      request: { params: ChangeParams },
+      responses: { 200: json(SkillChange), ...errors },
+    }),
+    async (c) => {
+      const { orgId, changeId } = c.req.valid("param");
+      return c.json(await reopenSkillChange(skills(), c.get("user").id, orgId, changeId), 200);
     },
   );
 
@@ -1004,7 +1381,7 @@ export function skillRoutes(deps: AppDeps) {
     }),
     async (c) => {
       const { orgId, skillId } = c.req.valid("param");
-      await deleteSkill(db, c.get("user").id, orgId, skillId);
+      await deleteSkill(db, c.get("user").id, orgId, skillId, deps.adapters.pubsub);
       return c.body(null, 204);
     },
   );

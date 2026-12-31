@@ -2,6 +2,7 @@ import { linkPill } from "@agenteschat/client/lib/link-pills";
 import { plainInline, type TableAlign } from "@agenteschat/client/lib/markdown";
 import { parseFileLink, parseMessageLink } from "@agenteschat/client/lib/message-links";
 import {
+  ADDRESS_ONLY,
   linkSite,
   TABLE_PREVIEW_ROWS,
   type TableColumnKind,
@@ -268,7 +269,6 @@ function TableScroll({
 }
 
 const LINK = /^\[([^\]]+)\]\(([^)\s]+)\)$/;
-const ADDRESS = /^<?(https?:\/\/[^\s<>]+)>?$/i;
 /** Words that are an address themselves ("https://…", "www.…"): the cell shows the site's name instead. */
 const ADDRESS_WORDS = /^(https?:\/\/|www\.)/i;
 
@@ -277,7 +277,7 @@ function cellLink(raw: string): { href: string; words: string } | null {
   const cell = raw.trim();
   const link = cell.match(LINK);
   if (link) return { href: link[2] ?? "", words: link[1] ?? "" };
-  const bare = cell.match(ADDRESS);
+  const bare = cell.match(ADDRESS_ONLY);
   return bare ? { href: bare[1] ?? "", words: bare[1] ?? "" } : null;
 }
 

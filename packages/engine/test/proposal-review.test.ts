@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { ROUTE_PROTOCOL } from "@agenteschat/adapters";
 import { and, eq, schema } from "@agenteschat/db";
 import { systemText } from "@agenteschat/providers";
 import {
+  BusyJobError,
   ConflictError,
   consolidateItem,
   createAgent,
@@ -9,6 +11,8 @@ import {
   insertMessage,
   listNotifications,
   listProposals,
+  type MachineCaller,
+  type MachineStatus,
   MissingCredentialError,
   postPersonMessage,
   proposeChange,
@@ -19,6 +23,7 @@ import {
 import { reviewLanguage, reviewLine, settleProposals } from "../src/context/proposal-review";
 import {
   askedWords,
+  askProposal,
   decideProposal,
   leftOutByReview,
   NO_CHANNEL_REASON,
@@ -28,6 +33,7 @@ import {
 } from "../src/context/proposals";
 import { openRequestsOf } from "../src/open-requests";
 import { addMember, setup as baseSetup, type Fixture } from "./fixtures";
+import { pairMachine } from "./machine-fixtures";
 
 let f: Fixture;
 afterEach(() => f?.close());
@@ -194,6 +200,37 @@ describe("agents apply their improvements (ADR 0219)", () => {
     // The member who asked can't put it back: who may make the change can.
     expect((await listProposals(f.db, member.id, f.org.id, { ids: [p.id] }))[0]?.undoable ?? false).toBe(false);
     expect((await listProposals(f.db, f.owner.id, f.org.id, { ids: [p.id] }))[0]?.undoable).toBe(true);
+  });
+
+  test("an ordinary proposal already sent to a person is still settled by the review", async () => {
+    f = await setup();
+    const member = await addMember(f.db, f.org.id, "member", "Bia");
+    const ada = await createAgent(
+      f.db,
+      f.owner.id,
+      f.org.id,
+      { name: "Ada", handle: "ada", role: "Dev", instructions: "Seja breve.", audienceMode: "everyone" },
+      { model: "claude-sonnet-5-5" },
+    );
+    const { proposals } = await proposeChange(
+      { db: f.db, pubsub: f.pubsub, judge: f.context.judge },
+      {
+        orgId: f.org.id,
+        agentId: f.agent.id,
+        target: "agent_instructions",
+        agentIds: [ada.id],
+        change: "Inclua exemplos curtos.",
+        rationale: "",
+        requesterId: member.id,
+      },
+    );
+    const [p] = proposals;
+    if (!p) throw new Error("not proposed");
+    await askProposal({ db: f.db, pubsub: f.pubsub }, member.id, f.org.id, p.id);
+    expect((await row(p.id))?.askedAt).not.toBeNull();
+    verdicts = [{ apply: true, why: "Ajuda o time." }];
+    expect(await settle([p.id], "asked_other")).toEqual({ applied: [p.id], left: [] });
+    expect((await getAgent(f.db, f.org.id, ada.id))?.instructions).toBe("Seja breve.\n\n- Inclua exemplos curtos.");
   });
 
   test("Desfazer puts the text back, the agent keeps it as a lesson, and the rule's lesson returns to memory", async () => {
@@ -406,7 +443,7 @@ describe("with no model for the review (a workspace on plans, a server with no p
     expect(String(call?.state.c1)).toContain(`What the person wrote: """${words}`);
   });
 
-  test("what the judge leaves out stays out; with no judge either it stays out, and nobody is told to get a key", async () => {
+  test("what the judge leaves out stays out; with no judge either it reaches a person instead of silent refusal", async () => {
     f = await baseSetup({ judge: (kind) => (kind === "proposal_review" ? 0.1 : undefined) });
     const first = await ask(f);
     await settleProposals(
@@ -432,11 +469,80 @@ describe("with no model for the review (a workspace on plans, a server with no p
       { context: neither },
       { orgId: f.org.id, ids: [second.p.id], origin: "outside", words: second.words },
     );
-    const left = await row(second.p.id);
-    expect(left?.status).toBe("rejected");
-    // In the language of who asked, said to be: the apps show it as it is.
-    expect(left?.review).toBe(reviewLine("pt-BR", "leftOut"));
-    expect(left?.reviewLocale).toBe("pt-BR");
+    const waiting = await row(second.p.id);
+    expect(waiting?.status).toBe("pending");
+    expect(waiting?.review).toBeNull();
+    expect(waiting?.askedAt).not.toBeNull();
+    const [view] = await listProposals(f.db, f.owner.id, f.org.id, { ids: [second.p.id] });
+    expect(view).toMatchObject({ canDecide: true, applicable: true });
+    const notices = (await listNotifications({ db: f.db }, f.owner.id, f.org.id)).items.filter(
+      (n) => n.kind === "change_request" && n.source.proposalId === second.p.id,
+    );
+    expect(notices).toHaveLength(1);
+  });
+
+  test("a busy plan retries within 90 seconds and hands the change to a person after that", async () => {
+    f = await setup();
+    const { machineId } = await pairMachine({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, { name: "MacBook" });
+    const accountId = crypto.randomUUID();
+    await f.db.insert(schema.machineAccounts).values({
+      id: accountId,
+      orgId: f.org.id,
+      machineId,
+      kind: "claude_code",
+      label: "Work",
+      status: "active",
+      createdBy: f.owner.id,
+      lastUsedAt: new Date(),
+    });
+    await f.db
+      .update(schema.agents)
+      .set({ brain: "claude_code", machineId, brainAccountId: accountId })
+      .where(eq(schema.agents.id, f.agent.id));
+    const busyHub: Pick<MachineCaller, "call" | "status"> = {
+      status: async (id): Promise<MachineStatus> => ({
+        id,
+        orgId: f.org.id,
+        name: "MacBook",
+        online: true,
+        execAllowed: true,
+        os: "darwin",
+        protocol: ROUTE_PROTOCOL,
+        executors: {
+          claude: { version: "2.1.311", loggedIn: true, authMethod: "claude.ai", plan: "max" },
+          detectedAt: new Date().toISOString(),
+        },
+      }),
+      call: async () => ({ busy: true }) as never,
+    };
+    const { p, words } = await ask(f);
+    const plansContext = {
+      ...noKey(f),
+      judge: {
+        name: "off",
+        ask: async () => {
+          throw new Error("judge: no Jev key");
+        },
+      },
+      plans: busyHub,
+    };
+
+    await expect(
+      settleProposals({ context: plansContext }, { orgId: f.org.id, ids: [p.id], origin: "outside", words }),
+    ).rejects.toBeInstanceOf(BusyJobError);
+
+    await f.db
+      .update(schema.contextProposals)
+      .set({ createdAt: new Date(Date.now() - 95_000) })
+      .where(eq(schema.contextProposals.id, p.id));
+
+    await settleProposals({ context: plansContext }, { orgId: f.org.id, ids: [p.id], origin: "outside", words });
+    const escalated = await row(p.id);
+    expect(escalated?.status).toBe("pending");
+    expect(escalated?.review).toBeNull();
+    expect(escalated?.askedAt).not.toBeNull();
+    const [view] = await listProposals(f.db, f.owner.id, f.org.id, { ids: [p.id] });
+    expect(view).toMatchObject({ canDecide: true, applicable: true });
   });
 
   test("a long skill rewrite reaches the judge whole too: its blocks are made for the judge's size, not cut silently", async () => {

@@ -39,3 +39,25 @@ test("Codex's sandbox rides on its executor, in hello and executors.changed alik
   );
   expect(odd).toEqual({ type: "executors.changed", executors: { codex: { version: codex.version } } });
 });
+
+test("Gemini's own commands held on a Linux computer, with the program to let through: a path people can paste", () => {
+  const said = (antigravity: Record<string, unknown>) => {
+    const frame = parseRunnerFrame(JSON.stringify({ type: "executors.changed", executors: { antigravity } }));
+    return frame?.type === "executors.changed" ? frame.executors.antigravity : null;
+  };
+  const held = { version: "1.6.4", sandbox: "none", path: "/home/ana/.agentes-runner/clis/antigravity-*/agy" };
+  expect(said(held)).toEqual(held as never);
+  // It ends in a command with sudo: nothing a shell would read, one program alone, and nothing where the sandbox starts.
+  for (const path of [
+    "/opt/agy'; reboot; '",
+    '/opt/a"b',
+    "/opt/$(id)",
+    "agy",
+    "/opt/a b",
+    "/**",
+    "/home/*/agy",
+    "/opt/",
+  ])
+    expect(said({ ...held, path })).toEqual({ version: "1.6.4", sandbox: "none" });
+  expect(said({ version: "1.6.4", path: "/opt/agy/agy" })).toEqual({ version: "1.6.4" });
+});

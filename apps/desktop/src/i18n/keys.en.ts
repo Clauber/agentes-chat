@@ -28,9 +28,15 @@ export const desktopEn = {
       turnOn: "Turn on agentes.chat.",
       turnOnAdd: "Turn on agentes.chat. Not in the list? Click +, then choose agentes.chat in Applications.",
       automation: "Under agentes.chat, turn on the app the agent wants to control.",
-      reopen: "When macOS asks, choose Quit & Reopen: agentes.chat opens again here, and the agent goes on by itself.",
+      reopen:
+        "When macOS asks, choose Quit & Reopen: agentes.chat opens again here, and the agent continues on their own.",
       back: "Come back here and click I allowed it.",
+      /** The app sees by itself that it is on: nothing to click. */
+      backOn: "Come back here. The agent continues on their own.",
     },
+    /** Asked twice and macOS still refuses: its switch may be on for an earlier version of the app. */
+    stillOff:
+      "Already on? macOS may have kept an earlier version of the app. In the list, select agentes.chat and click −, then click + and choose agentes.chat in Applications.",
     /** The panes as macOS names them in this language. */
     panes: {
       screen: "Screen Recording",
@@ -45,7 +51,7 @@ export const desktopEn = {
     },
     /** Opened again by macOS after the person allowed it. */
     onTitle: "{{permission}} is on",
-    goesOn: "{{agent}} goes on with what it was doing.",
+    goesOn: "{{agent}} goes on with what they were doing.",
     goOn: "The agents that waited on it go on with what they were doing.",
     ok: "Done",
   },
@@ -343,7 +349,7 @@ export const desktopEn = {
       qrPrivate: "This code signs you in. Use it only on your own phone and keep it private.",
       phone1: "Install the agentes.chat app",
       phone2: "Install Tailscale and sign in with the same account",
-      phone2Text: "It's what takes your phone to this {{device}}, from anywhere.",
+      phone2Text: "It connects your phone to this {{device}} from anywhere.",
       phone3: "Point the camera at the code",
       qrLabel: "QR code to sign in on your phone",
       qrFailed: "The code didn't load.",
@@ -360,7 +366,7 @@ export const desktopEn = {
     /** The two rows' name for screen readers. */
     label: "How the phone and the team get here",
     tailscale: "Through Tailscale",
-    address: "Through an address of mine",
+    address: "Through my own address",
     checking: "Checking Tailscale on this {{device}}…",
     tailscaleOn: "Tailscale is connected on this {{device}}.",
     download: "Download Tailscale",
@@ -478,7 +484,7 @@ export const desktopEn = {
     reachStage: {
       sharing: "Asking Tailscale to share it…",
       approve:
-        "Tailscale asks for HTTPS to be turned on in your network. Turn it on in its page: the rest goes on by itself.",
+        "Tailscale asks for HTTPS to be turned on in your network. Turn it on there: the rest continues by itself.",
       restarting: "Restarting agentes.chat at its new address…",
     },
     approveOpen: "Open Tailscale's page",
@@ -508,7 +514,11 @@ export const desktopEn = {
     fail: {
       computer: "This {{device}} couldn't connect to agentes.chat.",
       start: "agentes.chat didn't start on this {{device}}.",
-      database: "The database wasn't prepared.",
+      database:
+        "The database wasn't prepared. Try again. If it happens again, check that this {{device}} has free disk space.",
+      /** The database step ran past its limit, 30 minutes. */
+      databaseSlow:
+        "The database took more than 30 minutes to prepare, so setup stopped. Close other programs on this {{device}} and try again.",
       account: "Your account wasn't created.",
     },
     reason: {
@@ -516,10 +526,10 @@ export const desktopEn = {
       serve: "Tailscale on this {{device}} can't share it",
       operator: "Tailscale needs your permission first",
       stopped: "you stopped waiting for HTTPS to be turned on",
-      start: "agentes.chat didn't answer again at its new address",
+      start: "agentes.chat didn't come back at its new address",
       notConnected: "Tailscale isn't connected on this {{device}}",
       /** Turning access off failed: a whole sentence (never after "didn't turn on"). */
-      back: "agentes.chat didn't answer again on this {{device}} after access from your devices was turned off.",
+      back: "agentes.chat didn't come back on this {{device}} after access from your devices was turned off.",
     },
     serveFix: "Install Tailscale from tailscale.com.",
     connectTray: "Connect it from its icon by the clock.",
@@ -548,7 +558,7 @@ export const desktopEn = {
     /** The command to copy follows. */
     notRunningText:
       "It was installed from the terminal, in {{path}}. To start it, run this in the terminal, then try again:",
-    running: "agentes.chat already runs on this {{device}}",
+    running: "agentes.chat is already running on this {{device}}",
     runningText: "This app runs it. Open it to sign in.",
   },
   link: {
@@ -556,7 +566,7 @@ export const desktopEn = {
     questionSignIn: "Sign in to this server with your account from the other device?",
     questionClaim: "Open the workspace you installed?",
     /** Under it: what opening it does. */
-    claimLead: "You create its owner account now.",
+    claimLead: "Next, create its owner account.",
     leave: "You leave {{current}} in this app. Your account there stays.",
     connect: "Connect",
     open: "Open",
@@ -585,7 +595,7 @@ export const desktopEn = {
     removeTitle: "Remove {{host}} from this app?",
     removeBody: "The server and your account there stay as they are.",
     removeAgents: "Agents of its workspaces stop working on this {{device}}.",
-    removed: "{{host}} left this app",
+    removed: "{{host}} removed from this app",
     signedOut: "Not signed in",
     /** A server's state and its ways out, in its row (ADR 0158). */
     offline: "Offline since {{time}}",
@@ -612,7 +622,7 @@ export const desktopEn = {
     tailnetDown: "Running · Tailscale isn't connected on this {{device}}",
     address: "Address",
     data: "Data",
-    phoneOff: "Turn on reach first.",
+    phoneOff: "Turn on access first.",
     showQr: "Show QR code",
     usageRestart: "Changing it restarts agentes.chat for a moment.",
     jev: "Fast model (Jev)",
@@ -953,7 +963,7 @@ export const desktopEn = {
     browserName: "Browser",
     browserDesc: "Opens websites for the agents in a browser of their own, without your logins.",
     browserLogins:
-      "Logins an agent makes stay on this {{device}}, in its folder. Use only test accounts or the agent's own.",
+      "Logins an agent makes stay on this {{device}}, in the agent's folder. Use only test accounts or the agent's own.",
   },
   notch: {
     label: "Agents in the notch",
@@ -999,7 +1009,7 @@ export const desktopEn = {
       notifySiteTitle: "Let me know about messages and requests",
       notifySiteDesc: "Mentions, direct messages and what waits for you, while the app is in the background.",
       notifyTitle: "Let me know when an agent asks for a folder",
-      notifyBrowserTitle: "Let me know when an agent needs me in its browser",
+      notifyBrowserTitle: "Let me know when an agent needs me in their browser",
       notifyBrowserDesc: "The request already reaches your phone and the site. This tells you here too.",
       menuBarTitle: "Show in the menu bar",
       notchTitle: "Show the agents in the notch",
@@ -1081,8 +1091,8 @@ export const desktopEn = {
       thisMac: "This {{device}}'s account",
       thisMacHint: "The one in {{tool}}",
       noEmail: "Account without email",
-      help: "Each agent picks its account on its own page. Accounts stay on this {{device}} only.",
-      helpOrg: "Each {{org}} agent picks its account on its own page. Accounts stay on this {{device}} only.",
+      help: "Each agent picks their account on their own page. Accounts stay on this {{device}} only.",
+      helpOrg: "Each {{org}} agent picks their account on their own page. Accounts stay on this {{device}} only.",
       add: "Add account",
       removeTitle: "Remove {{account}}?",
       removeBody:
@@ -1198,7 +1208,7 @@ export const desktopEn = {
       title: "Advanced",
       lead: "Only change this if the {{device}} feels slow or busy.",
       defaults: "Back to defaults",
-      defaultsDone: "Defaults are back",
+      defaultsDone: "Defaults restored",
       longJobs: "Long jobs",
       concurrent: "At the same time",
       concurrentDesc: "How many long jobs, like builds and tests, run together in each workspace.",
@@ -1257,7 +1267,7 @@ export const desktopEn = {
       launchAtLogin: "Opens when the {{device}} starts",
       reach: "Access from other devices",
       reachDown: "Tailscale isn't connected on this {{device}}.",
-      reachApprove: "Tailscale waits for HTTPS to be turned on in your network.",
+      reachApprove: "Tailscale is waiting for HTTPS to be turned on in your network.",
       reachAddress: "Your address doesn't lead here now.",
       /** Reach asked again (Tailscale connected elsewhere than an app, or the person's address back up). */
       checkAgain: "Check again",
@@ -1283,7 +1293,7 @@ export const desktopEn = {
       backupsOff: "Nightly backups are off",
       /** The page's head: the server's state beside this computer's portrait, then the address and how people get in. */
       headLocal: "Running, only on this {{device}}",
-      headStuck: "Running, but nobody outside reaches it",
+      headStuck: "Running, but unreachable from outside",
       localLine: "Turn on access to use it on your phone, on another computer and with your team.",
       wayTailscaleLine: "Through Tailscale, with a lock: only devices on your network reach it.",
       wayAddressLine: "Through your own address.",
@@ -1351,7 +1361,7 @@ export const desktopEn = {
   },
   iphone: {
     account: "Apple Account in Xcode",
-    checking: "Looking at this {{device}}…",
+    checking: "Checking this {{device}}…",
     /** The app's own helper on this computer didn't answer for a while. */
     checkingStall: "This {{device}} isn't answering yet. Quit agentes.chat from its menu bar icon and open it again.",
     xcodeText: "Install Xcode from the App Store.",

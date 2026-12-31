@@ -11,6 +11,7 @@ import type { PackageCard } from "@agenteschat/tokens/agent-package";
 /** Types of the private web-app API (`/api/app/*`, apps/server/src/routes/app). */
 
 import type { CanvasPreview, DocumentPreview, SheetPreview, SlidesPreview } from "@agenteschat/live";
+import type { CodingMode } from "@agenteschat/providers/coding";
 import type { CodeSuggestion } from "../code/types";
 import type { ChatPrefs } from "../lib/chat-look";
 import type { RoleId } from "../lib/new-agent";
@@ -91,6 +92,15 @@ export interface ServerTelemetry {
   envOff: boolean;
   /** Exactly what the next report sends (shown as is). */
   report: Record<string, unknown>;
+}
+
+/** This server's id at agentes.chat's voice service, for the installation's owner (`GET /api/app/server-id`, ADR 0298). */
+export interface ServerId {
+  id: string;
+  /** The id was copied in the last 7 days and calls aren't on: a page showing it asks again (`checkServerId`). */
+  waiting: boolean;
+  /** agentes.chat turned calls on for this server, which has to be updated to use them. */
+  outdated: boolean;
 }
 
 /** Where a problem report comes from (`POST /api/app/problem-reports/preview`). */
@@ -307,13 +317,16 @@ export interface AuthConfig {
   feedbackRelay?: boolean;
   /** The largest file the server takes, in bytes (ADR 0328); absent: a server from before, which takes 256 MB. */
   maxFileBytes?: number;
-  /** What a person asked for may go out without a card at the "risky" level (ADR 0338). Absent: no. */
+  /**
+   * What a person asked for may go out without a card at the "risky" level (ADR 0338). Absent: no, and a server from
+   * before new agents started private (`useNewAgentsStartPrivate`), so it is always sent.
+   */
   askedMeansApproved?: boolean;
   /** Every workspace gets a computer of its own (the Cloud); absent: a server too old to say. */
   workspaceComputer?: boolean;
   /** The billing service (ADR 0079): owners and admins open a workspace's plan there; null or absent: no billing. */
   billingUrl?: string | null;
-  /** The referral service (ADR 0192): "Affiliates" opens it (`account.referralsLink`); null or absent: none. */
+  /** The referral service (ADR 0192): "Affiliates" opens it (`account.referralsLink`); null or absent: `showsCloudAffiliates`. */
   referralsUrl?: string | null;
   /** One of agentes.chat's own servers (`Instance.cloud`); absent: a self-hosted server too old to say. */
   cloud?: boolean;
@@ -565,6 +578,10 @@ export interface User {
   image: string | null;
   /** Signs in with a password (false: only Google or Apple, or the desktop app that runs the server). */
   hasPassword?: boolean;
+  /** Two-step sign-in is on (ADR 0352). Absent from an older server, which has none. */
+  twoStep?: boolean;
+  /** When it goes off by itself, somebody signing in having said the app and the codes are lost. Absent otherwise. */
+  twoStepOffAt?: string;
   /** Opened the link that confirms the email address. */
   emailVerified?: boolean;
   /**
@@ -596,6 +613,11 @@ export interface User {
   /** Their own area, asked once during the onboarding (`WORK_AREAS`), or `skipped`; null until asked. */
   workArea?: string | null;
   /**
+   * What they send from a phone where agents are may go to AI companies (ADR 0346): null until they choose. Absent: a
+   * server from before the question, which has neither blocks nor reports of messages (ADR 0347).
+   */
+  aiSharing?: boolean | null;
+  /**
    * The server sends product analytics about them where it has it (`AuthConfig.analytics`): what they
    * chose, else on, but off where the law asks first. Absent (a server from before it): on.
    */
@@ -603,6 +625,10 @@ export interface User {
   /** They didn't choose yet and the law asks first where they are: the onboarding asks. */
   productAnalyticsAsk?: boolean;
 }
+
+/** What a report of a message says is wrong (ADR 0347). */
+export const MESSAGE_REPORT_REASONS = ["harassment", "hate", "sexual", "scam", "illegal", "other"] as const;
+export type MessageReportReason = (typeof MESSAGE_REPORT_REASONS)[number];
 
 /** ADR 0056 §8: `hold` pauses the agents, `suspended` closes the workspace. */
 export type StandingState = "active" | "hold" | "suspended";
@@ -643,6 +669,8 @@ export interface OrgSummary {
   deletion?: OrgDeletion;
   /** From `GET /me`: I pay for its plan (ADR 0079), so I may move it to another workspace. Absent otherwise. */
   paysPlan?: true;
+  /** From `GET /me`: its owner asks everybody for two-step sign-in (ADR 0352). Absent otherwise. */
+  twoStepRequired?: true;
   /** From `GET /me`: what opens when the app starts here (ADR 0108). Absent from older servers: the home. */
   start?: StartChoice;
   /** From `GET /me`: whether I see what agents did under each reply. Absent (an older server): off. */
@@ -921,6 +949,8 @@ export interface InvitationPreview {
    * deleted: nobody can ask or join with it (ADR 0068).
    */
   closed?: true;
+  /** With `closed`: its workspace takes nobody now, so a new invitation wouldn't open either. */
+  paused?: true;
   /** A link opened signed in: where that person stands (on a link that no longer works, only a member's). */
   you?: JoinStatus;
   /** An email invitation: until when it works. */
@@ -1389,9 +1419,17 @@ export interface AgentGroup {
   leadUserId?: string | null;
   /** Who covers for the lead. */
   backupUserId?: string | null;
+  /** With a monthly budget only (`groupBudget`): the share its agents used this month, those out of sight too. */
+  budgetUsedPercent?: number;
+  /**
+   * Its monthly budget and what was used of it, in US$: only for who sees money (`view_usage`). Null: none, where
+   * the server takes one (an older one leaves it out).
+   */
+  monthlyBudgetUsd?: number | null;
+  spentUsd?: number;
 }
 
-/** What a setor's look and people may change to; null clears a person. */
+/** What a setor's look, people and monthly budget may change to; null clears a person or the budget. */
 export interface AgentGroupPatch {
   name?: string;
   index?: number;
@@ -1399,6 +1437,7 @@ export interface AgentGroupPatch {
   icon?: string;
   leadUserId?: string | null;
   backupUserId?: string | null;
+  monthlyBudgetUsd?: number | null;
 }
 
 /** An agent on the team screen: what it can do. What it does comes from its instructions (`Agent`). */
@@ -1666,6 +1705,8 @@ export interface TeamProposalCard {
   /** The last try failed at `step`, creating nothing: `reason` in English, `status`/`code`/`params` to translate. */
   error?: { step: string; reason: string; status?: number; code?: string; params?: Record<string, unknown> } | null;
   undoneAt?: string;
+  /** Whoever created it put its first tasks off ("Depois"). */
+  tasksLaterAt?: string;
 }
 
 /** A team template by business type ("Ver modelos de time"), in the person's language. */
@@ -2195,6 +2236,8 @@ export interface MessageReceipts {
   decidedBy?: DecidedBy;
   /** No step could read it and no rule fit: only a mention reaches an agent. */
   reason?: "mention_needed";
+  /** Every agent it went to passed, and it does ask them for something. */
+  request?: true;
 }
 
 /**
@@ -2341,7 +2384,7 @@ export interface RunConsultation {
   runId: string;
   agentId: string;
   consultedAgentId: string;
-  /** The consulted agent's run: the cards it posts here carry it (`agentRunId`), "ajudando o Theo". */
+  /** The consulted agent's run: the cards it posts here carry it (`agentRunId`), "a pedido do Theo". */
   consultedRunId: string | null;
   status: "open" | ConsultationStatus;
   /** Open, and the consulted agent waits: on a person, or for its computer to come back. */
@@ -2387,6 +2430,8 @@ export interface ActiveRun {
   status: RunStatus;
   /** The message that started it (the live row goes right after it). */
   triggerMessageId?: string | null;
+  /** Who asked for it, when their request is in this conversation. Absent on an older server. */
+  askedById?: string | null;
   startedAt?: string | null;
   /** Last sign of life from the worker. */
   heartbeatAt?: string | null;
@@ -2554,6 +2599,8 @@ export type ChannelEvent =
       errorParams?: Record<string, string>;
       /** The message that started the run (anchors its live row). */
       triggerMessageId?: string | null;
+      /** `running`: who asked for it, when their request is in this conversation. */
+      askedById?: string;
       startedAt?: string | null;
       /** A routine's background run: never the conversation's working indicator. */
       background?: boolean;
@@ -2780,6 +2827,8 @@ export type ChannelEvent =
       reason?: string;
       /** Who picked (ADR 0074). */
       decidedBy?: DecidedBy;
+      /** Read again after every agent passed, it does ask them for something. */
+      request?: true;
       /** With `no_ai`: the Connect step the message asked for, and whether it opens by itself (Jev ≥ 0.9). */
       intent?: ConnectIntent;
       provider?: string;
@@ -2963,6 +3012,11 @@ export interface Approval {
   /** Why it asks (ADR 0053 §8): what the agent found and why this action. Shown above the action. */
   why?: string | null;
   /**
+   * What `why` opens with when an email led to it: who wrote it and its subject. Outside words, drawn as written
+   * (`writtenWhy`). Absent from any other request and from an older server.
+   */
+  emailLine?: string;
+  /**
    * Asked while nobody watched: by a routine (its name) or by an unattended run. Null: a person was there, or an email
    * is behind it, which its card shows.
    */
@@ -3067,6 +3121,8 @@ export interface ApprovalEmail {
   original: { subject: string; from: string | null } | null;
   /** The files that leave with it; absent from an older server. */
   files?: ApprovalEmailFile[];
+  /** The picture an agent's own email leaves with, whose words are in `body`; absent on one that has none. */
+  signature?: SignatureShown;
 }
 
 export interface ApprovalEmailFile {
@@ -3132,6 +3188,8 @@ export interface ConnectorDef {
   address?: "optional" | "required";
   /** Connects through Composio (ADR 0107): its page signs in. Unavailable on a server without Composio. */
   via?: "composio";
+  /** Composio would connect it with no app of the workspace's own, but this self-hosted server doesn't have it. */
+  composioOffers?: true;
   /** Where it connects, by the way this server picked (a `remote_mcp` entry's address). */
   serverUrl: string;
   /** Brand icon served by this app, null for a monogram: one color (`/connectors/github.svg`) or its maker's colors (`/brands/paypal.svg`). */
@@ -3172,6 +3230,43 @@ export interface Connection {
   agentIds?: string[];
 }
 
+/** Who a team connection is for (ADR 0350): everyone, or the people named and the ones with one of the roles. */
+export interface ConnectionAudience {
+  everyone: boolean;
+  roleIds: string[];
+  userIds: string[];
+}
+
+/** One of the team's connected apps, of any kind, with who it is for. */
+export interface AppAudience {
+  id: string;
+  connector: string;
+  label: string;
+  accountLabel: string | null;
+  serverUrl: string;
+  /** A server's own icon, for the ones connected by address. */
+  icon: string | null;
+  audience: ConnectionAudience;
+}
+
+/** An ad account or a Page a connection's sign-in shares (`owner`: the business an ad account is of). */
+export interface ConnectionResource {
+  id: string;
+  name: string;
+  owner: string | null;
+}
+
+export type ConnectionResourceKind = "adAccounts" | "pages";
+
+/** What a connection shares, by kind: `items` null when the vendor didn't answer, `chosen` null when agents use all. */
+export type ConnectionResources = Record<
+  ConnectionResourceKind,
+  { items: ConnectionResource[] | null; chosen: string[] | null }
+>;
+
+/** Which of them agents use, saved a kind at a time: null, all of it. */
+export type ResourceChoice = Partial<Record<ConnectionResourceKind, string[] | null>>;
+
 /** An installation of our GitHub App bound to the organization (repository access for git and PRs). */
 export interface GitHubAppInstallation {
   id: string;
@@ -3198,7 +3293,7 @@ export interface GitHubAppSetup {
   canCreate: boolean;
   /**
    * The events agents hear that the app isn't subscribed to on GitHub (by GitHub's names), and its page there where
-   * they're ticked. Absent when it has them all, or GitHub didn't answer.
+   * they're ticked. Absent when it has them all, GitHub didn't answer, or the server reads GitHub instead.
    */
   events?: { missing: string[]; url: string };
   /** The GitHub account that owns the app (`type` `User` or `Organization`); absent when GitHub didn't answer. */
@@ -3220,6 +3315,33 @@ export interface SignInMethod {
   login: string | null;
   /** `social`: the provider's own sign-in (the same email only). `app`: GitHub through this server's GitHub App. */
   link: "social" | "app" | null;
+}
+
+/** One of my last sign-ins (ADR 0353): with what, from where and how. */
+export interface RecentSignIn {
+  at: string;
+  /** A browser, the desktop app, the phone app, or an AI app. */
+  client: "web" | "desktop" | "phone" | "app";
+  /** The browser's name as the server reads it (`chrome`); null when it didn't say. */
+  program: string | null;
+  os: string | null;
+  address: string | null;
+  /** Its address's country then, two letters, where the server knows it. */
+  country: string | null;
+  /** That country in the person's language. */
+  countryName: string | null;
+  /** `password`, `email_code`, `google`…; null when this server didn't keep it. */
+  way: string | null;
+  /** The one I am asking from. */
+  current: boolean;
+}
+
+/** `GET /me/sign-ins`. A server from before ADR 0353 says neither `recent` nor `refused`. */
+export interface SignIns {
+  providers: SignInMethod[];
+  recent?: RecentSignIn[];
+  /** Wrong passwords and codes on my account in the last 7 days. */
+  refused?: number;
 }
 
 /** `GET …/github-app`: whether the app can be installed here, the organization's installations, the server's app. */
@@ -3435,6 +3557,7 @@ export interface Proposal {
     | "corrected"
     | "seen"
     | "skill"
+    | "outside"
     | "asked"
     | "budget"
     | "no_channel"
@@ -4066,7 +4189,7 @@ export interface CustomServer {
   iconUrl?: string | null;
   /** A service through Composio (ADR 0107): its address means nothing to people. */
   via?: "composio";
-  /** The one-click server it is at an address of one's own: its catalog id. */
+  /** The catalog id of the one-click server it is at an address of one's own, or of its service through Composio. */
   preset?: string;
   /** `needs_reconnect`: its Composio account stopped working; no tools until Reconectar. Older servers leave it out. */
   status?: "active" | "needs_reconnect";
@@ -4082,6 +4205,11 @@ export interface CustomServer {
   instructions?: { text: string; cut: boolean; maxChars: number } | null;
   /** Agents granted its tools get `instructions` after their own. Older servers leave it out (on). */
   useInstructions?: boolean;
+  /**
+   * A coding app's connection (ADR 0320 addendum of 2026-12-26): how much the app does on its own in a session an
+   * agent starts through it. Older servers leave it out: the row isn't shown.
+   */
+  codingMode?: CodingMode;
   /** Last time someone saved the tools' levels; null = never (the tools still work as they came in). */
   reviewedAt: string | null;
   createdAt: string;
@@ -4122,6 +4250,11 @@ export interface OAuthStart {
   authorizeUrl: string;
   via?: "computer";
   pendingId?: string;
+  /**
+   * What is left to try should the server's own page refuse this sign-in: the workspace's own app there, which it
+   * went with, or the computer's way. Absent: only the same sign-in again.
+   */
+  ifRefused?: "own_app" | "computer";
 }
 
 /**
@@ -4675,7 +4808,7 @@ export interface DirectMessage {
     authorType: string;
     /** I wrote it: the lists say "You:" before it. Absent from an older server and from a line heard live. */
     mine?: boolean;
-    /** Who wrote it, on a line heard live (`channel.activity`), where `mine` is unknown. */
+    /** Who wrote it: the lists name a colleague in an agent's DM. Absent from an older server. */
     authorId?: string | null;
   } | null;
   unread: number;
@@ -5342,6 +5475,14 @@ export interface MessageCards {
   approvals?: Approval[];
 }
 
+/** What was edited, deleted or brought back in a channel in the last two minutes (`include=changes`). */
+export interface MessageChanges {
+  /** Its top-level messages as they are now. */
+  messages: Message[];
+  /** The ids of those no longer there. */
+  gone: string[];
+}
+
 export interface ArtifactFilters {
   /** Words in the title, the text or the conversation's name. */
   q?: string;
@@ -5439,7 +5580,7 @@ export interface Issue {
   /** Where it came from: "a partir de uma mensagem no #produto". */
   source:
     | { type: "manual" }
-    | { type: "message"; channelId: string; messageId: string }
+    | { type: "message"; channelId: string; messageId: string; itemId?: string }
     | { type: "agent"; agentId: string; workId?: string; channelId?: string; messageId?: string }
     | { type: "webhook"; provider: string };
   /** The channel it lives in (from a message, or chosen). */
@@ -5890,6 +6031,11 @@ export interface Routine {
   scriptsAllowed?: boolean;
   /** A habit fits it, allowed or not: its page shows the switch then. Absent from older servers. */
   scriptable?: boolean;
+  /**
+   * The viewer's own chat on an outside app its message also goes to, as they asked the assistant (ADR 0187 §17). Null
+   * for anyone else's routine and absent from older servers.
+   */
+  toldThere?: { name: string } | null;
 }
 
 /** Why a routine's script was retired; an unknown code reads as a plain retirement. */
@@ -5979,6 +6125,8 @@ export interface RoutineRun {
   weight?: number;
   /** The brain that ran it (`claude_code`, `codex`, `model`). */
   brain: string | null;
+  /** Actual agent models recorded for this run, only with current model and record access. */
+  models?: string[];
   /** The agent's message people saw ("Abrir na conversa"). */
   link: { channelId: string; threadId: string | null; messageId: string } | null;
   /** Waiting for this approval ("Esperando sua aprovação"). */
@@ -5987,6 +6135,8 @@ export interface RoutineRun {
   calls?: number;
   /** What its script did (ADR 0317); absent when it has none. */
   script?: RoutineRunScript;
+  /** The routine's newest run failed, and its agent has answered with its AI since (its runs' own list only). */
+  aiBack?: true;
   finishedAt: string | null;
 }
 
@@ -6036,6 +6186,8 @@ export type RoutinePatch = Partial<Omit<RoutineInput, "name">> & {
   scriptsAllowed?: boolean;
   /** The model its runs think with (ADR 0331): `auto` or one its agent's AI offers; null: its agent's. */
   model?: string | null;
+  /** `false` stops telling its person on their outside chat; `true` takes that back, and never starts it. */
+  toldThere?: boolean;
 };
 
 /** `GET …/routines/{id}/model`: what it may think with, for who may change it. */
@@ -6259,6 +6411,13 @@ export interface AgentAccess {
   }[];
 }
 
+/** One agent after `PUT …/connectors/{id}/agents`: the connection as its access has it now, null when it lists it no more. */
+export interface ConnectionLevelSaved {
+  agentId: string;
+  all: boolean;
+  connection: AgentAccess["connectors"][number] | null;
+}
+
 export interface ToolRef {
   connectionId: string | null;
   name: string;
@@ -6277,6 +6436,148 @@ export interface AccessInput {
 
 /** How it was installed: a zip, a link (GitHub), or written here. */
 export type SkillSourceKind = "upload" | "url" | "manual";
+
+/** What someone does with a team skill (ADR 0348): `suggest` always waits for the person responsible. */
+export type SkillLevel = "edit" | "suggest" | "use";
+
+export interface SkillPeople {
+  userIds: string[];
+  roleIds: string[];
+}
+
+/** Who sees and edits a team skill: the highest level a person gets, from anywhere here, is theirs. */
+export interface SkillAccess {
+  /** `none`: only who is named sees it, and no agent uses it for anyone else. */
+  everyone: SkillLevel | "none";
+  editors: SkillPeople;
+  suggesters: SkillPeople;
+  /** Who only sees and uses it, while `everyone` is `none`. */
+  users: SkillPeople;
+  /** The agents that have it on; null: the workspace's "Agentes melhoram as skills sozinhos". */
+  agents: SkillLevel | null;
+  /**
+   * The agent that approves what waits in the person responsible's place (a flagged change is always the person's);
+   * null: the person.
+   */
+  approverAgentId: string | null;
+  /**
+   * The role whose people decide what waits, beside the person responsible, never on their own change; null: the person
+   * responsible, or the agent.
+   */
+  approverRoleId: string | null;
+}
+
+/** What `setAccess` changes; what is absent stays. `responsibleUserId`: who answers for it from now on. */
+export type SkillAccessPatch = Partial<SkillAccess> & { responsibleUserId?: string };
+
+export interface SkillViewer {
+  level: SkillLevel;
+  /** Sets its levels, passes it on, deletes it. */
+  manages: boolean;
+  /** Their own change is live at once, and what waits is theirs to decide (a change's `mayDecide` says who else). */
+  answers: boolean;
+}
+
+/** One thing a change's evaluation found; `value` is the address or the file. */
+export interface SkillFinding {
+  kind: "address" | "script" | "unread" | "outside" | "permissions" | "meaning" | "test";
+  value?: string;
+}
+
+/** A request like the ones an agent gets, answered with the text before and after a change. */
+export interface SkillTest {
+  agentId: string;
+  ask: string;
+  /** The answer is as good as before, or better. */
+  ok: boolean;
+  why?: string;
+}
+
+/** What an agent asked to read a change (or the one that approves it) says of it. */
+export interface SkillOpinion {
+  agentId: string;
+  /** Null: the agent that approves, reading it on its own. */
+  askedByUserId: string | null;
+  state: "reading" | "done" | "failed";
+  ok?: boolean;
+  why?: string;
+  locale?: string;
+  at: string;
+}
+
+/** A change to a team skill by someone who doesn't answer for it. */
+export interface SkillChange {
+  id: string;
+  skillId: string;
+  number: number;
+  kind: "edit" | "rewrite" | "upload" | "restore" | "agent";
+  /** `returned`: its evaluation failed, so it is back with its author and nobody else is asked. */
+  status: "checking" | "returned" | "waiting" | "applied" | "refused" | "withdrawn" | "replaced" | "undone";
+  /**
+   * Why it waits: its author suggests, the evaluation found something, no AI could read it, the skill changed the same
+   * lines meanwhile, or the agent that approves left it to the person.
+   */
+  hold: "suggested" | "found" | "unchecked" | "outdated" | "agent" | null;
+  by: { type: "person" | "agent"; id: string } | null;
+  /** The agent that wrote it for the person. */
+  viaAgentId: string | null;
+  words: string | null;
+  check: {
+    ok: boolean;
+    by: "code" | "ai";
+    findings: SkillFinding[];
+    tests?: SkillTest[];
+    unchecked?: boolean;
+    /** What it changes, in one line. */
+    why?: string;
+    locale?: string;
+    at: string;
+  } | null;
+  baseVersion: number;
+  fromVersion: number | null;
+  appliedVersion: number | null;
+  opinions: SkillOpinion[];
+  decidedByUserId: string | null;
+  /** The agent that approved it. */
+  decidedByAgentId: string | null;
+  decidedAt: string | null;
+  /** The word left with a refusal. */
+  note: string | null;
+  createdAt: string;
+  mine: boolean;
+  mayDecide: boolean;
+}
+
+export interface SkillText {
+  description: string;
+  body: string;
+}
+
+/** A file a change or a version leaves different: texts null when `large`, `before` for a new one, `after` for one gone. */
+export interface SkillFileChange {
+  path: string;
+  before: string | null;
+  after: string | null;
+  large: boolean;
+  /** Agents run it. */
+  runs: boolean;
+}
+
+export interface SkillChangeDetail extends SkillChange {
+  before: SkillText;
+  after: SkillText;
+  files: SkillFileChange[];
+  /** It and the skill changed the same lines since: whoever decides edits the text before it goes in. */
+  conflict: boolean;
+}
+
+/** A version a skill has or had, with what it changed (`before` null: the one before is no longer kept). */
+export interface SkillVersion {
+  version: number;
+  before: SkillText | null;
+  after: SkillText;
+  files: SkillFileChange[];
+}
 
 export interface Skill {
   id: string;
@@ -6301,6 +6602,20 @@ export interface Skill {
    * else's comes with its name and agents only. Null (older servers leave it out): the team's.
    */
   ownerUserId?: string | null;
+  /** A team skill's person responsible; null: who manages agents looks after it (older servers leave these out). */
+  responsibleUserId?: string | null;
+  /** Who sees and edits it. */
+  access?: SkillAccess;
+  /** What the reader may do with it (its page and the library's list). */
+  you?: SkillViewer;
+  /** The library's list: changes that wait for the reader, who answers for it. */
+  toDecide?: number;
+  /** The library's list: of those, the one that waits the longest. */
+  nextToDecide?: SkillChange | null;
+  /** The library's list: where a change of the reader's own stands, while it isn't live. */
+  myChange?: "checking" | "returned" | "waiting" | null;
+  /** In an agent's list, a skill the reader doesn't see: its name and person alone. */
+  hidden?: boolean;
   /** How many active agents have it on (the library's list). */
   agentsCount?: number;
   /** Agents can't change it; never archived for disuse. */
@@ -6349,6 +6664,8 @@ export interface Skill {
   agentIds?: string[];
   /** The library's list: how many times agents loaded it in the last 7 days. */
   weekUses?: number;
+  /** Those times by agent, each by its id. */
+  weekByAgent?: Record<string, number>;
   createdAt: string;
   updatedAt: string;
 }
@@ -6377,6 +6694,17 @@ export interface SkillEvent {
   /** The newest change still in place: `undoUpdate` takes it back. */
   undoable: boolean;
   undone: boolean;
+  /** What it did, in its evaluation's one line (older servers leave these out). */
+  why?: string | null;
+  /** The version it made; null: from before versions were kept. */
+  version?: number | null;
+  /** That version is kept and isn't the one in use: `version` reads it and `restoreVersion` brings it back. */
+  restorable?: boolean;
+  /** The version it brought back. */
+  fromVersion?: number | null;
+  /** Who approved it, when it had waited. */
+  approvedByUserId?: string | null;
+  approvedByAgentId?: string | null;
 }
 
 /** A change Lodi wrote for a skill, nothing saved: applied with `saveText` on `version`, the one it was written on. */
@@ -6469,6 +6797,10 @@ export interface SkillDetail extends Skill {
   /** Its page: its last uses and what changed (older servers leave them out). */
   uses?: SkillUse[];
   history?: SkillEvent[];
+  /** Its page: the changes being checked or waiting, newest first. */
+  open?: SkillChange[];
+  /** After a save by someone who doesn't answer for it: their change while it isn't live; the rest is as it still is. */
+  change?: SkillChange | null;
 }
 
 /** A skill a GitHub link holds, offered to pick when it holds several. */
@@ -6660,6 +6992,11 @@ export interface Machine {
     userId?: string | null;
   } | null;
   /**
+   * A computer that borrows: the person's computer its agents used only the internet of was removed lately, which ended
+   * that. Null, or absent from an older server: nothing to say.
+   */
+  egressOnlyEnded?: { name: string; at: string } | null;
+  /**
    * Its agents wait for its internet now (`agentsReach`): `own` its own connection is down (a person's computer or a
    * server), `ours` our side reconnects the workspace's computer. Null or absent: nothing waits on it.
    */
@@ -6761,6 +7098,11 @@ export interface Machine {
    * until its runner knows, or from an older server.
    */
   codexSandbox?: "mxc" | "unelevated" | "none" | null;
+  /**
+   * Linux: Gemini's own commands don't run there, since its CLI's sandbox doesn't start. `program`: what an AppArmor
+   * profile has to let through, where that is what holds it. Null or absent where they run, or until its runner knows.
+   */
+  geminiHeld?: { program: string | null } | null;
   /** ADR 0036 §8 (protocol 10): what the machine allows, as last reported. Absent until the machine reports it. */
   access?: MachineAccess | null;
   /** ADR 0040 (protocol 12): whether the agent browser can run there; null or absent when its runner doesn't say. */
@@ -7018,7 +7360,11 @@ export type AdminAsk =
   /** The server's owner, to choose what turns voice into text. */
   | { what: "voice" }
   /** Who manages connectors, to connect what an agent's Connect card (its message) names. */
-  | { what: "connector"; messageId: string };
+  | { what: "connector"; messageId: string }
+  /** The same, for a service by its id in the catalog, or a server by its address. */
+  | { what: "connector"; connector: string }
+  /** The agent's owner, else who manages it, to get it an AI that answers. */
+  | { what: "agent_ai"; agentId: string };
 
 /** A switch on a computer (`RunnerTools`' keys): `POST …/access/allow` turns one on, `…/access/reduce` off. */
 export type MachineTool = MachineToolName | "browser" | "desktop" | "terminal";
@@ -7344,6 +7690,21 @@ export interface WikiFolderAudience {
   agentEditorIds: string[] | null;
 }
 
+/** What the pages don't say of a folder (`GET …/wiki/folders`): any other one is the path they carry. */
+export interface WikiFolderState {
+  /** "" = the wiki's root, there only when its access is limited. */
+  folder: string;
+  /** Made by a person: it stays with no page in it. */
+  made: boolean;
+  /** The access set on it; null = the folder above's. */
+  access: WikiFolderAudience | null;
+}
+
+/** An access that is the folder's, whatever it is and becomes. */
+export interface WikiFollow {
+  follow: true;
+}
+
 export interface WikiPageSummary {
   id: string;
   /** URL key ("processos/onboarding"); changes when the page is renamed. */
@@ -7440,8 +7801,13 @@ export interface WikiGitConflict {
   id: string;
   path: string;
   pageId: string;
+  title: string;
   kind: string;
   at: string;
+  /** Who changed the page last, and when. */
+  wikiBy: { type: "person" | "agent"; id: string; at: string };
+  /** Who changed the file last, as its commit says. Null when the recent history doesn't. */
+  gitBy: { name: string; at: string; userId?: string } | null;
 }
 export interface WikiGitConflictDetail extends WikiGitConflict {
   revision: string;
@@ -7452,32 +7818,114 @@ export interface WikiGitConflictDetail extends WikiGitConflict {
 export type WikiGitResolution = { revision: string } & ({ choice: "wiki" | "git" } | { choice: "merge"; body: string });
 export interface WikiGitSync {
   id: string;
+  /** The wiki folder it carries, with its subfolders. "": the whole wiki. */
+  folder: string;
+  /** Only part of the workspace sees that folder. */
+  limited: boolean;
+  /** Someone agreed to send a limited folder's pages: whoever reads the repository reads them. */
+  sharesLimited: boolean;
   connectionId: string;
   host: WikiGitHost;
   repoPath: string;
+  /** The repository's page on its host. Null for a server that has none we know. */
+  url: string | null;
   branch: string;
   directory: string;
   enabled: boolean;
   intervalMinutes: number;
   lastSyncedAt: string | null;
+  nextSyncAt: string | null;
   lastCommit: string | null;
   lastError: string | null;
+  failingSince: string | null;
   running: boolean;
   pendingCount: number;
   pending: { id: string; title: string; folder: string }[];
   conflicts: WikiGitConflict[];
 }
-export interface WikiGitSyncInput {
+/** A repository someone is choosing for the wiki, before it is connected. */
+export interface WikiGitRepository {
   connectionId: string;
   repoPath: string;
+}
+export interface WikiGitBranches {
+  /** The branch a clone opens on. Null for a repository with no commit yet. */
+  defaultBranch: string | null;
+  branches: string[];
+}
+export interface WikiGitFolder {
+  /** `.` is the repository's root. */
+  path: string;
+  /** The Markdown files a sync would read there, its subfolders' too. */
+  notes: number;
+}
+export interface WikiGitSyncInput extends WikiGitRepository {
   branch: string;
+  /** Make the branch, from the default one, when the repository doesn't have it. */
+  createBranch?: boolean;
   directory?: string;
+  /** The wiki folder that goes there. Left out: the whole wiki. */
+  folder?: string;
+  /** Yes to sending a folder that only part of the workspace sees. */
+  shareLimited?: boolean;
   intervalMinutes?: number;
   enabled?: boolean;
+}
+/** Where a sync would go: a repository, one of its branches and a folder there. */
+export type WikiGitTarget = Pick<
+  WikiGitSyncInput,
+  "connectionId" | "repoPath" | "branch" | "createBranch" | "directory" | "folder"
+>;
+/** How many pages or files, and the first of them. */
+export interface WikiGitSome {
+  count: number;
+  some: { path: string; title: string }[];
+}
+/** What a sync would do, with nothing done yet. */
+export interface WikiGitPreview {
+  sent: WikiGitSome;
+  received: WikiGitSome;
+  differ: WikiGitSome;
+  /** Locked pages and those narrower than the folder, which stay. Their `path` is their folder. */
+  kept: WikiGitSome;
+  /** The repository some of its pages are in now, which they leave once they arrive. */
+  leaves: { repoPath: string; count: number } | null;
+  /** Only part of the workspace sees this folder: it goes only with `shareLimited`. */
+  limited: boolean;
+}
+export interface WikiGitRunFile {
+  /** `moved`: another folder's repository has it now. */
+  way: "in" | "out" | "differs" | "moved";
+  path: string;
+  /** Its page now. Null once the page is gone. */
+  slug: string | null;
+  title: string | null;
+  by: { type: "person" | "agent"; id: string } | { type: "git"; name: string } | null;
+}
+/** One sync that did something, or the same failure for as long as it lasted. */
+export interface WikiGitRun {
+  id: string;
+  at: string;
+  lastAt: string;
+  times: number;
+  /** Who asked for it. Null when it ran by itself. */
+  userId: string | null;
+  pulled: number;
+  pushed: number;
+  moved: number;
+  conflicts: number;
+  commit: string | null;
+  error: string | null;
+  files: WikiGitRunFile[];
+}
+export interface WikiGitRuns {
+  runs: WikiGitRun[];
+  nextCursor: string | null;
 }
 export interface WikiGitSyncResult {
   pulled: number;
   pushed: number;
+  moved: number;
   conflicts: number;
   lastCommit: string | null;
 }
@@ -7509,8 +7957,11 @@ export interface MigrationBundle {
   notes: BundleNote[];
   /** What the person does afterwards: connect an app, add a key, sign in. */
   todo: BundleTodo[];
-  /** What doesn't come along: labels, with why when our export knows (`reason`, a code such as `private_or_archived_channel`). */
-  leftOut: { kind: string; label: string; reason?: string }[];
+  /**
+   * What doesn't come along: labels, with why when our export knows (`reason`, a code such as
+   * `private_or_archived_channel`) and the key of the agent it was about (`agent`: an owner or a role).
+   */
+  leftOut: { kind: string; label: string; reason?: string; agent?: string }[];
 }
 
 export interface BundleAgent {
@@ -7533,6 +7984,8 @@ export interface BundleAgent {
   approvals?: "always" | "never";
   /** Its department's name there, when it is made: the plan says which one it goes to (`ImportItemResult.department`). */
   department?: string;
+  /** Who could use it there: everyone, only the person, or these people by email. None: the source doesn't say. */
+  access?: "everyone" | "private" | string[];
 }
 
 export interface BundleSkill {
@@ -7604,7 +8057,9 @@ export type ImportSkipReason =
   | "invalid"
   | "failed"
   /** A note on a created routine: its agent already had the most active routines, so it arrived paused. */
-  | "too_many_routines";
+  | "too_many_routines"
+  /** An agent here is used by somebody the bundle leaves out (`wider`), and the person didn't accept it. */
+  | "wider_here";
 
 export interface ImportItemResult {
   kind: ImportItemKind;
@@ -7626,6 +8081,18 @@ export interface ImportItemResult {
   approvals?: "always" | "never";
   /** The department a new agent goes to: the workspace's own of that name (as it writes it), else one made with it. */
   department?: string;
+  /**
+   * With `keepAccess`, who will be able to use a new agent: `owner` is only the importer, `people` the ones named and
+   * the importer. `missing`: who the bundle lists and isn't here. None: only the importer. On an update, always: who
+   * can use the agent here now.
+   */
+  access?: { mode: AudienceMode; people: string[]; missing: string[] };
+  /**
+   * On an update: somebody who can use the agent here now isn't among those the bundle says, who would get its new
+   * instructions, or its routines and notes alone. The server applies it only when `ImportInput.acceptWider` names it.
+   * None from an older server.
+   */
+  wider?: true;
 }
 
 export interface ImportInput {
@@ -7637,6 +8104,10 @@ export interface ImportInput {
    * in the plan's order (each call is safe to repeat).
    */
   pick?: string[];
+  /** New agents take who could use them from the bundle, as the plan says. Off: only the importer uses them. */
+  keepAccess?: boolean;
+  /** `agent:key` of the `wider` agents the person chose to update all the same. */
+  acceptWider?: string[];
 }
 
 export interface ImportPlan {
@@ -7706,6 +8177,13 @@ export interface WikiPage extends WikiPageSummary {
   reads?: WikiAgentReads & {
     last: { agentId: string; channelId: string | null; channelName: string | null; at: string } | null;
   };
+}
+
+/** The message a page's words come from. */
+export interface WikiMessageSource {
+  kind: "message";
+  channelId: string;
+  messageId: string;
 }
 
 export interface WikiVersion {
@@ -8181,9 +8659,11 @@ export interface BrainOption {
   defaultModel: string | null;
   /**
    * `partial`: Codex on a Windows computer without MXC, in Codex's own sandbox: its commands write only in the agent's
-   * folders, but the internet is kept from them only in part. Absent from an older server.
+   * folders, but the internet is kept from them only in part. `held`: Gemini on a Linux computer where its CLI's own
+   * commands don't run (`Machine.geminiHeld`), which its page says how to allow; `blocked`: the same, with no command
+   * that allows them. Absent from an older server.
    */
-  sandbox?: "partial";
+  sandbox?: "partial" | "held" | "blocked";
   /**
    * Antigravity: the newest Gemini isn't among its models, and why: the computer's agentes.chat is too old to bring a
    * CLI that runs it (`app_old`), its CLI predates it where the computer's setup installs it (`cli_old`), or no
@@ -9035,6 +9515,8 @@ export type NotificationKind =
    * Done by itself once they are read, answered or in Spam.
    */
   | "mail_unanswered"
+  /** ADR 0144: a deleted agent's server key went with it. `latest.text` is all of it, in the person's language. */
+  | "server_key_gone"
   | "thread_reply"
   | "dm"
   | "agent_reply"
@@ -9253,6 +9735,11 @@ export type NotificationKind =
   /** An agent's work stopped on its monthly budget: `source.agentId`, `latest.percent`. */
   | "budget_paused"
   /**
+   * A department used 80%, then all, of its monthly budget: its name in `source.label`, the share in `latest.percent`.
+   * It stops nobody. Opens Usage by department.
+   */
+  | "department_budget"
+  /**
    * The person's account signed in on another device with a sign-in one of theirs made ("Open on another device"):
    * `latest.reason` `link` or `code`, `latest.browser`, `latest.os` and `latest.ip`. Inbox only.
    */
@@ -9341,8 +9828,9 @@ export interface NotificationSource {
   questionId?: string;
   missionId?: string;
   routineId?: string;
-  /** `skill_update`: the skill. */
+  /** `skill_update`: the skill, and the change to it the notice is about. */
   skillId?: string;
+  changeId?: string;
   /** `plan_lent`, `plan_near_limit`: the plan's account. */
   accountId?: string;
   /** `machine_connected`: the computer. */
@@ -9372,6 +9860,8 @@ export interface NotificationSource {
   codeSessionId?: string;
   /** `mail_unanswered` of one conversation: which, in the email of `agentId`. */
   mailThreadId?: string;
+  /** `admin_ask` to connect a service: its id in the connectors catalog, or a server's address. */
+  connector?: string;
   /** Channel name, thread title, issue title, topic title, mission or routine name (or the computer's name). */
   label?: string;
 }
@@ -9401,6 +9891,11 @@ export interface NotificationLatest {
   suggestions?: string[];
   /** An agent's question: the message its run posted just before asking (markdown), what the question refers to. */
   context?: string;
+  /**
+   * An agent's question asked for an email, which `text` leads with in one line: the question alone, and what its card's
+   * meta says of the email (`questionEmailOf`). Absent from an older server.
+   */
+  email?: { question: string; emailLine?: string; emailFrom?: string; emailSubject?: string; why?: string };
   /** Approvals. */
   expiresAt?: string;
   /**
@@ -9584,9 +10079,13 @@ export type NoticeCategory =
   /** The email about approvals still waiting; left out where the server sends no email. */
   | "waitingEmail"
   | "replies"
-  /** What people wrote; an agent's mentions and DMs are `agentMentions`. */
+  /** People's mentions; their DMs and missed calls are `directMessages`. */
   | "mentions"
+  | "directMessages"
+  /** Agents' mentions; their DMs are `agentMessages`, and what a routine delivers in either `routineReports`. */
   | "agentMentions"
+  | "agentMessages"
+  | "routineReports"
   /** No notification: whether agents may ring me, in a call, when it's urgent. Left out where they can't call. */
   | "agentCalls"
   | "threads"
@@ -9595,9 +10094,30 @@ export type NoticeCategory =
   | "computers"
   | "reactions";
 
+/** How much notifies in one choice: what people say to me, people and agents (the defaults), or everything. */
+export type NoticeLevel = "people" | "agents" | "all";
+
+/** Whose notifications I want, picked by name: people, whoever holds a role, and agents. */
+export interface NoticeFrom {
+  /** Everyone here, whatever `roleIds` and `userIds` say. */
+  allPeople: boolean;
+  /** Every agent, whatever `agentIds` says. */
+  allAgents: boolean;
+  roleIds: string[];
+  userIds: string[];
+  agentIds: string[];
+}
+
 export interface NoticePrefs {
   /** The categories to show, in the order the settings show them. */
   categories: { id: NoticeCategory; on: boolean }[];
+  /**
+   * What the choices add up to: `chosen` while `from` decides, null when they are a mix of my own. Absent from a server
+   * before the levels.
+   */
+  level?: NoticeLevel | "chosen" | null;
+  /** Whom I picked by name, now or before a level took over. Null when I never did, absent from a server before it. */
+  from?: NoticeFrom | null;
   /** My phones that get pushes (the phone app). */
   phones: number;
 }
@@ -9753,6 +10273,7 @@ export type UnreadEvent =
   | { type: "channel.read"; channelId: string; userId: string; lastReadAt: string }
   | { type: "channel.muted"; channelId: string; muted: boolean }
   | { type: "thread.read"; threadId: string; channelId: string; lastReadAt: string }
+  | ThreadFollowEvent
   /** I read or wrote somewhere, on any device: "Continuar de onde parou" reads again. */
   | { type: "place.visited"; channelId: string; threadId: string | null; at: string }
   /** One of my outside chat surface links changed (ADR 0187): `surfaces.list` reads again. */
@@ -10105,6 +10626,8 @@ export interface MailAccountUpdate {
   askActions?: MailActionName[];
   /** The mailbox's other addresses (replaces the list). */
   aliases?: string[];
+  /** The list `aliases` was made from: nothing changes when the saved one is another by now. */
+  aliasesWere?: string[];
   /** One of `address` or `aliases`; null = `address`. */
   defaultFrom?: string | null;
 }
@@ -10194,6 +10717,11 @@ export interface DatabaseConnection {
   suggestedHidden: string[];
   /** Agents that can read it. */
   agents: { agentId: string }[];
+}
+
+/** A database just connected, and how many others of its server the same user can open (its own `postgres` aside). */
+export interface DatabaseConnected extends DatabaseConnection {
+  otherDatabases: number;
 }
 
 /** Why a database didn't connect (`422 { error }`). */
@@ -10446,8 +10974,6 @@ export interface PlanAccountUsage extends PlanAccountInfo {
   kinds?: { kind: PlanUseKind; tokens: number; percent: number | null }[];
   /** Handoffs led the week: the agent that took most of that work, to ask directly. Absent: an older server. */
   hint?: { kind: "handoffs"; agentId: string } | null;
-  /** What the month's tokens would cost through the API: older servers alone send it. */
-  equivalentUsd?: number | null;
 }
 
 /** `GET …/usage/plans`: every plan account by computer, and the API per agent this month. */
@@ -10484,8 +11010,6 @@ export interface AgentUsageSource {
   lastDay: string | null;
   /** The account it thinks with now. */
   now: boolean;
-  /** Plan: what it would cost through the API. Older servers alone send it. */
-  equivalentUsd?: number | null;
   /** API: what it cost (money only). */
   costUsd?: number;
   /** API: this month's spend over the agent's budget. */
@@ -10523,8 +11047,6 @@ export interface AgentPlanUsage {
   month: string;
   money: boolean;
   tokens: number;
-  /** Older servers alone send it (`AgentUsageSource.equivalentUsd`). */
-  equivalentUsd?: number | null;
   sources: AgentUsageSource[];
   /** Every day of the month so far: tokens per source key. */
   days: { date: string; tokens: Record<string, number> }[];
@@ -10671,8 +11193,12 @@ export interface UsageOverview extends UsagePart {
     usd?: number | null;
     estimate?: boolean;
   })[];
-  /** Biggest first; without money, only the agents whose details the viewer sees. */
-  agents: (UsageOverviewNamed & UsagePart & { tokens: number; usd?: number | null; estimate?: boolean })[];
+  /**
+   * Biggest first; without money, only the agents whose details the viewer sees. `departmentId`: where an archived one
+   * was, which the department's own `agentIds` no longer says (absent on an older server).
+   */
+  agents: (UsageOverviewNamed &
+    UsagePart & { tokens: number; usd?: number | null; estimate?: boolean; departmentId?: string })[];
   outlook: UsageOutlook | null;
   /**
    * The workspace's other plan accounts, the ones agents think with now first. Each window says who used it so far
@@ -11421,6 +11947,8 @@ export interface AgentEmailItem {
   attachments: { n?: number; id?: string; version?: number | null; name: string; size: number }[];
   /** The person who approved it, or `itself`; null for one that came in. */
   sentBy: "itself" | { userId: string } | null;
+  /** The picture it left with, whose words are in `text`; absent on one that had none. */
+  signature?: SignatureShown;
 }
 
 /** The oldest email first. */
@@ -11447,14 +11975,58 @@ export interface AgentEmailSettings {
   health?: AgentEmailHealth;
   /** As on its page. Absent: a server that answers nobody outside such an agent's audience, whoever wrote first. */
   notice?: AgentEmailPage["notice"];
+  /**
+   * `own`: the agent's, null while it follows the workspace's. `used`: the one its emails have. `locked`: the workspace
+   * keeps one for every agent. Absent from a server without signatures.
+   */
+  signature?: { own: AgentSignature | null; used: AgentSignature; locked: boolean };
 }
 
-/** What is left out stays. */
-export type AgentEmailInput = Partial<Pick<AgentEmailSettings, "enabled" | "writers" | "writerRules">>;
+/** Behind the agent of a picture made for it: a sky in its color, a light one, day, night, or an uploaded photo's id. */
+export type SignatureBackground = "color" | "light" | "day" | "night" | { photo: string };
+
+/**
+ * What stands under an agent's emails. `made`: a picture the server draws of the agent, with its name and the
+ * workspace's. `picture`: an uploaded one's id. A picture goes with the first email of a conversation only. The line
+ * that says it is an AI is added to every one of them in words, and is no part of this: nobody can take it out.
+ */
+export type AgentSignature =
+  | { kind: "made"; background: SignatureBackground; logo: boolean; line: string | null }
+  | { kind: "picture"; picture: string; line: string | null }
+  | { kind: "text"; text: string | null };
+
+/** A signature as it leaves. `picture`: a PNG's address, twice the size it is shown at. `lines`: under it, `ai` last. */
+export interface SignatureShown {
+  picture: string | null;
+  lines: string[];
+  ai: string;
+}
+
+/** Whose signature it is: one agent's, or every agent's (`everyone`), shown as `agentId` has it. */
+export interface SignatureOf {
+  agentId: string;
+  everyone: boolean;
+}
+
+/** A picture or a photo for a signature. `x`, `y`: its point of interest, 0 to 1; it is cut to 4:1 around it. */
+export interface SignaturePictureInput {
+  imageBase64: string;
+  contentType: string;
+  x: number;
+  y: number;
+  use: "picture" | "photo";
+}
+
+/** What is left out stays. `signature` null: the workspace's again. */
+export type AgentEmailInput = Partial<Pick<AgentEmailSettings, "enabled" | "writers" | "writerRules">> & {
+  signature?: AgentSignature | null;
+};
 
 export interface WorkspaceEmail extends Omit<OrgAgentMail, "ownDomain"> {
   health?: AgentEmailHealth;
   agents: { agentId: string; address: string | null; enabled: boolean; state: AgentEmailState }[];
+  /** What every agent signs with, and whether one can have its own. Absent from a server without signatures. */
+  signature?: { default: AgentSignature; own: boolean };
 }
 
 /** `agentIds` and `enabled` go together: the switch of those agents, or of all. */
@@ -11462,4 +12034,19 @@ export interface WorkspaceEmailInput {
   newAgents?: boolean;
   agentIds?: string[] | "all";
   enabled?: boolean;
+  signature?: AgentSignature;
+  signatureOwn?: boolean;
+}
+
+/** My two-step sign-in (ADR 0352): `offAt`, when it goes off unless I keep it on. */
+export interface TwoStep {
+  on: boolean;
+  codesLeft: number;
+  offAt: string | null;
+}
+
+/** A workspace that asks everybody for two-step sign-in, and how many people have none yet. */
+export interface TwoStepPolicy {
+  required: boolean;
+  missing: number;
 }

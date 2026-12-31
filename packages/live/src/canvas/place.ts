@@ -22,12 +22,21 @@ export function contentBounds(doc: Y.Doc): Box | null {
  */
 export function frameAt(doc: Y.Doc, x: number, y: number, exclude: readonly string[] = []): string | null {
   const shapes = readShapes(doc, { text: false });
-  const byId = shapeIndex(shapes);
   const skip = new Set([...exclude, ...descendantsOf(exclude, shapes)]);
+  return frameUnder({ x, y }, shapes, shapeIndex(shapes), skip);
+}
+
+/** The same in shapes already read, in drawing order: any frame but those to `skip`. */
+export function frameUnder(
+  point: Point,
+  shapes: readonly ShapeView[],
+  byId: ReadonlyMap<string, ShapeView>,
+  skip: ReadonlySet<string>,
+): string | null {
   let best: string | null = null;
   let bestDepth = -1;
   for (const shape of shapes) {
-    if (shape.type !== "frame" || skip.has(shape.id) || !containsPoint(shape, { x, y })) continue;
+    if (shape.type !== "frame" || skip.has(shape.id) || !containsPoint(shape, point)) continue;
     // Shapes come in drawing order, so a later frame of the same depth is the one on top.
     const depth = ancestorsOf(shape.id, byId).length;
     if (depth >= bestDepth) {
@@ -124,7 +133,7 @@ function lastTopLevel(shapes: readonly ShapeView[]): ShapeView | null {
  * else to the right of what was added last (a new row under everything once a row is past 7200 units wide), the
  * nearest spot that is free. With `frame`, inside a new frame (its box comes back too, with `gap` of padding and room
  * for its name above it); with `within`, inside that existing frame, which grows when it has no room left. The boxes
- * never overlap anything on the canvas, nor each other.
+ * never overlap anything on the canvas but what is in `over`, nor each other.
  */
 export function placeBoxes(doc: Y.Doc, opts: PlaceOptions): Placement {
   const count = Math.min(500, Math.max(1, Math.floor(positive(opts.count, 1))));
@@ -140,8 +149,9 @@ export function placeBoxes(doc: Y.Doc, opts: PlaceOptions): Placement {
   const pad = opts.frame ? gap : 0;
   const need = { w: grid.width + 2 * pad, h: grid.height + 2 * pad };
   const top = opts.frame ? FRAME_LABEL : 0;
-  const obstacles = shapes.map((shape) => shapeBounds(shape, byId));
-  const bounds = union(obstacles);
+  const over = new Set(opts.over);
+  const bounds = union(shapes.map((shape) => shapeBounds(shape, byId)));
+  const obstacles = shapes.filter(({ id }) => !over.has(id)).map((shape) => shapeBounds(shape, byId));
   const near = opts.near && Number.isFinite(opts.near.x) && Number.isFinite(opts.near.y) ? opts.near : null;
   let origin: Point;
   if (!bounds) {

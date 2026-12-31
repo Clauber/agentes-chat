@@ -830,8 +830,10 @@ describe("an Open card's words (`offer_open_page`)", () => {
 
   test("it leads with the step the person takes there, and its button names where it goes", () => {
     expect(openPageWords(pt, open("vault", why), offer, { screen: "Cofre" })).toEqual({
+      title: "",
       lead: why,
       button: "Abrir “Cofre”",
+      full: "Abrir “Cofre”",
     });
     expect(openPageWords(en, open("vault", "Share the token."), offer, { screen: "Vault" }).button).toBe(
       "Open “Vault”",
@@ -853,9 +855,25 @@ describe("an Open card's words (`offer_open_page`)", () => {
     expect(openPageWords(en, channel, offer, { screen: "support" }).button).toBe("Open #support");
   });
 
-  test("with no reason the button says it alone", () => {
-    expect(openPageWords(pt, open("vault", " "), offer, { screen: "Cofre" }).lead).toBe("");
-    expect(openPageWords(en, open("vault", ""), { body: "" }, { screen: "Vault" }).lead).toBe("");
+  test("with no reason: its button alone under the reply that says it, else the screen's name leads it", () => {
+    const under = { ...offer, meta: { ...offer.meta, mediaAfter: "m-reply" } };
+    const whole = "Abrir “Cofre”";
+    expect(openPageWords(pt, open("vault", " "), under, { screen: "Cofre" })).toEqual({
+      title: "",
+      lead: "",
+      button: whole,
+      full: whole,
+    });
+    expect(openPageWords(pt, open("vault", " "), offer, { screen: "Cofre" })).toEqual({
+      title: "Cofre",
+      lead: "",
+      button: "Abrir",
+      full: whole,
+    });
+    const channel = open("channel", "", { channelId: "c" });
+    expect(openPageWords(en, channel, { body: "" }, { screen: "support" }).title).toBe("#support");
+    // A screen only the website has: the button still says where it goes.
+    expect(openPageWords(en, open("billing", ""), offer, { screen: "Plan", web: true }).button).toContain("Plan");
     // The right hand's note on messages nobody answered: its words lead the card.
     const note = {
       body: "Your messages got no answer today.",
@@ -926,4 +944,30 @@ test("a proposal made with someone else picked says whom it answers now, and who
     ownerUserId: null,
     ownerRoleId: "r1",
   });
+});
+
+test("a card that takes a widget off the Home names its screen, before and after it is applied; a board, its title", () => {
+  const card = (state: WorkspaceActionCard["state"], words: Record<string, string>): WorkspaceActionCard => ({
+    kind: "workspace_action",
+    forUserId: "u1",
+    params: {
+      action: "dashboard",
+      input: { dashboardId: "d1", widgetId: "w1", op: "remove_widget" },
+      words: { widget: "Despesas", variant: "remove_widget", ...words },
+      needs: null,
+      why: "",
+    },
+    state,
+    decidedByUserId: null,
+    decidedAt: null,
+  });
+  const t = ((key: string) => key) as unknown as TFunction;
+  for (const state of ["pending", "applied"] as const) {
+    const home = card(state, { name: "Home", board: "home" });
+    expect(actionCardKey(home)).toBe("rightHand.action.dashboard_remove_widget");
+    expect(actionCardWords(home, t)).toMatchObject({ name: "shell.home", widget: "Despesas" });
+    expect(actionCardWords(card(state, { name: "Vendas" }), t)).toMatchObject({ name: "Vendas" });
+  }
+  // Applied before servers kept the Home's name: never "off the dashboard , with its history".
+  expect(actionCardWords(card("applied", { name: "" }), t)).toMatchObject({ name: "shell.home" });
 });

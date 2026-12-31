@@ -287,11 +287,60 @@ const store = async (api: ApiClient, plugin: string) => {
 };
 
 describe("Settings › Connectors: the Plugins group (ADR 0280)", () => {
+  test("a colleague's sign-in under way is theirs to finish: its state and agent, no Continue", async () => {
+    const { api } = withPlugins([
+      installOf({
+        id: "pi-wa",
+        plugin: "whatsapp",
+        agentId: ADA_ID,
+        status: "waiting",
+        step: "scan",
+        installedByUserId: "u-lia",
+      }),
+    ]);
+    await settings(api);
+    expect(pluginLines()).toEqual([["WhatsApp", "Instalando", "Ada"]]);
+    // Remove stays: the way out when that person is away.
+    await click(pluginLine("WhatsApp").querySelector(".store-item__open") as HTMLElement);
+    expect(button(dialogNamed("WhatsApp na Ada"), "Remover")).toBeTruthy();
+  });
+
+  test("a colleague's whose code ran out is installed again from the start by who manages it", async () => {
+    const { api, fake } = withPlugins([
+      installOf({
+        id: "pi-wa",
+        plugin: "whatsapp",
+        agentId: ADA_ID,
+        status: "waiting",
+        step: "scan",
+        detail: { expired: true },
+        installedByUserId: "u-lia",
+      }),
+    ]);
+    await settings(api);
+    expect(pluginLines()).toEqual([["WhatsApp", "O login não terminou.", "Conectar de novo"]]);
+    await click(button(pluginLine("WhatsApp"), "Conectar de novo"));
+    await settle(4);
+    expect(installsCalled(fake)).toEqual([{ plugin: "whatsapp", agentId: ADA_ID }]);
+  });
+
   test("nothing installed: no Plugins group", async () => {
     const { api } = withPlugins();
     await settings(api);
     expect(screen().getByRole("heading", { name: "Conectados" })).toBeTruthy();
     expect(screen().queryByRole("region", { name: "Plugins" })).toBeNull();
+  });
+
+  test("an agent with only a plugin sees its plugin instead of the empty list", async () => {
+    const { api } = withPlugins([
+      installOf({ id: "pi-wa", plugin: "whatsapp", agentId: ATLAS_ID }),
+      installOf({ id: "pi-x", plugin: "x-api", agentId: ADA_ID }),
+    ]);
+    await renderApp(`/org/${ORG_ID}/settings/connectors?for=${ATLAS_ID}`, { api });
+    await settle(8);
+    expect(pluginsGroup().textContent).toContain("WhatsApp");
+    expect(pluginsGroup().querySelectorAll(".store-item")).toHaveLength(1);
+    expect(screen().queryAllByText("Nada com esse filtro.")).toHaveLength(0);
   });
 
   test("a line per install with its account and state in words, then its agent or what the person does next; Remove asks first", async () => {
@@ -691,7 +740,7 @@ describe("the app store: plugins (ADR 0280)", () => {
 
     const flow = dialogNamed("X API na Ada");
     // The address the person's X app must allow, to copy.
-    expect(flow.querySelector<HTMLInputElement>(".plugin-copy input")?.value).toBe(X_CALLBACK);
+    expect(flow.querySelector<HTMLInputElement>(".copy-line input")?.value).toBe(X_CALLBACK);
     expect(flow.textContent).toContain("URI de redirecionamento");
     expect(flow.querySelector(".plugin-lock")?.textContent).toBe(
       "A chave fica no Cofre e vai para o computador da Ada como segredo: só o programa lê.",
@@ -737,7 +786,7 @@ describe("the app store: plugins (ADR 0280)", () => {
     const id = fake.installs.at(-1)?.id as string;
     let working = dialogNamed("X API na Ada");
     expect(stepsOf(working)).toBe("Passo 1 de 4 · Instalando no computador");
-    expect(noteOf(working)).toBe("Segue sozinho. Pode fechar esta janela.");
+    expect(noteOf(working)).toBe("Segue sozinho. Não precisa esperar aqui.");
     expect(left).toEqual([]);
 
     // X's page opens by itself once it's ready, for who just sent the keys from here; once.
@@ -835,7 +884,7 @@ describe("the app store: plugins (ADR 0280)", () => {
       expect(flow.querySelector<HTMLInputElement>(".file-field input")?.value).toBe("acme-play.json");
       expect(flow.textContent).not.toContain("Esse arquivo é grande demais");
       // The address to invite, as soon as the key is read: Play Console can take it meanwhile.
-      expect(flow.querySelector<HTMLInputElement>(".plugin-copy input")?.value).toBe(PLAY_EMAIL);
+      expect(flow.querySelector<HTMLInputElement>(".copy-line input")?.value).toBe(PLAY_EMAIL);
       expect(flow.textContent).toContain(
         "Em Usuários e permissões\u00a0›\u00a0Convidar novos usuários, com acesso aos apps de que a Ada vai cuidar.",
       );
@@ -852,7 +901,7 @@ describe("the app store: plugins (ADR 0280)", () => {
 
       // Waiting for the invitation: the address to copy, the agent checking by itself.
       flow = dialogNamed("Google Play Console na Ada");
-      expect(flow.querySelector<HTMLInputElement>(".plugin-copy input")?.value).toBe(PLAY_EMAIL);
+      expect(flow.querySelector<HTMLInputElement>(".copy-line input")?.value).toBe(PLAY_EMAIL);
       expect(within(flow).getByRole("status").textContent).toBe("Esperando o convite. Ada confere sozinha.");
       expect(noteOf(flow)).toBe("Segue sozinho quando o convite chegar.");
       await click(button(flow, "Copiar"));
@@ -867,7 +916,7 @@ describe("the app store: plugins (ADR 0280)", () => {
       );
       const open = within(flow).getByRole("link", { name: "Abrir no Google Cloud" });
       expect([open.getAttribute("href"), open.getAttribute("target")]).toEqual([PLAY_API, "_blank"]);
-      expect(flow.querySelector(".plugin-copy")).toBeNull();
+      expect(flow.querySelector(".copy-line")).toBeNull();
       expect(within(flow).getByRole("status").textContent).toBe("Esperando a API. Ada confere sozinha.");
       expect(noteOf(flow)).toBe("Segue sozinho quando a API estiver ligada.");
 
@@ -928,7 +977,7 @@ describe("the app store: plugins (ADR 0280)", () => {
       "O @acme_bot já fala com a Ada. Quem escrever para ele vira uma conversa aqui, e as respostas pedem você.",
     );
     expect(done.textContent).toContain("O link do bot");
-    expect(done.querySelector<HTMLInputElement>(".plugin-copy input")?.value).toBe("https://t.me/acme_bot");
+    expect(done.querySelector<HTMLInputElement>(".copy-line input")?.value).toBe("https://t.me/acme_bot");
   });
 
   test("HeyGen: the program, then a code to type on HeyGen's own page, never a terminal; a new code once it runs out; done in one line", async () => {

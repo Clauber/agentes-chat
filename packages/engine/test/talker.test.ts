@@ -3,7 +3,6 @@ import { eq, schema } from "@agenteschat/db";
 import { type ModelRequest, systemText, textOf } from "@agenteschat/providers";
 import type { FakeReply } from "@agenteschat/providers/testing";
 import {
-  answerQuestion,
   createTalker,
   drainOutbox,
   grantScopes,
@@ -32,27 +31,13 @@ afterEach(async () => {
 });
 
 const isTalkerCall = (req: ModelRequest) => systemText(req.system).includes("conversation layer");
-const QUESTION = "Faço o deploy em staging ou em produção?";
-const REPLY = "Ainda não: estou esperando sua resposta no card, staging ou produção.";
+const REPLY = "Ainda não: o limite do meu plano volta às 15h, e aí eu faço.";
 
-/** The agent: asks where to deploy (a question card), then deploys. The talker: `talker(req)`. */
+/** The agent: deploys. The talker: `talker(req)`. */
 function script(talker: (req: ModelRequest) => FakeReply) {
   return (req: ModelRequest): FakeReply => {
     if (isTalkerCall(req)) return talker(req);
-    if (JSON.stringify(req.messages).includes("The person answered")) return { chunks: ["Deploy em staging feito."] };
-    return {
-      chunks: [],
-      toolUses: [
-        {
-          name: "ask_user",
-          input: {
-            question: QUESTION,
-            choices: ["staging", "produção"],
-            why: "The request doesn't say where to deploy, and production is the person's call.",
-          },
-        },
-      ],
-    };
+    return { chunks: ["Deploy em staging feito."] };
   };
 }
 
@@ -82,18 +67,19 @@ function talkerOn(trigger: { id: string }, options: TalkerOptions = {}) {
   return { talker, write, decisions };
 }
 
-/**
- * A run waiting on a person's answer to its question. The card is in the channel, where the run answers:
- * a message in the thread of the trigger goes into the run without answering it.
- */
-async function waitingOnQuestion(talker: Parameters<typeof script>[0], options: TalkerOptions = {}) {
+/** A run parked on its plan's limit: it takes the message and reads it once the plan is back. */
+async function waitingOnPlan(talker: Parameters<typeof script>[0], options: TalkerOptions = {}) {
   f = await setup({ askUser: true, reply: script(talker) });
   const trigger = await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
     body: "@dev faz o deploy da versão nova",
   });
-  await drainOutbox(f.db, f.handlers);
-  const [run] = await f.db.select().from(schema.agentRuns);
-  expect(run?.status).toBe("waiting_input");
+  const [run] = await f.db
+    .update(schema.agentRuns)
+    .set({
+      status: "waiting_input",
+      transcript: { waitingForBrain: { kind: "claude_code", machineId: "", code: "plan_limit" } },
+    })
+    .returning();
   return { run: run as NonNullable<typeof run>, ...talkerOn(trigger, options) };
 }
 
@@ -158,15 +144,15 @@ const saidAfter = async (message: { createdAt: Date }) =>
   );
 
 describe("talker: fast replies while the task waits", () => {
-  test("waiting on a question: replies as the agent, with the question in its snapshot, usage recorded", async () => {
-    const { run, write, decisions } = await waitingOnQuestion(() => replyJson(REPLY));
+  test("waiting on its plan: replies as the agent, with the wait in its snapshot, usage recorded", async () => {
+    const { run, write, decisions } = await waitingOnPlan(() => replyJson(REPLY));
     const asked = await write("já fez o deploy?");
     expect(decisions).toEqual(["reply"]);
 
     const [call] = talkerCalls();
     const prompt = textOf(call?.request.messages[0]?.content ?? "");
     const { snapshot } = JSON.parse(prompt) as { snapshot: { waitingOn: string[] } };
-    expect(snapshot.waitingOn).toEqual([expect.stringContaining(QUESTION)]);
+    expect(snapshot.waitingOn).toEqual([expect.stringContaining("its plan's usage limit to reset")]);
     expect(prompt).toContain("já fez o deploy?");
     expect(prompt).toContain("faz o deploy da versão nova");
     // Its steps name the task's tools, which people can't see or use.
@@ -191,24 +177,17 @@ describe("talker: fast replies while the task waits", () => {
   });
 
   test("the reply reaches the task as a notice, and starts no run", async () => {
-    const { run, write } = await waitingOnQuestion(() => replyJson(REPLY));
+    const { run, write } = await waitingOnPlan(() => replyJson(REPLY));
     await write("já fez o deploy?");
-    // Its `message.posted` job routes nobody (no new run); the question is still open.
+    // Its `message.posted` job routes nobody (no new run). The plan is back.
+    await f.db.update(schema.agentRuns).set({ status: "queued", transcript: null });
     await drainOutbox(f.db, f.handlers);
     expect(await f.db.select().from(schema.agentRuns)).toHaveLength(1);
-    const [question] = await f.db.select().from(schema.agentQuestions);
-    expect(question?.status).toBe("open");
-
-    await answerQuestion({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, question?.id ?? "", {
-      choice: "staging",
-    });
-    await drainOutbox(f.db, f.handlers);
     const [done] = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.id, run.id));
     expect(done?.status).toBe("done");
-    // The task read the answer, what it already said (as its own, not a person's) and the person's message.
+    // The task read what it already said (as its own, not a person's) and the person's message.
     const agentCalls = f.provider.calls.filter((c) => !isTalkerCall(c.request));
     const read = JSON.stringify(agentCalls.at(-1)?.request.messages);
-    expect(read).toContain("The person answered: staging");
     expect(read).toContain(`[You already told them, while you worked]: ${REPLY}`);
     expect(read).toContain("já fez o deploy?");
     expect(read).not.toContain(`New message from Dev`);
@@ -228,7 +207,7 @@ describe("talker: fast replies while the task waits", () => {
         createdAt: new Date((asked?.createdAt.getTime() ?? 0) - 5_000),
       });
     };
-    const { write, decisions } = await waitingOnQuestion(() => ({ ...replyJson(REPLY), hold: landed() }));
+    const { write, decisions } = await waitingOnPlan(() => ({ ...replyJson(REPLY), hold: landed() }));
     await write("já fez o deploy?");
     expect(decisions).toEqual(["answered"]);
     expect(await talkerMessages()).toHaveLength(0);
@@ -236,7 +215,7 @@ describe("talker: fast replies while the task waits", () => {
 
   test("one reply per run in 30 s; another after the gap, for a new message", async () => {
     let clock = new Date();
-    const { write, decisions } = await waitingOnQuestion(() => replyJson(REPLY), { now: () => clock });
+    const { write, decisions } = await waitingOnPlan(() => replyJson(REPLY), { now: () => clock });
     await write("já fez o deploy?");
     await write("e aí?");
     expect(decisions).toEqual(["reply", "rate_limited"]);
@@ -249,7 +228,7 @@ describe("talker: fast replies while the task waits", () => {
   });
 
   test("the model passes: nothing is posted", async () => {
-    const pass = await waitingOnQuestion(() => ({ chunks: ['{"action":"pass","text":""}'] }));
+    const pass = await waitingOnPlan(() => ({ chunks: ['{"action":"pass","text":""}'] }));
     const thanks = await pass.write("ok, valeu");
     expect(pass.decisions).toEqual(["pass"]);
     expect(await talkerMessages()).toHaveLength(0);
@@ -258,14 +237,14 @@ describe("talker: fast replies while the task waits", () => {
     await f.close();
 
     // A question it lets pass gets nothing either: no line of the server's in the agent's voice (ADR 0131 addendum).
-    const ping = await waitingOnQuestion(() => ({ chunks: ['{"action":"pass","text":""}'] }));
+    const ping = await waitingOnPlan(() => ({ chunks: ['{"action":"pass","text":""}'] }));
     await ping.write("??");
     expect(ping.decisions).toEqual(["pass"]);
     expect(await talkerMessages()).toHaveLength(0);
     await f.close();
 
     const never = new Promise<void>(() => {});
-    const late = await waitingOnQuestion(() => ({ chunks: ['{"action":', '"reply"}'], hold: never }), {
+    const late = await waitingOnPlan(() => ({ chunks: ['{"action":', '"reply"}'], hold: never }), {
       timeoutMs: 50,
     });
     const started = Date.now();
@@ -277,7 +256,7 @@ describe("talker: fast replies while the task waits", () => {
   });
 
   test("the cheap model can't answer (no key, an outage): nothing is said in the agent's place", async () => {
-    const down = await waitingOnQuestion(() => {
+    const down = await waitingOnPlan(() => {
       throw new Error("no API key");
     });
     await down.write("ta fazendo oq ai?");

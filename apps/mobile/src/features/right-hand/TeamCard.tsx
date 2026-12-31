@@ -12,6 +12,8 @@ import {
   useTeamCard,
 } from "@agenteschat/client";
 import { teamProposalOf } from "@agenteschat/client/lib/action-cards";
+import { audiencePatch, startingAudience } from "@agenteschat/client/lib/audience";
+import { isGone } from "@agenteschat/client/lib/errors";
 import { joinNames } from "@agenteschat/client/lib/format";
 import { can } from "@agenteschat/client/lib/permissions";
 import { isRightHand, RIGHT_HAND_DEFAULT } from "@agenteschat/client/lib/right-hand";
@@ -51,12 +53,13 @@ import {
   Pressable,
   RISE_IN,
   Sheet,
-  SheetBar,
+  SheetTitle,
   Text,
   useReducedMotion,
 } from "@/ui";
 import { router } from "@/ui/navigation";
 import { fullLook } from "../agents/edit";
+import { NewAudienceLine, usePickedAudience } from "../agents/NewAudience";
 import { openConnectAi } from "../ai/NoAiCard";
 import { usePlanHold } from "../ai/parts";
 import { type AskAnswer, AskButtons, AskCard, AskFoot } from "../chat/asks";
@@ -66,6 +69,7 @@ import { useOpenDm } from "../new/useOpenDm";
 import { useFailed } from "../routines/hooks";
 import { proposedRoutineWhen } from "../routines/rule";
 import { useColors, useDirectory, useMeId, useWhen } from "../shared/hooks";
+import { showActionSheet } from "../shared/PickerSheet";
 import { tapHaptic } from "../shared/parts";
 import { openTeamAdjust } from "./TeamAdjustScreen";
 import { arrivalKeys, teamArrivals } from "./team-arrivals";
@@ -299,8 +303,8 @@ export function TeamRows({
               <Text variant="small" style={styles.fill}>
                 <Text variant="small" style={styles.bold}>
                   <CodeWords text={proposedRoutineWhen(t, i18n.language, routine)} />
-                </Text>{" "}
-                ·{" "}
+                </Text>
+                {" · "}
                 {agent
                   ? `${channelOf(agent) ? `${agent.name}, #${agent.channel}` : agent.name}: ${routine.name}`
                   : `${reviewer}: ${t(personal ? "teamPlan.card.weeklyPersonal" : "teamPlan.card.weekly")}`}
@@ -320,8 +324,9 @@ export function TeamRows({
               <Text variant="small" style={styles.fill}>
                 <Text variant="small" style={styles.bold}>
                   {s.title}
-                </Text>{" "}
-                · {s.description}
+                </Text>
+                {" · "}
+                {s.description}
               </Text>
             </View>
           ))}
@@ -391,6 +396,7 @@ function TeamCardView({ message: m, card }: { message: Message; card: TeamPropos
   // Made here and now, on a hold: when the new agents' wave started.
   const [waveFrom, setWaveFrom] = useState<number>();
   const [map, setMap] = useState(false);
+  const [picked, pickAudience] = usePickedAudience(m.id);
   const plan = card.params;
   const status = teamStatus(card);
   // Created while on screen: what comes under the card rises in, in turn (as the web's `ac-arrive`).
@@ -445,20 +451,9 @@ function TeamCardView({ message: m, card }: { message: Message; card: TeamPropos
   const decides = open && can(org, "create_agents");
   const busy = team.create.isPending || team.deny.isPending || card.state === "creating";
   // Agents that each live in a DM with the person have no map to show (ADR 0159): the rows say it all.
-  const mapButton = teamInDms(plan) ? null : (
-    <Button variant="secondary" size="card" wide label={t("teamPlan.card.map")} onPress={() => setMap(true)} />
+  const mapButton = teamInDms(plan) ? undefined : (
+    <Button variant="secondary" size="ask" label={t("teamPlan.card.map")} onPress={() => setMap(true)} />
   );
-  const dismissButton =
-    decides || card.forUserId === meId ? (
-      <Button
-        variant="ghost"
-        size="card"
-        wide
-        label={t("rightHand.card.dismiss")}
-        disabled={busy}
-        onPress={() => team.deny.mutate(undefined, { onError: failed })}
-      />
-    ) : null;
   return (
     <>
       <AskCard
@@ -479,6 +474,13 @@ function TeamCardView({ message: m, card }: { message: Message; card: TeamPropos
               }
               folded
             />
+            {decides ? (
+              <NewAudienceLine
+                value={picked ?? startingAudience(card, meId ?? "", plan.audience)}
+                onChange={pickAudience}
+                disabled={busy}
+              />
+            ) : null}
             {open && card.error ? (
               <Text variant="small" tone="danger" accessibilityRole="alert">
                 {teamFailureText(t, card.error, i18n.language)}
@@ -486,41 +488,54 @@ function TeamCardView({ message: m, card }: { message: Message; card: TeamPropos
             ) : null}
           </>
         }
+        menu={
+          decides || card.forUserId === meId
+            ? {
+                label: t("common.more"),
+                disabled: busy,
+                onPress: () =>
+                  showActionSheet(names, [
+                    {
+                      label: t("rightHand.card.dismiss"),
+                      onPress: () => team.deny.mutate(undefined, { onError: failed }),
+                    },
+                  ]),
+              }
+            : null
+        }
         foot={
           <AskFoot>
-            {decides ? (
-              <Button
-                variant="primary"
-                size="card"
-                wide
-                label={t(card.error ? "teamPlan.card.retry" : modeKey(org, "teamPlan.card.create"))}
-                loading={team.create.isPending || card.state === "creating"}
-                disabled={busy}
-                onPress={() =>
-                  team.create.mutate(undefined, {
-                    onSuccess: ({ card: made, noAi }) => {
-                      // Where it went: the faces fly into the back button, the rows come into Conversas once.
-                      teamArrivals.add(
-                        arrivalKeys({
-                          channelIds: personal ? [] : (made.created?.channelIds ?? []),
-                          agentIds: made.created?.agentIds ?? [],
-                        }),
-                        plan.agents.map((a) => ({ key: a.handle, name: a.name, appearance: a.appearance })),
-                      );
-                      if (held) setWaveFrom(Date.now());
-                      else if (noAi?.length) openConnectAi(noAi.length === 1 ? { agentId: noAi[0] } : {});
-                    },
-                    onError: failed,
-                  })
-                }
-              />
-            ) : null}
-            {mapButton || dismissButton ? (
-              <AskButtons
-                primary={mapButton ?? dismissButton}
-                secondary={mapButton ? (dismissButton ?? undefined) : undefined}
-              />
-            ) : null}
+            <AskButtons
+              primary={
+                decides ? (
+                  <Button
+                    variant="primary"
+                    size="ask"
+                    label={t(card.error ? "teamPlan.card.retry" : modeKey(org, "teamPlan.card.create"))}
+                    loading={team.create.isPending || card.state === "creating"}
+                    disabled={busy}
+                    onPress={() =>
+                      team.create.mutate(picked && audiencePatch(picked), {
+                        onSuccess: ({ card: made, noAi }) => {
+                          // Where it went: the faces fly into the back button, the rows come into Conversas once.
+                          teamArrivals.add(
+                            arrivalKeys({
+                              channelIds: personal ? [] : (made.created?.channelIds ?? []),
+                              agentIds: made.created?.agentIds ?? [],
+                            }),
+                            plan.agents.map((a) => ({ key: a.handle, name: a.name, appearance: a.appearance })),
+                          );
+                          if (held) setWaveFrom(Date.now());
+                          else if (noAi?.length) openConnectAi(noAi.length === 1 ? { agentId: noAi[0] } : {});
+                        },
+                        onError: failed,
+                      })
+                    }
+                  />
+                ) : null
+              }
+              secondary={mapButton}
+            />
           </AskFoot>
         }
       />
@@ -585,11 +600,15 @@ function FirstTasks({
   const c = useColors();
   const openDm = useOpenDm();
   const thinks = useAiStatus(orgId).data?.any === true;
-  const [later, setLater] = useState(false);
+  const { later } = useTeamCard(orgId, { channelId: m.channelId, messageId: m.id });
+  const failed = useFailed();
   const tasks = firstTasks(card).filter((f) => dir.agentById.has(f.agentId));
   // No "Invite …" in a personal workspace (ADR 0159): it is for one person, inviting stays in Settings.
   const people = isPersonal(org) ? [] : card.params.invite;
-  if (later || held || !thinks || (tasks.length === 0 && people.length === 0)) return null;
+  // Put off at the press, and it stays so: the card on the message keeps it. A server older than this one's "Later"
+  // answers 404: then it is put off until the conversation is opened again.
+  if (card.tasksLaterAt || later.isPending || later.isSuccess || isGone(later.error)) return null;
+  if (held || !thinks || (tasks.length === 0 && people.length === 0)) return null;
   return (
     <Animated.View entering={arrive(FIRST_TASK_IN_MS)} exiting={reduced ? undefined : FADE_OUT}>
       <AskCard
@@ -636,31 +655,25 @@ function FirstTasks({
                 people.length > 0 && can(org, "invite_people") ? (
                   <Button
                     variant="primary"
-                    size="card"
-                    wide
+                    size="ask"
                     label={t("teamPlan.firstTask.invite", { names: joinNames(people, t) })}
                     onPress={() => router.push("/invite-people")}
                   />
-                ) : (
-                  <Button
-                    variant="ghost"
-                    size="card"
-                    wide
-                    label={t("teamPlan.firstTask.later")}
-                    onPress={() => setLater(true)}
-                  />
-                )
+                ) : null
               }
               secondary={
-                people.length > 0 && can(org, "invite_people") ? (
-                  <Button
-                    variant="ghost"
-                    size="card"
-                    wide
-                    label={t("teamPlan.firstTask.later")}
-                    onPress={() => setLater(true)}
-                  />
-                ) : undefined
+                <Button
+                  variant="ghost"
+                  size="ask"
+                  label={t("teamPlan.firstTask.later")}
+                  onPress={() =>
+                    later.mutate(undefined, {
+                      onError: (e) => {
+                        if (!isGone(e)) failed(e);
+                      },
+                    })
+                  }
+                />
               }
             />
           </AskFoot>
@@ -682,11 +695,8 @@ export function TeamMapSheet({ plan, open, onClose }: { plan: TeamPlan; open: bo
   const dir = useDirectory();
   const lodi = dir.agents.find(isRightHand);
   return (
-    <Sheet
-      open={open}
-      onClose={onClose}
-      header={<SheetBar title={t(modeKey(org, "teamPlan.map.title"))} onClose={onClose} />}
-    >
+    <Sheet open={open} onClose={onClose}>
+      <SheetTitle title={t(modeKey(org, "teamPlan.map.title"))} />
       <View style={styles.form}>
         <Text variant="footnote" tone="muted" style={styles.bold}>
           {t("teamPlan.map.people")}
@@ -739,8 +749,9 @@ export function TeamMapSheet({ plan, open, onClose }: { plan: TeamPlan; open: bo
           <Text variant="small">
             <Text variant="small" style={styles.bold}>
               {t("teamPlan.map.waits")}
-            </Text>{" "}
-            · {plan.approvals}
+            </Text>
+            {" · "}
+            {plan.approvals}
           </Text>
         ) : null}
       </View>

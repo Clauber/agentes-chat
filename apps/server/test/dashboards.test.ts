@@ -32,7 +32,7 @@ type Widget = {
   draft: boolean;
   lastCostUsd: number | null;
 };
-type Tile = { key: "waiting" | "working" } & Layout;
+type Tile = { key: string; position: number; hidden?: boolean };
 type Proposal = { audience: string; roleIds: string[]; agentId: string; why: string; canDecide: boolean };
 type Board = {
   id: string;
@@ -341,7 +341,7 @@ test("My Home: made on first read, then the same board, its person's alone, neve
     canEdit: true,
     widgets: [],
   });
-  expect(home.tiles.map((tile) => tile.key).sort()).toEqual(["waiting", "working"]);
+  expect(home.tiles).toEqual([]);
   expect((await read<Board>(await s.api(s.ana, "/dashboards/home"))).id).toBe(home.id);
   const listed = await s.list(s.ana);
   expect(listed.home?.id).toBe(home.id);
@@ -360,14 +360,16 @@ test("My Home: made on first read, then the same board, its person's alone, neve
   expect(shared.status).toBe(400);
   expect(await codeOf(shared)).toBe("dashboard.home_fixed");
 
-  const tiles: Tile[] = [
-    { key: "waiting", position: 1, w: 2, h: 2 },
-    { key: "working", position: 0, w: 8, h: 4 },
-  ];
-  const arranged = await read<Board>(
-    await s.api(s.ana, `/dashboards/${home.id}/layout`, { method: "PUT", json: { widgets: [], tiles } }),
-  );
-  expect([...arranged.tiles].sort((a, b) => a.key.localeCompare(b.key))).toEqual(tiles);
+  // What it shows and in what order is theirs.
+  const layout = (tiles: unknown) =>
+    s.api(s.ana, `/dashboards/${home.id}/layout`, { method: "PUT", json: { widgets: [], tiles } });
+  const keys = ["widgets", "waiting", "working", "recents", "done", "routines"];
+  const tiles = keys.map((key, position): Tile => ({ key, position, ...(key === "recents" && { hidden: true }) }));
+  expect((await read<Board>(await layout(tiles))).tiles).toEqual(tiles);
+  // An app from before the choice still sends its two tiles, sized: taken, and nothing changes.
+  const older = await read<Board>(await layout([{ key: "waiting", position: 0, w: 4, h: 3 }]));
+  expect(older.tiles).toEqual(tiles);
+  expect((await layout([{ key: "news", position: 0 }])).status).toBe(400);
   const elsewhere = await s.api(s.owner, `/dashboards/${home.id}/layout`, { method: "PUT", json: { widgets: [] } });
   expect(elsewhere.status).toBe(404);
 });

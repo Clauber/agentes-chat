@@ -89,6 +89,7 @@ describe("setting it up", () => {
       for (const key of [
         ...Object.values(REASON_TEXT),
         ...Object.values(FAIL_TEXT),
+        "desktop.here.fail.databaseSlow",
         ...Object.values(ADDRESS_TEXT),
         "desktop.reach.problem.errorPlain",
         "desktop.reach.problem.unreachablePlain",

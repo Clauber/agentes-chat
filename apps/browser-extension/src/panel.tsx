@@ -20,17 +20,22 @@ import {
   SettingRow,
   SettingRows,
   Stack,
+  Switch,
   setGaze,
   switchTheme,
   trackInput,
 } from "@agenteschat/ui";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { Activity, type ReactNode, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserSky } from "./BrowserSky";
+import { ChatPanel } from "./Chat";
+import { type Pref, usePref } from "./prefs";
 import {
+  type Answer,
   appAddress,
   appServer,
   ask,
+  type Credential,
   connectingPage,
   currentTab,
   type Issue,
@@ -46,7 +51,8 @@ import {
   type View,
 } from "./protocol";
 import { Approval, Sharing, useCandidate } from "./Sharing";
-import { t } from "./words";
+import { useWatches, whenSaid } from "./Watching";
+import { ago, issueWords, t, whyNot } from "./words";
 import "./panel.css";
 
 const media = matchMedia("(prefers-color-scheme: dark)");
@@ -55,7 +61,8 @@ theme();
 media.addEventListener("change", theme);
 trackInput();
 
-export type Controls = { run: (message: Message, permission?: string) => Promise<void>; busy: boolean };
+/** `run`: what the extension's worker says after it did what was asked, or nothing when it couldn't. */
+export type Controls = { run: (message: Message, permission?: string) => Promise<Answer | undefined>; busy: boolean };
 
 /** What the app's page in front offers: a code with its workspace, or `coming` while it makes one. */
 async function onAppPage() {
@@ -239,7 +246,7 @@ async function openApp(server: string, profile: Profile, agentId?: string) {
 
 const clock = new Intl.DateTimeFormat(undefined, { hour: clockHour(navigator.language), minute: "2-digit" });
 function Recent({ view, profile }: { view: View; profile: Profile }) {
-  const steps = view.recent.filter((step) => !view.prompt || step.state !== "working");
+  const steps = view.recent.filter((step) => !view.prompt || step.state !== "working").slice(-5);
   if (!steps.length) return null;
   return (
     <Disclosure summary={t("recent")}>
@@ -272,6 +279,15 @@ function Recent({ view, profile }: { view: View; profile: Profile }) {
   );
 }
 
+function PrefRow({ pref, title }: { pref: Pref; title: string }) {
+  const [on, set] = usePref(pref);
+  return (
+    <SettingRow title={title}>
+      <Switch checked={on !== false} onCheckedChange={set} aria-label={title} />
+    </SettingRow>
+  );
+}
+
 function DeviceSettings({
   view,
   server,
@@ -281,6 +297,7 @@ function DeviceSettings({
 }: { view: View; server: string; back: () => void } & Controls) {
   const [confirm, setConfirm] = useState(false);
   const { profile, tabs } = view;
+  const watches = useWatches();
   const previous = useRef<HTMLButtonElement>(null);
   useEffect(() => previous.current?.focus(), []);
   return (
@@ -322,6 +339,36 @@ function DeviceSettings({
         </div>
       )}
       {profile && <Recent view={view} profile={profile} />}
+      {watches.length > 0 && (
+        <div>
+          <GroupHeading title={t("watching")} count={watches.length} />
+          <SettingRows>
+            {watches.map((watch) => (
+              <SettingRow
+                key={watch.id}
+                title={<bdi>{watch.title}</bdi>}
+                status={
+                  <>
+                    {whenSaid(watch.when, watch.was)} · <bdi>{watch.last.value.slice(0, 40)}</bdi> {ago(watch.last.at)}
+                  </>
+                }
+              >
+                <CloseButton
+                  label={`${t("stopWatch")} · ${watch.title}`}
+                  disabled={busy}
+                  onClick={() => void run({ type: "endWatch", id: watch.id })}
+                />
+              </SettingRow>
+            ))}
+          </SettingRows>
+        </div>
+      )}
+      {profile && (
+        <SettingRows>
+          <PrefRow pref="knows" title={t("knowsSetting")} />
+          <PrefRow pref="bar" title={t("barSetting")} />
+        </SettingRows>
+      )}
       <SettingRows>
         {profile && <SettingRow title={<bdi>{profile.name}</bdi>} status={<bdi>{profile.workspace}</bdi>} />}
         <SettingRow title={t("server")} status={<bdi>{server}</bdi>} />
@@ -394,6 +441,22 @@ function Scene({
   );
 }
 
+/** The browser's own credential, for the conversation in the panel (ADR 0341 §1). It never leaves this extension. */
+function useCredential(server: string | undefined) {
+  const [credential, setCredential] = useState<Credential>();
+  useEffect(() => {
+    let live = true;
+    void chrome.storage.local
+      .get<{ credential?: Credential }>("credential")
+      .then((kept) => live && setCredential(kept.credential?.server === server ? kept.credential : undefined));
+    return () => {
+      live = false;
+    };
+  }, [server]);
+  return credential;
+}
+
+/** With a server older than the conversation in the panel, a tab is shared here and the app has the conversation. */
 function Home({
   view,
   server,
@@ -488,7 +551,17 @@ function Home({
   );
 }
 
-function Panel() {
+/**
+ * The worker says all of how things are each time. Who is here is the same profile until something in it changes, also
+ * while the worker starts again and doesn't know them yet.
+ */
+const next = (now: View) => (last?: View) => {
+  if (!now.server || now.server !== last?.server) return now;
+  const same = !now.profile || JSON.stringify(now.profile) === JSON.stringify(last.profile);
+  return same ? { ...now, profile: last.profile } : now;
+};
+
+export function Panel() {
   const [view, setView] = useState<View>();
   const [issue, setIssue] = useState<Issue>();
   const [settings, setSettings] = useState(false);
@@ -497,7 +570,7 @@ function Panel() {
   useEffect(() => {
     const listener = (msg: { type: string; value: View }, sender: chrome.runtime.MessageSender) => {
       if (sender.id === chrome.runtime.id && msg.type === "state") {
-        setView(msg.value);
+        setView(next(msg.value));
         if (!msg.value.server || msg.value.prompt) {
           setSettings(false);
           setIssue(undefined);
@@ -505,7 +578,10 @@ function Panel() {
       }
     };
     chrome.runtime.onMessage.addListener(listener);
-    void ask({ type: "view" }).then(setView, () => setIssue("offline"));
+    void ask({ type: "view" }).then(
+      (now) => setView(next(now)),
+      () => setIssue("offline"),
+    );
     return () => chrome.runtime.onMessage.removeListener(listener);
   }, []);
   const run: Controls["run"] = async (message, url) => {
@@ -517,15 +593,17 @@ function Panel() {
         if (message.type === "decide") await ask({ ...message, allow: false });
         throw new Problem("refused");
       }
-      const next = await ask(message);
-      setView(next);
-      if (!next.server) setSettings(false);
+      const { seen, ...now } = await ask(message);
+      setView(next(now));
+      if (!now.server) setSettings(false);
+      return { ...now, seen };
     } catch (error) {
       setIssue(error instanceof Problem ? error.issue : "offline");
     } finally {
       setBusy(false);
     }
   };
+  const credential = useCredential(view?.server);
   const error = issue ?? view?.notice;
   const controls = { run, busy };
   const offline = error === "revoked" || error === "disconnected";
@@ -548,6 +626,16 @@ function Panel() {
       leave();
     };
   }, []);
+  const home = view?.profile && view.server && (
+    <Home
+      {...controls}
+      view={view}
+      profile={view.profile}
+      server={view.server}
+      button={button}
+      settings={() => setSettings(true)}
+    />
+  );
   return (
     <main>
       {error && (
@@ -572,7 +660,7 @@ function Panel() {
             )
           }
         >
-          {t(error)}
+          {view?.server && error === "invalid" ? whyNot(error) : issueWords(error)}
         </Notice>
       )}
       {!view || (view.server && !view.profile && !error) ? (
@@ -581,17 +669,27 @@ function Panel() {
         <Scene view={view} stage="pair">
           <Pair {...controls} />
         </Scene>
-      ) : settings || !view.profile ? (
-        <DeviceSettings {...controls} view={view} server={view.server} back={back} />
       ) : (
-        <Home
-          {...controls}
-          view={view}
-          profile={view.profile}
-          server={view.server}
-          button={button}
-          settings={() => setSettings(true)}
-        />
+        <>
+          {(settings || !view.profile) && <DeviceSettings {...controls} view={view} server={view.server} back={back} />}
+          {/* Behind the settings the conversation keeps what is being written. */}
+          <Activity mode={settings ? "hidden" : "visible"}>
+            {view.profile?.agents.length ? (
+              <ChatPanel
+                {...controls}
+                credential={credential}
+                view={view}
+                profile={view.profile}
+                settings={() => setSettings(true)}
+                openApp={(agentId) => void openApp(view.server ?? "", view.profile as Profile, agentId)}
+                fail={setIssue}
+                fallback={home}
+              />
+            ) : (
+              home
+            )}
+          </Activity>
+        </>
       )}
     </main>
   );

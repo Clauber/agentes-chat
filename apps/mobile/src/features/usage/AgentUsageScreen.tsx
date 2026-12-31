@@ -21,15 +21,15 @@ import { isRightHand } from "@agenteschat/client/lib/right-hand";
 import { gradientOf } from "@agenteschat/ui/agent/engine";
 import { type ReactNode, useEffect } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView, StyleSheet, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
-import { Button, Icon, InfoHint, ProviderLogo, RefreshControl, SkeletonList, Text } from "@/ui";
+import { Button, Icon, ProviderLogo, SkeletonList, Text } from "@/ui";
+import { SCREEN_X, SPACE } from "@/ui/rhythm";
 import { openAgentAi } from "../ai/AgentAiScreen";
 import { LoadFailed } from "../shared/FirstUse";
 import { useColors, useDirectory, useOwnsAgent, usePullRefresh } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
-import { PushedHeader } from "../shared/parts";
+import { PaperScreen } from "../shared/PaperScreen";
 import { monthDays } from "./logic";
 import { AccountHead, PlanMeter, PlanModels, Swatch, UsageCard } from "./parts";
 import { UsageDays } from "./UsageDays";
@@ -47,7 +47,6 @@ export function AgentUsageScreen({ agentId }: { agentId: string }) {
   const c = useColors();
   const dir = useDirectory();
   const owns = useOwnsAgent();
-  const insets = useSafeAreaInsets();
   const usage = useAgentPlanUsage(orgId, agentId);
   const agent = dir.agentById.get(agentId);
   const name = agent?.name ?? "";
@@ -84,15 +83,12 @@ export function AgentUsageScreen({ agentId }: { agentId: string }) {
     tones.set(s.key, s.type === "api" ? apiTone : (planTones[plans++ % planTones.length] ?? apiTone));
   }
   return (
-    <View style={[styles.screen, { backgroundColor: c.grouped }]}>
-      <PushedHeader title={t("usageViews.agent.title", agentGrammar(name))} solid={false} grouped />
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
-        refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
-        contentContainerStyle={[styles.in, { paddingBottom: insets.bottom + 24 }]}
-      >
+    <PaperScreen title={t("usageViews.agent.title", agentGrammar(name))} pull={pull}>
+      <View style={styles.in}>
         {usage.isLoading ? <SkeletonList rows={3} /> : null}
-        {!usage.isLoading && !data ? <LoadFailed onRetry={() => void usage.refetch()} size="page" /> : null}
+        {!usage.isLoading && !data ? (
+          <LoadFailed error={usage.error} onRetry={() => void usage.refetch()} size="page" />
+        ) : null}
         {data ? (
           <View style={styles.stack}>
             <Month data={data} name={name} tones={tones} />
@@ -107,8 +103,8 @@ export function AgentUsageScreen({ agentId }: { agentId: string }) {
             ) : null}
           </View>
         ) : null}
-      </ScrollView>
-    </View>
+      </View>
+    </PaperScreen>
   );
 }
 
@@ -122,6 +118,8 @@ function Month({ data, name, tones }: { data: AgentPlanUsage; name: string; tone
   const series = used.map((s) => ({
     key: s.key,
     name: usageSourceName(t, s),
+    // Its part of the month, in the legend.
+    part: usageSourcePart(t, i18n.language, s),
     color: tones.get(s.key) ?? c.muted,
   }));
   return (
@@ -134,27 +132,8 @@ function Month({ data, name, tones }: { data: AgentPlanUsage; name: string; tone
       ) : (
         <>
           <Text variant="body" tone="ink" style={styles.sentence}>
-            {t("usageViews.agent.sentence", {
-              ...g,
-              month,
-              tokens: formatTokensShort(t, i18n.language, data.tokens),
-              parts: joinNames(
-                used.map((s) => usageSourcePart(t, i18n.language, s)),
-                t,
-              ),
-            })}
+            {t("usageViews.monthTokens", { tokens: formatTokensShort(t, i18n.language, data.tokens) })}
           </Text>
-          {typeof data.equivalentUsd === "number" && data.equivalentUsd > 0 ? (
-            <InfoHint
-              name={t("common.about", { label: t("usageViews.apiPrice") })}
-              text={t("usageViews.apiPriceHint")}
-              variant="small"
-            >
-              <Text variant="small" tone="muted">
-                {t("usageViews.agent.equivalent", { amount: formatUsd(i18n.language, data.equivalentUsd) })}
-              </Text>
-            </InfoHint>
-          ) : null}
           <UsageDays
             key={data.month}
             days={days}
@@ -167,7 +146,7 @@ function Month({ data, name, tones }: { data: AgentPlanUsage; name: string; tone
               <View key={s.key} style={styles.legendItem}>
                 <Swatch color={s.color} />
                 <Text variant="small" tone="muted" style={styles.sourceName}>
-                  {s.name}
+                  {s.part}
                 </Text>
               </View>
             ))}
@@ -237,7 +216,7 @@ function Now({
   );
 }
 
-/** The month by account (at phone width the web drops the bars: the name, then the tokens and what they're worth). */
+/** The month by account (at phone width the web drops the bars: the name, the tokens and what the API keys charged). */
 function BySource({
   data,
   name,
@@ -269,9 +248,7 @@ function BySource({
                 : s.budgetPercent !== undefined
                   ? t("usageViews.budgetShare", { percent: formatPercent(i18n.language, s.budgetPercent) })
                   : null
-              : typeof s.equivalentUsd === "number"
-                ? t("usageViews.equivalent", { amount: formatUsd(i18n.language, s.equivalentUsd) })
-                : t("usageViews.agent.ofMonth", { percent: formatPercent(i18n.language, s.share) });
+              : t("usageViews.agent.ofMonth", { percent: formatPercent(i18n.language, s.share) });
           return (
             <View
               key={s.key}
@@ -308,17 +285,7 @@ function BySource({
                 <Text variant="callout" tone="ink" style={[styles.bold, styles.tabular]}>
                   {formatTokensShort(t, i18n.language, s.tokens)}
                 </Text>
-                {money && s.type !== "api" && typeof s.equivalentUsd === "number" ? (
-                  <InfoHint
-                    name={t("common.about", { label: t("usageViews.apiPrice") })}
-                    text={t("usageViews.apiPriceHint")}
-                    variant="small"
-                  >
-                    <Text variant="small" tone="muted" style={styles.tabular}>
-                      {money}
-                    </Text>
-                  </InfoHint>
-                ) : money ? (
+                {money ? (
                   <Text variant="small" tone="muted" style={styles.tabular}>
                     {money}
                   </Text>
@@ -333,10 +300,8 @@ function BySource({
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1 },
-  in: { paddingHorizontal: 16, paddingTop: 8, gap: 14 },
-  // The page's own gap, for the cards that fade in together.
-  stack: { gap: 14 },
+  in: { paddingHorizontal: SCREEN_X },
+  stack: { paddingTop: SPACE[4], gap: SPACE[4] },
   grow: { flex: 1, minWidth: 0 },
   bold: { fontWeight: "600" },
   tabular: { fontVariant: ["tabular-nums"] },

@@ -7,6 +7,7 @@ import type {
   Memory,
   PlanUsage,
 } from "@agenteschat/client";
+import type { Level } from "@agenteschat/client/lib/access-levels";
 import { mailLossText, widenQuestion } from "@agenteschat/client/lib/audience";
 import { planMeterText } from "@agenteschat/client/lib/plan-usage";
 import { planLine } from "@agenteschat/ui/plan-state";
@@ -16,115 +17,19 @@ import {
   dayWord,
   didLines,
   freeAppsOf,
-  freeSections,
   knownAboutMe,
-  lineAsked,
   memoryOrigin,
   modelRow,
   plainRole,
   profileAiRows,
   profileFormats,
   statusCardShown,
-  teamLines,
   usesOf,
-  type WorkItem,
 } from "../../src/features/agents/logic";
 import { agent, translator } from "./fixtures";
 
 const NOW = new Date(2026, 9, 17, 15, 0);
 const ago = (hours: number) => new Date(NOW.getTime() - hours * 3_600_000).toISOString();
-
-const work = (agentId: string, since: string): WorkItem => ({
-  key: `r:${agentId}`,
-  agentId,
-  kind: "run",
-  what: "pesquisando os preços",
-  channelId: "c1",
-  threadId: null,
-  where: { kind: "channel", name: "produto" },
-  missionId: null,
-  plan: null,
-  since,
-  waiting: false,
-  forAgentId: null,
-  messageId: null,
-});
-
-describe("Agentes: esperando você, trabalhando, livres", () => {
-  const agents = [
-    agent({ id: "theo", name: "Theo" }),
-    agent({ id: "nina", name: "Nina" }),
-    agent({ id: "iris", name: "Iris" }),
-  ];
-
-  test("an agent waiting on you goes first with the exact request, once, and leaves the other sections", () => {
-    const { waiting, working, free } = teamLines(
-      agents,
-      [work("theo", ago(0.5)), work("nina", ago(0.4))],
-      [],
-      [
-        { id: "a1", agentId: "theo", title: "Merge PR #128", createdAt: ago(0.1) },
-        { id: "a2", agentId: "theo", title: "Deploy", createdAt: ago(0.2) },
-        { id: "a3", agentId: "ghost", title: "x", createdAt: ago(0.2) },
-      ],
-    );
-    expect(waiting.map((l) => [l.agent.id, l.approval?.title, l.waitingCount, l.at])).toEqual([
-      ["theo", "Merge PR #128", 2, ago(0.1)],
-    ]);
-    expect(working.map((l) => l.agent.id)).toEqual(["nina"]);
-    expect(free.map((l) => l.agent.id)).toEqual(["iris"]);
-  });
-
-  test("at work where you don't read: under Trabalhando by its work for you, once, never over what waits on you", () => {
-    const atWork = new Map([
-      ["iris", ago(0.3)],
-      ["nina", ago(2)],
-      ["theo", ago(0.2)],
-    ]);
-    const { waiting, working, free } = teamLines(
-      agents,
-      [work("nina", ago(1))],
-      [],
-      [{ id: "a1", agentId: "theo", title: "Merge PR #128", createdAt: ago(0.1) }],
-      new Map(),
-      atWork,
-    );
-    expect(waiting.map((l) => l.agent.id)).toEqual(["theo"]);
-    // Nina's own item first, as Início lists it; Iris by its work for you alone, with since when.
-    expect(working.map((l) => [l.agent.id, l.work?.what ?? null, l.at])).toEqual([
-      ["nina", "pesquisando os preços", ago(1)],
-      ["iris", null, ago(0.3)],
-    ]);
-    expect(free).toEqual([]);
-  });
-
-  test("Livres by the workspace's groups: the ones in none first, then each group in its order; empty ones left out", () => {
-    const team = [...agents, agent({ id: "zoe", name: "Zoe" }), agent({ id: "ana", name: "Ana" })];
-    const { working, free } = teamLines(team, [work("nina", ago(1))], []);
-    const groups = [
-      { id: "g1", name: "Integrations", agentIds: ["zoe", "nina", "theo"] },
-      { id: "g2", name: "Produto", agentIds: ["nina"] },
-      { id: "g3", name: "Lumen | Gestão e Financeiro", agentIds: ["ana"] },
-    ];
-    const sections = freeSections(free, groups);
-    expect(sections.map((s) => [s.group?.name ?? null, s.lines.map((l) => l.agent.id)])).toEqual([
-      [null, ["iris"]],
-      ["Integrations", ["zoe", "theo"]],
-      ["Lumen | Gestão e Financeiro", ["ana"]],
-    ]);
-    // A working agent stays under "Trabalhando agora", out of its group's section.
-    expect(working.map((l) => l.agent.id)).toEqual(["nina"]);
-    // No groups: Livres alone, as before.
-    expect(freeSections(free, []).map((s) => [s.group, s.lines.length])).toEqual([[null, free.length]]);
-    // Pinned ("Fixar no topo", the web's pins): first in their own section, so a setor keeps every agent in it.
-    const pinned = freeSections(free, groups, ["theo", "nina", "ana"]);
-    expect(pinned.map((s) => [s.group?.name ?? null, s.lines.map((l) => l.agent.id), s.pinnedCount])).toEqual([
-      [null, ["iris"], 0],
-      ["Integrations", ["theo", "zoe"], 1],
-      ["Lumen | Gestão e Financeiro", ["ana"], 1],
-    ]);
-  });
-});
 
 describe("Perfil: a função numa frase", () => {
   test("skips the prompt's self-introduction and keeps what follows the comma", () => {
@@ -358,15 +263,20 @@ describe("Perfil: o que pode usar", () => {
         },
       ],
     } as unknown as AgentAccess;
-    const { lines, asks } = usesOf(access);
+    const lines = usesOf(access);
     expect(lines.map((l) => [l.label, l.level])).toEqual([
       [{ text: "GitHub" }, "write"],
       [{ text: "Sentry" }, "read"],
       [{ area: "drive" }, "write"],
     ]);
-    expect(asks).toBe(true);
-    expect(usesOf(access, "never").asks).toBe(false);
-    expect(usesOf(null)).toEqual({ lines: [], asks: false });
+    const asks = (...of: Parameters<typeof usesOf> extends [unknown, ...infer More] ? More : never) =>
+      usesOf(access, ...of).map((l) => l.asks);
+    expect(asks()).toEqual([1, 0, 0]);
+    expect(asks("never")).toEqual([0, 0, 0]);
+    // Not read yet, nothing is said to ask that a rule may approve. At "always" no rule is read.
+    expect(asks("risky", {}, null)).toEqual([0, 0, 0]);
+    expect(asks("always", {}, null)).toEqual([1, 0, 0]);
+    expect(usesOf(null)).toEqual([]);
     // Each line carries the levels its picker offers: an app with a read tool all three.
     expect(lines[0]?.levels).toEqual(["none", "read", "write"]);
   });
@@ -410,14 +320,17 @@ describe("Perfil: o que pode usar", () => {
     expect(freeAppsOf(undefined)).toEqual([]);
   });
 
-  test("a level picked in its row shows while it saves; No access keeps the row until the save is done", () => {
-    const [github] = usesOf(workspace).lines;
-    if (!github) throw new Error("GitHub is used");
-    expect(github.level).toBe("read");
-    expect(lineAsked(github, { "connector:c1": "write" }).level).toBe("write");
-    expect(lineAsked(github, { "connector:c1": "none" })).toBe(github);
-    expect(lineAsked(github, { "connector:c2": "write" })).toBe(github);
-    expect(lineAsked(github, undefined)).toBe(github);
+  test("a level on its way shows at once: an app just given is on the list, one taken off is off it", () => {
+    const shown = (asked: Record<string, Level>) => usesOf(workspace, null, asked).map((l) => [l.key, l.level]);
+    expect(shown({})).toEqual([["connector:c1", "read"]]);
+    expect(shown({ "connector:c1": "write", "connector:c2": "read" })).toEqual([
+      ["connector:c1", "write"],
+      ["connector:c2", "read"],
+    ]);
+    expect(shown({ "connector:c1": "none" })).toEqual([]);
+    const left = (asked: Record<string, Level>) => freeAppsOf(workspace, asked).map((a) => a.name);
+    expect(left({ "connector:c2": "read" })).toEqual(["PostHog", "Notion"]);
+    expect(left({ "connector:c1": "none" })).toEqual(["GitHub", "Linear", "PostHog", "Notion"]);
   });
 });
 
@@ -442,7 +355,7 @@ describe("Perfil: o mês, com os limites do plano (ADR 0063 §5)", () => {
       month: null,
       unpriced: false,
     });
-    expect(profile.usage.sub).toBe("semana 40% · 5h 12% usado");
+    expect(profile.usage.value).toBe("semana 40% · 5h 12% usado");
     const soon = new Date(NOW.getTime() + 90 * 60_000).toISOString();
     expect(planLine(usage([{ kind: "five_hour", usedPercent: 92, resetsAt: soon }]), pt, NOW.getTime())?.alert).toBe(
       "Quase no limite · renova às 16:30",
@@ -455,7 +368,7 @@ describe("Perfil: o mês, com os limites do plano (ADR 0063 §5)", () => {
     });
   });
 
-  test("the account and usage each get the whole text column, with the API budget below the plan", async () => {
+  test("the account has a line of its own under the model, and the API budget one below the plan's", async () => {
     const t = await translator("pt-BR");
     const account = "conta.equipe.de.pesquisa@example.com · Team";
     const brain = {
@@ -474,19 +387,23 @@ describe("Perfil: o mês, com os limites do plano (ADR 0063 §5)", () => {
       },
     });
     const wrapped = "conta.equipe.de.pesquisa@example.com · Team".replace(/[.@]/g, "$&\u200b");
-    expect(rows.thinks).toEqual({ label: "Pensa com", labelLines: 0, sub: wrapped, subLines: 0 });
-    expect(rows.usage).toMatchObject({ label: "Uso", subLines: 0 });
-    expect(rows.usage.sub?.replaceAll("\u00a0", " ")).toBe("semana 67% usado\nUS$ 0,58 de US$ 50,00");
-    expect(rows.usage).not.toHaveProperty("value");
+    expect([rows.thinks.value, rows.thinks.sub]).toEqual(["Sonnet", wrapped]);
+    expect(rows.usage.value?.replaceAll("\u00a0", " ")).toBe("semana 67% usado\nUS$ 0,58 de US$ 50,00");
     const planOnly = profileAiRows(t, formats, NOW.getTime(), { ...input, month: { budgetUsedPercent: 0 } });
-    expect(planOnly.usage.sub).toBe("semana 67% usado");
+    expect(planOnly.usage.value).toBe("semana 67% usado");
     const waiting = profileAiRows(t, formats, NOW.getTime(), {
       ...input,
       brain: { kind: "claude_code", model: "Sonnet", account },
       month: null,
     });
     expect(waiting.thinks.sub).toBe(wrapped);
-    expect(waiting.usage).not.toHaveProperty("sub");
+    expect(waiting.usage.value).toBeUndefined();
+    const auto = profileAiRows(t, formats, NOW.getTime(), {
+      ...input,
+      brain: { kind: "claude_code", model: "auto", account },
+      month: null,
+    });
+    expect(auto.thinks.value).toBe("Automático");
   });
 
   test("a refused plan keeps its alert, the API shows only the budget this viewer can read", async () => {
@@ -498,8 +415,8 @@ describe("Perfil: o mês, com os limites do plano (ADR 0063 §5)", () => {
       name: "Lia",
       unpriced: false,
     });
-    expect(rows.thinks.sub).toBe("ChatGPT");
-    expect(rows.usage.sub).toBe("No limite");
+    expect(rows.thinks.value).toBe("ChatGPT");
+    expect(rows.usage.value).toBe("No limite");
     const api = profileAiRows(t, formats, NOW.getTime(), {
       brain: { kind: "model", model: null },
       fallback: "Claude Sonnet",
@@ -507,24 +424,25 @@ describe("Perfil: o mês, com os limites do plano (ADR 0063 §5)", () => {
       name: "Lia",
       unpriced: true,
     });
-    expect(api.thinks.sub).toBe("Claude Sonnet");
-    expect(api.usage.sub).toBe(`<1% do orçamento do mês\n${t("endpoint.budgetUnpriced")}`);
+    expect(api.thinks.value).toBe("Claude Sonnet");
+    expect(api.usage.value).toBe(`<1% do orçamento do mês\n${t("endpoint.budgetUnpriced")}`);
   });
 });
 
 describe("Perfil: agora, cada coisa uma vez", () => {
   const line = (by: AgentStatusLine["by"], kind: AgentStatusLine["kind"] = null) => ({ by, kind });
-  const idle = { working: false, asking: false };
+  const idle = { working: false, asking: false, told: false };
 
-  test("its own words and out of office always; the server's work line only with no job row; a wait unless it is the request shown", () => {
+  test("its own words unless its work says them; out of office always; the server's work line only with no job row; a wait unless it is the request shown", () => {
     expect(statusCardShown(null, idle)).toBe(false);
-    expect(statusCardShown(line("self"), { working: true, asking: true })).toBe(true);
-    expect(statusCardShown(line("auto", "out_of_plan"), { working: true, asking: false })).toBe(true);
-    expect(statusCardShown(line("auto", "coding"), { working: true, asking: false })).toBe(false);
+    expect(statusCardShown(line("self"), { working: true, asking: true, told: false })).toBe(true);
+    expect(statusCardShown(line("self"), { working: true, asking: true, told: true })).toBe(false);
+    expect(statusCardShown(line("auto", "out_of_plan"), { working: true, asking: false, told: true })).toBe(true);
+    expect(statusCardShown(line("auto", "coding"), { ...idle, working: true })).toBe(false);
     expect(statusCardShown(line("auto", "coding"), idle)).toBe(true);
-    expect(statusCardShown(line("wait", "waiting_approval"), { working: false, asking: true })).toBe(false);
+    expect(statusCardShown(line("wait", "waiting_approval"), { ...idle, asking: true })).toBe(false);
     expect(statusCardShown(line("wait", "waiting_approval"), idle)).toBe(true);
-    expect(statusCardShown(line("wait", "waiting_plan"), { working: false, asking: true })).toBe(true);
+    expect(statusCardShown(line("wait", "waiting_plan"), { ...idle, asking: true })).toBe(true);
   });
 });
 

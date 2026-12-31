@@ -1,8 +1,6 @@
 import {
   useAiStatusSince,
   useConfirmWidget,
-  useDashboards,
-  useHomeDashboard,
   useRemoveWidget,
   useTestWidget,
   useWidgetDraft,
@@ -18,13 +16,7 @@ import {
 } from "@agenteschat/client";
 import { canTalk } from "@agenteschat/client/lib/audience";
 import { taskClock } from "@agenteschat/client/lib/task-manager";
-import {
-  sizeToLayout,
-  WIDGET_FORMATS,
-  WIDGET_LIMITS,
-  WIDGET_SCHEDULES,
-  type WidgetSize,
-} from "@agenteschat/ui/widgets/spec";
+import { sizeToLayout, WIDGET_FORMATS, WIDGET_LIMITS, type WidgetSize } from "@agenteschat/ui/widgets/spec";
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
@@ -32,57 +24,58 @@ import Animated, { FadeIn } from "react-native-reanimated";
 import {
   Button,
   fieldText,
-  GroupedField,
   GroupedFooter,
   GroupedList,
   GroupedRow,
+  GroupedTextField,
   Icon,
   LIST_TIME,
   LineIcon,
   Locked,
-  PressScale,
+  PageChip,
   systemText,
   Text,
   useTheme,
   useToast,
 } from "@/ui";
 import { router } from "@/ui/navigation";
+import { SPACE } from "@/ui/rhythm";
 import { boardHref } from "../links/logic";
 import { useFailed } from "../routines/hooks";
-import { SettingsPage, useUnsavedGuard } from "../settings/parts";
+import { Gap, SettingsPage, useUnsavedGuard } from "../settings/parts";
 import { AgentFace } from "../shared/Face";
+import { LoadFailed } from "../shared/FirstUse";
 import { useDirectory, useNow, useOrgId } from "../shared/hooks";
+import { pickOne } from "../shared/PickerSheet";
 import { goBack, successHaptic } from "../shared/parts";
-import { closeAgentPick, openAgentPick } from "./agent-pick";
-import { useAgentLook, useWidgetAiWay, useWidgetWords } from "./hooks";
+import { agentOptions } from "../shared/pick-options";
+import { useAgentLook, useDestination, useWidgetAiWay, useWidgetWords } from "./hooks";
 import {
   asksInCard,
   confirmTitle,
-  destinationsOf,
   HOME,
   isTall,
   newWidgetBarLabel as newWidgetAction,
   previewKind,
-  realBoardId,
   sizeFor,
   testKeyOf,
   testPhase,
 } from "./logic";
-import { type PickItem, usePickMenu } from "./menu";
-import { closeOptionPick, openOptionPick } from "./option-pick";
-import { KindGlyph, SizeRow } from "./parts";
+import { KindGlyph, ScheduleRow, SizeRow } from "./parts";
 import { BuildingSweep, WidgetBody, WidgetCard } from "./WidgetView";
 
 /** The longest ask and alert condition the server takes (ADR 0135). */
 const PROMPT_MAX = 2000;
 const CONDITION_MAX = 200;
+/** Who looks after it, beside their name at the row's end. */
+const FACE = 22;
 
 /**
  * "New widget", pushed (never a sheet; ADR 0135). The card is the preview and holds only what it shows: its title and
  * the ask, typed inside it with the agent's suggestions under it while it is empty. Everything else is a row of the
- * list under the card, each a finger's target: who looks after it (a pushed screen), the format and how often it
- * updates (pick menus), the size (its cells, "4 × 3", in the app's picker), the alert (a switch, and its condition when
- * on) and where it goes (when there is a choice). The action sits at the screen's foot, over the keyboard: "Test with
+ * list under the card, each a finger's target: who looks after it, the format, the size (its cells, "4 × 3"), how often
+ * it updates and where it goes (when there is a choice), each picked where it is pressed, and the alert (a switch, and
+ * its condition when on). The action sits at the screen's foot, over the keyboard: "Test with
  * real data" has the agent build a draft with real data in the card; then the ask folds into one line that opens it
  * again, and "Add to Home" (or "Add to <board>") confirms the draft. While it builds the card says the step its agent
  * is in and for how long, and Stop ends the build with the ask as it was typed. Changing the ask, the agent or the
@@ -98,8 +91,6 @@ export function NewWidgetScreen({ dashboardId }: { dashboardId: string }) {
   const failed = useFailed();
   const dir = useDirectory();
   const widgetWords = useWidgetWords();
-  const pick = usePickMenu();
-  const list = useDashboards(orgId);
   const test = useTestWidget(orgId);
   const confirm = useConfirmWidget(orgId);
   const remove = useRemoveWidget(orgId);
@@ -113,7 +104,7 @@ export function NewWidgetScreen({ dashboardId }: { dashboardId: string }) {
   const [schedule, setSchedule] = useState<WidgetSchedule>("hour");
   const [alert, setAlert] = useState(false);
   const [condition, setCondition] = useState("");
-  const [dest, setDest] = useState(dashboardId);
+  const to = useDestination(dashboardId);
   // The test: the draft it made (as it came back, until its live view loads), and what it was asked with.
   const [tested, setTested] = useState<{ widget: Widget; key: string } | null>(null);
   // The person's title; null keeps the agent's (it names the draft when the test is done).
@@ -142,8 +133,6 @@ export function NewWidgetScreen({ dashboardId }: { dashboardId: string }) {
     live.current.gone = false;
     return () => {
       live.current.gone = true;
-      closeAgentPick();
-      closeOptionPick();
       const id = live.current.draftId;
       if (id && !live.current.confirmed) {
         live.current.draftId = null;
@@ -154,12 +143,7 @@ export function NewWidgetScreen({ dashboardId }: { dashboardId: string }) {
 
   const look = useAgentLook(agentId);
   const suggestions = useWidgetSuggestions(orgId, agentId);
-  const destinations = destinationsOf(list.data);
-  // A board asked for is only known once the list is: never fall back to My Home before it is.
-  const destination = destinations.find((d) => d.id === dest) ?? (list.data ? destinations[0] : undefined);
-  const home = useHomeDashboard(orgId, destination?.id === HOME);
-  const target = destination ? realBoardId(destination.id, home.data?.id) : null;
-  const where = destination?.home ? t("dashboards.home") : (destination?.title ?? "");
+  const { at: target, name: where } = to;
 
   const draftQ = useWidgetDraft(orgId, tested?.widget.id ?? null);
   // A draft that is gone (swept, or removed elsewhere) is no test any more.
@@ -182,16 +166,16 @@ export function NewWidgetScreen({ dashboardId }: { dashboardId: string }) {
   const busy = sending || confirm.isPending;
   const ready = asked && !busy && phase !== "testing";
 
-  const pickAgent = (id: string) => {
-    if (id === agentId) return;
+  const pickAgent = async () => {
+    const id = await pickOne({
+      title: t("dashboards.newWidget.who"),
+      value: agentId,
+      options: agentOptions(agents),
+    });
+    if (!id || id === agentId) return;
     setAgentId(id);
     setPicked(null);
   };
-  // The agent's screen sends its choice back through this (the latest closure).
-  const applyAgent = useRef(pickAgent);
-  useLayoutEffect(() => {
-    applyAgent.current = pickAgent;
-  });
   const suggest = (s: WidgetSuggestion) => {
     setText(s.prompt || s.title);
     setPicked(s);
@@ -285,8 +269,8 @@ export function NewWidgetScreen({ dashboardId }: { dashboardId: string }) {
           toast({ title: t("dashboards.newWidget.created", { where }), agentId: draft.agentId });
           leave();
           // From the board it goes on: back to it; else to that board.
-          if (destination && destination.id === dashboardId) goBack();
-          else router.replace(boardHref(destination?.id));
+          if (to.id === dashboardId) goBack();
+          else router.replace(boardHref(to.id ?? undefined));
         },
         onError: (error) => {
           live.current.confirmed = false;
@@ -296,57 +280,26 @@ export function NewWidgetScreen({ dashboardId }: { dashboardId: string }) {
     );
   };
 
-  /** Where it goes: the boards, pushed (the choice comes back through `option-pick`). */
-  const openDestinations = () => {
-    openOptionPick({
-      title: t("dashboards.newWidget.destination"),
-      value: destination?.id ?? null,
-      options: destinations.map((d) => ({
-        key: d.id,
-        icon: d.home ? "home" : "chart",
-        label: d.home ? t("dashboards.home") : (d.title ?? ""),
+  const pickFormat = async () => {
+    const key = await pickOne({
+      title: t("dashboards.newWidget.format"),
+      value: format,
+      // Each is told by its drawing at a glance.
+      search: false,
+      options: WIDGET_FORMATS.map((f) => ({
+        key: f,
+        label: t(`widgets.kinds.${f}`),
+        sub:
+          f === "auto"
+            ? t("mobile.dashboards.formatAuto", { name: look.name })
+            : t(`dashboards.newWidget.formatHints.${f}`),
+        subLines: 0,
+        leading: { kind: "node", node: <KindGlyph kind={f} size={20} color={c.muted} /> },
       })),
-      apply: setDest,
     });
-    router.push("/option-pick");
+    const next = WIDGET_FORMATS.find((f) => f === key);
+    if (next) setFormat(next);
   };
-  /** "Who looks after it": its own screen, pushed (the choice comes back through `agent-pick`). */
-  const openAgents = () => {
-    if (agents.length === 0) return;
-    openAgentPick({ agentId, apply: (id) => applyAgent.current(id) });
-    router.push("/agent-pick");
-  };
-  const openFormats = () =>
-    pick(
-      t("dashboards.newWidget.format"),
-      WIDGET_FORMATS.map(
-        (f): PickItem<WidgetFormat> => ({
-          key: f,
-          label: t(`widgets.kinds.${f}`),
-          hint:
-            f === "auto"
-              ? t("mobile.dashboards.formatAuto", { name: look.name })
-              : t(`dashboards.newWidget.formatHints.${f}`),
-          leading: <KindGlyph kind={f} size={20} color={c.muted} />,
-        }),
-      ),
-      format,
-      setFormat,
-    );
-  // How often: the schedules' words only (what it spends is not this menu's business).
-  const openSchedules = () =>
-    pick(
-      t("dashboards.newWidget.updates"),
-      WIDGET_SCHEDULES.map(
-        (s): PickItem<WidgetSchedule> => ({
-          key: s,
-          label: t(`widgets.schedules.${s}`),
-          leading: <Icon name="clock" size={18} color={c.muted} />,
-        }),
-      ),
-      schedule,
-      setSchedule,
-    );
 
   const suggestionList = suggestions.data?.suggestions ?? [];
 
@@ -422,19 +375,12 @@ export function NewWidgetScreen({ dashboardId }: { dashboardId: string }) {
         {!text.trim() && phase === "untested" && suggestionList.length > 0 ? (
           <View style={styles.suggestions}>
             {suggestionList.map((s) => (
-              <PressScale
+              <PageChip
                 key={s.title}
+                label={s.title}
+                leading={<KindGlyph kind={s.kind} size={16} color={c.muted} />}
                 onPress={() => suggest(s)}
-                accessibilityRole="button"
-                fill={false}
-                style={styles.suggestionWrap}
-                contentStyle={[styles.suggestion, { backgroundColor: c.chip }]}
-              >
-                <KindGlyph kind={s.kind} size={13} color={c.muted} />
-                <Text variant="footnote" numberOfLines={1} style={[styles.semibold, { color: c.ink2 }]}>
-                  {s.title}
-                </Text>
-              </PressScale>
+              />
             ))}
           </View>
         ) : null}
@@ -469,14 +415,7 @@ export function NewWidgetScreen({ dashboardId }: { dashboardId: string }) {
         <Text variant="footnote" tone="muted">
           {t("widgets.needsAi.body", { name: look.name })}
         </Text>
-        {aiWay && "locked" in aiWay ? (
-          <Text variant="footnote" tone="muted">
-            {aiWay.locked}
-          </Text>
-        ) : null}
-        {aiWay && "connect" in aiWay ? (
-          <Button size="sm" variant="secondary" label={t("connectAi.title.any")} onPress={aiWay.connect} />
-        ) : null}
+        {aiWay ? <Button size="sm" variant="secondary" {...aiWay} /> : null}
       </View>
     );
   } else if (phase === "failed" && draft) {
@@ -504,7 +443,7 @@ export function NewWidgetScreen({ dashboardId }: { dashboardId: string }) {
   // ── At the foot, over the keyboard: test with real data, test again, or add the tested draft where it goes.
   const adding = action === "create";
   const actionLabel = adding
-    ? destination?.home
+    ? to.id === HOME
       ? t("mobile.dashboards.newWidget.addHome")
       : t("mobile.dashboards.newWidget.addTo", { where })
     : phase === "testing"
@@ -525,6 +464,7 @@ export function NewWidgetScreen({ dashboardId }: { dashboardId: string }) {
 
   return (
     <SettingsPage title={t("dashboards.newWidget.title")} bottom={bottom}>
+      <Gap />
       <WidgetCard
         big={isTall(layout.h)}
         widget={{
@@ -554,17 +494,17 @@ export function NewWidgetScreen({ dashboardId }: { dashboardId: string }) {
       {agents.length === 0 && !dir.loading ? <GroupedFooter>{t("dashboards.newWidget.noAgents")}</GroupedFooter> : null}
 
       {/* What the card doesn't show, one row each: who looks after it and its format stay while it builds. */}
-      <View style={styles.gap} />
+      <Gap />
       <Locked when={busy}>
         <GroupedList>
           <GroupedRow
             key="who"
-            {...(agentId ? { leading: <AgentFace agentId={agentId} size={30} live={false} /> } : {})}
             label={t("dashboards.newWidget.who")}
             value={look.name || t("dashboards.newWidget.theAgent")}
-            chevron
+            {...(agentId ? { valueLeading: <AgentFace agentId={agentId} size={FACE} live={false} /> } : {})}
+            menu
             disabled={agents.length === 0 || phase === "testing"}
-            onPress={openAgents}
+            onPress={() => void pickAgent()}
           />
           <GroupedRow
             key="format"
@@ -572,49 +512,36 @@ export function NewWidgetScreen({ dashboardId }: { dashboardId: string }) {
             value={t(`widgets.kinds.${format}`)}
             menu
             disabled={phase === "testing"}
-            onPress={openFormats}
+            onPress={() => void pickFormat()}
           />
           <SizeRow key="size" value={sized} onChange={setSize} />
-          <GroupedRow
-            key="updates"
-            label={t("dashboards.newWidget.updates")}
-            value={t(`widgets.schedules.${schedule}`)}
-            menu
-            onPress={openSchedules}
-          />
-          <GroupedRow
-            key="alert"
-            label={t("widgets.alert.label")}
-            labelLines={2}
-            toggle={alert}
-            onPress={() => setAlert((v) => !v)}
-          />
+          <ScheduleRow key="updates" value={schedule} onChange={setSchedule} />
+          <GroupedRow key="alert" label={t("widgets.alert.label")} toggle={alert} onPress={() => setAlert((v) => !v)} />
           {alert ? (
-            <GroupedField key="condition" label={t("widgets.alert.condition")}>
-              <TextInput
-                value={condition}
-                onChangeText={setCondition}
-                placeholder={t("widgets.alert.placeholder")}
-                placeholderTextColor={c.faint}
-                accessibilityLabel={t("widgets.alert.condition")}
-                accessibilityHint={t("widgets.alert.hint")}
-                maxLength={CONDITION_MAX}
-                returnKeyType="done"
-                style={[styles.conditionInput, { color: c.ink }]}
-              />
-            </GroupedField>
+            <GroupedTextField
+              key="condition"
+              label={t("widgets.alert.condition")}
+              stacked
+              value={condition}
+              onChangeText={setCondition}
+              placeholder={t("widgets.alert.placeholder")}
+              accessibilityHint={t("widgets.alert.hint")}
+              maxLength={CONDITION_MAX}
+              returnKeyType="done"
+            />
           ) : null}
-          {/* Only when there is a choice: with My Home alone, nothing to pick. */}
-          {destinations.length > 1 ? (
+          {to.pick ? (
             <GroupedRow
               key="destination"
               label={t("dashboards.newWidget.destination")}
               value={where}
-              chevron
-              onPress={openDestinations}
+              menu
+              onPress={to.pick}
             />
           ) : null}
         </GroupedList>
+        {/* Without the boards there is nowhere to add it. */}
+        {to.error ? <LoadFailed error={to.error} onRetry={() => void to.refetch()} /> : null}
       </Locked>
     </SettingsPage>
   );
@@ -651,29 +578,17 @@ const styles = StyleSheet.create({
   head: { flexDirection: "row", alignItems: "center", gap: 8, minWidth: 0 },
   titleInput: { flex: 1, minWidth: 0, paddingVertical: 4, ...fieldText("footnote", "600") },
   okBadge: { width: 22, height: 22, borderRadius: 6, alignItems: "center", justifyContent: "center" },
-  ask: { minHeight: 56, paddingTop: 4, paddingBottom: 2, ...systemText("body", "500") },
-  suggestions: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
-  suggestionWrap: { maxWidth: "100%" },
-  suggestion: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    minHeight: 30,
-    maxWidth: "100%",
-    paddingHorizontal: 10,
-    borderRadius: 15,
-  },
+  ask: { minHeight: 56, paddingHorizontal: 0, paddingTop: 4, paddingBottom: 2, ...systemText("body", "500") },
+  suggestions: { flexDirection: "row", flexWrap: "wrap", gap: SPACE[2] },
   asked: { flexDirection: "row", alignItems: "center", gap: 6, minWidth: 0, paddingVertical: 4 },
   staleData: { opacity: 0.38 },
   failed: { gap: 10, alignItems: "flex-start" },
   failedLine: { flexDirection: "row", alignItems: "flex-start", gap: 8, alignSelf: "stretch" },
-  conditionInput: { flex: 1, minWidth: 0, paddingVertical: 12, ...fieldText("callout") },
   buildFoot: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
   caption: { textAlign: "center", paddingTop: 8 },
   semibold: { fontWeight: "600", flexShrink: 1 },
   shrink: { flexShrink: 1, minWidth: 0 },
   grow: { flex: 1, minWidth: 0 },
-  gap: { height: 20 },
   pressed: { opacity: 0.6 },
   gap8: { gap: 8 },
   gap10: { gap: 10 },

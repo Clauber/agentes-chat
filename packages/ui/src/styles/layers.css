@@ -28,8 +28,15 @@
   --z-cursor: 49;
   /*
    * The room at the window's top that isn't the page's to cover: the Mac app's close, minimize and zoom buttons are
-   * drawn over it, and the Windows app's minimize, maximize and close (apps/web desktop.css sets it there). Whatever
-   * reaches the window's top (a dialog, a sheet, a full window overlay) starts under it. 0 everywhere else.
+   * drawn over it, and the Windows app's minimize, maximize and close (apps/web desktop.css sets it there), and in a
+   * browser the line that says the connection is down (apps/web layout.css `.reconnect-pill`). Whatever reaches the
+   * window's top (a dialog, a sheet, a full window overlay) starts under it. 0 everywhere else.
    */
   --window-top: 0px;
+}
+/* A length, so a script reads it in px whatever it is worked out from. */
+@property --window-top {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
 }

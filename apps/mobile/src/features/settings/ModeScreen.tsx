@@ -7,7 +7,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, TextInput } from "react-native";
 import { useOrg } from "@/providers/org";
-import { Button, fieldText, GROUPED_ROW, GroupedHeader, GroupedList, GroupedRow, Text, useToast } from "@/ui";
+import { Button, fieldText, GROUPED_ROW, GroupedHeader, GroupedList, GroupedRow, useToast } from "@/ui";
 import { useColors } from "../shared/hooks";
 import { errorHaptic, goBack, successHaptic } from "../shared/parts";
 import { usePersonalView } from "./hooks";
@@ -66,6 +66,7 @@ export function ModeScreen() {
   return (
     <SettingsPage
       title={t(`personalMode.${words}.title`)}
+      subtitle={t(`personalMode.${words}.lead`)}
       locked={update.isPending}
       readOnly={!editable}
       // The switch is the page's one action: docked under it, in reach however long the list above it.
@@ -84,11 +85,7 @@ export function ModeScreen() {
           }
         : {})}
     >
-      <Gap />
-      <Text variant="body" tone="ink2" style={styles.intro}>
-        {t(`personalMode.${words}.lead`)}
-      </Text>
-      {/* What changes is for who can switch: a member reads the lead, the lock in the bar says why. */}
+      {/* What changes is for who can switch: a member reads what the page is for, the lock in the bar says why. */}
       {editable ? (
         <>
           <Gap />
@@ -119,7 +116,7 @@ export function ModeScreen() {
               returnKeyType="done"
               selectTextOnFocus
               accessibilityLabel={t("personalMode.toTeam.name")}
-              style={[styles.field, fieldText("body"), { color: c.ink }]}
+              style={[fieldText("body"), styles.field, { color: c.ink }]}
             />
           </GroupedList>
         </>
@@ -129,7 +126,6 @@ export function ModeScreen() {
 }
 
 const styles = StyleSheet.create({
-  intro: { paddingHorizontal: 16 },
   field: {
     minHeight: GROUPED_ROW.minHeight,
     paddingHorizontal: GROUPED_ROW.padX,

@@ -174,7 +174,7 @@ test("Screen Recording: the app asks before macOS, and its one button raises mac
     expect([...el.querySelectorAll(".dk-sh__how li")].map((li) => li.textContent)).toEqual([
       "Open System Settings\u00a0›\u00a0Privacy & Security\u00a0›\u00a0Screen & System Audio Recording.",
       "Turn on agentes.chat. Not in the list? Click +, then choose agentes.chat in Applications.",
-      "When macOS asks, choose Quit & Reopen: agentes.chat opens again here, and the agent goes on by itself.",
+      "When macOS asks, choose Quit & Reopen: agentes.chat opens again here, and the agent continues on their own.",
     ]);
     expect(host.mac.screenAsks).toBe(0);
     await act(async () => button(el, "Allow")?.click());
@@ -183,11 +183,48 @@ test("Screen Recording: the app asks before macOS, and its one button raises mac
     expect(host.mac.setup).toMatchObject({ step: "permission", permission: "screen", agent: "Dev" });
   }));
 
+test("Accessibility: the app asks as for Screen Recording, and only macOS saying it is on ends the wait", () =>
+  sheet(async (el, host) => {
+    const runner = firstRunner(host);
+    host.mac.accessibility = false;
+    await act(async () => runner?.setPermissions([need("accessibility", "agent-desktop snapshot")]));
+    await act(async () => host.showLayer({ screen: "permissionAsk" }));
+    await until(() => el.querySelector("h1")?.textContent === "agentes.chat needs Accessibility");
+    const steps = [...el.querySelectorAll(".dk-sh__how li")].map((li) => li.textContent);
+    expect(steps.at(-1)).toBe("Come back here. The agent continues on their own.");
+    const addAgain = () => el.querySelector('.dk-sh [role="status"]')?.textContent?.includes("click −, then click +");
+    const back = () => act(async () => window.dispatchEvent(new Event("focus")));
+    // macOS's prompt first, which also drops an earlier version's entry.
+    await act(async () => button(el, "Allow")?.click());
+    await until(() => host.mac.accessibilityAsks === 1);
+    expect(host.mac.panes).toEqual([]);
+    // Back with macOS still refusing, the front taken twice for one ask: the agent isn't told it may go on, and
+    // nothing here lets the person say so.
+    await back();
+    await back();
+    expect(button(el, "I allowed it")).toBeUndefined();
+    expect(addAgain()).toBeFalsy();
+    expect(runner?.permissions.length).toBe(1);
+    // Asked again, its pane; refused once more, the sheet says how to take the app off the list and add it again.
+    await until(() => button(el, "Allow")?.disabled === false);
+    await act(async () => button(el, "Allow")?.click());
+    await until(() => host.mac.panes.length === 1);
+    expect(host.mac.panes).toEqual(["accessibility"]);
+    await back();
+    await until(addAgain);
+    expect(runner?.permissions.length).toBe(1);
+    // It applies at once: nothing is kept for a reopening.
+    expect(host.mac.setup).toBeNull();
+    // Turned on with the sheet still in front: read live, the wait ends by itself.
+    host.mac.accessibility = true;
+    await until(() => runner?.permissions.length === 0);
+  }));
+
 test("reopened by macOS with it on: the sheet says so and that the agent goes on, and closing forgets it", () =>
   sheet(
     async (el, host) => {
       await until(() => el.querySelector("h1")?.textContent === "Screen Recording is on");
-      expect(el.textContent).toContain("Dev goes on with what it was doing.");
+      expect(el.textContent).toContain("Dev goes on with what they were doing.");
       await act(async () => button(el, "Done")?.click());
       expect(host.mac.setup).toBeNull();
       expect(host.mac.screenAsks).toBe(0);

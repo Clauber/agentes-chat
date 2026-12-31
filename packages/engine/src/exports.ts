@@ -4,12 +4,20 @@ import { EXPORT_BUNDLE_FILE } from "@agenteschat/tokens/files";
 import type { ArtifactDeps } from "./artifacts";
 import { managesAgent } from "./audience";
 import { openDrive } from "./drive-zip";
-import { type BundleRoutine, type BundleRule, IMPORT_LIMITS, type MigrationBundle, NOTE_KINDS } from "./imports";
+import {
+  type BundleAgent,
+  type BundleRoutine,
+  type BundleRule,
+  IMPORT_LIMITS,
+  type MigrationBundle,
+  NOTE_KINDS,
+} from "./imports";
 import { requireActiveMembership, requirePermission } from "./organizations";
 import { personLocale } from "./requester";
 import { RIGHT_HAND } from "./right-hand";
 import { WEBHOOK_EVENT } from "./routine-hooks";
 import type { RoutineTarget } from "./routines";
+import { accountInUse } from "./standing";
 import { wikiPageVisibleSql } from "./wiki-links";
 import { type ZipStreamEntry, zipPaths } from "./zip";
 
@@ -25,6 +33,9 @@ const {
   routines,
   contextItems,
   wikiPages,
+  organizationMembers,
+  orgRoles,
+  users,
 } = schema;
 
 /** A stored skill as a `SKILL.md`: name, description and the rest of its frontmatter, then the body. */
@@ -101,7 +112,7 @@ function bundleRoutine(r: RoutineRow, publicChannels: Set<string>, dms: Set<stri
 /**
  * This workspace as a migration bundle (ADR 0055; `GET …/export`, admins),
  * importable into another one (self-host ↔ Cloud) through `applyImport`.
- * Keys are our ids. Agents with their look, their department's name and the skills they have on,
+ * Keys are our ids. Agents with their look, their department's name, who uses them and the skills they have on,
  * only the ones the person manages (`managesAgent`: owners and administrators
  * every one, ADR 0085 addendum of 2026-11-17), so a private agent's
  * instructions never leave with who merely holds "Editar qualquer agente";
@@ -116,7 +127,7 @@ function bundleRoutine(r: RoutineRow, publicChannels: Set<string>, dms: Set<stri
 export async function exportBundle(db: Database, actorId: string, orgId: string): Promise<MigrationBundle> {
   const membership = await requirePermission(db, actorId, orgId, "manage_agents");
   const [org] = await db.select({ name: organizations.name }).from(organizations).where(eq(organizations.id, orgId));
-  const [allAgents, skillRows, channelRows, departments] = await Promise.all([
+  const [allAgents, skillRows, channelRows, departments, people, roles] = await Promise.all([
     db
       .select()
       .from(agents)
@@ -142,6 +153,12 @@ export async function exportBundle(db: Database, actorId: string, orgId: string)
       )
       .orderBy(asc(channels.createdAt)),
     db.select({ id: agentGroups.id, name: agentGroups.name }).from(agentGroups).where(eq(agentGroups.orgId, orgId)),
+    db
+      .select({ id: users.id, name: users.name, email: users.email, inUse: accountInUse })
+      .from(organizationMembers)
+      .innerJoin(users, eq(users.id, organizationMembers.userId))
+      .where(eq(organizationMembers.orgId, orgId)),
+    db.select({ id: orgRoles.id, name: orgRoles.name }).from(orgRoles).where(eq(orgRoles.orgId, orgId)),
   ]);
   const departmentOf = new Map(departments.map((d) => [d.id, d.name]));
   const agentRows = allAgents.filter((a) => managesAgent(a, actorId, membership));
@@ -237,6 +254,28 @@ export async function exportBundle(db: Database, actorId: string, orgId: string)
       : [];
   const dmIds = new Set(dms.map((c) => c.id));
   const leftOut: MigrationBundle["leftOut"] = [];
+  const personOf = new Map(people.map((p) => [p.id, p]));
+  const roleName = new Map(roles.map((r) => [r.id, r.name]));
+  // Where nobody else is, "everyone" is only who exports: nobody chose to open these agents to the team they go to.
+  const alone = !people.some((p) => p.inUse && p.id !== actorId);
+  /**
+   * Who uses the agent, as a list of people: its owner and the ones picked. A role has no equal elsewhere, and whoever
+   * imports an agent owns it, so both are said in `leftOut`. A blocked account is listed too: the import names who it
+   * doesn't find in use there.
+   */
+  const accessOf = (a: (typeof agentRows)[number]): BundleAgent["access"] => {
+    const owner = a.ownerUserId ? personOf.get(a.ownerUserId) : undefined;
+    if (owner && owner.id !== actorId)
+      leftOut.push({ kind: "owner", label: `${owner.name} (${a.name})`, reason: "agent_owner", agent: a.id });
+    const roleIds = [a.ownerRoleId, ...(a.audienceMode === "people" ? a.audienceRoleIds : [])];
+    for (const name of new Set(roleIds.flatMap((id) => (id && roleName.get(id)) || [])))
+      leftOut.push({ kind: "role", label: `${name} (${a.name})`, reason: "agent_role", agent: a.id });
+    // The right hand is made for everyone in any workspace, so that is no choice to narrow.
+    if (a.audienceMode === "everyone") return alone && a.builtin !== RIGHT_HAND ? "private" : "everyone";
+    const ids = [a.ownerUserId, ...(a.audienceMode === "people" ? a.audienceUserIds : [])];
+    const who = [...new Set(ids)].flatMap((id) => (id && personOf.get(id)) || []);
+    return who.some((p) => p.id !== actorId) ? who.map((p) => p.email) : "private";
+  };
   const bundleRoutines: BundleRoutine[] = [];
   for (const r of routineRows) {
     const entry = bundleRoutine(r, channelIds, dmIds);
@@ -269,6 +308,7 @@ export async function exportBundle(db: Database, actorId: string, orgId: string)
       appearance: a.appearance ?? {},
       skills: skillsOn.filter((s) => s.agentId === a.id).map((s) => s.skillId),
       ...(a.groupId ? { department: departmentOf.get(a.groupId) } : {}),
+      access: accessOf(a),
     })),
     skills: skillRows.map((s) => ({ key: s.id, markdown: skillMarkdown(s) })),
     channels: channelRows.map((c) => ({

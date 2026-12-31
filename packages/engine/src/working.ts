@@ -1,4 +1,4 @@
-import { type Database, rowsOf, schema, sql } from "@agenteschat/db";
+import { type Database, planOnce, rowsOf, schema, sql } from "@agenteschat/db";
 import { anchorsSql } from "./agent-work";
 import { replyExcerpt } from "./messages";
 import { requirePermission } from "./organizations";
@@ -70,7 +70,8 @@ export async function listWorkingRuns(db: Database, userId: string, orgId: strin
     for_agent: string | null;
     anchor_message_id: string | null;
   }>(
-    await db.execute(sql`with ${anchorsSql(orgId)}
+    await db.execute(
+      planOnce(sql`with ${anchorsSql(orgId)}
       select r.id, r.agent_id, a.channel_id, r.status, a.thread_root_id, a.trigger_message_id, a.reply_in_thread,
         r.started_at, r.created_at, c.kind, c.name, t.title,
         array_to_json(r.pending_message_ids || r.after_message_ids) as pending, r.background,
@@ -88,6 +89,7 @@ export async function listWorkingRuns(db: Database, userId: string, orgId: strin
       where r.waiting_machine_id is null and not ${pausedRowSql}
       order by r.created_at desc, r.id desc
       limit ${MAX_WORKING_RUNS}`),
+    ),
   );
   const iso = (v: string | Date | null) => (v === null ? null : new Date(v).toISOString());
   return rows.map((r) => {

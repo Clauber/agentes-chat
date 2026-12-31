@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
-import { View } from "react-native";
-import { GroupedHeader, type IconName, Text } from "@/ui";
-import { ActionList } from "./parts";
+import { GroupedHeader, GroupedList, GroupedRow, type IconName } from "@/ui";
+import { pickOne } from "./PickerSheet";
 
 export interface AccessListRow<L extends string = string> {
   key: string;
@@ -11,10 +10,10 @@ export interface AccessListRow<L extends string = string> {
   label: string;
   hint?: string;
   level: L;
-  /** The levels this row walks through, in order; a tap goes to the next. */
+  /** The levels this row may have, in order: a tap lists them, the current one checked. */
   levels: L[];
   onChange: (level: L) => void;
-  /** Words on the right instead of the level's name ("Adicionar"). */
+  /** Words on the right instead of the level's name ("Adicionar"): a tap gives the level after its own at once. */
   action?: string;
 }
 
@@ -32,25 +31,39 @@ export function AccessList<L extends string>({
   levelName: (level: L) => string;
 }) {
   if (rows.length === 0) return null;
+  const choose = (r: AccessListRow<L>) =>
+    void pickOne({
+      title: r.label,
+      value: r.level,
+      options: r.levels.map((l) => ({ key: l, label: levelName(l) })),
+    }).then((key) => {
+      const level = r.levels.find((l) => l === key);
+      if (level !== undefined && level !== r.level) r.onChange(level);
+    });
   return (
-    // A settings group on the grouped gray: its header as every group's, then the rows.
-    <View style={{ paddingHorizontal: 16 }}>
+    <>
       {title ? <GroupedHeader>{title}</GroupedHeader> : null}
-      <ActionList
-        items={rows.map((r) => ({
-          key: r.key,
-          icon: r.icon,
-          ...(r.leading ? { leading: r.leading } : {}),
-          label: r.label,
-          ...(r.hint ? { hint: r.hint } : {}),
-          trailing: (
-            <Text variant="subhead" tone="faint">
-              {r.action ?? levelName(r.level)}
-            </Text>
-          ),
-          onPress: () => r.onChange(r.levels[(r.levels.indexOf(r.level) + 1) % r.levels.length] ?? r.level),
-        }))}
-      />
-    </View>
+      <GroupedList>
+        {rows.map((r) => {
+          const next = r.levels[(r.levels.indexOf(r.level) + 1) % r.levels.length];
+          const picks = !r.action && r.levels.length > 1;
+          return (
+            <GroupedRow
+              key={r.key}
+              {...(r.leading ? { leading: r.leading } : { icon: r.icon })}
+              label={r.label}
+              {...(r.hint ? { sub: r.hint } : {})}
+              value={r.action ?? levelName(r.level)}
+              menu={picks}
+              {...(picks
+                ? { onPress: () => choose(r) }
+                : r.action && next !== undefined
+                  ? { onPress: () => r.onChange(next) }
+                  : {})}
+            />
+          );
+        })}
+      </GroupedList>
+    </>
   );
 }

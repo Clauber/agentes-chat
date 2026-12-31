@@ -15,15 +15,18 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-2) var(--space-4);
 }
 .email-records__count {
+  flex: 1 1 auto;
   font-size: var(--text-sm);
   color: var(--muted);
 }
 .email-records__acts {
   flex-wrap: wrap;
   row-gap: var(--space-2);
+}
+.email-records__acts:only-child {
   margin-inline-start: auto;
 }
 /* One record on its line: its state, its type in a column of its own, its name. */
@@ -83,6 +86,10 @@
 .email-record__cell > dd {
   min-width: 0;
   margin: 0;
+}
+/* Its icon on the row's padding line, its plate past it. */
+.email-record__cell > .ac-btn {
+  margin-inline-end: calc(-1 * var(--ghost-plate));
 }
 /* A key is hundreds of letters nobody reads: three lines of it, all of it in the copy. */
 .email-record__cell code {

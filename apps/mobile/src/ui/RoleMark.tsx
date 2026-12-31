@@ -5,12 +5,15 @@ import Svg, { Circle, ClipPath, Defs, G, Path } from "react-native-svg";
 import { Icon } from "./Icon";
 import { ditherPaths, roleMarkFit, roleMarkIcon } from "./role-mark";
 
+/** A role's mark leading a row: a step under the faces beside it (`GROUPED_ROW.lead`), as a full circle weighs more. */
+export const ROLE_MARK = 30;
+
 /**
  * A workspace role's mark (ADR 0085), as the web's: the role's color in the agents' dither in a full circle (never a
  * person's tile or an agent's cut corner), its icon in white on top with the web's one-point shadow. Decorative: the
  * role's name is always beside it. Without `icon` (Todos' and the owners' marks pass theirs) the circle alone.
  */
-export function RoleMark({ color, icon, size = 26 }: { color: string; icon?: string | null; size?: number }) {
+export function RoleMark({ color, icon, size = ROLE_MARK }: { color: string; icon?: string | null; size?: number }) {
   const clip = `role-${useId().replace(/[^\w-]/g, "")}`;
   const { cells, icon: px } = roleMarkFit(size);
   const name = icon ? roleMarkIcon(icon) : null;

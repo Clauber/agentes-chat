@@ -720,6 +720,12 @@ beforeAll(async () => {
       answered: "tripwire-answered",
     },
   });
+  await db.insert(schema.rightHandBrains).values({
+    orgId,
+    userId: ownerId,
+    brain: "claude_code",
+    brainAccountId: accountId,
+  });
   await db.insert(schema.machineProvisioning).values({
     orgId,
     state: "ready",
@@ -843,6 +849,17 @@ beforeAll(async () => {
     dedupeKey: "tripwire-delivery",
     agentRunId: run.id,
     script: { scriptId, mode: "shadow", outcome: "report", calls: 1, ms: 10, data: { note: "tripwire-widget" } },
+  });
+  const [board] = await db
+    .insert(schema.dashboards)
+    .values({ orgId, title: "tripwire dashboard" })
+    .returning({ id: schema.dashboards.id });
+  await db.insert(schema.dashboardWidgets).values({
+    orgId,
+    dashboardId: board?.id ?? "",
+    agentId,
+    title: "tripwire widget",
+    prompt: "tripwire widget prompt",
   });
   await db.insert(schema.agentConsultations).values({
     orgId,
@@ -1208,6 +1225,7 @@ beforeAll(async () => {
     ...paths.map((path): Call => [path]),
     // The read-only token never opens content.
     ...["run", "task", "session"].map((kind): Call => [`/review/${kind}/${run.id}?${review}`, 403]),
+    [`/review/users/someone/access-records?${review}&from=2026-01-01T00:00:00Z&to=2026-01-02T00:00:00Z`, 403],
     // Refusals answer in words of their own, never with what is stored.
     [`/orgs/${UNKNOWN}`, 404],
     ["/users/nobody", 404],

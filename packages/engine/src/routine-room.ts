@@ -5,6 +5,7 @@ import { sha256 } from "./crypto";
 import { createAgentRuns } from "./dispatch";
 import { insertMessageWithRuns, type Message } from "./messages";
 import { type RoutineBrief, routineRoomKey } from "./routine-brief";
+import { keepLinePlace } from "./routine-line";
 
 const { channels, channelMembers, routineRuns } = schema;
 
@@ -62,11 +63,13 @@ export async function openHiddenRoom(
  * routine's instructions as its text (the event stays in `routine_runs.event`; the context puts it
  * in the outside-content envelope), and the agent's background run starts on it. Nothing reaches
  * the conversation it reports to. The routine run moves to `started` with the brain it starts on.
- * Null when its row was no longer being started (stopped meanwhile).
+ * Null when its row was no longer being started (stopped meanwhile), or went back in line: `waits`, asked in the
+ * transaction that starts it.
  */
 export async function startRoutineRun(
   deps: { db: Database; pubsub?: PubSub },
   input: { orgId: string; agentId: string; brief: RoutineBrief; body: string; brain: string },
+  waits?: (tx: Executor) => Promise<boolean>,
 ): Promise<{ message: Message; runId: string; roomId: string } | null> {
   const { brief } = input;
   const creator = brief.creatorUserId;
@@ -105,10 +108,11 @@ export async function startRoutineRun(
       .returning({ id: routineRuns.id });
     // Stopped while it was being started: nothing starts (the transaction rolls back).
     if (!moved) throw new NotStarting();
+    if (brief.trigger === "schedule") await keepLinePlace(tx, brief.routineRunId, agentRun.id);
     return { message, runId: agentRun.id, roomId: room.id };
   };
   try {
-    return await deps.db.transaction((tx) => start(tx));
+    return await deps.db.transaction(async (tx) => ((await waits?.(tx)) ? null : start(tx)));
   } catch (error) {
     if (error instanceof NotStarting) return null;
     throw error;

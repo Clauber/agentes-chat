@@ -10,7 +10,10 @@
 // refuses the steer as the real CLI does), "LIMIT" (usage limit), "ROUTING_401"
 // (ChatGPT refuses the sign-in before the model request), "CRASH"
 // (exits mid-turn), "APPROVE <command>" (asks the runner to approve the
-// command, answers with the decision), "APPROVE_FILE <path>" (the same for a
+// command, answers with the decision), "RETRY:<how>[,<how>] APPROVE <command>" (as Codex 0.179.0 and later: the
+// accepted command failed in its sandbox, so each <how> asks again, `sandbox-retry:`, until one is declined; "same" the
+// same command, "other" another one, "item" another item's, "turn" another turn's, "network" for a host, "human" for a
+// person alone, "alone" the same with no first question), "APPROVE_FILE <path>" (the same for a
 // change of that file), "RATE" (the plan's windows moved:
 // `account/rateLimits/updated`), "LEAK" (quotes $FAKE_SECRET in two deltas apart), "FAST_REFUSED" (a turn with
 // `serviceTier: "fast"` fails as the provider's refusal comes back); anything else answers "pong".
@@ -19,10 +22,13 @@
 // `model/list` answers only with $FAKE_CODEX_MODELS set (codex-cli 0.169's shape: a hidden one, one by `id` alone).
 // `plugin/installed` answers the plugins of $FAKE_CODEX_PLUGINS (a JSON list) in the account's marketplace; without it
 // the method is unknown, as in an older Codex.
+// $FAKE_CODEX_LOCK (a file): the thread is one process's at a time, as in codex-cli 0.180.0. The file holds the pid
+// that has it; while that one lives, `thread/resume` and `exec resume` are refused.
+// $FAKE_CODEX_LINGER_MS: how long an app-server takes to exit once its input ended.
 // `-c windows.sandbox="<mode>" sandbox … echo <MARK>` (Codex's check of a Windows sandbox) prints the mark when
 // $FAKE_CODEX_SANDBOXES lists the mode, else fails as Codex does without it; "old" refuses the check's command line,
 // as a Codex older than the check does.
-import { appendFileSync } from "node:fs";
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 
 const THREAD = "01a1463b-6712-7b53-9f12-2499fb614d2d";
@@ -44,6 +50,23 @@ log({
   openaiKey: process.env.OPENAI_API_KEY ?? null,
 });
 
+/** Takes the thread for this process; the refusal when another one that still lives has it. */
+const takeThread = () => {
+  const lock = process.env.FAKE_CODEX_LOCK;
+  if (!lock) return null;
+  try {
+    const pid = Number(readFileSync(lock, "utf8"));
+    if (pid !== process.pid) {
+      process.kill(pid, 0);
+      return `thread ${THREAD} already has an active writer`;
+    }
+  } catch {
+    // Nobody has it, or the one that had it is gone.
+  }
+  writeFileSync(lock, String(process.pid));
+  return null;
+};
+
 if (args.includes("sandbox")) {
   if (process.env.FAKE_CODEX_SANDBOXES === "old") {
     process.stderr.write("error: unexpected argument '--include-managed-config' found\n");
@@ -57,6 +80,11 @@ if (args.includes("sandbox")) {
   process.stderr.write(`native ${mode} sandbox is unavailable on this executor\n`);
   process.exit(1);
 } else if (args[0] === "exec") {
+  const held = takeThread();
+  if (held) {
+    process.stderr.write(`Error: thread/resume: thread/resume failed: ${held} (code -32600)\n`);
+    process.exit(1);
+  }
   let prompt = "";
   process.stdin.on("data", (c) => {
     prompt += c.toString("utf8");
@@ -209,14 +237,18 @@ function appServer() {
           marketplaceLoadErrors: [],
         });
       case "thread/start":
+        takeThread();
         total.input = 0;
         total.cached = 0;
         total.output = 0;
         ok({ thread: { id: THREAD }, model: params.model ?? "gpt-5.5", cwd: params.cwd });
         return note("thread/started", { thread: { id: THREAD } });
-      case "thread/resume":
+      case "thread/resume": {
         if (params.threadId !== THREAD) return fail(`no rollout found for thread id ${params.threadId}`);
+        const held = takeThread();
+        if (held) return fail(held);
         return ok({ thread: { id: THREAD }, model: params.model ?? "gpt-5.5", cwd: params.cwd });
+      }
       case "turn/start": {
         if (active) return fail("a turn is already running");
         const prompt = params.input.map((i) => i.text).join("\n");
@@ -290,24 +322,48 @@ function appServer() {
           item("item/started", it);
           const turnId = active.id;
           active.asking = true;
-          return askRunner(
-            file ? "item/fileChange/requestApproval" : "item/commandExecution/requestApproval",
-            {
-              threadId: THREAD,
-              turnId,
-              itemId: it.id,
-              reason: null,
-              ...(file ? { grantRoot: null } : { command: it.command, cwd: it.cwd }),
-            },
-            (answer) => {
-              const decision = answer.result?.decision ?? "none";
-              log({ approval: { item: it.id, what, decision } });
-              item("item/completed", { ...it, status: decision === "accept" ? "completed" : "declined" });
-              message("m-ask", `decision: ${decision}`, true);
-              usage(10, 0, 3);
-              complete("completed");
-            },
-          );
+          const question = {
+            threadId: THREAD,
+            turnId,
+            itemId: it.id,
+            reason: null,
+            ...(file ? { grantRoot: null } : { command: it.command, cwd: it.cwd }),
+          };
+          const retries = (/\bRETRY:([a-z,]+)/.exec(prompt)?.[1] ?? "").split(",").filter(Boolean);
+          const again = (how) => ({
+            ...question,
+            kind: how === "human" ? "humanCommand" : "command",
+            approvalId: `sandbox-retry:${askedIds}`,
+            reason: "command failed; retry without sandbox?",
+            ...(how === "other" ? { command: '/bin/zsh -lc "npm install other"' } : {}),
+            ...(how === "item" ? { itemId: "c-other" } : {}),
+            ...(how === "turn" ? { turnId: "t-other" } : {}),
+            ...(how === "network"
+              ? {
+                  command: undefined,
+                  cwd: undefined,
+                  networkApprovalContext: { host: "example.com", protocol: "https" },
+                }
+              : {}),
+          });
+          const questions = retries[0] === "alone" ? [again("same")] : [question, ...retries.map(again)];
+          const decisions = [];
+          const ask = () =>
+            askRunner(
+              file ? "item/fileChange/requestApproval" : "item/commandExecution/requestApproval",
+              questions.shift(),
+              (answer) => {
+                const decision = answer.result?.decision ?? "none";
+                decisions.push(decision);
+                log({ approval: { item: it.id, what, decision } });
+                if (decision === "accept" && questions.length) return ask();
+                item("item/completed", { ...it, status: decision === "accept" ? "completed" : "declined" });
+                message("m-ask", `decision: ${decisions.join(", ")}`, true);
+                usage(10, 0, 3);
+                complete("completed");
+              },
+            );
+          return ask();
         }
         if (/\bRATE\b/.test(prompt)) {
           note("account/rateLimits/updated", {
@@ -552,5 +608,5 @@ function appServer() {
       then(msg);
     }
   });
-  rl.on("close", () => process.exit(0));
+  rl.on("close", () => setTimeout(() => process.exit(0), Number(process.env.FAKE_CODEX_LINGER_MS ?? 0)));
 }

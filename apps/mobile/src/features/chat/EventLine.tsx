@@ -1,11 +1,17 @@
-import { type Message, useApi } from "@agenteschat/client";
+import { type Agent, type Message, useApi } from "@agenteschat/client";
 import { callMeetingOf, callMissedOf, callRecapOf, meetingInviteOf } from "@agenteschat/client/lib/call-card";
 import type { ConsultNoticeFold } from "@agenteschat/client/lib/consult-group";
 import { agentsByAnyHandle } from "@agenteschat/client/lib/directory";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { joinNames } from "@agenteschat/client/lib/format";
 import { serverBody } from "@agenteschat/client/lib/message-body";
-import { isSystemLine, joinLineOf, stoppedNoticeOf } from "@agenteschat/client/lib/notices";
+import {
+  isSystemLine,
+  joinLineOf,
+  noticeAgentHandle,
+  noticeOf,
+  stoppedNoticeOf,
+} from "@agenteschat/client/lib/notices";
 import { plainWords, type TalkNotice, talkNoticeOf, talkSides } from "@agenteschat/client/lib/talk-line";
 import { WAVE_SECONDS } from "@agenteschat/ui/agent/stickers";
 import { useSyncLayout } from "@legendapp/list/react-native";
@@ -31,13 +37,14 @@ import { AgentMissedCall, MissedCall } from "../calls/MissedCall";
 import { RecapCard } from "../calls/RecapCard";
 import { RecordingCard } from "../calls/RecordingCard";
 import { callRecordingOf } from "../calls/recording";
-import { Face } from "../shared/Face";
+import { namedActor, withAgentFaces } from "../shared/Face";
 import { useOrgId, useWhen } from "../shared/hooks";
 import { AgentTalkCard } from "./AgentTalkCard";
 import { useRowGrows } from "./ClippedMessage";
 import { ConsultPairRow } from "./ConsultGroup";
 import { keepOpen, keptOpen } from "./kept-sizes";
 import { eventLineOf, eventRowFrame, talkMentionHref } from "./logic";
+import { useChipLine } from "./look";
 import { MessageText } from "./MessageText";
 import { useRowDirectory } from "./row-data";
 import { StoppedLine } from "./StoppedLine";
@@ -74,6 +81,10 @@ export const EventLine = memo(function EventLine({
   const [open, setOpen] = useState(() => keptOpen(keep));
   const grows = useRowGrows();
   const syncLayout = useSyncLayout();
+  const small = useChipLine("small");
+  const reduced = useReducedMotion();
+  // Decided when it mounts: a line read later stays still.
+  const [fresh] = useState(() => Date.now() - Date.parse(message.createdAt) < JUST_JOINED_MS);
   // What the workspace posts itself (a call's recap, the voice time used up): no sender, whoever it is stored as.
   if (isSystemLine(message.meta)) return <SystemLine message={message} gap={gap} canWrite={canWrite} />;
   // A person stopped one of the agent's tasks (ADR 0128): its own line, with the reason, or a way to give one.
@@ -138,6 +149,26 @@ export const EventLine = memo(function EventLine({
   });
   if (!line) return null;
   const join = joinLineOf(message.meta);
+  // A join's line has plural forms: their count is a number.
+  const words = t(line.key, { ...line.values, ...(join ? { count: Number(line.values.count) } : {}) });
+  // Everyone it names has their face before their name. An agent just in waves in the mark's place: right before its own
+  // name, it needs no second face there.
+  const waves = fresh && !reduced && join?.kind === "joined" ? dir.anyAgent(join.members[0]?.id ?? "") : undefined;
+  const opens = waves && words.startsWith(waves.name) ? waves.id : null;
+  const handles = agentsByAnyHandle([...dir.agentById.values()]);
+  const event = noticeOf(message.meta);
+  const from = handles.get((event && noticeAgentHandle(event)?.toLowerCase()) ?? "");
+  const named = join
+    ? [
+        ...join.members.filter((m) => m.id !== opens).map((m) => namedActor(m, dir.nameOf(m))),
+        ...(join.byUserId
+          ? [namedActor({ type: "person", id: join.byUserId }, dir.nameOf({ type: "person", id: join.byUserId }))]
+          : []),
+      ]
+    : [
+        namedActor(message.author, dir.nameOf(message.author)),
+        ...(from ? [{ name: from.name, agentId: from.id }] : []),
+      ];
   const show = line.detail
     ? {
         label: open ? t("chat.notice.hide") : t("chat.notice.show"),
@@ -159,11 +190,10 @@ export const EventLine = memo(function EventLine({
       <EventPill
         mark={
           join ? (
-            // A person: the people mark, as the web's line. An agent: its face.
-            join.members[0]?.type === "person" ? (
-              "person"
+            waves ? (
+              <JoinWave agent={waves} message={message} />
             ) : (
-              <JoinFace message={message} />
+              "person"
             )
           ) : line.icon === "github" ? (
             <ProviderLogo id="github" size="xs" />
@@ -187,8 +217,7 @@ export const EventLine = memo(function EventLine({
           ) : null
         }
       >
-        {/* A join's line has plural forms: their count is a number. */}
-        {t(line.key, { ...line.values, ...(join ? { count: Number(line.values.count) } : {}) })}
+        {withAgentFaces(words, named, small)}
       </EventPill>
     </View>
   );
@@ -254,32 +283,19 @@ function SystemLine({ message, gap, canWrite }: { message: Message; gap: number;
 const JUST_JOINED_MS = 15_000;
 const JOIN_FACE = 18;
 
-/**
- * The first newcomer's face on a join's line (the web's `JoinLine`): arriving now, an agent waves a moment (the kit's
- * wave sticker); a person shows their face.
- */
-function JoinFace({ message }: { message: Message }) {
-  const dir = useRowDirectory();
-  const reduced = useReducedMotion();
-  // Decided when it mounts: a line read later stays still.
-  const [fresh] = useState(() => Date.now() - Date.parse(message.createdAt) < JUST_JOINED_MS);
-  const join = joinLineOf(message.meta);
-  const first = join?.members[0];
-  if (!first) return null;
-  const agent = dir.anyAgent(first.id);
-  if (agent && fresh && !reduced && join?.kind === "joined")
-    return (
-      <StickerCanvas
-        look={fullLook(agent?.appearance)}
-        mood="wave"
-        size={JOIN_FACE}
-        seed={first.id}
-        live
-        playFor={WAVE_SECONDS}
-        from={Date.parse(message.createdAt)}
-      />
-    );
-  return <Face who={first} size={JOIN_FACE} live={false} />;
+/** The agent a join's line is about, waving a moment as it arrives (the web's `JoinLine`): the kit's wave sticker. */
+function JoinWave({ agent, message }: { agent: Agent; message: Message }) {
+  return (
+    <StickerCanvas
+      look={fullLook(agent.appearance)}
+      mood="wave"
+      size={JOIN_FACE}
+      seed={agent.id}
+      live
+      playFor={WAVE_SECONDS}
+      from={Date.parse(message.createdAt)}
+    />
+  );
 }
 
 /**

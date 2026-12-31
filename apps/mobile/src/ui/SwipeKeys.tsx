@@ -13,32 +13,21 @@ import Animated, {
 import { Icon } from "./Icon";
 import { Pressable } from "./Pressable";
 import type { SwipeAction } from "./SwipeRow";
-import { KEY_W, keyEnd, keyShown, keysWidth, LEAD_END, leadWidth, PLATE, WORD_FROM } from "./swipe";
+import { KEY_W, keyMiddle, keyShown, keySpan, WORD_FROM } from "./swipe";
 import { Text } from "./Text";
 import { motion, useTheme } from "./theme";
+import { weights } from "./type-scale";
 
-const ICON = 20;
-/** The outermost plate taking the whole way, or giving it back. */
+const ICON = 22;
+/** The outermost key taking the whole way, or giving it back. */
 const TAKES_MS = 180;
-const SMALL = 0.6;
-
-interface KeyProps {
-  action: SwipeAction;
-  /** From the edge, 0 the outermost. */
-  place: number;
-  /** 1: the row moved right and the keys stand at its start; -1: it moved left and they stand at its end. */
-  toward: 1 | -1;
-  x: SharedValue<number>;
-  /** How much the outermost has the whole way to itself, 0 to 1. */
-  taken: DerivedValue<number>;
-  word: boolean;
-  onPress: () => void;
-}
+const SMALL = 0.7;
 
 /**
- * The iPhone's keys under a swiped row, each a round plate with its word under it, coming in as the row uncovers it: the
- * outermost in the ink (red where it destroys), the one a full swipe does, the others quiet. No color fills the row's
- * way: what stands there is what may be pressed. They are made when a finger moves the row, never with the list.
+ * The iPhone's keys under a swiped row: a strip of color as tall as the row, from the screen's edge to the row wherever
+ * the finger has it, each key's icon and word inside it. The outermost is in the ink (red where it destroys), the one a
+ * full swipe does, and takes the whole strip then; the others are quiet. They are made when a finger moves the row, never
+ * with the list.
  */
 export function SwipeKeys({
   actions,
@@ -54,6 +43,7 @@ export function SwipeKeys({
   actions: readonly SwipeAction[];
   /** A full swipe does the outermost; off, it is a quiet key like the others. */
   full: boolean;
+  /** 1: the row moved right and the keys stand at its start; -1: it moved left and they stand at its end. */
   toward: 1 | -1;
   x: SharedValue<number>;
   armed: SharedValue<boolean>;
@@ -64,6 +54,8 @@ export function SwipeKeys({
 }) {
   // What they say, and do, stays as the finger found it while the row closes over them.
   const [{ keys, leads }] = useState({ keys: actions, leads: full });
+  // The quiet keys are the first of them, side by side.
+  const quiet = leads ? keys.length - 1 : keys.length;
   const [word, setWord] = useState(false);
   const taken = useDerivedValue<number>(() =>
     withTiming(armed.get() ? 1 : 0, { duration: TAKES_MS, easing: motion.easeOut }),
@@ -78,121 +70,125 @@ export function SwipeKeys({
         setWord(height >= WORD_FROM);
       }}
     >
-      {keys.map((action, i) => {
-        const place = keys.length - 1 - i;
-        const key = { action, place, toward, x, taken, word, onPress: () => onKey(action) };
-        return place === 0 && leads ? (
-          <LeadKey key={action.icon} {...key} armed={armed} open={keysWidth(keys.length)} />
-        ) : (
-          <QuietKey key={action.icon} {...key} />
-        );
-      })}
+      {keys.map((action, i) => (
+        <Key
+          key={action.icon}
+          action={action}
+          place={keys.length - 1 - i}
+          count={keys.length}
+          leads={leads && i === keys.length - 1}
+          parted={toward === 1 ? i < quiet - 1 : i > 0 && i < quiet}
+          toward={toward}
+          x={x}
+          taken={taken}
+          armed={armed}
+          word={word}
+          onPress={() => onKey(action)}
+        />
+      ))}
     </View>
   );
 }
 
-function QuietKey({ action, place, toward, x, taken, word, onPress }: KeyProps) {
-  const { colors, reducedMotion } = useTheme();
-  const comes = useAnimatedStyle(() => {
-    const shown = keyShown(x.get() * toward, place);
-    return {
-      opacity: shown * (1 - taken.get()),
-      transform: [{ scale: reducedMotion ? 1 : SMALL + (1 - SMALL) * shown }],
-    };
-  });
-  return (
-    <Animated.View style={[styles.key, sideOf(toward, keyEnd(place)), { width: KEY_W }, comes]}>
-      <Pressable
-        onPress={onPress}
-        accessibilityRole="button"
-        accessibilityLabel={action.label}
-        style={({ pressed }) => [styles.press, pressed ? styles.pressed : null]}
-      >
-        <View style={[styles.plate, { width: PLATE.width, backgroundColor: colors.tonal }]}>
-          <Icon
-            name={action.icon}
-            filled={action.filled ?? false}
-            size={ICON}
-            color={action.danger ? colors.danger : colors.ink}
-          />
-        </View>
-        {word ? <Word>{action.word ?? action.label}</Word> : null}
-      </Pressable>
-    </Animated.View>
-  );
-}
-
-function LeadKey({
+function Key({
   action,
   place,
+  count,
+  leads,
+  parted,
   toward,
   x,
   taken,
+  armed,
   word,
   onPress,
-  armed,
-  open,
-}: KeyProps & { armed: SharedValue<boolean>; open: number }) {
+}: {
+  action: SwipeAction;
+  /** From the edge, 0 the outermost. */
+  place: number;
+  count: number;
+  leads: boolean;
+  /**
+   * The one on its left is as quiet: a hairline between the two, or they read as one. It stands on this key's left edge:
+   * on the other's right one the line and its key were each rounded to a pixel on their own, and as the row moved the
+   * line fell outside its key and was cut off.
+   */
+  parted: boolean;
+  toward: 1 | -1;
+  x: SharedValue<number>;
+  /** How much the outermost has the whole strip to itself, 0 to 1. */
+  taken: DerivedValue<number>;
+  armed: SharedValue<boolean>;
+  word: boolean;
+  onPress: () => void;
+}) {
   const { colors, reducedMotion } = useTheme();
-  const comes = useAnimatedStyle(() => {
-    const moved = x.get() * toward;
-    const shown = keyShown(moved, place);
-    return {
-      width: leadWidth(moved, open, taken.get()),
-      opacity: shown,
-      transform: [{ scale: reducedMotion ? 1 : SMALL + (1 - SMALL) * shown }],
-    };
+  const strip = useAnimatedStyle(() => {
+    const { end, width } = keySpan(x.get() * toward, count, place, taken.get());
+    return toward === 1 ? { left: end, width } : { right: end, width };
   });
-  // Its icon stands up as the plate takes the way: from here letting go is enough.
+  // Its icon stands up as the key takes the strip: from here letting go is enough.
   const stands = useSharedValue(1);
   useAnimatedReaction(
     () => armed.get(),
     (now, before) => {
-      if (!now || before !== false || reducedMotion) return;
-      stands.set(withSequence(withTiming(1.25, { duration: 90 }), withTiming(1, { duration: 130 })));
+      if (!leads || !now || before !== false || reducedMotion) return;
+      stands.set(withSequence(withTiming(1.2, { duration: 90 }), withTiming(1, { duration: 130 })));
     },
-    [reducedMotion],
+    [reducedMotion, leads],
   );
-  const icon = useAnimatedStyle(() => ({ transform: [{ scale: stands.get() }] }));
+  const inside = useAnimatedStyle(() => {
+    const { width } = keySpan(x.get() * toward, count, place, taken.get());
+    const shown = keyShown(width);
+    const at = keyMiddle(width, taken.get()) - KEY_W / 2;
+    return {
+      opacity: shown,
+      transform: [
+        { translateX: at * toward },
+        { scale: (reducedMotion ? 1 : SMALL + (1 - SMALL) * shown) * stands.get() },
+      ],
+    };
+  });
+  const fill = leads ? (action.danger ? colors.danger : colors.ink) : colors.tonal;
+  const on = leads ? colors.bg : action.danger ? colors.danger : colors.ink;
   return (
-    <Animated.View style={[styles.key, sideOf(toward, LEAD_END), comes]}>
+    <Animated.View style={[styles.key, leads ? styles.over : null, { backgroundColor: fill }, strip]}>
       <Pressable
         onPress={onPress}
-        hitSlop={toward === 1 ? LEAD_SLOP_START : LEAD_SLOP}
         accessibilityRole="button"
         accessibilityLabel={action.label}
-        style={({ pressed }) => [styles.press, pressed ? styles.pressed : null]}
+        style={({ pressed }) => [StyleSheet.absoluteFill, pressed ? styles.pressed : null]}
       >
-        <View style={[styles.plate, styles.whole, { backgroundColor: action.danger ? colors.danger : colors.ink }]}>
-          <Animated.View style={icon}>
-            <Icon name={action.icon} filled={action.filled ?? false} size={ICON} color={colors.bg} />
-          </Animated.View>
-        </View>
-        {word ? <Word>{action.word ?? action.label}</Word> : null}
+        <Animated.View style={[styles.inside, toward === 1 ? styles.start : styles.end, inside]}>
+          <Icon name={action.icon} filled={action.filled ?? false} size={ICON} color={on} />
+          {word ? (
+            <Text variant="caption" numberOfLines={1} maxFontSizeMultiplier={1} style={[styles.word, { color: on }]}>
+              {action.word ?? action.label}
+            </Text>
+          ) : null}
+        </Animated.View>
       </Pressable>
+      {parted ? <View style={[styles.line, { backgroundColor: colors.separator }]} /> : null}
     </Animated.View>
   );
 }
 
-/** A key's word, centred under its plate and wider than it where it has to be: one size, whatever the word. */
-function Word({ children }: { children: string }) {
-  return (
-    <Text variant="caption" numberOfLines={1} maxFontSizeMultiplier={1} style={styles.word}>
-      {children}
-    </Text>
-  );
-}
-
-const sideOf = (toward: 1 | -1, end: number) => (toward === 1 ? { left: end } : { right: end });
-
-/** A finger's room around the outermost plate: to the edge, and to the next key's. */
-const LEAD_SLOP = { left: (KEY_W - PLATE.width) / 2, right: LEAD_END };
-const LEAD_SLOP_START = { left: LEAD_SLOP.right, right: LEAD_SLOP.left };
 const styles = StyleSheet.create({
-  key: { position: "absolute", top: 0, bottom: 0 },
-  press: { flex: 1, alignItems: "center", justifyContent: "center", gap: 4 },
+  key: { position: "absolute", top: 0, bottom: 0, overflow: "hidden" },
+  // Over the others as it takes their place.
+  over: { zIndex: 1 },
   pressed: { opacity: 0.6 },
-  plate: { height: PLATE.height, borderRadius: PLATE.radius, alignItems: "center", justifyContent: "center" },
-  whole: { alignSelf: "stretch" },
-  word: { width: KEY_W - 4, textAlign: "center" },
+  inside: {
+    position: "absolute",
+    top: 0,
+    bottom: 0,
+    width: KEY_W,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 4,
+  },
+  line: { position: "absolute", top: 0, bottom: 0, left: 0, width: StyleSheet.hairlineWidth },
+  start: { left: 0 },
+  end: { right: 0 },
+  word: { width: KEY_W, textAlign: "center", fontWeight: weights.semibold },
 });

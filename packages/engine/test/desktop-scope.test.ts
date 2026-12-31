@@ -140,4 +140,13 @@ describe("pure parts", () => {
     ];
     for (const [request, work] of requests) expect([request.op, isNewWork(request)]).toEqual([request.op, work]);
   });
+
+  test("before: a paused computer refused to end a turn held there; a turn taken over stays work a hold may refuse", () => {
+    const turn = { op: "brain.turn", runId: "r1" } as Extract<MachineRequest, { op: "brain.turn" }>;
+    expect([undefined, true, "stop" as const].map((reattach) => isNewWork({ ...turn, reattach }))).toEqual([
+      true,
+      true,
+      false,
+    ]);
+  });
 });

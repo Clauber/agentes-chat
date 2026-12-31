@@ -1,6 +1,7 @@
 import { OutboundAddressError } from "@agenteschat/adapters";
 import { and, type Database, type Executor, eq, inArray, isNull, schema, sql } from "@agenteschat/db";
 import {
+  agentOutputTokens,
   customModelId,
   ENDPOINT_STYLES,
   type EndpointStyle,
@@ -228,11 +229,13 @@ const CHECK_TOOL: ToolSpec = {
   inputSchema: { type: "object", properties: { ok: { type: "boolean" } }, required: ["ok"] },
 };
 const CHECK_TIMEOUT_MS = 60_000;
+/** What "Automático" sends when nothing says how hard to think: a test without it passes a model whose turns fail. */
+const CHECK_EFFORT = "medium";
 
 /**
  * One small call per model of an endpoint (admins), through the Model Gateway (recorded as a `summary` call with its
- * tokens and cost): `ok` when it called the tool it was asked to, `no_tools` when it answered without, `failed` with
- * the server's words. Each model keeps its last result.
+ * tokens and cost), with the effort and the output cap an agent's turn sends: `ok` when it called the tool it was asked
+ * to, `no_tools` when it answered without, `failed` with the server's words. Each model keeps its last result.
  */
 export async function checkEndpoint(
   db: Database,
@@ -251,16 +254,20 @@ export async function checkEndpoint(
   const [row] = await db.select().from(schema.providerCredentials).where(where);
   const endpoint = row?.options.endpoint;
   if (!row || !endpoint) throw new NotFoundError("Credential not found");
+  // The models' limits, which the output cap is within.
+  await loadEndpointModels(db, orgId);
   const results = await Promise.all(
     endpoint.models.map(async (m): Promise<EndpointCheck> => {
+      const model = customModelId(credentialId, m.id);
       try {
         const r = await gateway.complete({
           orgId,
           kind: "summary",
-          model: customModelId(credentialId, m.id),
+          model,
           system: "You are checking that a connection works.",
           messages: [{ role: "user", content: "Call the report_status tool with ok set to true." }],
-          maxTokens: 1024,
+          effort: CHECK_EFFORT,
+          maxTokens: agentOutputTokens(model, CHECK_EFFORT),
           tools: [CHECK_TOOL],
           signal: AbortSignal.timeout(CHECK_TIMEOUT_MS),
         });

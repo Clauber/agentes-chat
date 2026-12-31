@@ -1,7 +1,5 @@
 import {
   type Approval,
-  type ApprovalEmail,
-  useApprovals,
   useCancelApproval,
   useCatalog,
   useCustomServers,
@@ -10,54 +8,35 @@ import {
   useRoutineZone,
   useRunApprovalNow,
 } from "@agenteschat/client";
-import { approveAllByAgent } from "@agenteschat/client/lib/approval-card";
 import { aheadPhase, approvalAction } from "@agenteschat/client/lib/approval-kind";
 import {
-  type ApprovalChangeKind,
   type ApprovalWarning,
   approvalDetail,
   approvalPlace,
   approvalWarning,
   whereOnCard,
 } from "@agenteschat/client/lib/approval-review";
-import {
-  alwaysRoutineName,
-  approvalDoing,
-  approvalLetter,
-  approvalLetterTo,
-  approvalTitle,
-  refuseHelp,
-} from "@agenteschat/client/lib/approval-words";
+import { alwaysRoutineName, approvalDoing, approvalTitle, refuseHelp } from "@agenteschat/client/lib/approval-words";
 import { fromServer, itemName } from "@agenteschat/client/lib/connected";
 import { nextLabel } from "@agenteschat/client/lib/format";
 import { connectorName } from "@agenteschat/client/lib/scopes";
-import { textParts } from "@agenteschat/client/lib/text";
 import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
 import type { TFunction } from "i18next";
-import { useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { Alert, Platform, StyleSheet, View } from "react-native";
-import Animated from "react-native-reanimated";
 import { useOrg } from "@/providers/org";
-import { Button, haptics, type IconName, LineIcon, Pressable, Text, useReducedMotion, useToast } from "@/ui";
+import { Button, confirmAction, haptics, type IconName, Text, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
-import { REVEAL } from "../chat/ClippedMessage";
-import { parseInline } from "../chat/logic";
-import { Spans } from "../chat/MessageSpans";
-import { MessageText } from "../chat/MessageText";
 import { ConnectorIcon, IconTile } from "../connectors/ConnectorIcon";
 import { hasOwnMark } from "../connectors/logic";
-import { AgentFace } from "../shared/Face";
-import { useColors, useDirectory, useOrgId } from "../shared/hooks";
+import { useDirectory, useErrorToast, useOrgId } from "../shared/hooks";
 import { genderOf } from "../shared/logic";
 import { ApprovalDecision } from "./ApprovalDecision";
-import { approvalRisk, approvalTable, approveAlwaysToast } from "./logic";
+import { approvalRisk, approveAlwaysToast } from "./logic";
 
 /**
- * The exact request, in reading order: the action in words, the action itself (an email as it will be,
- * else the details table: Por onde, then the values it runs with), what the agent said, what it affects
- * as chips, and its one warning. Nothing counts down on an approval. The chat's card and the request's screen draw
- * the same pieces.
+ * What a request says and how it is decided, once for its card in the conversation, its tray and a task's page: the
+ * action in words, the app it goes through and where, what a yes covers and can't take back, and the two answers.
  */
 
 /**
@@ -123,6 +102,10 @@ export function useApprovalSources(list: readonly Pick<Approval, "connector">[])
   };
 }
 
+/** Whether where it was decided says how it went, known up front or asked once the answer is in (it may have left). */
+type Told = boolean | (() => boolean);
+const isTold = (told: Told) => (typeof told === "function" ? told() : told);
+
 /** A decision as the finger feels it, at the press: done, or turned down. */
 export const decisionHaptic = (decision: "approve" | "refuse") =>
   decision === "approve" ? haptics.success() : haptics.warning();
@@ -130,45 +113,46 @@ export const decisionHaptic = (decision: "approve" | "refuse") =>
 /**
  * Approving a request where it shows (the conversation's card, a task's page): the success haptic at the press, with
  * the card that says it already, unless it was held to approve (a high-risk one buzzed as the hold filled); then a
- * toast saying what follows, except on a card that says so itself (`told`, the conversation's), and always when it
- * failed or when it approved for good, whose toast says where to undo it. `onApproved` lets the card's place know it is
- * settled. One to read first (`Approval.readFirst`) is never approved here: it opens on its sheet, which shows all of
- * it over its own Approve.
+ * toast saying what follows, except where it says so itself (`told`: the conversation's card, a sheet still up), and
+ * always when it failed or when it approved for good, whose toast says where to undo it. `onApproved` lets the card's
+ * place know it is settled. One to read first (`Approval.readFirst`) is approved only where all of it is on screen
+ * (`whole`: its tray). Anywhere else it opens there.
  */
-export function useApproveNow(a: Approval, onApproved?: () => void, told = false) {
+export function useApproveNow(a: Approval, onApproved?: () => void, told: Told = false, whole = false) {
   const { t, i18n } = useTranslation();
   const orgId = useOrgId();
   const dir = useDirectory();
   const toast = useToast();
+  const failed = useErrorToast();
   const decide = useDecideApproval(orgId);
   const zone = useRoutineZone(orgId, a.routineId);
   const name = dir.agentById.get(a.agentId)?.name ?? "";
   const g = genderOf(name);
   const reads = a.readFirst === true;
-  const high = !reads && approvalRisk(a) === "high";
+  // What only opens it takes a tap, whatever its risk.
+  const high = approvalRisk(a) === "high" && (whole || !reads);
   const approve = (always = false) => {
-    if (reads) return router.push(`/approval/${a.id}`);
+    if (reads && !whole) return router.push(`/approval/${a.id}`);
     if (always || !high) decisionHaptic("approve");
     // Not `mutate`'s own callbacks, here and in `useRefuseApproval`: the card may have left by the reply (the dock goes
     // on to the next request), and one that failed must still say so.
-    decide.mutateAsync({ id: a.id, decision: "approve", always }).then(
-      () => {
-        onApproved?.();
-        if (told && !always) return;
-        toast({
-          ...(always
-            ? approveAlwaysToast(t, name, alwaysRoutineName(t, a))
-            : {
-                title: t("mobile.approval.approved"),
-                subtitle: a.runAt
-                  ? t("mobile.approval.approvedAhead", { when: nextLabel(i18n.language, a.runAt, zone) })
+    decide.mutateAsync({ id: a.id, decision: "approve", always, ...(reads ? { read: true } : {}) }).then((decided) => {
+      onApproved?.();
+      if (isTold(told) && !always) return;
+      toast({
+        ...(always
+          ? approveAlwaysToast(t, name, alwaysRoutineName(t, a))
+          : {
+              title: t("mobile.approval.approved"),
+              subtitle: a.runAt
+                ? t("mobile.approval.approvedAhead", { when: nextLabel(i18n.language, a.runAt, zone) })
+                : decided.agentsPaused
+                  ? t("standing.agentsPaused")
                   : t(`mobile.approval.approvedSub${g}`, { name }),
-              }),
-          agentId: a.agentId,
-        });
-      },
-      () => toast({ title: t("mobile.app.failed"), icon: "x" }),
-    );
+            }),
+        agentId: a.agentId,
+      });
+    }, failed);
   };
   return { approve, pending: decide.isPending, high };
 }
@@ -185,7 +169,7 @@ export function useApproveAlwaysWith(onApproved?: (ids: string[]) => void) {
   const toast = useToast();
   const decide = useDecideApproval(orgId);
   const others = useDecideApprovals(orgId);
-  const failed = () => toast({ title: t("mobile.app.failed"), icon: "x" });
+  const failed = useErrorToast();
   const run = (a: Approval, also: string[]) => {
     const name = dir.agentById.get(a.agentId)?.name ?? "";
     decisionHaptic("approve");
@@ -219,33 +203,34 @@ export function decisionLabels(t: TFunction, a: Approval, high: boolean, whole =
 }
 
 /**
- * "Recusar" from a card or the request's sheet: the system's alert asks once, with the reason as an optional
- * field and Recusar in red; Cancelar leaves everything as it was (no mode of the sheet). Where the platform's
- * alerts take no text (Android), the request's sheet opens on its refusing step instead. The haptic of something turned
- * down as it is sent, then the toast saying what the agent makes of it, except on a card that says how it went itself
- * (`told`, the conversation's); `onRefused` lets the card's place know it is settled.
+ * "Recusar" from a card: the system's alert asks once, with the reason as an optional field and Recusar in red;
+ * Cancelar leaves everything as it was. Where the platform's alerts take no text (Android), the request's sheet opens on
+ * the page its own "Recusar" leads to instead. The haptic of something turned
+ * down as it is sent, then the toast saying what the agent makes of it, except where it says how it went itself
+ * (`told`); `onRefused` lets the card's place know it is settled. `send`: with a reason already written, and nothing
+ * asked.
  */
-export function useRefuseApproval(a: Approval, onRefused?: () => void, told = false) {
+export function useRefuseApproval(a: Approval, onRefused?: () => void, told: Told = false) {
   const { t } = useTranslation();
   const orgId = useOrgId();
   const dir = useDirectory();
   const toast = useToast();
+  const failed = useErrorToast();
   const decide = useDecideApproval(orgId);
   const name = dir.agentById.get(a.agentId)?.name ?? "";
   const send = (reason: string) => {
     decisionHaptic("refuse");
-    decide.mutateAsync({ id: a.id, decision: "refuse", ...(reason.trim() ? { reason: reason.trim() } : {}) }).then(
-      () => {
+    decide
+      .mutateAsync({ id: a.id, decision: "refuse", ...(reason.trim() ? { reason: reason.trim() } : {}) })
+      .then(() => {
         onRefused?.();
-        if (told) return;
+        if (isTold(told)) return;
         toast({
           title: t("mobile.approval.refused"),
           subtitle: refusalHelp(t, a, name, "refusedSub"),
           agentId: a.agentId,
         });
-      },
-      () => toast({ title: t("mobile.app.failed"), icon: "x" }),
-    );
+      }, failed);
   };
   const refuse = () => {
     // A switch it asked to have turned on is left off at once: Not now has nothing to explain.
@@ -256,7 +241,7 @@ export function useRefuseApproval(a: Approval, onRefused?: () => void, told = fa
     }
     promptRefusal(t, a, name, send);
   };
-  return { refuse, pending: decide.isPending };
+  return { refuse, send, pending: decide.isPending };
 }
 
 /**
@@ -275,10 +260,9 @@ export function refusalHelp(
 
 /**
  * iOS: the system's alert that asks before refusing, with the reason as an optional field and Recusar in red (the
- * platform's alerts take text there). Cancelar leaves everything as it was; `send` gets what was typed. The cards and
- * the request's sheet ask with this one alert.
+ * platform's alerts take text there). Cancelar leaves everything as it was; `send` gets what was typed.
  */
-export function promptRefusal(t: TFunction, a: Approval, name: string, send: (reason: string) => void) {
+function promptRefusal(t: TFunction, a: Approval, name: string, send: (reason: string) => void) {
   Alert.prompt(
     t("mobile.approval.refuseAsk"),
     refusalHelp(t, a, name, "refuseWhy") ?? t("approvals.refusePlaceholder"),
@@ -375,317 +359,36 @@ const WARNING_ICON: Record<ApprovalWarning, IconName> = {
 };
 
 /**
- * A request's warning (`approvalWarning`, ADR 0273) on its sheet, its mark before it; never on the card in chat.
+ * A request's warning (`approvalWarning`, ADR 0273) in words, with its mark: on its sheet, never on the card in chat.
  * What leaves a personal workspace (ADR 0159) goes to someone else.
  */
-export function ApprovalWarningLine({ approval: a }: { approval: Approval }) {
+export function useApprovalWarning(a: Approval): { icon: IconName; words: string } | null {
   const { t } = useTranslation();
-  const c = useColors();
   const personal = isPersonal(useOrg().org);
   const found = approvalWarning(a);
   if (!found) return null;
   const key = found.warning === "leaves" && personal ? "leavesPersonal" : found.warning;
-  const color = found.tone === "warn" ? c.amberInk : c.muted;
-  const words = t(`approval.warning.${key}`);
-  return (
-    // Its mark on the words' first line, also when they wrap.
-    <View style={styles.warning}>
-      <LineIcon variant="subhead" name={WARNING_ICON[found.warning]} size={16} color={color} />
-      <Text variant="subhead" style={[styles.grow, { color }]}>
-        {words}
-      </Text>
-    </View>
-  );
+  return { icon: WARNING_ICON[found.warning], words: t(`approval.warning.${key}`) };
 }
 
-/**
- * To whoever decides a request to read first (`Approval.readFirst`), right over what it would let out: that it may hold
- * something from inside the workspace.
- */
-export function MayHoldInside({ approval: a }: { approval: Approval }) {
-  const { t } = useTranslation();
-  const { org } = useOrg();
-  if (!a.readFirst || a.status !== "pending" || !a.canDecide) return null;
-  return (
-    <View style={styles.warning}>
-      <LineIcon variant="subhead" name="eye" size={16} />
-      <Text variant="subhead" style={styles.grow}>
-        {t("approval.mayHoldInside", { org: org?.name ?? "" })}
-      </Text>
-    </View>
-  );
-}
-
-/**
- * The text a request will write, on its card (`approvalChange`): what it is in a small label ("New description"), then
- * the text as the app draws a message (headings, lists), at the card's size. The card cuts it with its fade.
- */
-export function ApprovalChangePreview({ change }: { change: { kind: ApprovalChangeKind; text: string } }) {
-  const { t } = useTranslation();
-  return (
-    <View style={styles.change}>
-      <Text variant="caption" tone="faint" style={styles.medium}>
-        {t(`approval.change.${change.kind}`)}
-      </Text>
-      <MessageText body={change.text} card selectable={false} />
-    </View>
-  );
-}
-
-/** The names of the files a post makes public (`approvalPostFiles`), over its text. */
-export function PostFilesPreview({ files }: { files: string }) {
-  const { t } = useTranslation();
-  return (
-    <View style={styles.change}>
-      <Text variant="caption" tone="faint" style={styles.medium}>
-        {t("issues.files.title")}
-      </Text>
-      <Text variant="small">{files}</Text>
-    </View>
-  );
-}
-
-/**
- * What an approval will do, drawn on its card (its preview): an email as it goes, its subject in bold, to whom under
- * it, then its text. Only an email: an action's values stay on its line (their names are the tool's own, often
- * English), the whole call under "Ver detalhes". `hasApprovalPreview` says whether there is one.
- */
-export function ApprovalPreview({ approval: a }: { approval: Approval }) {
-  const { t } = useTranslation();
-  const letter = approvalLetter(a);
-  if (letter) return <ApprovalLetter letter={letter} />;
-  if (!a.email) return null;
-  return (
-    <View style={styles.previewMail}>
-      <Text variant="subhead" tone="ink" style={styles.medium} numberOfLines={2}>
-        {a.email.subject || t("approval.email.noSubject")}
-      </Text>
-      {a.email.to.length > 0 ? (
-        <Text variant="footnote" tone="muted" numberOfLines={1}>
-          {a.email.to.join(", ")}
-        </Text>
-      ) : null}
-      {a.email.body ? (
-        <Text variant="small" tone="ink2" style={[styles.said, styles.previewBody]}>
-          {a.email.body}
-        </Text>
-      ) : null}
-    </View>
-  );
-}
-
-export const hasApprovalPreview = (a: Approval) => Boolean(a.email || approvalLetter(a));
-
-/**
- * A connector's message (`approvalLetter`): its subject, to whom, the first three lines of its text; the whole call
- * under "Ver detalhes".
- */
-export function ApprovalLetter({ letter }: { letter: NonNullable<ReturnType<typeof approvalLetter>> }) {
-  const { t } = useTranslation();
-  const to = approvalLetterTo(t, letter);
-  return (
-    <View style={styles.previewMail}>
-      {letter.subject ? (
-        <Text variant="subhead" tone="ink" style={styles.medium}>
-          {letter.subject}
-        </Text>
-      ) : null}
-      {to ? (
-        <Text variant="footnote" tone="muted">
-          {to}
-        </Text>
-      ) : null}
-      <Text variant="small" tone="ink2" style={[styles.said, styles.previewBody]} numberOfLines={3}>
-        {letter.body}
-      </Text>
-    </View>
-  );
-}
-
-/**
- * A text as typed, never as Markdown: whole, however long, or a `long` one's first `lines` until "See more" opens it in
- * place.
- */
-export function PlainWords({ text, long = false, lines }: { text: string; long?: boolean; lines?: number }) {
-  const { t } = useTranslation();
-  const reduced = useReducedMotion();
-  const [open, setOpen] = useState(false);
-  const folded = long && !open;
-  // iOS draws nothing for a text view thousands of points tall: a long text is several, one under another.
-  const parts = folded ? [text] : textParts(text);
-  return (
-    <>
-      <Animated.View layout={open && !reduced ? REVEAL : undefined} style={styles.clip}>
-        {parts.map((part, i) => (
-          // biome-ignore lint/suspicious/noArrayIndexKey: the parts of one text, always in its order
-          <Text key={i} variant="small" tone="ink2" style={styles.said} numberOfLines={folded ? lines : undefined}>
-            {part}
-          </Text>
-        ))}
-      </Animated.View>
-      {folded ? (
-        // An 18-point line: 13 of slop around it gives the 44-point target.
-        <Pressable
-          accessibilityRole="button"
-          hitSlop={13}
-          onPress={() => setOpen(true)}
-          style={({ pressed }) => (pressed ? styles.pressed : null)}
-        >
-          <Text variant="footnote" tone="ink2" style={[styles.medium, styles.underline]}>
-            {t("channel.long.more")}
-          </Text>
-        </Pressable>
-      ) : null}
-    </>
-  );
-}
-
-/**
- * The email an approval writes, as it will be: its subject in bold, then De (the mailbox and its provider), Para,
- * Cc, Cco, each label above its value (never beside it), the text folded to four lines until "Ver mais" opens it in
- * place (unless `full`), and the message it answers. `flat`: drawn on a request card, no frame of its own (never a
- * box in a card).
- */
-export function ApprovalEmailLetter({
-  email,
-  full,
-  flat = false,
-}: {
-  email: ApprovalEmail;
-  full?: boolean;
-  flat?: boolean;
-}) {
-  const { t } = useTranslation();
-  const c = useColors();
-  const long = email.body.length > 180 || email.body.split("\n").length > 4;
-  const rows: { label: string; value: string; note?: string }[] = [
-    { label: t("approval.email.from"), value: email.from || email.mailbox, note: email.provider ?? undefined },
-    ...(email.to.length > 0 ? [{ label: t("approval.email.to"), value: email.to.join(", ") }] : []),
-    ...(email.cc.length > 0 ? [{ label: t("approval.email.cc"), value: email.cc.join(", ") }] : []),
-    ...(email.bcc.length > 0 ? [{ label: t("approval.email.bcc"), value: email.bcc.join(", ") }] : []),
-  ];
-  const answers = email.original
-    ? t(
-        email.verb === "forward"
-          ? email.original.from
-            ? "mobile.approval.forwardsFrom"
-            : "mobile.approval.forwards"
-          : email.original.from
-            ? "mobile.approval.answersFrom"
-            : "mobile.approval.answers",
-        { subject: email.original.subject, from: email.original.from ?? "" },
-      )
-    : null;
-  return (
-    <View style={flat ? styles.letterFlat : [styles.letter, { borderColor: c.line2 }]}>
-      <View style={[flat ? styles.letterHeadFlat : styles.letterHead, { borderBottomColor: c.line2 }]}>
-        <Text variant="subhead" tone="ink" style={styles.medium}>
-          {email.subject || t("approval.email.noSubject")}
-        </Text>
-        {rows.map((r) => (
-          <View key={r.label}>
-            <Text variant="footnote" tone="muted">
-              {r.label}
-            </Text>
-            <Text variant="small" tone="ink" style={styles.medium}>
-              {r.value}
-            </Text>
-            {r.note ? (
-              <Text variant="footnote" tone="muted">
-                {r.note}
-              </Text>
-            ) : null}
-          </View>
-        ))}
-      </View>
-      {email.body ? (
-        <View style={flat ? styles.letterBodyFlat : styles.letterBody}>
-          <PlainWords text={email.body} long={!full && long} lines={4} />
-        </View>
-      ) : null}
-      {answers ? (
-        <View
-          style={[
-            flat ? styles.answersFlat : styles.answers,
-            { borderTopColor: c.line2 },
-            !flat && { backgroundColor: c.sunken },
-          ]}
-        >
-          <Text variant="footnote" tone="muted" style={styles.grow}>
-            {answers}
-          </Text>
-        </View>
-      ) : null}
-    </View>
-  );
-}
-
-/**
- * Por onde, then the exact values (at most `max` rows; `long`: whole, every one), on a sunken plate.
- * `stacked`: each label above its value and no plate, for a request card where a label column squeezes the values.
- */
-export function ApprovalDetails({
-  approval: a,
-  max = 3,
-  long = false,
-  stacked = false,
-}: {
-  approval: Approval;
-  max?: number;
-  long?: boolean;
-  stacked?: boolean;
-}) {
-  const { t } = useTranslation();
-  const c = useColors();
-  const nameOf = useConnectorNamer(a);
-  const rows = approvalTable(a, max, nameOf, long, t("issues.files.title"));
-  if (rows.length === 0) return null;
-  return (
-    // Stacked it opens inside a request card: flat on it, divided by hairlines (never a plate in a card).
-    <View style={stacked ? undefined : [styles.facts, { backgroundColor: c.sunken }]}>
-      {rows.map((r, i) => (
-        <View
-          key={r.label ?? "via"}
-          style={[
-            stacked ? styles.factStacked : styles.fact,
-            i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line2 },
-          ]}
-        >
-          <Text
-            variant={stacked ? "footnote" : "small"}
-            tone="muted"
-            style={stacked ? undefined : styles.factKey}
-            numberOfLines={1}
-          >
-            {r.label ?? t("mobile.approval.via")}
-          </Text>
-          <Text
-            variant="small"
-            tone="ink"
-            style={stacked ? styles.wrapAnywhere : styles.grow}
-            numberOfLines={long ? undefined : stacked ? 4 : 2}
-          >
-            <Spans inline={parseInline(r.value)} />
-          </Text>
-        </View>
-      ))}
-    </View>
-  );
-}
-
-/** A request for an action prepared ahead: that approving covers a later run, and when, as on the web. */
-export function ApprovalAheadLine({
-  approval: a,
-}: {
-  approval: Pick<Approval, "runAt" | "routineId" | "status" | "executedAt" | "decidedAt">;
-}) {
+/** For an action prepared ahead: that a yes covers its later run, and when, as on the web. Null for any other. */
+export function useAheadWords(
+  a: Pick<Approval, "runAt" | "routineId" | "status" | "executedAt" | "decidedAt">,
+): string | null {
   const { t, i18n } = useTranslation();
   const zone = useRoutineZone(useOrgId(), a.routineId);
   if (aheadPhase(a) !== "asking" || !a.runAt) return null;
+  return t("approval.ahead.line", { when: nextLabel(i18n.language, a.runAt, zone) });
+}
+
+/** `useAheadWords` on a request's card. */
+export function ApprovalAheadLine({ approval }: { approval: Parameters<typeof useAheadWords>[0] }) {
+  const words = useAheadWords(approval);
+  if (!words) return null;
   // No icon before it: the sentence wraps, and an icon would set it in from the words around it.
   return (
     <Text variant="small" tone="ink" style={styles.medium}>
-      {t("approval.ahead.line", { when: nextLabel(i18n.language, a.runAt, zone) })}
+      {words}
     </Text>
   );
 }
@@ -697,7 +400,7 @@ export function ApprovalAheadLine({
  */
 export function HeldLine({ approval: a, waitsOn }: { approval: Approval; waitsOn: Approval }) {
   const { t } = useTranslation();
-  const toast = useToast();
+  const failed = useErrorToast();
   const runNow = useRunApprovalNow(useOrgId());
   const { approve, pending: approving, high } = useApproveNow(waitsOn);
   const { refuse, pending: refusing } = useRefuseApproval(waitsOn);
@@ -743,63 +446,10 @@ export function HeldLine({ approval: a, waitsOn }: { approval: Approval; waitsOn
             label={t("approval.held.runNow")}
             disabled={busy}
             loading={runNow.isPending}
-            onPress={() =>
-              runNow.mutate({ id: a.id }, { onError: () => toast({ title: t("mobile.app.failed"), icon: "x" }) })
-            }
+            onPress={() => runNow.mutate({ id: a.id }, { onError: failed })}
           />
         </View>
       ) : null}
-    </View>
-  );
-}
-
-/**
- * "Aprovar todos" / "Recusar todos" per agent over what waits on you, as the web's inbox: one row for each agent with
- * two or more requests you may decide (`approveAllByAgent`), deciding exactly those. Held when any is high risk.
- */
-export function ApproveAllByAgent() {
-  const { t } = useTranslation();
-  const orgId = useOrgId();
-  const dir = useDirectory();
-  const toast = useToast();
-  const c = useColors();
-  const decide = useDecideApprovals(orgId);
-  const groups = approveAllByAgent(useApprovals(orgId).data ?? []);
-  if (groups.length === 0) return null;
-  const go = (ids: string[], decision: "approve" | "refuse") => {
-    decisionHaptic(decision);
-    decide.mutate({ ids, decision }, { onError: () => toast({ title: t("mobile.app.failed"), icon: "x" }) });
-  };
-  return (
-    <View style={styles.byAgent}>
-      {groups.map((g, i) => {
-        const name = dir.agentById.get(g.agentId)?.name ?? "";
-        const high = g.items.some((a) => g.ids.includes(a.id) && approvalRisk(a) === "high");
-        return (
-          <View
-            key={g.agentId}
-            style={[styles.byAgentRow, i > 0 && [styles.byAgentDivided, { borderTopColor: c.line2 }]]}
-          >
-            <View style={styles.byAgentWho}>
-              {/* On the words' first line when they wrap (a long name), not on their middle. */}
-              <LineIcon variant="subhead" size={20}>
-                <AgentFace agentId={g.agentId} size={20} />
-              </LineIcon>
-              <Text variant="subhead" tone="ink" style={styles.byAgentName}>
-                {t("approval.byAgent.head", { count: g.ids.length, name })}
-              </Text>
-            </View>
-            <ApprovalDecision
-              high={high}
-              label={t("approval.byAgent.approve")}
-              refuseLabel={t("approval.byAgent.refuse")}
-              onApprove={() => go(g.ids, "approve")}
-              onRefuse={() => go(g.ids, "refuse")}
-              disabled={decide.isPending}
-            />
-          </View>
-        );
-      })}
     </View>
   );
 }
@@ -811,25 +461,25 @@ export function ApproveAllByAgent() {
 export function useCancelAhead() {
   const { t } = useTranslation();
   const toast = useToast();
+  const failed = useErrorToast();
   const cancel = useCancelApproval(useOrgId());
   return {
     pending: cancel.isPending,
     cancel: (id: string, onDone?: () => void) =>
-      Alert.alert(t("mobile.approval.cancelAheadTitle"), t("mobile.approval.cancelAheadText"), [
-        { text: t("mobile.common.back"), style: "cancel" },
-        {
-          text: t("approval.ahead.cancel"),
-          style: "destructive",
-          onPress: () =>
-            cancel.mutate(id, {
-              onSuccess: () => {
-                toast({ title: t("approval.ahead.canceled") });
-                onDone?.();
-              },
-              onError: () => toast({ title: t("mobile.app.failed"), icon: "x" }),
-            }),
-        },
-      ]),
+      confirmAction({
+        title: t("mobile.approval.cancelAheadTitle"),
+        text: t("mobile.approval.cancelAheadText"),
+        // Its button says "Cancel" too, the word that leaves an alert.
+        action: t("usageCard.dontRun"),
+        onConfirm: () =>
+          cancel.mutate(id, {
+            onSuccess: () => {
+              toast({ title: t("approval.ahead.canceled") });
+              onDone?.();
+            },
+            onError: failed,
+          }),
+      }),
   };
 }
 
@@ -837,53 +487,5 @@ const styles = StyleSheet.create({
   held: { width: "100%", gap: 8, marginTop: 4 },
   heldActs: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 },
   heldLink: { textDecorationLine: "underline" },
-  byAgent: { paddingHorizontal: 16, marginBottom: 8 },
-  byAgentRow: { gap: 8, paddingVertical: 12 },
-  byAgentDivided: { borderTopWidth: StyleSheet.hairlineWidth },
-  byAgentWho: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
-  byAgentName: { flexShrink: 1 },
-  chips: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
-  facts: { borderRadius: 14, paddingHorizontal: 12, paddingVertical: 4 },
-  // With the box's 4, the first and last fact sit 10 from its edge, as the letter's head and body do.
-  fact: { flexDirection: "row", gap: 10, paddingVertical: 6 },
-  factStacked: { gap: 2, paddingVertical: 6 },
-  wrapAnywhere: { flexShrink: 1 },
-  factKey: { width: 92 },
-  grow: { flex: 1, minWidth: 0 },
-  said: { lineHeight: 20 },
-  clip: { overflow: "hidden" },
-  why: { gap: 4 },
-  letter: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 14, borderBottomLeftRadius: 6, overflow: "hidden" },
-  letterHead: { gap: 8, paddingHorizontal: 12, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth },
-  letterBody: { gap: 6, paddingHorizontal: 12, paddingVertical: 10 },
-  // On a request card: no frame, the head and the text divided by a hairline.
-  letterFlat: { gap: 0 },
-  letterHeadFlat: { gap: 8, paddingBottom: 10, borderBottomWidth: StyleSheet.hairlineWidth },
-  letterBodyFlat: { gap: 6, paddingTop: 10 },
-  answersFlat: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: 6,
-    marginTop: 10,
-    paddingTop: 8,
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
-  previewMail: { gap: 2 },
-  previewBody: { marginTop: 6 },
-  // The values side by side as they fit, each label above its value.
-  answers: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
   medium: { fontWeight: "600" },
-  underline: { textDecorationLine: "underline" },
-  pressed: { opacity: 0.6 },
-  saidRow: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
-  // A warning: its mark on the words' first line, the words wrapping beside it.
-  warning: { flexDirection: "row", alignItems: "flex-start", gap: 6 },
-  change: { gap: 4 },
 });

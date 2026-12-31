@@ -231,34 +231,20 @@ describe("Share's rows", () => {
 });
 
 describe("board layout", () => {
-  test("tiles and widgets share one order; a tile comes first on a tie", () => {
-    const items = boardItems(
-      [widget("w1", 1), widget("w2", 0, 4)],
-      [
-        { key: "waiting", position: 0, w: 4, h: 3 },
-        { key: "working", position: 3, w: 4, h: 3 },
-      ],
-    );
-    expect(items.map((i) => i.id)).toEqual(["waiting", "w2", "w1", "working"]);
-  });
-
-  test("moving and resizing, then saving positions 0, 1, 2…", () => {
-    const tiles = [{ key: "waiting" as const, position: 5, w: 4 as const, h: 3 as const }];
-    const items = boardItems([widget("w1", 0), widget("w2", 1), widget("w3", 2)], tiles);
-    const moved = moveItem(items, "waiting", "w1");
-    expect(moved.map((i) => i.id)).toEqual(["waiting", "w1", "w2", "w3"]);
-    expect(moveItem(items, "w1", "w3").map((i) => i.id)).toEqual(["w2", "w3", "w1", "waiting"]);
+  test("a widget takes the place it is dropped at, and what is saved is the order shown and each size", () => {
+    const items = boardItems([widget("w3", 2), widget("w1", 0), widget("w2", 1)]);
+    expect(items.map((i) => i.id)).toEqual(["w1", "w2", "w3"]);
+    const moved = moveItem(items, "w3", "w1");
+    expect(moved.map((i) => i.id)).toEqual(["w3", "w1", "w2"]);
+    expect(moveItem(items, "w1", "w3").map((i) => i.id)).toEqual(["w2", "w3", "w1"]);
     expect(moveItem(items, "w1", "nope")).toEqual(items);
-    const resized = resizeItem(moved, "w2", { w: 8, h: 4 });
-    expect(layoutOf(resized)).toEqual({
+    expect(layoutOf(resizeItem(moved, "w1", { w: 8, h: 4 }))).toEqual({
       widgets: [
-        { id: "w1", position: 1, w: 2, h: 2 },
-        { id: "w2", position: 2, w: 8, h: 4 },
-        { id: "w3", position: 3, w: 2, h: 2 },
+        { id: "w3", position: 0, w: 2, h: 2 },
+        { id: "w1", position: 1, w: 8, h: 4 },
+        { id: "w2", position: 2, w: 2, h: 2 },
       ],
-      tiles: [{ key: "waiting", position: 0, w: 4, h: 3 }],
     });
-    expect(layoutOf(boardItems([widget("w1", 0)]))).toEqual({ widgets: [{ id: "w1", position: 0, w: 2, h: 2 }] });
   });
 
   test("a size in words: its share of the board's width and its rows (ADR 0135 §23)", () => {

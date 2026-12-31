@@ -180,6 +180,7 @@ test.each<[string, BrainEvent]>([
 test.each<[string, Partial<Extract<BrainEvent, { type: "error" }>>]>([
   ["signed out", { code: "not_logged_in", message: "Please log in." }],
   ["a model it can't use", { cause: "model_unavailable", message: "No such model." }],
+  ["stopped by its model's safeguards", { message: "API Error: Sonnet 5.5's safeguards flagged this message." }],
 ])("%s halfway isn't a crash: it says so at once", async (_, error) => {
   const { seen, lines } = await scene(() => [...ran("b-1", "send-reminder 12"), { ...crash, ...error } as BrainEvent]);
 

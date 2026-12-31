@@ -5,13 +5,15 @@ import {
   type SurfaceLinks,
   useAgents,
   useConfirmSurfaceLink,
+  useLinksShown,
+  useMeetingGoogle,
   useMintSurfaceCode,
   useRemoveSurfaceLink,
   useSetSurfaceNudge,
   useSetSurfaceWorkspace,
   useSurfaceLinks,
 } from "@agenteschat/client";
-import { errorCode, errorText } from "@agenteschat/client/lib/errors";
+import { errorCode, errorText, isGone } from "@agenteschat/client/lib/errors";
 import { rightHandName, rightHandSays } from "@agenteschat/client/lib/right-hand";
 import {
   codeDeadline,
@@ -41,11 +43,25 @@ import { ActivityIndicator, Linking, StyleSheet, TextInput, View } from "react-n
 import { serverUrl } from "@/lib/server";
 import { useAppActive } from "@/lib/useAppActive";
 import { useOrg } from "@/providers/org";
-import { Button, GroupedList, GroupedRow, haptics, PersonAvatar, rowFace, Sheet, Text, useToast } from "@/ui";
+import {
+  Button,
+  confirmAction,
+  EmptyState,
+  GROUPED_ROW,
+  GroupedList,
+  GroupedRow,
+  haptics,
+  PersonAvatar,
+  Sheet,
+  SkeletonList,
+  Text,
+  useToast,
+} from "@/ui";
 import { router } from "@/ui/navigation";
 import { MeetingGoogleRow } from "../calls/MeetingGoogle";
 import { iconUri } from "../connectors/logic";
-import { confirmAction } from "../settings/parts";
+import { Gap } from "../settings/parts";
+import { LoadFailed } from "../shared/FirstUse";
 import { useColors, useNow } from "../shared/hooks";
 import { pickOne } from "../shared/PickerSheet";
 import { MONO } from "../shared/parts";
@@ -73,13 +89,25 @@ import {
 export function LinkedAccountsPage() {
   const { t } = useTranslation();
   const links = useSurfaceLinks();
+  const google = useMeetingGoogle();
+  const shown = useLinksShown();
   return (
     <Page title={t("settings.section.links")}>
-      <View style={styles.gap} />
-      {surfacesOf(links.data).map((entry) => (
-        <SurfaceLinkRow key={entry.id} entry={entry} />
-      ))}
+      <Gap />
+      {links.isError && !links.data ? (
+        <LoadFailed error={links.error} onRetry={() => void links.refetch()} />
+      ) : shown === undefined ? (
+        <SkeletonList rows={3} />
+      ) : (
+        surfacesOf(links.data).map((entry) => <SurfaceLinkRow key={entry.id} entry={entry} />)
+      )}
       <MeetingGoogleRow />
+      {/* You has no way in while there is nothing to link, but a link or a restored app still opens the page. */}
+      {shown !== false ? null : google.isError && !isGone(google.error) ? (
+        <LoadFailed error={google.error} onRetry={() => void google.refetch()} />
+      ) : (
+        <EmptyState size="page" icon="link" title={t("mobile.me.linksNone")} />
+      )}
     </Page>
   );
 }
@@ -133,7 +161,6 @@ function SurfaceLinkRow({ entry }: { entry: SurfaceEntry }) {
         { surface: row.surface },
       ),
       action: t("surface.row.unlink"),
-      cancel: t("mobile.common.cancel"),
       onConfirm: () =>
         remove.mutate(link.id, {
           onSuccess: () => haptics.success(),
@@ -146,7 +173,7 @@ function SurfaceLinkRow({ entry }: { entry: SurfaceEntry }) {
         <GroupedRow
           media
           {...(face
-            ? { leading: <SenderFace link={face} size={ROW_FACE} /> }
+            ? { leading: <SenderFace link={face} size={GROUPED_ROW.lead} /> }
             : { icon: "chat" as const, mark: iconUri(serverUrl(), surfaceMarkUrl(entry.id)) })}
           label={row.surface}
           labelLines={0}
@@ -711,11 +738,9 @@ function SenderFace({ link, size }: { link: SurfaceLink; size: number }) {
   return <PersonAvatar name={link.profileName ?? link.display ?? "?"} size={size} photo={photo} />;
 }
 
-const ROW_FACE = rowFace(36);
 const CONFIRM_FACE = 40;
 
 const styles = StyleSheet.create({
-  gap: { height: 14 },
   who: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
   words: { flex: 1, minWidth: 0, gap: 4 },
   col: { gap: 16 },

@@ -7,25 +7,43 @@ import type {
   ManagedTask,
   Memory,
   PhoneDevice,
+  QueuePurpose,
   Routine,
   UsageQueueRow,
   WorkView,
 } from "@agenteschat/client";
-import type { ReactNode } from "react";
+import type { ConnectedItem } from "@agenteschat/client/lib/connected";
+import { act, type ReactNode } from "react";
 import { fakeDevicesOf, fakeMachinesOf } from "../../../web/test/fake-api";
-import { ADA_ID, controls, ENG_ID, type FakeState, meWithRole, on, press, seedState, show, words } from "../render";
+import {
+  ADA_ID,
+  asked,
+  controls,
+  ENG_ID,
+  type FakeState,
+  meWithRole,
+  on,
+  press,
+  seedState,
+  settle,
+  show,
+  words,
+} from "../render";
 import { longWork, managedTask, message, notification } from "./fixtures";
 
-const { MemoryFix } = await import("../../src/features/agents/AgentProfileScreen");
+const { MemoryFix } = await import("../../src/features/agents/MemoryFix");
 const { UsagePauseCard } = await import("../../src/features/ai/UsagePauseCard");
 const { RowPartContext } = await import("../../src/features/chat/look");
-const { MessageWorkLine } = await import("../../src/features/chat/WorkLine");
+const { MessageWorkLine, RoutineRunBubble } = await import("../../src/features/chat/WorkLine");
 const { PeopleScreen } = await import("../../src/features/coding/PeopleScreen");
+const { RoutineRow: ConnectRoutineRow } = await import("../../src/features/connectors/RoutineRow");
 const { DeviceNoticeActions } = await import("../../src/features/devices/notices");
 const { PhoneScreen } = await import("../../src/features/devices/PhoneScreen");
+const { ProxyScreen } = await import("../../src/features/devices/ProxySection");
 const { IssueScreen } = await import("../../src/features/issues/IssueScreen");
 const { QueueSheet } = await import("../../src/features/queue/QueueSheet");
 const { UsageQueueSheet } = await import("../../src/features/queue/UsageQueueSheet");
+const { RoutineForm } = await import("../../src/features/routines/RoutineForm");
 const { RoutineScreen } = await import("../../src/features/routines/RoutineScreen");
 const { SheetHostProvider } = await import("../../src/features/shared/SheetHost");
 const { AgentTasksScreen } = await import("../../src/features/task-manager/AgentTasksScreen");
@@ -35,24 +53,26 @@ const AT = new Date().toISOString();
 const inSheet = (ui: ReactNode) => <SheetHostProvider>{ui}</SheetHostProvider>;
 
 /** The seed's own answer to this read, with these changes. */
-const running = (api: ApiClient) => {
-  const { get } = api.issues;
-  api.issues = {
-    ...api.issues,
-    get: async (...args) => {
-      const issue: Issue = await get(...args);
-      return { ...issue, work: issue.work && { ...issue.work, runId: "r1" } };
-    },
+const running =
+  (over: Partial<NonNullable<Issue["work"]>> = {}) =>
+  (api: ApiClient) => {
+    const { get } = api.issues;
+    api.issues = {
+      ...api.issues,
+      get: async (...args) => {
+        const issue: Issue = await get(...args);
+        return { ...issue, work: issue.work && { ...issue.work, runId: "r1", ...over } };
+      },
+    };
   };
-};
 const routineIs = (over: Partial<Routine>) => (api: ApiClient) => {
   const { list } = api.routines;
   api.routines = { ...api.routines, list: async (org) => (await list(org)).map((r) => ({ ...r, ...over, id: "rt" })) };
 };
-const queued = (api: ApiClient) => {
+const queued = (purpose: QueuePurpose) => (api: ApiClient) => {
   const machines = fakeMachinesOf.get(api);
   const where = { channelId: ENG_ID, threadId: null };
-  const turn = { runId: "r1", agentId: ADA_ID, purpose: { kind: "person" as const, userId: "u-joao" }, where };
+  const turn = { runId: "r1", agentId: ADA_ID, purpose, where };
   machines?.pair({ id: "m1", name: "Studio" });
   machines?.setQueue({
     machineId: "m1",
@@ -61,6 +81,7 @@ const queued = (api: ApiClient) => {
     waiting: [],
   });
 };
+const PERSON = { kind: "person", userId: "u-joao" } as const;
 const session = { id: "s1", channelId: ENG_ID, agentId: ADA_ID, createdBy: "u-walter", worktree: { state: "ready" } };
 const coding =
   (over: Partial<CodeSession> = {}) =>
@@ -123,11 +144,16 @@ interface Ask {
   ui: ReactNode;
   seed?: (state: FakeState) => void;
   server?: (api: ApiClient) => void;
+  /** What is changed before, once. */
+  begins?: string[];
   /** What is pressed, one after the other, to be asked. */
   press: (string | RegExp)[];
   title: string;
-  /** What the alert's two buttons say. */
+  /** What it says happens, where that is what tells two questions apart. */
+  says?: string;
+  /** The way out's word, where what happens is itself a cancel. */
   keep?: string;
+  /** What the alert's button that goes on says. */
   yes: string;
   /** What goes to the server once agreed. */
   method: string;
@@ -136,18 +162,11 @@ interface Ask {
 const stop = { yes: "Stop", method: "agents.cancelRun", sent: [["r1"]] };
 /** A task's stop: the agents it asked stop with it. */
 const stopTask = { ...stop, sent: [["r1", undefined, true]] };
+/** A routine's run ends with nothing posted, so no Continue brings it back. */
+const FINAL = "Ada stops now. This run can't be continued.";
+const DIGEST = { background: true, routine: { id: "rt", name: "Morning digest" } };
 
 const ASKS: [string, Ask][] = [
-  [
-    "stopping a task's work from its menu",
-    {
-      ...stop,
-      ui: <IssueScreen number={129} />,
-      server: running,
-      press: ["More options", "Stop"],
-      title: "Stop “Timeout no agendamento em horários de pico”?",
-    },
-  ],
   [
     "cancelling a task",
     {
@@ -169,28 +188,6 @@ const ASKS: [string, Ask][] = [
       yes: "Delete",
       method: "issues.delete",
       sent: [[expect.any(String)]],
-    },
-  ],
-  [
-    "stopping a routine's run",
-    {
-      ui: <RoutineScreen id="rt" />,
-      server: routineIs({ name: "Morning digest", state: "running" }),
-      press: ["Stop"],
-      title: "Stop “Morning digest”?",
-      yes: "Stop",
-      method: "routines.stop",
-      sent: [["rt"]],
-    },
-  ],
-  [
-    "stopping a run in a computer's line",
-    {
-      ...stopTask,
-      ui: inSheet(<QueueSheet machineId="m1" />),
-      server: queued,
-      press: ["Stop"],
-      title: "Stop “answering João”?",
     },
   ],
   [
@@ -221,7 +218,6 @@ const ASKS: [string, Ask][] = [
       seed: usageLine,
       press: ["Don't run any"],
       title: "Don't run this one?",
-      keep: "Keep",
       yes: "Yes, don't run",
       method: "agents.cancelUsageQueue",
       sent: [[ADA_ID]],
@@ -252,6 +248,227 @@ const ASKS: [string, Ask][] = [
     },
   ],
   [
+    "removing the agents' proxy",
+    {
+      ui: <ProxyScreen machineId={null} />,
+      server: (api) => {
+        const workspace = { label: "socks5://proxy.example.com:1080", hasAuth: true };
+        Object.assign(api, { agentProxies: { list: async () => ({ workspace, computers: {} }) } });
+      },
+      press: ["Remove proxy"],
+      title: "Remove the proxy?",
+      yes: "Remove",
+      method: "agentProxies.remove",
+      sent: [[null]],
+    },
+  ],
+  [
+    "forgetting a memory",
+    {
+      ui: fix,
+      press: ["Forget this"],
+      title: "Forget this?",
+      yes: "Forget",
+      method: "memory.setArchived",
+      sent: [["k1", true]],
+    },
+  ],
+  [
+    "stopping every task of an agent, by how many",
+    {
+      ...stop,
+      ui: <AgentTasksScreen agentId={ADA_ID} from={null} />,
+      seed: tasks(task({}), task({ runId: "r2", label: "Send the report" }), task({ runId: "r3", canStop: false })),
+      press: ["Stop all 2 tasks"],
+      title: "Stop Ada's 2 tasks?",
+      yes: "Stop 2",
+      sent: [
+        ["r1", undefined, undefined],
+        ["r2", undefined, undefined],
+      ],
+    },
+  ],
+  [
+    "stopping a task that asked other agents",
+    {
+      ...stopTask,
+      ui: <TaskScreen runId="r1" />,
+      seed: tasks(task({ helpers: 2 })),
+      press: ["Stop task"],
+      title: "Stop Ada and 2 helpers?",
+      yes: "Stop 3",
+    },
+  ],
+  [
+    "stopping a run in a computer's line that asked other agents",
+    {
+      ...stopTask,
+      ui: inSheet(<QueueSheet machineId="m1" />),
+      seed: tasks(task({ helpers: 1 })),
+      server: queued(PERSON),
+      press: ["Stop"],
+      title: "Stop Ada and 1 helper?",
+      yes: "Stop 2",
+    },
+  ],
+  [
+    "not running a routine's run that waits for a limit",
+    {
+      ui: <RoutineScreen id="rt" />,
+      server: routineIs({ name: "Morning digest", state: "usage_paused" }),
+      press: ["Don't run it"],
+      title: "Don't run this request?",
+      yes: "Don't run it",
+      method: "routines.stop",
+      sent: [["rt"]],
+    },
+  ],
+  [
+    "stopping a routine's run from the conversation it started in",
+    {
+      ui: <RoutineRunBubble routineRef={{ routineId: "rt", runId: "run" }} />,
+      server: routineIs({
+        name: "Morning digest",
+        agentId: ADA_ID,
+        recentRuns: [{ id: "run", status: "running", at: AT } as Routine["recentRuns"][number]],
+      }),
+      press: ["Stop"],
+      title: "Stop “Morning digest”?",
+      says: FINAL,
+      yes: "Stop",
+      method: "routines.stop",
+      sent: [["rt"]],
+    },
+  ],
+  [
+    "stopping a routine's run on its task's screen",
+    {
+      ...stopTask,
+      ui: <TaskScreen runId="r1" />,
+      seed: tasks(task(DIGEST)),
+      press: ["Stop task"],
+      title: "Stop “Morning digest”?",
+      says: FINAL,
+    },
+  ],
+  [
+    "stopping a routine's run that asked other agents",
+    {
+      ...stopTask,
+      ui: <TaskScreen runId="r1" />,
+      seed: tasks(task({ ...DIGEST, helpers: 2 })),
+      press: ["Stop task"],
+      title: "Stop Ada and 2 helpers?",
+      says: FINAL,
+      yes: "Stop 3",
+    },
+  ],
+  [
+    "not running a routine's task that waits for a limit",
+    {
+      ...stopTask,
+      ui: <TaskScreen runId="r1" />,
+      seed: tasks(task({ ...DIGEST, status: "waiting_input", held: "plan" })),
+      press: ["Stop task"],
+      title: "Don't run this request?",
+      yes: "Don't run it",
+    },
+  ],
+  [
+    "stopping a routine's run in a computer's line",
+    {
+      ...stopTask,
+      ui: inSheet(<QueueSheet machineId="m1" />),
+      server: queued({ kind: "routine" }),
+      press: ["Stop"],
+      title: "Stop this routine's run?",
+      says: FINAL,
+    },
+  ],
+  [
+    "stopping a routine's run that works in a conversation, in a computer's line",
+    {
+      ...stopTask,
+      ui: inSheet(<QueueSheet machineId="m1" />),
+      seed: tasks(task({})),
+      server: queued({ kind: "routine" }),
+      press: ["Stop"],
+      title: "Stop this routine's run?",
+      says: FINAL,
+    },
+  ],
+  [
+    "stopping a run in the background whose routine isn't known",
+    {
+      ...stopTask,
+      ui: <TaskScreen runId="r1" />,
+      seed: tasks(task({ background: true, label: "Nightly import" })),
+      press: ["Stop task"],
+      title: "Stop “Nightly import”?",
+      says: FINAL,
+    },
+  ],
+  [
+    "stopping a routine's run from the menu of the task it works on",
+    {
+      ...stop,
+      ui: <IssueScreen number={129} />,
+      server: running({ background: true }),
+      press: ["More options", "Stop"],
+      title: "Stop this routine's run?",
+      says: FINAL,
+    },
+  ],
+  [
+    "pausing a routine that is running",
+    {
+      ui: <RoutineScreen id="rt" />,
+      server: routineIs({ name: "Morning digest", state: "running" }),
+      press: ["Active"],
+      title: "Pause “Morning digest”?",
+      yes: "Pause",
+      method: "routines.setActive",
+      sent: [["rt", false]],
+    },
+  ],
+  [
+    "pausing the running routine an app brought",
+    {
+      ui: <ConnectRoutineRow item={{ def: { id: "github" } } as ConnectedItem} />,
+      server: routineIs({ name: "PRs waiting for review", state: "running" }),
+      press: ["Tell me which PRs are waiting for review"],
+      title: "Pause “PRs waiting for review”?",
+      yes: "Pause",
+      method: "routines.setActive",
+      sent: [["rt", false]],
+    },
+  ],
+  [
+    "saving a routine as paused while it runs",
+    {
+      ui: <RoutineForm editId="rt" />,
+      server: routineIs({ name: "Morning digest", state: "running" }),
+      press: ["Save"],
+      begins: ["Active"],
+      title: "Pause “Morning digest”?",
+      yes: "Pause",
+      method: "routines.update",
+      sent: [["rt", { active: false }]],
+    },
+  ],
+  [
+    "stopping a routine's run",
+    {
+      ui: <RoutineScreen id="rt" />,
+      server: routineIs({ name: "Morning digest", state: "running" }),
+      press: ["Stop"],
+      title: "Stop “Morning digest”?",
+      yes: "Stop",
+      method: "routines.stop",
+      sent: [["rt"]],
+    },
+  ],
+  [
     "stopping who uses a phone, on its page",
     {
       ui: <PhoneScreen phoneId="p1" />,
@@ -275,15 +492,26 @@ const ASKS: [string, Ask][] = [
       sent: [["p1"]],
     },
   ],
+];
+
+/** One piece of work stops at once: Continue picks it up. */
+const STOPS: [string, Pick<Ask, "ui" | "seed" | "server" | "press" | "method" | "sent">][] = [
   [
-    "forgetting a memory",
+    "stopping a task's work from its menu",
     {
-      ui: fix,
-      press: ["Forget this"],
-      title: "Forget this?",
-      yes: "Forget",
-      method: "memory.setArchived",
-      sent: [["k1", true]],
+      ...stop,
+      ui: <IssueScreen number={129} />,
+      server: running(),
+      press: ["More options", "Stop"],
+    },
+  ],
+  [
+    "stopping a run in a computer's line",
+    {
+      ...stopTask,
+      ui: inSheet(<QueueSheet machineId="m1" />),
+      server: queued(PERSON),
+      press: ["Stop"],
     },
   ],
   [
@@ -292,7 +520,6 @@ const ASKS: [string, Ask][] = [
       ...stop,
       ui: inMessage(longWork({ agentId: ADA_ID, channelId: ENG_ID })),
       press: ["Stop"],
-      title: "Stop “Move the reminders”?",
     },
   ],
   [
@@ -302,27 +529,12 @@ const ASKS: [string, Ask][] = [
       ui: <TaskScreen runId="r1" />,
       seed: tasks(task({})),
       press: ["Stop task"],
-      title: "Stop “Check the invoices”?",
-    },
-  ],
-  [
-    "stopping every task of an agent, by how many",
-    {
-      ...stop,
-      ui: <AgentTasksScreen agentId={ADA_ID} from={null} />,
-      seed: tasks(task({}), task({ runId: "r2", label: "Send the report" }), task({ runId: "r3", canStop: false })),
-      press: ["Stop all 2 tasks"],
-      title: "Stop Ada's 2 tasks?",
-      yes: "Stop 2",
-      sent: [
-        ["r1", undefined, undefined],
-        ["r2", undefined, undefined],
-      ],
     },
   ],
 ];
 
-test.each(ASKS)("%s asks first, and sends nothing until agreed", async (_, ask) => {
+/** Shows `ask` with what it sends written down. */
+async function shown(ask: (typeof STOPS)[number][1]) {
   const calls: unknown[][] = [];
   const state = seedState();
   ask.seed?.(state);
@@ -340,13 +552,84 @@ test.each(ASKS)("%s asks first, and sends nothing until agreed", async (_, ask) 
       Object.assign(api, { [area]: { ...part, [method]: send } });
     },
   });
-  for (const name of ask.press) await press(name);
+  return calls;
+}
+
+test.each(ASKS)("%s asks first, and sends nothing until agreed", async (_, ask) => {
+  const calls = await shown(ask);
+  for (const name of [...(ask.begins ?? []), ...ask.press]) await press(name);
   expect(on().getByRole("alertdialog").getAttribute("aria-label")).toBe(ask.title);
+  if (ask.says) expect(on().getByRole("alertdialog").querySelector("p")?.textContent).toBe(ask.says);
   await press(ask.keep ?? "Cancel");
   expect(calls).toEqual([]);
   for (const name of ask.press) await press(name);
   await press(ask.yes);
   expect(calls).toEqual(ask.sent);
+});
+
+test.each(STOPS)("%s stops it at once", async (_, stop) => {
+  const calls = await shown(stop);
+  for (const name of stop.press) await press(name);
+  expect(on().queryByRole("alertdialog")).toBeNull();
+  expect(calls).toEqual(stop.sent);
+});
+
+test("the switch of a routine an app brought is off for who may not change it", async () => {
+  await shown({
+    ui: <ConnectRoutineRow item={{ def: { id: "github" } } as ConnectedItem} />,
+    server: routineIs({ name: "PRs waiting for review", canManage: false }),
+    press: [],
+    method: "routines.setActive",
+    sent: [],
+  });
+  expect(controls()).toEqual([expect.stringMatching(/^Tell me which PRs are waiting for review.*\(off\)$/)]);
+});
+
+test("a routine that isn't running is paused at once", async () => {
+  const calls = await shown({
+    ui: <RoutineScreen id="rt" />,
+    server: routineIs({ state: "active" }),
+    press: [],
+    method: "routines.setActive",
+    sent: [],
+  });
+  await press("Active");
+  expect(on().queryByRole("alertdialog")).toBeNull();
+  expect(calls).toEqual([["rt", false]]);
+});
+
+test("agreeing to stop a routine's run that ended meanwhile stops nothing", async () => {
+  const run = { id: "run", status: "running", at: AT, summary: "" } as Routine["recentRuns"][number];
+  const works = (id: string): Partial<Routine> => ({
+    name: "Morning digest",
+    state: "running",
+    recentRuns: [{ ...run, id }],
+  });
+  const bubble = <RoutineRunBubble routineRef={{ routineId: "rt", runId: "run" }} />;
+  for (const from of ["page", "conversation"]) {
+    const state = seedState();
+    let now = works("run");
+    const { client } = await show(from === "page" ? <RoutineScreen id="rt" /> : bubble, {
+      state,
+      server: (api) => {
+        const { list } = api.routines;
+        api.routines.list = async (org) => (await list(org)).map((r) => ({ ...r, ...now, id: "rt" }));
+      },
+    });
+    await press("Stop");
+    // The next one is at work already.
+    now = {
+      ...works("next"),
+      recentRuns: [
+        { ...run, id: "next" },
+        { ...run, status: "reported" },
+      ],
+    };
+    await act(async () => void (await client.invalidateQueries()));
+    await settle();
+    await press("Stop");
+    expect(asked(state, "routines.stop")).toEqual([]);
+  }
 });
 
 test("nobody takes out the agent or who opened a code session, and only who runs it takes out the others", async () => {

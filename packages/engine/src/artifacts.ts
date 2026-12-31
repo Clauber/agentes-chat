@@ -15,9 +15,12 @@ import {
   gt,
   gte,
   inArray,
+  isAnyOf,
   isNull,
   not,
+  notInArray,
   or,
+  readTogether,
   rowsOf,
   type SQL,
   schema,
@@ -36,8 +39,9 @@ import * as Y from "yjs";
 import { type AgentsDmReads, agentsDmReads, readerOfRun } from "./agents-dm-reads";
 import { ownsAgentSql } from "./audience";
 import { recordAudit } from "./audit";
-import { runAuthorityById, runPerson, UUID } from "./authority";
+import { mailFed, runAuthorityById, runPerson, UUID } from "./authority";
 import { routineBriefOfRun } from "./background";
+import { closedToRun, onVisitStage } from "./calls/asked";
 import { confidentialThreadSql, threadIsConfidential } from "./confidential";
 import { answersAgentsOnly, peopleSee } from "./consultations";
 import { isAgentOnlyDm, openDm } from "./dms";
@@ -49,7 +53,7 @@ import { FontError, fontMediaType, readFont, sniffFont } from "./fonts/sfnt";
 import { andList, cutText, formatBytes, tableToCsv } from "./format";
 import { imageSize, pictureSize, videoSize } from "./image-size";
 import { originOfActor } from "./live/access";
-import { type FileConversationSummary, fileConversationSummaries } from "./live/conversation";
+import { type FileConversationSummary, fileConversationsOf, fileConversationsRead } from "./live/conversation";
 import { documentExport, documentFitsPdf, exportPictureBytes } from "./live/document-export";
 import { type MediaKind, mediaOfType } from "./live/media";
 import {
@@ -64,17 +68,19 @@ import {
   versionDoc,
 } from "./live/preview";
 import { docOf, liveDocMeta, loadStored, toB64 } from "./live/store";
+import { adminReadsSql, inTheApp } from "./own-reach";
 import { cleanPeaks, voiceRecording } from "./voice";
 
 export { tableToCsv };
 
 import { assertStorageRoom } from "./limits";
-import { can, getMembership, requireActiveMembership } from "./organizations";
+import { can, getMembership, type Membership, requireActiveMembership } from "./organizations";
 import { runItselfReadOutside } from "./outside";
 import { askedFromOutside } from "./outsider";
 import { markdownToPdf } from "./pdf";
 import { maySql } from "./permissions";
 import { routineCreatorOf } from "./requester";
+import { isRightHandId } from "./right-hand";
 import { agentSearchChannels, enqueueIndex, registerDocumentBuilder } from "./search";
 import { accountInUse, closedRefusal, readRefusal } from "./standing";
 import {
@@ -332,10 +338,21 @@ export interface ArtifactVersionView {
   createdAt: string;
 }
 
-/** Who acts: a person, or an agent during a run in a channel. */
+/**
+ * Who acts: a person, or an agent during a run in a channel. A person's `runId`: the agent's run that lists for them,
+ * which may read less (`closedToRun`).
+ */
 export type ArtifactActor =
-  | { type: "person"; userId: string }
-  | { type: "agent"; agentId: string; channelId: string; threadId?: string | null; runId?: string | null };
+  | { type: "person"; userId: string; runId?: string | null }
+  | {
+      type: "agent";
+      agentId: string;
+      channelId: string;
+      threadId?: string | null;
+      runId?: string | null;
+      /** A background task's call: `runId` started it, and that run's steps don't say what the task read. */
+      offRun?: true;
+    };
 
 export interface ArtifactDeps {
   db: Database;
@@ -834,7 +851,8 @@ export async function withFileFacts<T extends { id: string; version: number }>(
 /**
  * Message cards with one card per uploaded file's bytes, the first: the same file sent twice (sent again after its
  * answer was lost on the way, a turn sent again, a picture the computer's AI saved and the agent uploaded too) is two
- * Drive files, and people saw two identical cards side by side. An empty file, and a card of anything else, stay.
+ * Drive files, and people saw two identical cards side by side. An empty file, and a card of anything else, stay. The
+ * sender's own hash will do here: a wrong one costs a card of the reply it is in, and its size has to be the same too.
  */
 export async function oncePerContent<T extends { id: string; version: number }>(
   db: Executor,
@@ -846,7 +864,8 @@ export async function oncePerContent<T extends { id: string; version: number }>(
     .select({
       artifactId: artifactVersions.artifactId,
       version: artifactVersions.version,
-      sha: artifactVersions.sha256,
+      sha: sql<string>`coalesce(nullif(${artifactVersions.sha256}, ''), ${artifactVersions.senderSha256}, '')`,
+      size: artifactVersions.size,
     })
     .from(artifactVersions)
     .innerJoin(artifacts, eq(artifacts.id, artifactVersions.artifactId))
@@ -861,7 +880,7 @@ export async function oncePerContent<T extends { id: string; version: number }>(
         ),
       ),
     );
-  const shaOf = new Map(rows.map((r) => [`${r.artifactId}:${r.version}`, r.sha]));
+  const shaOf = new Map(rows.map((r) => [`${r.artifactId}:${r.version}`, r.sha && `${r.sha}:${r.size}`]));
   const shown = new Set<string>();
   return refs.filter((r) => {
     const sha = shaOf.get(`${r.id}:${r.version}`);
@@ -976,12 +995,14 @@ function runSharedSql(personId: string | null, channelId: string) {
  * `channelReaderSql` too.
  */
 function readersSeeSql(channelId: string) {
-  return and(
-    sql`not exists (select 1 from organization_members runr where runr.org_id = ${artifactCol("org_id")}
+  return inTheApp(() =>
+    and(
+      sql`not exists (select 1 from organization_members runr where runr.org_id = ${artifactCol("org_id")}
       and ${channelReaderSql(sql`${channelId}::uuid`, sql`runr.user_id`)} and not ${fileSeenSql(sql`runr.user_id`)})`,
-    sql`not exists (select 1 from ${channels} runc join organization_members runo on runo.org_id = runc.org_id
+      sql`not exists (select 1 from ${channels} runc join organization_members runo on runo.org_id = runc.org_id
       where runc.id = ${channelId}::uuid and runc.kind = 'channel' and runc.visibility = 'public'
         and not ${fileSeenSql(sql`runo.user_id`)})`,
+    ),
   ) as SQL;
 }
 
@@ -1171,10 +1192,31 @@ async function keepsDriveFile(
   return madeByPerson(a, userId) || sharedByRole(db, userId, orgId, []);
 }
 
-/** Whether a people list's roles reach this person: one they hold, or administrator, who always sees a list. */
-async function sharedByRole(db: Database, userId: string, orgId: string, roleIds: string[]) {
+/**
+ * What `sharedByRole` decides by, for many files at once: whether they are an administrator, and the roles they hold.
+ * No row unless `asked`.
+ */
+const heldRolesRead = (userId: string, orgId: string, asked: boolean) =>
+  sql<{
+    admin: boolean;
+    roles: string[];
+  }>`select coalesce(${adminReadsSql(sql`${orgId}::uuid`, sql`${userId}::text`)}, false) as admin,
+    array(select hr.role_id from organization_member_roles hr where hr.org_id = ${orgId}::uuid and hr.user_id = ${userId}) as roles
+    where ${asked}::boolean`;
+
+/**
+ * Whether a people list's roles reach this person: one they hold, or administrator, who always sees a list (`admin`:
+ * the condition that says so; `personEdits` asks the key itself).
+ */
+async function sharedByRole(
+  db: Database,
+  userId: string,
+  orgId: string,
+  roleIds: string[],
+  admin: SQL = adminReadsSql(sql`${orgId}::uuid`, sql`${userId}::text`),
+) {
   const [row] = rowsOf<{ yes: boolean | string }>(
-    await db.execute(sql`select (${maySql(sql`${orgId}::uuid`, sql`${userId}::text`, "administrator")}
+    await db.execute(sql`select (${admin}
       or exists (select 1 from organization_member_roles sr where sr.org_id = ${orgId}::uuid and sr.user_id = ${userId}
         and sr.role_id = any(${`{${roleIds.join(",")}}`}::uuid[]))) as yes`),
   );
@@ -1207,7 +1249,8 @@ async function personEdits(
   if (!a.editorsLimited || madeByPerson(a, userId) || a.editorUserIds.includes(userId)) return true;
   if (a.channelId && a.conversationEdits && (await readsWhereItLives(db, userId, orgId, a.channelId))) return true;
   // Administrators always edit (`sharedByRole` counts them).
-  return sharedByRole(db, userId, orgId, a.editorRoleIds);
+  const admin = maySql(sql`${orgId}::uuid`, sql`${userId}::text`, "administrator");
+  return sharedByRole(db, userId, orgId, a.editorRoleIds, admin);
 }
 
 /** Whether a person changes who sees a file (`setFileSharing`, `setFileAccess`): they read it where it lives and edit it. */
@@ -1230,8 +1273,15 @@ async function sharedWith(db: Database, userId: string, ids: string[]) {
  * channel, whoever sees the task of a task's conversation, whoever reads the file of a live file's conversation.
  */
 async function readsWhereItLives(db: Database, userId: string, orgId: string, channelId: string) {
-  const [row] = await db
+  const [row] = await placesRead(db, userId, orgId, [channelId]);
+  return !!row && readsPlace(row);
+}
+
+/** What `readsPlace` tells of each of these conversations. */
+const placesRead = (db: Database, userId: string, orgId: string, channelIds: string[]) =>
+  db
     .select({
+      id: channels.id,
       visibility: channels.visibility,
       kind: channels.kind,
       memberId: channelMembers.id,
@@ -1243,8 +1293,10 @@ async function readsWhereItLives(db: Database, userId: string, orgId: string, ch
     })
     .from(channels)
     .leftJoin(channelMembers, and(eq(channelMembers.channelId, channels.id), eq(channelMembers.userId, userId)))
-    .where(and(eq(channels.id, channelId), eq(channels.orgId, orgId)));
-  if (!row) return false;
+    .where(isAnyOf(channels.id, channelIds, { check: eq(channels.orgId, orgId) }));
+
+/** Whether they read the files of the conversation, by the rule of `readsWhereItLives`. */
+function readsPlace(row: Awaited<ReturnType<typeof placesRead>>[number]) {
   if (row.kind === "task") return row.taskReader === true || String(row.taskReader) === "t";
   if (row.kind === "file") return row.fileReader === true || String(row.fileReader) === "t";
   return (
@@ -1260,15 +1312,20 @@ async function readsWhereItLives(db: Database, userId: string, orgId: string, ch
  * conversations of live files they read, and for an administrator every channel.
  */
 async function personReadableChannels(db: Database, userId: string, orgId: string): Promise<string[]> {
+  return (await readableChannelsRead(db, userId, orgId)).map((r) => r.id);
+}
+
+/** `personReadableChannels` as a query, of `among` alone when given. */
+function readableChannelsRead(db: Database, userId: string, orgId: string, among?: string[]) {
   const member = and(eq(channelMembers.channelId, channels.id), eq(channelMembers.userId, userId));
   const open = and(eq(channels.visibility, "public"), eq(channels.kind, "channel"));
-  const rows = await db
+  return db
     .select({ id: channels.id })
     .from(channels)
     .leftJoin(channelMembers, member)
     .where(
       and(
-        eq(channels.orgId, orgId),
+        among ? isAnyOf(channels.id, among, { check: eq(channels.orgId, orgId) }) : eq(channels.orgId, orgId),
         or(
           sql`${channelMembers.id} is not null`,
           open,
@@ -1278,7 +1335,6 @@ async function personReadableChannels(db: Database, userId: string, orgId: strin
         ),
       ),
     );
-  return rows.map((r) => r.id);
 }
 
 /** Whether every version of an artifact in the agents' DM was made by a run for the same person (`agentsDmReads`). */
@@ -1390,7 +1446,12 @@ async function runReachesShared(db: Database, channelId: string, person: string 
  * no person sees: an id reaches it in ways `listArtifacts` doesn't list (passed on by the agent asking it, named in a
  * consulted agent's answer). Only where everyone who reads its answer sees the file too (`agentLevel`).
  */
-async function canRead(db: Database, actor: ArtifactActor, orgId: string, a: Pick<ArtifactRow, "id"> & Readable) {
+async function canRead(
+  db: Database,
+  actor: ArtifactActor,
+  orgId: string,
+  a: Pick<ArtifactRow, "id" | EditsBy> & Readable,
+) {
   if (actor.type === "person") return personCanRead(db, actor.userId, orgId, a);
   return (await agentLevel(db, actor, orgId, a)) !== "none";
 }
@@ -1408,20 +1469,61 @@ async function agentLevel(
   db: Database,
   actor: Extract<ArtifactActor, { type: "agent" }>,
   orgId: string,
-  a: Pick<ArtifactRow, "id"> & Readable,
+  a: Pick<ArtifactRow, "id" | EditsBy> & Readable,
 ): Promise<AccessLevel> {
+  if (await keptFromRun(db, actor, orgId, a)) return "none";
   const reaches = await agentReaches(db, actor, orgId, a);
   if (!reaches && !(await readsForItsPerson(db, actor, orgId, a))) return "none";
   // `shareArtifact` brings such a file here first, on the word of the person behind the run. A room's own files stay its
   // runs' to read; with no conversation (a picture job), nobody reads what it says.
   const elsewhere = actor.channelId && a.channelId !== actor.channelId;
   if (elsewhere && !(await readersSee(db, [a.id], await runPlace(db, actor, orgId))).has(a.id)) return "none";
-  if (a.createdByType === "agent" && a.createdById === actor.agentId) return "edit";
-  if (a.agentEditIds.includes(actor.agentId)) return "edit";
-  if (a.agentViewIds.includes(actor.agentId)) return "view";
+  const level = listedLevel(a, actor.agentId, reaches);
+  return level === "edit" && (await viewsForItsPerson(db, actor, orgId, a)) ? "view" : level;
+}
+
+/** What the file's access list gives an agent that reads it. */
+function listedLevel(a: Readable, agentId: string, reaches: boolean): AccessLevel {
+  if (a.createdByType === "agent" && a.createdById === agentId) return "edit";
+  if (a.agentEditIds.includes(agentId)) return "edit";
+  if (a.agentViewIds.includes(agentId)) return "view";
   if (a.agentBase === "none") return "none";
   if (a.agentBase === null) return reaches ? "edit" : "view";
   return !a.channelId || reaches ? a.agentBase : "view";
+}
+
+/**
+ * Whether a file is closed to the run (`closedToRun`): kept in such a conversation, and there alone. One shared past it,
+ * or that names the agent, is read that other way; one on the stage of the call it came into is before it already.
+ */
+async function keptFromRun(
+  db: Database,
+  actor: Extract<ArtifactActor, { type: "agent" }>,
+  orgId: string,
+  a: Pick<ArtifactRow, "id"> & Readable,
+) {
+  if (!a.channelId || !actor.runId || !(await closedToRun(db, orgId, actor.runId)).includes(a.channelId)) return false;
+  if ([...a.agentViewIds, ...a.agentEditIds].includes(actor.agentId)) return false;
+  if (await runReachesShared(db, actor.channelId, await runPerson(db, orgId, actor.runId), a.id)) return false;
+  return !(await onVisitStage(db, orgId, actor.runId, a.id));
+}
+
+/**
+ * Whether the right hand only views a file it could change: one agent answers everyone, each as themselves (ADR 0137),
+ * so a file it made for one person isn't changed for a colleague who only views it, nor by a routine or an email of
+ * theirs.
+ */
+async function viewsForItsPerson(
+  db: Database,
+  actor: Extract<ArtifactActor, { type: "agent" }>,
+  orgId: string,
+  a: Readable & Pick<ArtifactRow, EditsBy>,
+) {
+  if (!a.editorsLimited || !actor.runId || !(await isRightHandId(db, orgId, actor.agentId))) return false;
+  const authority = await runAuthorityById(db, orgId, actor.runId);
+  const person =
+    authority.personId ?? (mailFed(authority) ? (authority.memberId ?? null) : routineCreatorOf(authority));
+  return person !== null && !(await personEdits(db, person, orgId, a));
 }
 
 /** Whether an agent reads a file for the person behind its run (their conversations, its sharing, the agents' DM). */
@@ -1578,6 +1680,12 @@ async function agentRefusal(
         .from(artifacts)
         .where(and(eq(artifacts.id, id), eq(artifacts.orgId, orgId), sql`${artifacts.deletedAt} is not null`))
     : [];
+  const kept = gone ?? (await loadArtifact(db, orgId, id));
+  if (kept && (await keptFromRun(db, actor, orgId, kept))) {
+    return new NotFoundError(
+      `File not found from here: ${id}. This work was asked in a call you came into, and you know nothing kept in that call's own conversation. Say in one short sentence that you can't open it, without guessing what it is. The person can send it to you in your conversation with them.`,
+    );
+  }
   if (gone && (await canRead(db, actor, orgId, gone))) {
     return new NotFoundError(
       "File not found: it was deleted and is in the Drive's trash. Say so: restore_files brings it back, or a person restores it from the trash.",
@@ -1662,20 +1770,48 @@ const outOfReach = (a: Pick<ArtifactRow, "channelId">) =>
 async function writable(deps: ArtifactDeps, actor: ArtifactActor, orgId: string, id: string) {
   const a = await readable(deps, actor, orgId, id);
   if (actor.type === "agent") {
-    if ((await agentLevel(deps.db, actor, orgId, a)) !== "edit") throw viewOnlyForAgent(a);
+    if ((await agentLevel(deps.db, actor, orgId, a)) !== "edit")
+      throw await viewOnlyForAgent(
+        deps.db,
+        actor,
+        orgId,
+        a,
+        "Ask who made it for edit access, or save your version as a new file with create_artifact.",
+      );
   } else if (!(await personEdits(deps.db, actor.userId, orgId, a))) {
     throw new ForbiddenError("You can view this file but not change it", "artifact.view_only");
   }
   return a;
 }
 
-/** Why an agent may read a file but not change it, and what it can do instead. */
-function viewOnlyForAgent(a: Pick<ArtifactRow, "channelId" | "agentBase">) {
-  const why = a.agentBase === null ? outOfReach(a) : "its access lets you read it, not change it";
-  return new ForbiddenError(
-    `You can read this file but not change it: ${why}. Ask who made it for edit access, or save your version as a new file with create_artifact.`,
-    "artifact.view_only",
-  );
+/** Why an agent that reads a file only views it; `forPerson`: only because the person behind its run does. */
+async function whyAgentViews(
+  db: Database,
+  actor: Extract<ArtifactActor, { type: "agent" }>,
+  orgId: string,
+  a: Pick<ArtifactRow, "id"> & Readable,
+) {
+  if (listedLevel(a, actor.agentId, await agentReaches(db, actor, orgId, a)) === "edit")
+    return { forPerson: true, why: "the person who asked you only views it" };
+  return {
+    forPerson: false,
+    why: a.agentBase === null ? outOfReach(a) : "its access lets you read it, not change it",
+  };
+}
+
+/** The refusal of a change to an agent that only views the file: why, and what it can do (`instead`, on its own level). */
+async function viewOnlyForAgent(
+  db: Database,
+  actor: Extract<ArtifactActor, { type: "agent" }>,
+  orgId: string,
+  a: Pick<ArtifactRow, "id"> & Readable,
+  instead: string,
+) {
+  const { forPerson, why } = await whyAgentViews(db, actor, orgId, a);
+  const next = forPerson
+    ? "Say so: someone who edits it can make the change or ask you for it, and whoever shares it can give them edit access."
+    : instead;
+  return new ForbiddenError(`You can read this file but not change it: ${why}. ${next}`, "artifact.view_only");
 }
 
 // ── Writes ───────────────────────────────────────────────────────────────────
@@ -1687,8 +1823,8 @@ interface Stored {
   fileName?: string | null;
 }
 
-/** An object in the workspace's store, as a version records it. */
-export type WrittenBlob = Awaited<ReturnType<typeof writeBlob>>;
+/** An object in the workspace's store, as a version records it. `sha` empty: only its sender's word for it, or none. */
+export type WrittenBlob = Awaited<ReturnType<typeof writeBlob>> & { senderSha?: string | null };
 
 async function writeBlob(deps: ArtifactDeps, orgId: string, artifactId: string, version: number, stored: Stored) {
   const location = await deps.blobs.forOrg(orgId);
@@ -1805,7 +1941,7 @@ async function insertArtifact(
   const { db } = deps;
   const id = input.id ?? Bun.randomUUIDv7();
   const sharing = input.sharing ?? (input.channelId ? CONVERSATION_ALONE : SHARED_WITH_EVERYONE);
-  const blob = input.written ?? (await writeBlob(deps, orgId, id, 1, input.stored));
+  const blob: WrittenBlob = input.written ?? (await writeBlob(deps, orgId, id, 1, input.stored));
   const author = input.author ?? authorOf(actor);
   const row = await db.transaction(async (tx) => {
     const [a] = await tx
@@ -1841,6 +1977,7 @@ async function insertArtifact(
       contentType: blob.contentType,
       size: blob.size,
       sha256: blob.sha,
+      senderSha256: blob.senderSha ?? null,
       fileName: input.stored.fileName ?? null,
       width: blob.width,
       height: blob.height,
@@ -1888,7 +2025,7 @@ export async function insertVersion(
   const { db } = deps;
   const artifactId = current.id;
   const version = current.currentVersion + 1;
-  const blob = input.written ?? (await writeBlob(deps, orgId, artifactId, version, input.stored));
+  const blob: WrittenBlob = input.written ?? (await writeBlob(deps, orgId, artifactId, version, input.stored));
   const author = authorOf(actor);
   const title = input.title?.trim().slice(0, ARTIFACT_LIMITS.titleChars) || current.title;
   const note = input.note?.trim().slice(0, 500) || null;
@@ -1915,6 +2052,7 @@ export async function insertVersion(
       contentType: blob.contentType,
       size: blob.size,
       sha256: blob.sha,
+      senderSha256: blob.senderSha ?? null,
       fileName: input.stored.fileName ?? null,
       width: blob.width,
       height: blob.height,
@@ -2395,7 +2533,7 @@ async function sharedDriveRefusal(
       ? null
       : "a person changed this file where it is, so only a person can ask to move it";
   }
-  return (await runItselfReadOutside(db, orgId, runId))
+  return actor.offRun || (await runItselfReadOutside(db, orgId, runId))
     ? "this run read content from outside and didn't make this file. It moves when the person asks for it in a new message"
     : null;
 }
@@ -2634,7 +2772,8 @@ export async function storedFileOfArtifact(
     storageConfigId: v.storageConfigId,
     blobKey: v.blobKey,
     size: v.size,
-    sha256: v.sha256,
+    // Whoever fetches it checks the bytes against this.
+    sha256: v.sha256 || v.senderSha256,
   };
 }
 
@@ -2894,73 +3033,95 @@ export async function getArtifact(
   return detail(view(a, editableKind(a.kind)), v.version, await contentOf(deps, a, v));
 }
 
+/** Files of the workspace by id, as rows, deleted ones included; `kinds`: only of these. */
+export const artifactRows = (db: Database, orgId: string, ids: string[], kinds?: ArtifactKind[]) =>
+  db
+    .select()
+    .from(artifacts)
+    .where(
+      and(
+        isAnyOf(artifacts.id, ids, { check: eq(artifacts.orgId, orgId) }),
+        kinds ? inArray(artifacts.kind, kinds) : undefined,
+      ),
+    );
+
 /**
- * Batch version of `getArtifact` for a person (used by `messageCards` on `GET …/messages?include=cards`):
- * checks membership once, loads all artifact rows and versions in two batched queries, deduplicates channel
- * visibility checks per unique channelId, and leaves out any artifact that is missing or unreadable.
+ * Batch version of `getArtifact` for a person (used by `messageCards` on `GET …/messages?include=cards`): checks
+ * membership once, then reads who sees each file and its versions in one statement, and leaves out any artifact that is
+ * missing or unreadable. `known`: what the request has read already, the person's active membership and the rows.
  */
 export async function getArtifactsBatch(
   deps: ArtifactDeps,
   userId: string,
   orgId: string,
   refs: readonly { id: string; version?: number }[],
+  known: { membership?: Membership; rows?: ArtifactRow[] } = {},
 ): Promise<ArtifactDetailView[]> {
   if (refs.length === 0) return [];
-  const actor: ArtifactActor = { type: "person", userId };
-  await requireMember(deps.db, actor, orgId);
-  const uniqueIds = [...new Set(refs.map((r) => r.id).filter((id) => UUID.test(id)))];
-  if (uniqueIds.length === 0) return [];
-  const rows = await deps.db
-    .select()
-    .from(artifacts)
-    .where(and(eq(artifacts.orgId, orgId), inArray(artifacts.id, uniqueIds), isNull(artifacts.deletedAt)));
+  if (!known.membership) await requireActiveMembership(deps.db, userId, orgId);
+  const ids = new Set(refs.map((r) => r.id).filter((id) => UUID.test(id)));
+  if (ids.size === 0) return [];
+  const rows = (known.rows ?? (await artifactRows(deps.db, orgId, [...ids]))).filter(
+    (a) => ids.has(a.id) && !a.deletedAt,
+  );
   if (rows.length === 0) return [];
 
-  // Deduplicate readsWhereItLives per channelId and sharedByRole per sorted role-id set across the whole batch.
-  const channelReadCache = new Map<string, Promise<boolean>>();
-  const readsChannel = (channelId: string) => {
-    let p = channelReadCache.get(channelId);
-    if (!p) {
-      p = readsWhereItLives(deps.db, userId, orgId, channelId);
-      channelReadCache.set(channelId, p);
-    }
-    return p;
-  };
-  const roleReadCache = new Map<string, Promise<boolean>>();
-  const readsByRole = (roleIds: string[]) => {
-    const key = roleIds.length === 0 ? "" : [...roleIds].sort().join(",");
-    let p = roleReadCache.get(key);
-    if (!p) {
-      p = sharedByRole(deps.db, userId, orgId, roleIds);
-      roleReadCache.set(key, p);
-    }
-    return p;
-  };
-  const canReadOne = async (a: ArtifactRow): Promise<boolean> => {
-    if (a.share === "everyone" || (a.share === "people" && a.shareUserIds.includes(userId))) return true;
-    if (a.channelId ? await readsChannel(a.channelId) : madeByPerson(a, userId)) return true;
-    const roles = a.share === "people" ? a.shareRoleIds : [];
-    return (a.share === "people" || !a.channelId) && readsByRole(roles);
-  };
-
-  const readableMap = new Map<string, ArtifactRow>();
-  await Promise.all(
-    rows.map(async (a) => {
-      if (await canReadOne(a)) readableMap.set(a.id, a);
-    }),
+  // As `personCanRead`, each question asked once for the whole batch.
+  const open = (a: ArtifactRow) =>
+    a.share === "everyone" ||
+    (a.share === "people" && a.shareUserIds.includes(userId)) ||
+    (!a.channelId && madeByPerson(a, userId));
+  const asked = rows.filter((a) => !open(a));
+  const places = [...new Set(asked.flatMap((a) => a.channelId ?? []))];
+  const byId = new Map(rows.map((a) => [a.id, a]));
+  const wantedOf = (ref: { id: string; version?: number }) => ref.version ?? byId.get(ref.id)?.currentVersion;
+  // A message can name any number: past an `integer` Postgres fails, and there is no such version.
+  const wanted = new Set(
+    refs.flatMap((r) => wantedOf(r) ?? []).filter((v) => Number.isInteger(v) && Math.abs(v) < 2 ** 31),
   );
-  if (readableMap.size === 0) return [];
-
-  const readableRefs = refs
-    .map((r) => ({ ref: r, artifact: readableMap.get(r.id) }))
-    .filter((x): x is { ref: { id: string; version?: number }; artifact: ArtifactRow } => x.artifact !== undefined);
-  const needVersionIds = [...new Set(readableRefs.map((x) => x.artifact.id))];
-  const versionRows = await deps.db
-    .select()
-    .from(artifactVersions)
-    .where(inArray(artifactVersions.artifactId, needVersionIds));
-  const versionByKey = new Map<string, VersionRow>();
-  for (const v of versionRows) versionByKey.set(`${v.artifactId}@${v.version}`, v);
+  const read = await readTogether(
+    deps.db,
+    {
+      places: placesRead(deps.db, userId, orgId, places),
+      held: heldRolesRead(
+        userId,
+        orgId,
+        asked.some((a) => a.share === "people" || !a.channelId),
+      ),
+      versions: deps.db
+        .select()
+        .from(artifactVersions)
+        .where(
+          and(
+            isAnyOf(artifactVersions.artifactId, [...byId.keys()]),
+            isAnyOf(artifactVersions.version, [...wanted], { type: "integer" }),
+          ),
+        ),
+    },
+    { planOnce: true },
+  );
+  const readPlaces = new Set(read.places.filter(readsPlace).map((p) => p.id));
+  const [held] = read.held;
+  const canReadOne = (a: ArtifactRow) => {
+    if (open(a) || (a.channelId && readPlaces.has(a.channelId))) return true;
+    const roles = a.share === "people" ? a.shareRoleIds : [];
+    return (
+      (a.share === "people" || !a.channelId) && !!held && (held.admin || roles.some((id) => held.roles.includes(id)))
+    );
+  };
+  const readableRefs = refs.flatMap((ref) => {
+    const artifact = byId.get(ref.id);
+    return artifact && canReadOne(artifact) ? [{ ref, artifact }] : [];
+  });
+  const versionByKey = new Map(read.versions.map((v) => [`${v.artifactId}@${v.version}`, v]));
+  // Each file's bytes ask for their store, which for a workspace's own bucket is a read of its settings.
+  const stores = new Map<string | null, ReturnType<ArtifactDeps["blobs"]["forConfig"]>>();
+  const forConfig: ArtifactDeps["blobs"]["forConfig"] = (org, id) => {
+    const store = stores.get(id) ?? deps.blobs.forConfig(org, id);
+    stores.set(id, store);
+    return store;
+  };
+  const batch = { ...deps, blobs: { ...deps.blobs, forConfig } };
 
   const out: ArtifactDetailView[] = [];
   await Promise.all(
@@ -2973,11 +3134,9 @@ export async function getArtifactsBatch(
             return;
           }
         }
-        const wanted = ref.version ?? a.currentVersion;
-        if (!Number.isSafeInteger(wanted)) return;
-        const v = versionByKey.get(`${a.id}@${wanted}`);
+        const v = versionByKey.get(`${a.id}@${wantedOf(ref)}`);
         if (!v) return;
-        out.push(detail(view(a, editableKind(a.kind)), v.version, await contentOf(deps, a, v)));
+        out.push(detail(view(a, editableKind(a.kind)), v.version, await contentOf(batch, a, v)));
       } catch (err) {
         if (!(err instanceof NotFoundError || err instanceof ForbiddenError)) throw err;
       }
@@ -3176,9 +3335,12 @@ export async function artifactScope(db: Database, actor: ArtifactActor, orgId: s
   const madeBy = (a: ArtifactAuthor) => and(eq(artifacts.createdByType, a.type), eq(artifacts.createdById, a.id));
   // A private channel's name is not every member's: a word that finds its files would tell it.
   const named = filters.everyMember ? sql` and ${channels.visibility} = 'public'` : sql``;
+  const closed = await closedToRun(db, orgId, actor.runId);
   const where = and(
     eq(artifacts.orgId, orgId),
     filters.inTrash ? inTrash() : isNull(artifacts.deletedAt),
+    // Kept there alone (`keptFromRun`).
+    closed.length ? or(isNull(artifacts.channelId), notInArray(artifacts.channelId, closed), widened) : undefined,
     eq(artifacts.inDrive, true),
     or(
       and(isNull(artifacts.channelId), drive),
@@ -3434,9 +3596,10 @@ export async function nothingListed(
       ? none
       : `${none} Nobody is behind this run, so you list only the files of the conversation you report to, of public channels you are in, the Drive files you made and what the whole workspace sees.`;
   }
-  const theirs = await listArtifacts(db, { type: "person", userId: person }, orgId, { ...filters, limit: 5 }).catch(
-    () => [],
-  );
+  const theirs = await listArtifacts(db, { type: "person", userId: person, runId: actor.runId }, orgId, {
+    ...filters,
+    limit: 5,
+  }).catch(() => []);
   if (theirs.length === 0) return none;
   const { mark, note, unnamed } = await privateMarks(
     db,
@@ -3579,6 +3742,7 @@ export async function shareArtifact(
     });
     return { artifact: file, copied: true, from: { channelId: voice.channelId, kind: "voice" } };
   }
+  if (await keptFromRun(db, actor, orgId, a)) throw await agentRefusal(db, actor, orgId, artifactId, true);
   const [origin] = a.channelId
     ? await db
         .select({ kind: channels.kind, visibility: channels.visibility })
@@ -3715,23 +3879,35 @@ type Ownable = Pick<ArtifactRow, "id" | "createdByType" | "createdById">;
  */
 async function deletableIds(db: Database, userId: string, orgId: string, list: Ownable[]): Promise<Set<string>> {
   const membership = await requireActiveMembership(db, userId, orgId);
-  if (can(membership, "configure")) return new Set(list.map((a) => a.id));
-  const out = new Set(list.filter((a) => a.createdByType === "person" && a.createdById === userId).map((a) => a.id));
-  const byAgent = list.filter((a) => a.createdByType === "agent");
-  if (byAgent.length === 0) return out;
-  const [owned, asked] = await Promise.all([
-    db
+  const read =
+    madeByAgents(membership, list).length > 0
+      ? await readTogether(db, deletableReads(db, membership, userId, list))
+      : { owned: [], asked: [] };
+  return deletableOf(membership, userId, list, read);
+}
+
+/** The files whose deleting takes a read: an agent's, for whoever is no administrator. */
+const madeByAgents = (membership: Membership, list: Ownable[]) =>
+  can(membership, "configure") ? [] : list.filter((a) => a.createdByType === "agent");
+
+/** What `deletableOf` reads. */
+function deletableReads(db: Database, membership: Membership, userId: string, list: Ownable[]) {
+  const { orgId } = membership;
+  const byAgent = madeByAgents(membership, list);
+  return {
+    owned: db
       .select({ id: schema.agents.id })
       .from(schema.agents)
       .where(
         and(
-          eq(schema.agents.orgId, orgId),
           ownsAgentSql("agents", sql`${userId}::text`),
-          inArray(schema.agents.id, [...new Set(byAgent.map((a) => a.createdById))]),
+          isAnyOf(schema.agents.id, [...new Set(byAgent.map((a) => a.createdById))], {
+            check: eq(schema.agents.orgId, orgId),
+          }),
         ),
       ),
     // The person behind the run that made the first version.
-    db
+    asked: db
       .select({ artifactId: artifactVersions.artifactId })
       .from(artifactVersions)
       .innerJoin(schema.agentRuns, eq(schema.agentRuns.id, artifactVersions.runId))
@@ -3741,7 +3917,7 @@ async function deletableIds(db: Database, userId: string, orgId: string, list: O
       )
       .where(
         and(
-          inArray(
+          isAnyOf(
             artifactVersions.artifactId,
             byAgent.map((a) => a.id),
           ),
@@ -3749,11 +3925,22 @@ async function deletableIds(db: Database, userId: string, orgId: string, list: O
           eq(schema.messages.authorUserId, userId),
         ),
       ),
-  ]);
+  };
+}
+
+function deletableOf(
+  membership: Membership,
+  userId: string,
+  list: Ownable[],
+  { owned, asked }: { owned: { id: string }[]; asked: { artifactId: string }[] },
+): Set<string> {
+  if (can(membership, "configure")) return new Set(list.map((a) => a.id));
   const ownedAgents = new Set(owned.map((r) => r.id));
-  for (const a of byAgent) if (ownedAgents.has(a.createdById)) out.add(a.id);
-  for (const r of asked) out.add(r.artifactId);
-  return out;
+  const made = (a: Ownable) =>
+    a.createdByType === "person"
+      ? a.createdById === userId
+      : a.createdByType === "agent" && ownedAgents.has(a.createdById);
+  return new Set([...list.filter(made).map((a) => a.id), ...asked.map((r) => r.artifactId)]);
 }
 
 const canDeleteArtifact = async (db: Database, userId: string, orgId: string, a: Ownable) =>
@@ -3787,8 +3974,11 @@ async function requireDeleter(
       : new ForbiddenError("Only who could delete it can restore it", code);
   }
   if ((await agentLevel(db, actor, orgId, a)) !== "edit") {
-    const why = a.agentBase === null ? outOfReach(a) : "its access lets you read it, not change it";
-    throw new ForbiddenError(`You can read this file but not ${verb} it: ${why}. Say so: who made it can.`, code);
+    const { why } = await whyAgentViews(db, actor, orgId, a);
+    throw new ForbiddenError(
+      `You can read this file but not ${verb} it: ${why}. Say so: who made it, who asked an agent for it or an admin can.`,
+      code,
+    );
   }
   const person = await runPerson(db, orgId, actor.runId ?? undefined);
   if (person === null) {
@@ -3849,97 +4039,78 @@ export interface PersonArtifactFacts {
   conversation: FileConversationSummary | null;
 }
 
+/** `list` with what the app adds for the person viewing; `known`: their active membership, when the request read it. */
 export async function withPersonFacts<
   T extends Pick<ArtifactView, "id" | "channelId" | "createdBy" | "inDrive" | "access" | "canEdit">,
->(db: Database, userId: string, orgId: string, list: T[]): Promise<(T & PersonArtifactFacts)[]> {
+>(db: Database, userId: string, orgId: string, list: T[], known?: Membership): Promise<(T & PersonArtifactFacts)[]> {
   if (list.length === 0) return [];
+  const membership = known ?? (await requireActiveMembership(db, userId, orgId));
   const channelIds = [...new Set(list.flatMap((a) => (a.channelId ? [a.channelId] : [])))];
-  const [deletable, chans, conversations] = await Promise.all([
-    deletableIds(
-      db,
-      userId,
-      orgId,
-      list.map((a) => ({ id: a.id, createdByType: a.createdBy.type, createdById: a.createdBy.id })),
-    ),
-    channelIds.length
-      ? db
-          .select({ id: channels.id, kind: channels.kind, name: channels.name, visibility: channels.visibility })
-          .from(channels)
-          .where(and(eq(channels.orgId, orgId), inArray(channels.id, channelIds)))
-      : Promise.resolve([]),
-    fileConversationSummaries(
-      db,
-      orgId,
-      list.map((a) => a.id),
-    ),
-  ]);
-  const dmIds = chans.filter((c) => c.kind === "dm").map((c) => c.id);
-  const dmMembers = dmIds.length
-    ? await db
-        .select({ channelId: channelMembers.channelId, userId: channelMembers.userId, agentId: channelMembers.agentId })
-        .from(channelMembers)
-        .where(inArray(channelMembers.channelId, dmIds))
-    : [];
-  const others = dmMembers.filter((m) => m.userId !== userId);
-  const otherAgents = [...new Set(others.flatMap((m) => (m.agentId ? [m.agentId] : [])))];
-  const otherPeople = [...new Set(others.flatMap((m) => (m.userId && !m.agentId ? [m.userId] : [])))];
-  // What `openDm` refuses: an archived agent, or a person no longer (or blocked) in the workspace.
-  const [liveAgents, livePeople] = await Promise.all([
-    otherAgents.length
-      ? db
-          .select({ id: schema.agents.id })
-          .from(schema.agents)
-          .where(
-            and(
-              eq(schema.agents.orgId, orgId),
-              inArray(schema.agents.id, otherAgents),
-              isNull(schema.agents.archivedAt),
-            ),
-          )
-      : Promise.resolve([]),
-    otherPeople.length
-      ? db
-          .select({ id: schema.organizationMembers.userId })
-          .from(schema.organizationMembers)
-          .innerJoin(schema.users, eq(schema.users.id, schema.organizationMembers.userId))
-          .where(
-            and(
-              eq(schema.organizationMembers.orgId, orgId),
-              inArray(schema.organizationMembers.userId, otherPeople),
-              accountInUse,
-            ),
-          )
-      : Promise.resolve([]),
-  ]);
-  const live = new Set([...liveAgents, ...livePeople].map((r) => r.id));
+  const ownable = list.map((a) => ({ id: a.id, createdByType: a.createdBy.type, createdById: a.createdBy.id }));
   // The Drive's own files: whoever made one and administrators change who sees it (`setFileSharing`).
   const mine = (a: T) => a.createdBy.type === "person" && a.createdBy.id === userId;
-  const admin = list.some((a) => a.inDrive && !a.channelId && !mine(a)) && (await sharedByRole(db, userId, orgId, []));
+  // Who edits (ADR 0202, `personEdits`): only files with limited editors ask more than who sees them.
+  const asksRoles = list.some((a) => !mine(a) && (a.access.limited || (a.inDrive && !a.channelId)));
+  const read = await readTogether(
+    db,
+    {
+      ...deletableReads(db, membership, userId, ownable),
+      chans: db
+        .select({ id: channels.id, kind: channels.kind, name: channels.name, visibility: channels.visibility })
+        .from(channels)
+        .where(isAnyOf(channels.id, channelIds, { check: eq(channels.orgId, orgId) })),
+      readable: readableChannelsRead(db, userId, orgId, channelIds),
+      // `live`: what `openDm` takes, not an archived agent, nor a person no longer (or blocked) in the workspace.
+      dmMembers: db
+        .select({
+          channelId: channelMembers.channelId,
+          userId: channelMembers.userId,
+          agentId: channelMembers.agentId,
+          live: sql<boolean>`case when ${channelMembers.agentId} is not null then ${schema.agents.id} is not null
+              else ${schema.organizationMembers.userId} is not null and ${schema.users.id} is not null end`,
+        })
+        .from(channelMembers)
+        .innerJoin(channels, and(eq(channels.id, channelMembers.channelId), eq(channels.orgId, orgId)))
+        .leftJoin(
+          schema.agents,
+          and(
+            eq(schema.agents.id, channelMembers.agentId),
+            eq(schema.agents.orgId, orgId),
+            isNull(schema.agents.archivedAt),
+          ),
+        )
+        .leftJoin(
+          schema.organizationMembers,
+          and(
+            eq(schema.organizationMembers.orgId, orgId),
+            eq(schema.organizationMembers.userId, channelMembers.userId),
+          ),
+        )
+        .leftJoin(schema.users, and(eq(schema.users.id, channelMembers.userId), accountInUse))
+        .where(and(isAnyOf(channelMembers.channelId, channelIds), eq(channels.kind, "dm"))),
+      talks: fileConversationsRead(
+        orgId,
+        list.map((a) => a.id),
+      ),
+      held: heldRolesRead(userId, orgId, asksRoles),
+    },
+    { planOnce: true },
+  );
+  const { chans, dmMembers } = read;
+  const deletable = deletableOf(membership, userId, ownable, read);
+  const conversations = fileConversationsOf(read.talks);
+  const admin = read.held[0]?.admin === true;
+  const myRoles = new Set(read.held[0]?.roles);
   const keeps = (a: T) => mine(a) || admin;
   const closed = new Set(chans.filter((c) => c.kind !== "channel" || c.visibility !== "public").map((c) => c.id));
-  const readsThere = closed.size ? new Set(await personReadableChannels(db, userId, orgId)) : closed;
+  const readsThere = new Set(read.readable.map((r) => r.id));
   // Shared with them from a conversation they don't read (ADR 0157): what's said is never "you and …", and there's no
   // way into it.
   const outside = (id: string) => closed.has(id) && !readsThere.has(id);
-  // Who edits (ADR 0202, `personEdits`): only files with limited editors ask more than who sees them.
-  const limited = list.filter((a) => a.access.limited && !mine(a));
-  const isAdmin = limited.length > 0 && (await sharedByRole(db, userId, orgId, []));
-  const myRoles = new Set(
-    limited.some((a) => a.access.roles.some((r) => r.level === "edit"))
-      ? (
-          await db
-            .select({ id: schema.organizationMemberRoles.roleId })
-            .from(schema.organizationMemberRoles)
-            .where(
-              and(eq(schema.organizationMemberRoles.orgId, orgId), eq(schema.organizationMemberRoles.userId, userId)),
-            )
-        ).map((r) => r.id)
-      : [],
-  );
   const edits = (a: T) =>
     !a.access.limited ||
     mine(a) ||
-    isAdmin ||
+    admin ||
     a.access.users.some((u) => u.id === userId && u.level === "edit") ||
     a.access.roles.some((r) => r.level === "edit" && myRoles.has(r.id)) ||
     (a.access.place === "edit" &&
@@ -3966,7 +4137,7 @@ export async function withPersonFacts<
         : other?.userId
           ? { type: "person", id: other.userId }
           : null;
-      return [c.id, who && !live.has(who.id) ? { kind: "dm", with: who, gone: true } : { kind: "dm", with: who }];
+      return [c.id, who && !other?.live ? { kind: "dm", with: who, gone: true } : { kind: "dm", with: who }];
     }),
   );
   return list.map((a) => ({
@@ -4588,22 +4759,29 @@ export async function purgeArtifactNow(deps: ArtifactDeps, userId: string, orgId
   await publishListChanged(deps.pubsub, orgId, "artifacts");
 }
 
-/** Message attachments (`meta.artifacts`) of deleted files, as `{ id, deleted: true, title }`. */
-export async function withDeletedArtifacts<T extends { meta: Record<string, unknown> }>(
-  db: Database,
-  orgId: string,
-  list: T[],
-): Promise<T[]> {
+/** Of the files attached to these messages (`meta.artifacts`), the deleted ones: for `markDeletedArtifacts`. */
+export function deletedArtifactsRead(db: Database, orgId: string, list: { meta: Record<string, unknown> }[]) {
   const ids = new Set<string>();
   for (const m of list) {
     const files = m.meta.artifacts;
     if (Array.isArray(files)) for (const f of files) if (f && typeof f.id === "string") ids.add(f.id);
   }
-  if (ids.size === 0) return list;
-  const gone = await db
+  return db
     .select({ id: artifacts.id, title: artifacts.title })
     .from(artifacts)
-    .where(and(eq(artifacts.orgId, orgId), inArray(artifacts.id, [...ids]), sql`${artifacts.deletedAt} is not null`));
+    .where(
+      and(
+        isAnyOf(artifacts.id, [...ids], { check: eq(artifacts.orgId, orgId) }),
+        sql`${artifacts.deletedAt} is not null`,
+      ),
+    );
+}
+
+/** Message attachments (`meta.artifacts`) of deleted files, as `{ id, deleted: true, title }`. */
+export function markDeletedArtifacts<T extends { meta: Record<string, unknown> }>(
+  list: T[],
+  gone: { id: string; title: string }[],
+): T[] {
   if (gone.length === 0) return list;
   const byId = new Map(gone.map((g) => [g.id, g]));
   return list.map((m) => {
@@ -4650,7 +4828,7 @@ export interface StoredDownload {
 /** Uploads download as they were sent (name and type); the other stored kinds as their stored form. */
 async function storedOf(deps: ArtifactDeps, a: ArtifactRow, v: VersionRow): Promise<StoredDownload> {
   const store = await deps.blobs.forConfig(a.orgId, v.storageConfigId);
-  // Its hash comes a moment after a file uploaded in parts; until then its own id tells it from any other.
+  // A file uploaded in parts may have no hash of ours: its own id tells it from any other.
   const where = { store, key: v.blobKey, size: v.size, sha256: v.sha256 || v.id };
   if (a.kind !== "file") {
     return { ...where, contentType: v.contentType, filename: fileName(a, v.version, EXTENSIONS[a.kind]) };
@@ -4942,8 +5120,12 @@ export async function requireLiveFile(
   }
   if (!options.write || access.mode === "edit") return access;
   if (actor.type === "agent") {
-    throw new ForbiddenError(
-      `You can read this file but not change it: ${outOfReach(access.artifact)}. Make your own with ${LIVE_TOOLS[access.kind].create} instead.`,
+    throw await viewOnlyForAgent(
+      deps.db,
+      actor,
+      orgId,
+      access.artifact,
+      `Make your own with ${LIVE_TOOLS[access.kind].create} instead.`,
     );
   }
   throw new ConflictError(

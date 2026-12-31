@@ -1,0 +1,111 @@
+/* "Personalizar" on Início (HomeSetup.tsx): each part's grip, name and switch, on the kit's popover. The title, the
+   grips and the way back start on one line. */
+.home-setup__title {
+  margin: 0;
+  padding: var(--space-2) var(--space-3) var(--space-1);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 20px;
+  color: var(--ink2);
+}
+.home-setup__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  /* What makes the popover as wide, whatever the names; on a narrow phone, as wide as it fits. */
+  width: 312px;
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.home-setup__slot[hidden] {
+  display: none;
+}
+/* The copy that moves is on its way: the row shows once it lands. */
+.home-setup__slot[data-landing] {
+  visibility: hidden;
+}
+.home-setup__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  box-sizing: border-box;
+  min-height: var(--control-h-md);
+  /* The grip's plate as far from the row's side as from its top. */
+  padding-inline: var(--space-1) var(--space-3);
+  border-radius: var(--radius-item);
+}
+.home-setup__row:hover {
+  background: var(--plate-soft);
+}
+@media (pointer: coarse) {
+  .home-setup__row {
+    min-height: var(--touch-target);
+  }
+}
+.home-setup__grip {
+  flex: none;
+  color: var(--faint);
+  cursor: grab;
+  touch-action: none;
+}
+/* Its words are the switch's name, and the row as good to press as the switch. */
+.home-setup__name {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  align-self: stretch;
+  min-width: 0;
+  padding-block: var(--space-1);
+  padding-inline-end: var(--space-2);
+  font-size: var(--text-md);
+  line-height: 20px;
+  color: var(--ink-muted);
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.home-setup__row[data-shown] > .home-setup__name {
+  color: var(--ink);
+}
+.home-setup__note {
+  font-size: var(--text-xs);
+  line-height: 16px;
+  color: var(--muted);
+}
+/* The way back comes with the first change. */
+.home-setup__foot {
+  display: flex;
+}
+/* The room its target grows into, so the popover never scrolls by a sliver. */
+@media (pointer: coarse) {
+  .home-setup__foot {
+    padding-block-end: var(--space-1);
+  }
+}
+.home-setup__reset {
+  padding-inline: var(--space-3);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .home-setup__foot {
+    transition: opacity var(--dur-base) var(--out);
+  }
+  @starting-style {
+    .home-setup__foot {
+      opacity: 0;
+    }
+  }
+}
+/* Lifted, under the pointer or by its keys. */
+:is(.wb-ghost, .home-setup__slot.is-picked) > .home-setup__row {
+  background: var(--surface-raised);
+  box-shadow:
+    var(--e3),
+    0 0 0 1.5px var(--line-strong);
+}
+.home-setup__slot.is-picked {
+  position: relative;
+  z-index: 1;
+}

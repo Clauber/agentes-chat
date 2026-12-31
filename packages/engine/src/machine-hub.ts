@@ -2,6 +2,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import {
   ACCOUNTS_PROTOCOL,
   BROWSER_PROTOCOL,
+  type BrainTurnRequest,
   type BrowserHandoffInfo,
   brainTopic,
   CLAUDE_SHARED_PROTOCOL,
@@ -110,7 +111,7 @@ import {
   TASK_OFFLINE_GRACE_MS,
   type TaskCall,
 } from "./machine-tasks";
-import { type WakeWhy, wantMachine } from "./machine-wake";
+import { noteMachineUse, WANTED_BUSY_MS, type WakeWhy, wantMachine } from "./machine-wake";
 import {
   assertNotPaused,
   authenticateMachine,
@@ -145,14 +146,22 @@ import {
   withDevice,
   withTaskLimit,
 } from "./machines";
-import { DISK_LAST_USE, diskWarnLevel, notifyComputerDiskFull, notifyComputerNoChrome } from "./notification-producers";
+import {
+  DISK_ASKED_MS,
+  DISK_LAST_USE,
+  DISK_REARM_USE,
+  diskWarnLevel,
+  notifyComputerDiskFull,
+  notifyComputerNoChrome,
+} from "./notification-producers";
 import { resolveNotifications } from "./notifications";
 import { recordDesktopStarted } from "./operator-events";
 import { enqueue } from "./outbox";
 import { isRightHand } from "./right-hand";
 import { RUN_TOOL_TOKEN_TTL_MS } from "./run-tool-tokens";
 import { assertCanWork, operatorRefusal, standingRefusal } from "./standing";
-import type { LeftCommand } from "./tools/types";
+import { liveInput } from "./tools/live";
+import type { LeftCommand, LiveInput } from "./tools/types";
 import { within } from "./within";
 
 const { agentRuns, agentRunSteps, machines, machineRpc, machineMcpCalls } = schema;
@@ -239,6 +248,8 @@ export interface MachineCallOptions {
   answers?: ExecAnswers;
   /** As `GatewayCall.whilePaused`, for a `brain.turn`. */
   whilePaused?: boolean;
+  /** Only keeps something open or cleans up there: not use of the computer. */
+  notUse?: boolean;
 }
 
 /**
@@ -298,10 +309,19 @@ export interface MachineCaller {
   /** Something wants the computer now (`wantMachine`): one in standby is asked to wake. */
   wake?(machineId: string, why: WakeWhy): Promise<void>;
   /**
+   * Calls `listener` when this computer connects on any replica (or when pub/sub reconnects after a gap): lets
+   * `computerBackSoon` resume at once instead of polling. Returns a function to unsubscribe.
+   */
+  onOnline?(machineId: string, listener: () => void): () => void;
+  /**
    * How the run's last turn there ended, when the process that asked for it was gone by then and nobody used it: the
    * process holding the socket kept the answer in its row. `waitMs`: how long to wait for one just being written.
    */
-  savedTurn?(machineId: string, runId: string, waitMs?: number): Promise<MachineReplies["brain.turn"] | null>;
+  savedTurn?(
+    machineId: string,
+    turn: Pick<BrainTurnRequest, "runId" | "turnId">,
+    waitMs?: number,
+  ): Promise<MachineReplies["brain.turn"] | null>;
   /** Who a workspace's computers serve changed (a new seat of the right hand): they are told before this resolves. */
   agentsChanged?(orgId: string): Promise<void>;
   /**
@@ -330,6 +350,11 @@ export const COMPUTER_WAKE_WAIT_MS = 60_000;
  */
 export const WAKING_LOOK_MS = 200;
 export const WAKING_FAST_MS = 15_000;
+/**
+ * Fallback look interval when `onOnline` notifies us of reconnects: backs up a missed pub/sub event without tight
+ * polling.
+ */
+export const WAKING_FALLBACK_MS = 2_000;
 
 /**
  * Waits for a computer to come back: one still reconnecting (`reconnectEnds`: its runner dialing again, our own
@@ -338,7 +363,7 @@ export const WAKING_FAST_MS = 15_000;
  * posted or stored. True: it is back. Null: `canceled` said so.
  */
 export async function computerBackSoon(
-  machines: Pick<MachineCaller, "status" | "wake"> | undefined,
+  machines: Pick<MachineCaller, "status" | "wake" | "onOnline"> | undefined,
   machineId: string,
   options: {
     waitMs?: number;
@@ -349,25 +374,62 @@ export async function computerBackSoon(
     why?: WakeWhy;
   } = {},
 ): Promise<boolean | null> {
-  let until = Date.now() + (options.waitMs ?? COMPUTER_BLIP_WAIT_MS);
-  let waking = false;
-  let wokeAt = 0;
-  for (;;) {
-    // Undefined: a read that failed (the database restarting) says nothing of the computer, so it is looked at again.
-    const status = machines ? await machines.status(machineId).catch(() => undefined) : null;
-    if (status?.online) return true;
-    if (status?.standby && !waking) {
-      waking = true;
-      wokeAt = Date.now();
-      until = Date.now() + (options.wakeWaitMs ?? COMPUTER_WAKE_WAIT_MS);
-      void machines?.wake?.(machineId, options.why ?? "run").catch(() => {});
+  // Subscribed before the first look, so a hello that lands mid-read skips the sleep and re-checks at once.
+  let wokeOnline = false;
+  let notifyWaiter: (() => void) | null = null;
+  const offOnline = machines?.onOnline?.(machineId, () => {
+    wokeOnline = true;
+    const notify = notifyWaiter;
+    notifyWaiter = null;
+    notify?.();
+  });
+  try {
+    let until = Date.now() + (options.waitMs ?? COMPUTER_BLIP_WAIT_MS);
+    let waking = false;
+    let wokeAt = 0;
+    for (;;) {
+      wokeOnline = false;
+      // Undefined: a read that failed (the database restarting) says nothing of the computer, so it is looked at again.
+      const status = machines ? await machines.status(machineId).catch(() => undefined) : null;
+      if (status?.online) return true;
+      if (status?.standby && !waking) {
+        waking = true;
+        wokeAt = Date.now();
+        until = Date.now() + (options.wakeWaitMs ?? COMPUTER_WAKE_WAIT_MS);
+        void machines?.wake?.(machineId, options.why ?? "run").catch(() => {});
+      }
+      const justGone = status === undefined || (status !== null && Date.now() < reconnectEnds(status));
+      if (!waking && (options.justGone === false || !justGone)) return false;
+      const left = until - Date.now();
+      if (left <= 0) return false;
+      if (!wokeOnline) {
+        const every = offOnline
+          ? WAKING_FALLBACK_MS
+          : waking && Date.now() - wokeAt < WAKING_FAST_MS
+            ? WAKING_LOOK_MS
+            : 1_000;
+        const delay = Math.min(every, left);
+        if (offOnline) {
+          await new Promise<void>((resolve) => {
+            const done = () => {
+              clearTimeout(timer);
+              options.signal?.removeEventListener("abort", done);
+              notifyWaiter = null;
+              resolve();
+            };
+            const timer = setTimeout(done, delay);
+            notifyWaiter = done;
+            if (options.signal?.aborted) done();
+            else options.signal?.addEventListener("abort", done, { once: true });
+          });
+        } else {
+          await sleep(delay, undefined, { signal: options.signal }).catch(() => {});
+        }
+      }
+      if (await options.canceled?.()) return null;
     }
-    const justGone = status === undefined || (status !== null && Date.now() < reconnectEnds(status));
-    if (!waking && (options.justGone === false || !justGone)) return false;
-    if (Date.now() >= until) return false;
-    const every = waking && Date.now() - wokeAt < WAKING_FAST_MS ? WAKING_LOOK_MS : 1_000;
-    await sleep(Math.min(every, until - Date.now()), undefined, { signal: options.signal }).catch(() => {});
-    if (await options.canceled?.()) return null;
+  } finally {
+    offOnline?.();
   }
 }
 
@@ -376,7 +438,7 @@ export async function computerBackSoon(
  * One cut midway (`MachineDroppedError`) may have run, so it is never sent again.
  */
 export async function callWhenBack<T>(
-  machines: Pick<MachineCaller, "status" | "wake">,
+  machines: Pick<MachineCaller, "status" | "wake" | "onOnline">,
   machineId: string,
   send: () => Promise<T>,
   signal?: AbortSignal,
@@ -397,6 +459,11 @@ export async function callWhenBack<T>(
  */
 export const HELD_TURN_WAIT_MS = 90_000;
 /**
+ * The longest a runner holds a turn after a drop (its `HELD_STOP_MS`): how long a turn nobody wants any more is told to
+ * stop, once its computer is back.
+ */
+export const HELD_TURN_LONGEST_MS = 5 * 60_000;
+/**
  * Drops one turn, or one command, rides through: a computer that keeps dropping is left to the caller's own wait. Our
  * own server's stops and hand-overs (`serverStop`) aren't its drops.
  */
@@ -411,7 +478,7 @@ export const HELD_TURN_DROPS = 3;
  * process that is gone: it is only ever taken over, its computer away at the first ask waited for as after a drop.
  */
 export async function callCommandThroughDrops(
-  hub: Pick<MachineCaller, "call" | "status" | "wake" | "stopping" | "waitsFor">,
+  hub: Pick<MachineCaller, "call" | "status" | "wake" | "onOnline" | "stopping" | "waitsFor">,
   machineId: string,
   request: Extract<MachineRequest, { op: "exec" }>,
   options: MachineCallOptions & { waitMs?: number } = {},
@@ -492,6 +559,16 @@ export async function stopHeld(
   }
 }
 
+/** `stopHeld` for a run's turn. Asked twice, the second finds nothing there. */
+export const stopHeldTurn = (
+  hub: Pick<MachineCaller, "call" | "status">,
+  machineId: string,
+  runId: string,
+  waitMs = HELD_TURN_LONGEST_MS,
+) =>
+  // The runner reads its run alone to end it.
+  stopHeld(hub, machineId, { op: "brain.turn", runId } as Extract<MachineRequest, { op: "brain.turn" }>, waitMs);
+
 /**
  * How long a person's request waits for a computer in standby to wake: well under the server's 120 s idle timeout
  * (`start.ts`), leaving room for the request itself.
@@ -514,7 +591,7 @@ const comingBack = (status: Pick<MachineStatus, "online" | "lastSeenAt" | "maint
  * restart or update or a blip, which people see as "Reconnecting", never offline. Once per request; jobs never wait.
  */
 export async function awakeForPerson(
-  machines: Pick<MachineCaller, "status" | "wake">,
+  machines: Pick<MachineCaller, "status" | "wake" | "onOnline">,
   status: Pick<MachineStatus, "id" | "online" | "standby" | "lastSeenAt" | "maintenance"> | null | undefined,
 ): Promise<boolean> {
   if (!status) return false;
@@ -542,7 +619,7 @@ export async function awakeForPerson(
  * (what we do to it) or that it is off.
  */
 export async function requireAwakeForPerson(
-  machines: Pick<MachineCaller, "status" | "wake">,
+  machines: Pick<MachineCaller, "status" | "wake" | "onOnline">,
   machine: { id: string; name: string; kind?: string | null },
 ): Promise<MachineStatus> {
   const status = await machines.status(machine.id);
@@ -620,12 +697,16 @@ export interface MachineHubDeps {
   taskOfflineGraceMs?: number;
   /** A repeated `mcp.call` whose first run is in another process waits this long for its answer (default 30 s). */
   mcpRepeatWaitMs?: number;
+  /** A call still being written waits this long for its computer to come back (default `LIVE_BACK_MS`). */
+  liveBackMs?: number;
   /** How long the process running a turn has to say it took a frame handed to it (default `MCP_TAKE_MS`). */
   mcpTakeMs?: number;
   /** A brain turn with no frame of its own (event, tool call) for this long fails (default `BRAIN_IDLE_TIMEOUT_MS`). */
   brainIdleMs?: number;
   /** A cross-replica caller checks this often that the replica it asked still holds the socket (default 5 s). */
   rpcLivenessMs?: number;
+  /** How often an in-flight work call on a managed computer refreshes `wanted_at` (default half of `WANTED_BUSY_MS`). */
+  callUseBeatMs?: number;
   /** The server sends email: the workspace's own computer, ready after a long wait, is emailed to its owners. */
   readyEmail?: Omit<ReadyEmailDeps, "machines"> | null;
   /** This server's public address: `welcome.publicHost`. */
@@ -760,6 +841,9 @@ export function isNewWork(request: MachineRequest) {
     // A command taken over already runs there.
     case "exec":
       return request.reattach === undefined;
+    // So does a turn told to end. One taken over goes on working, which a hold on its workspace or agent is to end.
+    case "brain.turn":
+      return request.reattach !== "stop";
     case "secret":
       return request.action !== "discard" && request.action !== "remove" && request.action !== "activate";
     // Watching a desktop isn't (the runner starts one that isn't running, and it stays on); taking control of it
@@ -770,6 +854,14 @@ export function isNewWork(request: MachineRequest) {
       return true;
   }
 }
+
+/**
+ * Requests that count as active work on a computer: `isNewWork`, plus a command taken over after a drop or restart
+ * (`exec` with `reattach: true`). Status polls, view-only streams, cleanup and stopping an abandoned command
+ * (`reattach: "stop"`) do not.
+ */
+const isComputerWork = (request: MachineRequest) =>
+  isNewWork(request) || (request.op === "exec" && request.reattach === true);
 
 /** What the operator says is done to a computer that its next hello ends: a move or a conversion ends by its word. */
 const ENDS_AT_HELLO: ReadonlySet<string> = new Set(["restarting", "updating", "host_maintenance"]);
@@ -813,6 +905,12 @@ export const MCP_CALL_KEEP_MS = 10 * 60_000;
 const MCP_REPEAT_WAIT_MS = 30_000;
 
 /**
+ * A call its model is still writing goes on over the computer's next link, which comes within seconds. Past this it
+ * ends with what it had, while a copy sent to another process still waits for its answer (`MCP_REPEAT_WAIT_MS`).
+ */
+const LIVE_BACK_MS = 15_000;
+
+/**
  * How long the process running a turn has to answer a frame handed to it, or say it works on it: past it, the frame
  * is served where the socket is. It says so every two thirds of this; three times this in silence means it is gone.
  */
@@ -838,7 +936,14 @@ const MCP_CUT_OFF =
 const CUT_OFF = { ok: false as const, error: { code: "bridge.cut_off", message: MCP_CUT_OFF } };
 
 type McpCall = Extract<RunnerFrame, { type: "mcp.call" }>;
+type McpMore = Extract<RunnerFrame, { type: "mcp.more" }>;
 type McpList = Extract<RunnerFrame, { type: "mcp.list" }>;
+interface McpHow {
+  /** The process that asked reads the answer from its row, the only way it gets there. */
+  readThere?: boolean;
+  /** Its arguments, still being written. */
+  live?: LiveInput;
+}
 
 /** A tool frame handed to the process running its turn: the frame itself, or the `machine_rpc` row that holds it. */
 interface McpAsk {
@@ -903,7 +1008,7 @@ export const SERVER_STOP_TASK_GRACE_MS = 10 * 60_000;
 
 /** What missions plug into the hub (ADR 0029): the `agentes` MCP calls of their tasks, and a machine coming back. */
 export interface MachineMissionHooks {
-  mcp?(machineId: string, frame: Extract<RunnerFrame, { type: "mcp.call" }>): Promise<McpOutcome>;
+  mcp?(machineId: string, frame: Extract<RunnerFrame, { type: "mcp.call" }>, live?: LiveInput): Promise<McpOutcome>;
   /**
    * The answer of a call whose process is gone, from the command it left running (`leftCommand`). Null: it can't be
    * finished from that alone.
@@ -972,6 +1077,8 @@ export const helloRetryAfterSeconds = (random = Math.random) => 2 + Math.floor(r
 
 /** How often a cross-replica caller reads its request's row while the pub/sub delivers (its signal wakes it first). */
 export const RPC_QUIET_POLL_MS = 5_000;
+/** A look shared by a process's waiting requests that got none of its reads back for this long counts as failed. */
+const RPC_LOOK_MAX_MS = 30_000;
 /** For how long after the pub/sub missed events (`listenResumedTopic`) callers read it every `rpcPollMs` instead. */
 const RPC_TROUBLED_MS = 60_000;
 /** A link is handed over at someone's asking only once it was up this long: a computer moves at most once in it. */
@@ -1051,6 +1158,44 @@ export function createMachineHub(deps: MachineHubDeps) {
   };
   /** Hellos turned away busy since the last `takeBusyHellos`: admission throttling, told apart from computers down. */
   let busyHellos = 0;
+  const callUseBeatMs = deps.callUseBeatMs ?? Math.floor(WANTED_BUSY_MS / 2);
+  /**
+   * In-flight work calls per managed computer: one start write, one shared keepalive beat (so commands longer than
+   * `WANTED_BUSY_MS` stay `busy`), and one end write when the last concurrent call finishes.
+   */
+  const activeUse = new Map<string, { count: number; timer: ReturnType<typeof setInterval>; ready: Promise<void> }>();
+  async function withCallUse<T>(
+    machineId: string,
+    kind: string | null | undefined,
+    request: MachineRequest,
+    run: () => Promise<T>,
+  ): Promise<T> {
+    if (stopping || kind !== "managed" || !isComputerWork(request)) return run();
+    let entry = activeUse.get(machineId);
+    if (entry) {
+      entry.count++;
+    } else {
+      const timer = setInterval(() => {
+        if (stopping) return;
+        void noteMachineUse(db, machineId).catch(() => {});
+      }, callUseBeatMs);
+      timer.unref?.();
+      const ready = noteMachineUse(db, machineId).catch(() => {});
+      entry = { count: 1, timer, ready };
+      activeUse.set(machineId, entry);
+    }
+    await entry.ready;
+    try {
+      return await run();
+    } finally {
+      entry.count--;
+      if (entry.count === 0) {
+        clearInterval(entry.timer);
+        if (activeUse.get(machineId) === entry) activeUse.delete(machineId);
+        if (!stopping) await noteMachineUse(db, machineId).catch(() => {});
+      }
+    }
+  }
   const rpcPollMs = deps.rpcPollMs ?? 500;
   // While the pub/sub delivers, the reply's signal wakes a cross-replica caller: its own read of the row only backs a
   // lost NOTIFY up, so it can wait. Once the pub/sub says events were missed, every caller reads at once, then often.
@@ -1059,13 +1204,33 @@ export function createMachineHub(deps: MachineHubDeps) {
   let rpcTroubledUntil = 0;
   // ponytail: per process; another replica's change to a computer shows here within STATUS_ROW_MS.
   const statusRows = new TtlCache<MachineRow | null>(STATUS_ROW_MS);
+  /** Who reads its status next, to wait for it (`callWhenBack`), never reads a row from before it was found away. */
+  const foundAway = (
+    machine: { id: string; name: string; kind?: string | null },
+    why?: ReturnType<typeof shownMaintenance>,
+  ) => {
+    statusRows.delete(machine.id);
+    return new MachineOfflineError(machine.name, machine.kind, why);
+  };
   const rpcWaiting = new Set<() => void>();
+  /** Waiters for a computer coming online (`computerBackSoon`), by machine id. */
+  const onlineListeners = new Map<string, Set<() => void>>();
+  const notifyOnline = (machineId: string) => {
+    const listeners = onlineListeners.get(machineId);
+    if (!listeners) return;
+    for (const wake of [...listeners]) wake();
+  };
   pubsub.subscribe(listenResumedTopic, () => {
     rpcTroubledUntil = Date.now() + RPC_TROUBLED_MS;
     for (const wake of rpcWaiting) wake();
+    for (const [machineId, listeners] of onlineListeners) {
+      statusRows.delete(machineId);
+      for (const wake of [...listeners]) wake();
+    }
   });
   const taskOfflineGraceMs = deps.taskOfflineGraceMs ?? TASK_OFFLINE_GRACE_MS;
   const mcpRepeatWaitMs = deps.mcpRepeatWaitMs ?? MCP_REPEAT_WAIT_MS;
+  const liveBackMs = deps.liveBackMs ?? LIVE_BACK_MS;
   const brainIdleMs = deps.brainIdleMs ?? BRAIN_IDLE_TIMEOUT_MS;
   const rpcLivenessMs = deps.rpcLivenessMs ?? 5000;
   // The holder closes a silent socket by four heartbeats; its last write may be a heartbeat and a write's gap older.
@@ -1078,6 +1243,12 @@ export function createMachineHub(deps: MachineHubDeps) {
   const mcpCalls = new Map<string, Promise<McpOutcome>>();
   /** The same for the `mcp.call`s handed to the process running their turn. */
   const mcpElsewhere = new Map<string, Promise<McpOutcome>>();
+  /** Calls their model is still writing, by machine and `callId`, and the socket the rest comes over. */
+  const liveCalls = new Map<string, { conn: MachineConnection; live: ReturnType<typeof liveInput> }>();
+  /** No more of these comes: each ends with what it has. */
+  const loseCalls = (of: (conn: MachineConnection) => boolean) => {
+    for (const { conn, live } of liveCalls.values()) if (of(conn)) live.lose();
+  };
   /** Commands waiting here for their computer, to be asked for again (`callCommandThroughDrops`). */
   const waiting = new Set<{ callId: string; over: boolean }>();
   /** Frames handed over and not over yet: who hears what the other process says of each. */
@@ -1112,8 +1283,8 @@ export function createMachineHub(deps: MachineHubDeps) {
     // Unread, nothing is sent: the runner keeps the list it was sent last.
     const rows = follows ? await releases.rows().catch(() => null) : [];
     if (!rows) return;
-    const { pins, released } = effectivePins(rows, deps.cliReleases);
-    send(conn, { type: "clis.pins", pins: pins as unknown as Record<string, unknown>, released });
+    const { pins, released, agentClis } = effectivePins(rows, deps.cliReleases);
+    send(conn, { type: "clis.pins", pins: pins as unknown as Record<string, unknown>, released, agentClis });
   };
 
   const sendText = (conn: MachineConnection, text: string) => {
@@ -1450,6 +1621,9 @@ export function createMachineHub(deps: MachineHubDeps) {
       })
       .where(eq(machines.id, machine.id));
     if (nextHostName) conn.name = nextHostName;
+    // Local waiters wake at once after the row is online, without waiting on pub/sub.
+    statusRows.delete(machine.id);
+    notifyOnline(machine.id);
     // An older socket for this machine on another replica (the runner came back elsewhere) is dropped there.
     await pubsub
       .publish(MACHINE_CONTROL_TOPIC, {
@@ -1730,17 +1904,32 @@ export function createMachineHub(deps: MachineHubDeps) {
     const orgId = conn.orgId as string;
     const machineId = conn.machineId as string;
     const id = `${machineId}:${frame.callId}`;
-    const to = mcpCalls.has(id) ? null : turnProcess(conn, frame);
+    const going = liveCalls.get(id);
+    // Sent again after a drop, with all there is of it by now.
+    if (going) going.conn = conn;
+    const live = (frame.open || frame.cut) && !going && !mcpCalls.has(id) ? liveInput(frame.args) : undefined;
+    if (live) liveCalls.set(id, { conn, live });
+    writeOn(conn, frame);
+    // The rest of a call that is still being written comes over this socket: it is answered here too.
+    const to = live || mcpCalls.has(id) ? null : turnProcess(conn, frame);
     const answer =
       mcpElsewhere.get(id) ??
       (to
         ? once(mcpElsewhere, id, () => callElsewhere(orgId, machineId, to, frame))
-        : once(mcpCalls, id, () => answerOnce(orgId, machineId, frame)));
+        : once(mcpCalls, id, () => answerOnce(orgId, machineId, frame, { live })));
     const waited = keepAwaited(conn, frame);
     void answer.catch(bridgeFailed).then((out) => {
       waited();
+      if (live) liveCalls.delete(id);
       send(conn, mcpResultFrame(frame.callId, out, conn.protocol));
     });
+  }
+
+  /** What there is by now of a call that is being written. */
+  function writeOn(conn: MachineConnection, { callId, args, open, cut }: McpCall | McpMore) {
+    const live = liveCalls.get(`${conn.machineId}:${callId}`)?.live;
+    if (cut) live?.lose(args);
+    else live?.write(args, open === true);
   }
 
   /** A turn waiting on a tool of ours says nothing until it answers: no silence of its own, for as long as it may take. */
@@ -1769,12 +1958,12 @@ export function createMachineHub(deps: MachineHubDeps) {
    * process: the copy waits a short while for its answer to land, then for its command where that still runs, taken
    * over after the drop that made the copy (`callCommandThroughDrops`), else hears it was cut off.
    */
-  async function answerOnce(orgId: string, machineId: string, frame: McpCall, readThere = false) {
-    if (await claimCall(orgId, machineId, frame.callId)) return runClaimed(orgId, machineId, frame, readThere);
+  async function answerOnce(orgId: string, machineId: string, frame: McpCall, how: McpHow = {}) {
+    if (await claimCall(orgId, machineId, frame.callId)) return runClaimed(orgId, machineId, frame, how);
     const out =
       (await storedAnswer(machineId, frame.callId, mcpRepeatWaitMs, () => givenUp(orgId, frame.callId))) ?? CUT_OFF;
     // Canceled, the call was answered at once: its command may run on, the process that would have stopped it gone.
-    if (readThere || (out !== CUT_OFF && !(await runCanceled(frame.taskId)))) return out;
+    if (how.readThere || (out !== CUT_OFF && !(await runCanceled(frame.taskId)))) return out;
     return (await leftCommand(orgId, machineId, frame, () => false)) ?? out;
   }
 
@@ -1798,15 +1987,19 @@ export function createMachineHub(deps: MachineHubDeps) {
     return Boolean(first);
   }
 
-  /** `readThere`: the process that asked reads the answer from its row, the only way it gets there. */
-  function runClaimed(orgId: string, machineId: string, frame: McpCall, readThere = false): Promise<McpOutcome> {
+  function runClaimed(
+    orgId: string,
+    machineId: string,
+    frame: McpCall,
+    { readThere, live }: McpHow = {},
+  ): Promise<McpOutcome> {
     return stored(
       machineId,
       frame,
       async () =>
         (await refused(orgId)) ??
         (hooks.mcp
-          ? hooks.mcp(machineId, frame)
+          ? hooks.mcp(machineId, frame, live)
           : {
               ok: false as const,
               error: { code: "mission.unavailable", message: "Missions are not available on this server." },
@@ -1818,11 +2011,12 @@ export function createMachineHub(deps: MachineHubDeps) {
   async function stored(machineId: string, frame: McpCall, run: () => Promise<McpOutcome>, readThere = false) {
     const out: McpOutcome = await run().catch(bridgeFailed);
     const kept: McpOutcome = out.ok ? { ...out, text: cutText(out.text, MCP_TEXT_CHARS) } : out;
-    const write = async (result: McpOutcome) => {
-      await db.update(machineMcpCalls).set({ result, createdAt: new Date() }).where(callKey(machineId, frame.callId));
+    const store = async () => {
+      await db
+        .update(machineMcpCalls)
+        .set({ result: kept, createdAt: new Date() })
+        .where(callKey(machineId, frame.callId));
     };
-    // Text Postgres refuses (a NUL in a command's output) must not lose the answer to a process that reads it there.
-    const store = () => write(kept).catch(() => write(pgSafeJson(kept)));
     await (readThere ? untilWritten(store) : store()).catch(() => undefined);
     return kept;
   }
@@ -2184,7 +2378,9 @@ export function createMachineHub(deps: MachineHubDeps) {
     try {
       if (frame.type === "mcp.call") {
         const call = frame;
-        await once(mcpCalls, `${machineId}:${call.callId}`, () => answerOnce(orgId, machineId, call, true));
+        await once(mcpCalls, `${machineId}:${call.callId}`, () =>
+          answerOnce(orgId, machineId, call, { readThere: true }),
+        );
         await tell({ over: true });
       } else {
         const out = await listTools(orgId, machineId, frame);
@@ -2278,13 +2474,28 @@ export function createMachineHub(deps: MachineHubDeps) {
     const wasWarned = diskWarnLevel(prev?.diskWarned, undefined);
     const use = next?.diskUse;
     const diskWarned = diskWarnLevel(prev?.diskWarned, use);
+    // The agents' one suggestion for this crossing stays taken until the disk is under `DISK_REARM_USE` and a week has
+    // gone by.
+    const askedOver =
+      prev?.diskAsked !== undefined &&
+      use !== undefined &&
+      use < DISK_REARM_USE &&
+      now.getTime() - Date.parse(prev.diskAsked) > DISK_ASKED_MS;
+    const report = next && JSON.stringify({ ...next, ...(diskWarned ? { diskWarned } : {}), at });
     const changed = await db
       .update(machines)
       .set({
         lastSeenAt: now,
         online: true,
         ...(networkTransition !== undefined ? { networkTransition } : {}),
-        ...(next ? { load: { ...next, ...(diskWarned ? { diskWarned } : {}), at } } : {}),
+        // `diskAsked` is read from the row as it is written: an agent may take it between the read above and this.
+        ...(report
+          ? {
+              load: askedOver
+                ? sql`${report}::jsonb`
+                : sql`${report}::jsonb || jsonb_strip_nulls(jsonb_build_object('diskAsked', ${machines.load}->'diskAsked'))`,
+            }
+          : {}),
         ...(browserTraffic ? { browserTraffic: { ...browserTraffic, at } } : {}),
         ...(conn.kind !== "managed" ? { egress: null } : egress ? { egress: { ...egress, at } } : {}),
       })
@@ -2347,7 +2558,9 @@ export function createMachineHub(deps: MachineHubDeps) {
       }
       const id = crypto.randomUUID();
       const timeoutMs = options.timeoutMs ?? requestTimeoutMs(request);
-      const turn = request.op === "brain.turn" ? (request as Extract<MachineRequest, { op: "brain.turn" }>) : null;
+      // A turn's stop is no turn: nobody hears events of it, and it carries its run alone (`stopHeldTurn`).
+      const asked = request.op === "brain.turn" ? (request as Extract<MachineRequest, { op: "brain.turn" }>) : null;
+      const turn = asked?.reattach === "stop" ? null : asked;
       const brain = turn
         ? { runId: turn.runId, token: turn.mcp.token, kind: turn.kind, asker: other?.from }
         : undefined;
@@ -2392,6 +2605,21 @@ export function createMachineHub(deps: MachineHubDeps) {
         // A command reports how it ended (`canceled`); anything else just stops waiting.
         if (request.op !== "exec") {
           cleanup();
+          // A link that is dead already loses the cancel, which nobody knows until it closes unanswered: the turn, held
+          // there, is told over the next one. A canceled run's alone: a paused one is resumed under the same id, and the
+          // turn told to end could be its new one.
+          const { machineId } = conn;
+          if (turn && outlives && machineId)
+            conn.pending.set(id, {
+              outlives: true,
+              settle: () => void conn.pending.delete(id),
+              fail(error) {
+                if (error instanceof MachineDroppedError && error.serverStop) return;
+                void runCanceled(turn.runId).then((over) => {
+                  if (over) void stopHeldTurn(hub, machineId, turn.runId, HELD_TURN_WAIT_MS);
+                });
+              },
+            });
           reject(new MachineRequestError("canceled", "canceled"));
         }
       }
@@ -2480,12 +2708,103 @@ export function createMachineHub(deps: MachineHubDeps) {
    * (`startPings`), so a row a little past `machineOnline`'s window is a computer that was slow for a moment (a disk
    * that makes its writes wait); only one stale for far longer than the holder would keep it says that replica died.
    */
-  const holderGone = (row: MachineRow, replica: string) =>
+  type HolderRow = Pick<MachineRow, "online" | "connectedReplica" | "lastSeenAt" | "deletedAt" | "protocol">;
+  const holderGone = (row: HolderRow, replica: string) =>
     Boolean(row.deletedAt) ||
     !row.online ||
     row.connectedReplica !== replica ||
     !row.lastSeenAt ||
     Date.now() - row.lastSeenAt.getTime() > holderSilentMs;
+
+  /** What a look at its rows tells a waiting request. No `status`: that read failed, or its row is gone. */
+  interface RpcSeen {
+    status?: string;
+    /** Its computer's row, null when there is none. Undefined: not asked for, or that read failed. */
+    on?: HolderRow | null;
+  }
+  interface RpcWaiter {
+    rpcId: string;
+    /** Set when it is time to see whether the replica asked still holds this computer's socket. */
+    machineId: string | null;
+    /** Null: it reads its rows itself. */
+    tell: (seen: RpcSeen | null) => void;
+  }
+  /** The requests of this process whose rows are read next, by the instant (`performance.now`) they are read at. */
+  const rpcLooks = new Map<number, { waiting: Set<RpcWaiter>; timer: ReturnType<typeof setTimeout> }>();
+
+  /** The first instant after `from` that is a multiple of `every`: the same one for every request waiting. */
+  const shared = (every: number, from: number) => (Math.floor(from / every) + 1) * every;
+
+  /** One statement for the status of all these requests, one for the computers of those that ask for theirs. */
+  async function readTogether(waiting: Set<RpcWaiter>) {
+    const read = () => {
+      const asked = [...waiting];
+      const rpcIds = asked.map((w) => w.rpcId);
+      const machineIds = [...new Set(asked.flatMap((w) => w.machineId ?? []))];
+      return Promise.all([
+        // Never the replies: one can be megabytes, and whoever is answered reads its own.
+        db
+          .select({ id: machineRpc.id, status: machineRpc.status })
+          .from(machineRpc)
+          .where(inArray(machineRpc.id, rpcIds))
+          .catch(() => []),
+        machineIds.length
+          ? db
+              .select({
+                id: machines.id,
+                online: machines.online,
+                connectedReplica: machines.connectedReplica,
+                lastSeenAt: machines.lastSeenAt,
+                deletedAt: machines.deletedAt,
+                protocol: machines.protocol,
+              })
+              .from(machines)
+              .where(inArray(machines.id, machineIds))
+              .catch(() => null)
+          : null,
+      ]);
+    };
+    // A read can hang for good (a dead connection) and must not hold every request of this process: it is asked again
+    // at the usual pace, and the first one back counts, so a database that is only slow is still heard.
+    const reads: ReturnType<typeof read>[] = [];
+    let back: Awaited<ReturnType<typeof read>> | null = null;
+    for (const until = performance.now() + RPC_LOOK_MAX_MS; !back && waiting.size && performance.now() < until; ) {
+      reads.push(read());
+      back = await within(Promise.race(reads), rpcQuietPollMs);
+    }
+    const [rows, computers] = back ?? [[], null];
+    const statuses = new Map(rows.map((row) => [row.id, row.status]));
+    const holders = computers && new Map(computers.map((row) => [row.id, row]));
+    // Whoever left meanwhile (its answer's signal came) is no longer in `waiting`.
+    for (const { rpcId, machineId, tell } of waiting) {
+      tell({ status: statuses.get(rpcId), on: machineId && holders ? (holders.get(machineId) ?? null) : undefined });
+    }
+  }
+
+  /** Has a request's rows read at `at`, with those of all others that asked for that instant. Returns how it leaves. */
+  function lookAt(at: number, waiter: RpcWaiter) {
+    let look = rpcLooks.get(at);
+    if (!look) {
+      const waiting = new Set<RpcWaiter>();
+      const read = () => {
+        rpcLooks.delete(at);
+        // One that could not even be asked: each request finds out by a read of its own, and ends as that says.
+        readTogether(waiting).catch(() => {
+          for (const { tell } of waiting) tell(null);
+        });
+      };
+      look = { waiting, timer: setTimeout(read, Math.max(0, at - performance.now())) };
+      rpcLooks.set(at, look);
+    }
+    const { waiting, timer } = look;
+    waiting.add(waiter);
+    return () => {
+      waiting.delete(waiter);
+      if (waiting.size || rpcLooks.get(at)?.waiting !== waiting) return;
+      clearTimeout(timer);
+      rpcLooks.delete(at);
+    };
+  }
 
   async function callRemote<Op extends MachineOp>(
     machine: {
@@ -2547,7 +2866,11 @@ export function createMachineHub(deps: MachineHubDeps) {
     const deadline = Date.now() + (options.timeoutMs ?? requestTimeoutMs(request)) + 10_000;
     // The holder takes a request the moment it hears of it: a turn nobody took by then was never heard of.
     const takenBy = request.op === "brain.turn" ? Date.now() + BRAIN_IDLE_TIMEOUT_MS : deadline;
-    let checkedAt = Date.now();
+    // The first look at the computer comes a full `rpcLivenessMs` after the request, as its own statement if need be:
+    // one still being handed over gets that long. The next ones fall on instants all requests share.
+    let checkAt = performance.now() + rpcLivenessMs;
+    let lookedAt = 0;
+    let look: RpcSeen | null = null;
     try {
       await pubsub.publish(machineRpcTopic(machine.connectedReplica), {
         type: "machine.rpc",
@@ -2557,18 +2880,23 @@ export function createMachineHub(deps: MachineHubDeps) {
         ...(options.onOutput ? { output: true } : {}),
       });
       for (;;) {
+        const seen: RpcSeen | null = look;
+        look = null;
         // A read that fails (the database restarting under a long turn) is no answer: the holder still serves the
         // request, so it is read again until the deadline, never thrown into the turn as the computer's error.
-        const [row] = await db
-          .select({ status: machineRpc.status, reply: machineRpc.reply })
-          .from(machineRpc)
-          .where(eq(machineRpc.id, rpc.id))
-          .catch(() => []);
+        const [row] =
+          seen && seen.status !== "done" && seen.status !== "failed"
+            ? [{ status: seen.status, reply: null }]
+            : await db
+                .select({ status: machineRpc.status, reply: machineRpc.reply })
+                .from(machineRpc)
+                .where(eq(machineRpc.id, rpc.id))
+                .catch(() => []);
         if (row && (row.status === "done" || row.status === "failed")) {
           const reply = row.reply as RpcReply | null;
           if (reply?.ok) return reply.data as MachineReplies[Op];
           const error = reply && !reply.ok ? reply.error : { code: "internal", message: "no reply" };
-          if (error.code === "offline") throw new MachineOfflineError(machine.name, machine.kind);
+          if (error.code === "offline") throw foundAway(machine);
           if (error.code === "dropped" || error.code === "server_stop") {
             throw new MachineDroppedError(machine.name, {
               serverStop: error.code === "server_stop",
@@ -2580,27 +2908,22 @@ export function createMachineHub(deps: MachineHubDeps) {
         if (left) throw new TurnLeftError();
         // The replica asked no longer holds the socket (the runner came back elsewhere, or that replica
         // died): its answer will never come, so the request ends now as offline.
-        if (Date.now() - checkedAt >= rpcLivenessMs) {
-          checkedAt = Date.now();
-          const now = await getMachineById(db, machine.id).catch(() => undefined);
-          if (now !== undefined && (!now || holderGone(now, machine.connectedReplica))) {
-            const [gone] = await db
-              .update(machineRpc)
-              .set({ status: "failed", repliedAt: new Date() })
-              .where(and(eq(machineRpc.id, rpc.id), inArray(machineRpc.status, ["pending", "running"])))
-              .returning({ id: machineRpc.id });
-            // No row: the answer landed meanwhile (read on the next pass).
-            if (gone) {
-              // A runner that holds its turns and commands through a drop keeps this one for the reattach that follows
-              // (`callTurnThroughDrops`, `callCommandThroughDrops`): a cancel would end what it is about to take back.
-              if (!outlivesLink(request, now?.protocol ?? 0)) onAbort();
-              // Already being served there when that replica went: it may have run.
-              throw row?.status === "running"
-                ? new MachineDroppedError(machine.name)
-                : new MachineOfflineError(machine.name, machine.kind);
-            }
-            continue;
+        const now = seen?.on;
+        if (now !== undefined && (!now || holderGone(now, machine.connectedReplica))) {
+          const [gone] = await db
+            .update(machineRpc)
+            .set({ status: "failed", repliedAt: new Date() })
+            .where(and(eq(machineRpc.id, rpc.id), inArray(machineRpc.status, ["pending", "running"])))
+            .returning({ id: machineRpc.id });
+          // No row: the answer landed meanwhile (read on the next pass).
+          if (gone) {
+            // A runner that holds its turns and commands through a drop keeps this one for the reattach that follows
+            // (`callTurnThroughDrops`, `callCommandThroughDrops`): a cancel would end what it is about to take back.
+            if (!outlivesLink(request, now?.protocol ?? 0)) onAbort();
+            // Already being served there when that replica went: it may have run.
+            throw row?.status === "running" ? new MachineDroppedError(machine.name) : foundAway(machine);
           }
+          continue;
         }
         if (Date.now() >= deadline || (row?.status === "pending" && Date.now() >= takenBy)) {
           const [untaken] = await db
@@ -2612,17 +2935,46 @@ export function createMachineHub(deps: MachineHubDeps) {
           if (!untaken && Date.now() < deadline) continue;
           throw new MachineRequestError("timeout", `the computer ${machine.name} did not answer in time`);
         }
-        await new Promise<void>((resolve) => {
-          const pollMs = Date.now() < rpcTroubledUntil ? rpcPollMs : rpcQuietPollMs;
-          const timer = setTimeout(done, Math.min(pollMs, rpcLivenessMs, Math.max(0, deadline - Date.now())));
-          function done() {
-            clearTimeout(timer);
+        look = await new Promise<RpcSeen | null>((resolve) => {
+          const now = performance.now();
+          const troubled = Date.now() < rpcTroubledUntil;
+          const every = Math.min(troubled ? rpcPollMs : rpcQuietPollMs, rpcLivenessMs);
+          // A timer may fire a little before its instant: the look after it is still the next one.
+          const next = troubled || lookedAt ? shared(every, Math.max(now, lookedAt)) : now + every;
+          const at = Math.min(next, checkAt);
+          const checks = at >= checkAt;
+          const done = (seen: RpcSeen | null) => {
+            leave();
+            clearTimeout(over);
             wake = null;
-            rpcWaiting.delete(done);
-            resolve();
-          }
-          wake = done;
-          rpcWaiting.add(done);
+            rpcWaiting.delete(woken);
+            resolve(seen);
+          };
+          const woken = () => done(null);
+          const waiter: RpcWaiter = {
+            rpcId: rpc.id,
+            machineId: checks ? machine.id : null,
+            tell: (seen) => {
+              lookedAt = at;
+              // From now when the read was slow: the looks that fell due meanwhile are not made up for.
+              if (checks) checkAt = shared(rpcLivenessMs, Math.max(at, performance.now()));
+              done(seen);
+            },
+          };
+          let leave = lookAt(at, waiter);
+          // Its deadline is its own: it is looked at then too, even while a read shared with others is late.
+          const over = setTimeout(
+            () => {
+              const end = performance.now();
+              const leaves = [leave, lookAt(end, { ...waiter, machineId: end < checkAt ? null : machine.id })];
+              leave = () => {
+                for (const each of leaves) each();
+              };
+            },
+            Math.max(0, deadline - Date.now()),
+          );
+          wake = woken;
+          rpcWaiting.add(woken);
         });
       }
     } finally {
@@ -2644,7 +2996,11 @@ export function createMachineHub(deps: MachineHubDeps) {
     }
   }
 
-  async function savedTurn(machineId: string, runId: string, waitMs = 0) {
+  async function savedTurn(
+    machineId: string,
+    { runId, turnId }: Pick<BrainTurnRequest, "runId" | "turnId">,
+    waitMs = 0,
+  ) {
     for (const until = Date.now() + waitMs; ; await Bun.sleep(rpcPollMs)) {
       const rows = await db
         .select({
@@ -2659,18 +3015,21 @@ export function createMachineHub(deps: MachineHubDeps) {
             eq(machineRpc.machineId, machineId),
             sql`${machineRpc.request}->>'op' = 'brain.turn'`,
             sql`${machineRpc.request}->>'runId' = ${runId}`,
+            sql`${machineRpc.request}->>'turnId' is not distinct from ${turnId ?? null}`,
           ),
         )
         .orderBy(desc(machineRpc.createdAt))
         .limit(SAVED_TURN_ROWS);
-      // The ask that started the last turn, and those that took it over since: an earlier turn's answer is not this one's.
-      const first = rows.findIndex((r) => r.reattach === null);
+      // A server from before `turnId` named no turn. Of its asks, the one that started the last turn, and those that
+      // took it over since: an earlier turn's answer is not this one's.
+      const first = turnId ? rows.length - 1 : rows.findIndex((r) => r.reattach === null);
       if (first === -1) return null;
       const last = rows.slice(0, first + 1).filter((r) => r.reattach !== "stop");
       const reply = last
         .map((r) => (r.status === "done" ? (r.reply as RpcReply | null) : null))
         .flatMap((r) => (r?.ok ? [r.data as MachineReplies["brain.turn"]] : []))
         .find((data) => (data?.final as { type?: string } | undefined)?.type === "done");
+      if (reply && turnId) return reply;
       if (reply) {
         const [used] = await db
           .select({ id: agentRunSteps.id })
@@ -2832,6 +3191,30 @@ export function createMachineHub(deps: MachineHubDeps) {
     }, heartbeatMs);
   }
 
+  /**
+   * A computer whose internet the workspace's agents use only (ADR 0237) was removed, which ends that, or came back,
+   * which holds it again: the borrowing computers on this replica hear which (one asleep or offline hears it in its
+   * next `welcome`), and the runs that waited for a removed one go on. Every way of removing a computer, and its
+   * coming back, publishes the `machine.revoke` that brings it here.
+   */
+  async function onlyLenderRevoked(machineId: string) {
+    const [lender] = await db
+      .select({ orgId: machines.orgId, deletedAt: machines.deletedAt })
+      .from(machines)
+      .where(and(eq(machines.id, machineId), eq(machines.egressShare, true), eq(machines.egressOnly, true)));
+    if (!lender) return;
+    const { tellBorrowersOnly } = await import("./egress-share");
+    // `hub.call` would wake one asleep for nothing.
+    const here: Pick<MachineCaller, "call"> = {
+      call: (id, request, options) =>
+        local.has(id) ? hub.call(id, request, options) : Promise.reject(new Error("not on this replica")),
+    };
+    await tellBorrowersOnly({ db, hub: here }, lender.orgId);
+    if (!lender.deletedAt) return;
+    const { resumeRunsWaitingForMachine } = await import("./run-resume");
+    await resumeRunsWaitingForMachine(db, machineId, { pubsub });
+  }
+
   /** `close`: how it closed (the first caller's word stands); none known: 1005, as a close without a code reads. */
   async function closeConn(conn: MachineConnection, close?: MachineClose) {
     if (conn.closed) return;
@@ -2844,9 +3227,13 @@ export function createMachineHub(deps: MachineHubDeps) {
         inLine.delete(id);
         waiting.go(false);
       }
-    // Sent and not answered: the runner aborts what still runs, but it may already have had effects.
     // `serverStop`: this server is stopping (a restart) or hands the link over, not the computer or its network.
     const serverStop = stopping || close === SERVER_HANDOVER_CLOSE;
+    // What is still being written comes over the next link, here unless this server let go of it.
+    const lose = () => loseCalls((from) => from === conn);
+    if (serverStop) lose();
+    else setTimeout(lose, liveBackMs).unref?.();
+    // Sent and not answered: the runner aborts what still runs, but it may already have had effects.
     const lost = [...conn.pending.values()];
     for (const p of lost) p.fail(new MachineDroppedError(conn.name || "computer", { serverStop }));
     conn.pending.clear();
@@ -2890,8 +3277,10 @@ export function createMachineHub(deps: MachineHubDeps) {
     return closed;
   }
 
-  /** In the middle of a request that a closed link would cut. */
-  const busy = (conn: MachineConnection) => [...conn.pending.values()].some((p) => !p.outlives);
+  /** In the middle of a request, or of a call still being written, that a closed link would cut. */
+  const busy = (conn: MachineConnection) =>
+    [...conn.pending.values()].some((p) => !p.outlives) ||
+    [...liveCalls.values()].some((call) => call.conn === conn && call.live.open);
 
   /**
    * Another process wants a computer's link, for a live view opened there (`bringHere`). Refused where it would cut
@@ -2937,6 +3326,9 @@ export function createMachineHub(deps: MachineHubDeps) {
       if (event.type === "machine.connected" && typeof event.machineId === "string") {
         statusRows.delete(event.machineId);
         if (event.replicaId === replicaId) return;
+        notifyOnline(event.machineId);
+        // It sends its calls again there, where each waits for the answer it gets here.
+        loseCalls((conn) => conn.machineId === event.machineId);
         const conn = local.get(event.machineId);
         if (!conn || conn.connectionId === event.connectionId) return;
         // The runner came back on another replica: this socket is a stale one (outside the publisher's call stack).
@@ -2972,7 +3364,14 @@ export function createMachineHub(deps: MachineHubDeps) {
         return;
       }
       if (event.type !== "machine.revoke" || typeof event.machineId !== "string") return;
-      const conn = local.get(event.machineId);
+      const { machineId } = event;
+      queueMicrotask(
+        () =>
+          void onlyLenderRevoked(machineId).catch((error) =>
+            deps.log?.warn("lent-only change failed", { machineId, error: String(error) }),
+          ),
+      );
+      const conn = local.get(machineId);
       if (!conn) return;
       // Outside the publisher's call stack (in-memory pub/sub delivers synchronously).
       queueMicrotask(() =>
@@ -3066,6 +3465,8 @@ export function createMachineHub(deps: MachineHubDeps) {
       } else if (frame.type === "mcp.call") {
         if (frame.token) touchBrain(conn, (b) => ofTurn(b, frame));
         mcpCall(conn, frame);
+      } else if (frame.type === "mcp.more") {
+        writeOn(conn, frame);
       } else if (frame.type === "mcp.list") {
         touchBrain(conn, (b) => ofTurn(b, frame));
         void mcpList(conn, frame);
@@ -3225,7 +3626,9 @@ export function createMachineHub(deps: MachineHubDeps) {
             if (row) await assertNotPaused(db, row);
           }
         }
-        return callLocal(conn, await outgoing(conn.orgId, request, conn.protocol, conn.machineId), options);
+        const named = await outgoing(conn.orgId, request, conn.protocol, conn.machineId);
+        const run = () => callLocal(conn, named, options);
+        return options.notUse ? run() : withCallUse(machineId, conn.kind, request, run);
       }
       const row = await getMachineById(db, machineId);
       if (!row || row.deletedAt) throw new MachineOfflineError(row?.name ?? "computer", row?.kind);
@@ -3233,15 +3636,17 @@ export function createMachineHub(deps: MachineHubDeps) {
         // Asleep by design: whatever asks for it wakes it. Who waits for that does it once, outside: a run's tool
         // (`callWhenBack`), a person's request (`awakeForPerson`); a job fails now.
         if (inStandby(row)) void wantMachine(db, machineId, "call").catch(() => {});
-        throw new MachineOfflineError(row.name, row.kind, shownMaintenance(row));
+        throw foundAway(row, shownMaintenance(row));
       }
       if (phoneOp && row.protocol < phonesNeed) throw phonesTooOld(row.name);
       if (isNewWork(request)) {
         await assertMayStart(db, row.orgId, request, options);
         await assertNotPaused(db, row);
       }
+      const connectedReplica = row.connectedReplica;
       const named = await outgoing(row.orgId, request, row.protocol, row.id);
-      return callRemote({ ...row, connectedReplica: row.connectedReplica }, named, options);
+      const run = () => callRemote({ ...row, connectedReplica }, named, options);
+      return options.notUse ? run() : withCallUse(row.id, row.kind, request, run);
     },
 
     /**
@@ -3284,6 +3689,20 @@ export function createMachineHub(deps: MachineHubDeps) {
 
     /** Something wants the computer now: the workspace's own one keeps when, and asks to wake from standby. */
     wake: (machineId: string, why: WakeWhy) => wantMachine(db, machineId, why),
+
+    /** Calls `listener` when this computer connects on any replica (or after a pub/sub gap). */
+    onOnline(machineId: string, listener: () => void): () => void {
+      let listeners = onlineListeners.get(machineId);
+      if (!listeners) {
+        listeners = new Set();
+        onlineListeners.set(machineId, listeners);
+      }
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+        if (listeners.size === 0) onlineListeners.delete(machineId);
+      };
+    },
 
     /** Missions plug in their MCP tools and their reconnect follow-up (set once the engine is built). */
     setMissionHooks(next: MachineMissionHooks) {
@@ -3392,6 +3811,8 @@ export function createMachineHub(deps: MachineHubDeps) {
     async stop() {
       stopping = true;
       clearLine();
+      for (const entry of activeUse.values()) clearInterval(entry.timer);
+      activeUse.clear();
       for (const off of subscriptions) off();
       subscriptions.length = 0;
       for (const conn of [...local.values()]) {

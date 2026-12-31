@@ -72,7 +72,8 @@ export function useInfoHint({ name, text, variant, center = false, icon = "info"
   );
   // Always there, so TalkBack reads the text as it appears (VoiceOver: the announcement above).
   const body = (
-    <View accessibilityLiveRegion="polite" onTouchStart={touched}>
+    // It takes the finger: inside a row, a tap while reading must not press the row.
+    <View accessibilityLiveRegion="polite" onTouchStart={touched} onStartShouldSetResponder={() => true}>
       {/* It fades in as it opens; closing, it goes at once (a fading copy would sit over what moves up). */}
       {open ? (
         <Animated.View entering={reducedMotion ? undefined : HINT_IN}>

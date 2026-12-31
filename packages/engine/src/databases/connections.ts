@@ -321,6 +321,8 @@ export interface DatabaseTestResult {
   tables: number;
   canWrite: boolean;
   suggestedHidden: string[];
+  /** Every other database of the server the user can open, but its own `postgres`: whether there is a choice to make. */
+  others: number;
   /** Whole server: the sample database read, and every database found. */
   database?: string;
   databases?: string[];
@@ -339,7 +341,11 @@ async function testDatabase(deps: DatabaseDeps, s: Address): Promise<Tested> {
       const version = String((await run("select version()")).rows[0]?.[0] ?? "");
       const tables = (await run(LIST_TABLES_SQL)).rows.length;
       const canWrite = (await run(CAN_WRITE_SQL)).rows[0]?.[0] === true;
-      return { version, tables, canWrite, suggestedHidden: await sensitiveColumns(run) };
+      const suggestedHidden = await sensitiveColumns(run);
+      // Last: a refused read ends the transaction, and connecting never fails for not knowing this.
+      const names = await readDatabases(run, null).catch(() => []);
+      const others = names.filter((n) => n !== s.database && n !== "postgres").length;
+      return { version, tables, canWrite, suggestedHidden, others };
     });
     return { ok: true, result };
   } catch (error) {
@@ -573,7 +579,9 @@ export async function createDatabaseConnection(
   actorId: string,
   orgId: string,
   input: DatabaseConnectionInput,
-): Promise<{ ok: true; connection: DatabaseConnectionView } | { ok: false; error: DbTestError }> {
+): Promise<
+  { ok: true; connection: DatabaseConnectionView; otherDatabases: number } | { ok: false; error: DbTestError }
+> {
   await requirePermission(deps.db, actorId, orgId, "manage_connectors");
   driverOf(deps);
   const s = databaseSettings(input);
@@ -630,7 +638,7 @@ export async function createDatabaseConnection(
     props: { app: "database", provider: provider ?? "other", personal: false },
     first: { event: "first_connector_connected", is: firstIn.connector(orgId) },
   });
-  return { ok: true, connection: dbConnectionView(row) };
+  return { ok: true, connection: dbConnectionView(row), otherDatabases: tested.result.others };
 }
 
 const wholeServerDetails = (s: Settings, result: DatabaseTestResult) =>
@@ -692,6 +700,7 @@ export async function updateDatabaseConnection(
       wrappedDataKey: sealed.wrappedDataKey,
       kekId: sealed.kekId,
       canWrite: tested.canWrite,
+      suggestedHidden: tested.suggestedHidden,
       status: "active",
       lastError: null,
     });

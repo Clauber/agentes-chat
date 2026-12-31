@@ -1,6 +1,6 @@
 # 0035. Mobile app: Expo + React Native with shared logic
 
-- Status: Accepted. Amended 2026-10-30 by ADR 0088 (§5: deleting an account takes proof that it's you and reads a preflight first, the web deletes accounts too, and the account's own workspaces close for 7 days), and 2026-10-31 by ADR 0088 (§5: the proof is a code emailed to the person)
+- Status: Accepted. Amended 2026-10-30 by ADR 0088 (§5: deleting an account takes proof that it's you and reads a preflight first, the web deletes accounts too, and the account's own workspaces close for 7 days), and 2026-10-31 by ADR 0088 (§5: the proof is a code emailed to the person), and 2026-12-27 by ADR 0339 (the look: one for both systems, where the addenda from 2026-11-17 on drew each system's own; what they say of the system's switches, alerts, menus, scrolling, icons and way back stays)
 - Date: 2026-10-17
 - Extends: ADR 0007 (keys never reach clients), the in-app notifications (`packages/engine/src/notifications.ts`)
 
@@ -27,6 +27,7 @@ We want a phone app with the same identity and behavior as the web. Today all cl
 - The server adds Better Auth's Expo plugin (`@better-auth/expo`) and trusts the app scheme `agenteschat://`. The app signs in with `expoClient` (session in SecureStore, social sign-in through the system browser and a deep link back). A refusal there lands on the server's sign-in page in that browser, which says why (`onAPIError.errorURL`): the plugin keeps the browser's last address to itself, so the app learns nothing of it.
 - The plugin's `/api/auth/expo-authorization-proxy`, where that browser starts, would redirect to any https address and sign that address's `state` into the visitor's state cookie (an open redirect, and a way to plant someone else's sign-in). It only goes on to a configured provider's authorization endpoint (Google, GitHub, Apple) with our client id and our own callback as `redirect_uri`; anything else is a 400 (`expoProxyAllowed` in `apps/server/src/auth.ts`).
 - The app calls `/api/app/*` and `/api/ws` with the session cookie read from SecureStore (`authClient.getCookie()`) in a `Cookie` header, plus `X-Agentes-Client: mobile`, and no `Origin`.
+  *Amended 2026-12-30 (ADR 0307):* the session is readable from the phone's first unlock on, with the screen locked too (`AFTER_FIRST_UNLOCK`), since the system wakes the app then. While it can't be read, a request fails as one with no network does, and nobody is signed out: only the server's 401 ends a session.
 - The CSRF rule in `routes/app/context.ts` becomes: with an `Origin`, it must be one of ours (unchanged). Without an `Origin`, the request must carry `X-Agentes-Client: mobile`. A browser cannot send that custom header cross-site without a CORS preflight, and we never allow one. Plain HTML forms always send an `Origin`. The WebSocket upgrade follows the same rule.
 - React Native's WebSocket sends an `Origin` derived from the URL. It passes because the app's API URL is the server's `PUBLIC_URL`; a foreign `Origin` is refused even with the app header.
 - Nothing new reaches the client: provider keys and MCP stay server-side (ADR 0007).
@@ -659,7 +660,8 @@ places under it as icons alone. Here that field is the search.
 - **The field** is Liquid Glass on iOS 26, the rows passing behind its upper edge, and elsewhere the message field's own
   fill, edge and shadow. At its end stands the face of who is at work, in the aura that says so (it opens that work, or
   the task manager when there are several), then "+", the one mark in the ink. The "+" does what the place in front
-  makes: a file in the Drive, an agent in Agentes, the app's "New" in the others.
+  makes: a file in the Drive, an agent in Agentes, the app's "New" in the others. Since ADR 0339 §3 what there is to
+  choose from opens in the field's own glass, where it was a sheet.
 - **The search opens where the thumb is.** A tap on the field opens it over whatever place is in front: the field rides
   the keyboard point for point and the page comes in as it goes. The place under it is never drawn again, and is there
   as it was when the search closes. The "+" turns into the one ×: it empties the words while they are being typed, and
@@ -816,3 +818,41 @@ Code: `src/features/launch/{LaunchSplash.tsx,Opening.tsx,logic.ts,fold.ts}`, `sr
 `src/ui/{PullDown.tsx,pull-down.ts,pull-stage.ts,list-events.ts,LargeTitleScreen.tsx}`, `modules/app-perf`; tests
 `apps/mobile/test/pixel-sky.test.ts`, `pull-down.test.tsx`, `features/{launch,pull-agent,pull}.test.ts`,
 `features/launch-splash.test.tsx`.
+
+## Addendum (2026-12-29): a screen on its way out keeps the bar it had on Android
+
+Leaving a form with something written in it, by Save or by Discard, closed the app on Android: "The specified child
+already has a parent" once more, this time from the bar (`ScreenStackHeaderConfig.onUpdate`). Such a form holds itself
+(`useHoldScreen`), and the navigator gives a held screen's bar one prop of its own (`disableBackButtonMenu`, which only
+the iPhone reads). Letting the screen go changes it one commit before the pop, and one frame mounts both. Since the
+addendum of 2026-12-22 on Android's way into a screen, what leaves is held right before that mount, and so is what
+stands in its bar: the changed bar then took its views out and put them back, which Android refuses of a view held for
+an exit.
+
+- **A screen on its way out keeps the bar it had**, and so does every bar of a stack inside it. Our react-native-screens
+  patch skips the change, as react-native-screens#3777 proposes. The screen under it sets its own.
+- **Proof on the emulator.** `app/preview/pop` also leaves a held screen with something of ours in its bar, 12 times in
+  each theme. The app of before closed at the first of them in both, and the patched one gets to "pop-end".
+
+Web: its bars are the page's own.
+
+Code: `patches/react-native-screens`, `src/features/shared/hold-screen.ts`, `app/preview/pop`,
+`src/features/preview/pop.ts`.
+
+## Addendum (2026-12-30): a swiped row uncovers a strip of color again
+
+Round keys on the page itself (addendum of 2026-12-22) were what iOS 26 draws, and quiet. On a list they read as a button
+that floats beside the row, not as what the swipe does: people expect the color to take the whole of what they uncover,
+with the word in it. The strip is back, without what was wrong with it then: its colors say something now.
+
+- **One strip, as tall as the row, from the screen's edge to the row** wherever the finger is. The keys share it, side by
+  side, each with its icon and its word inside (the icon alone in a row under 56).
+- **Three fills.** The outermost, which a full swipe does, is in the ink, or red where it destroys. The others are in the
+  system's gray, with a hairline between two of them. No color of its own for each: that was the loud part.
+- **A full swipe** gives the outermost the whole strip, its icon beside the row, so it goes with the finger.
+- The rest of that addendum stands: what a conversation offers, where a full swipe acts, what closes an open row,
+  Android's swipe to act, the points a drag takes.
+
+Web: a finger's swipe is the phone's.
+
+Code: `src/ui/swipe.ts` (`keySpan`, `keyMiddle`), `SwipeKeys.tsx`; tests `apps/mobile/test/swipe.test.ts`.

@@ -7,7 +7,6 @@ import type {
   CallPace,
   CallPresence,
   CallPreviewLang,
-  CallRecapCard,
   CallRecordingView,
   CallStarted,
   CallsAvailability,
@@ -20,6 +19,8 @@ import type {
   MeetingInviteAnswer,
   MeetingInviteCard,
   MeetingPlatform,
+  RecapTaskInput,
+  RecapTasksMade,
 } from "./types";
 
 /** The calls routes (ADR 0297), `/api/app/organizations/{orgId}/…`. */
@@ -39,8 +40,11 @@ export interface CallsApi {
   token(orgId: string, callId: string): Promise<CallJoin>;
   /** Signaling for the call's media on this device (SDP, subscriptions, mic/camera/screen state), for an `sfu` join. */
   media(orgId: string, callId: string, request: MediaRequest): Promise<MediaResponse>;
-  /** `ago`: how long since the person left, where it is told again: a seat a device of theirs took since stays. */
-  leave(orgId: string, callId: string, ago?: number): Promise<void>;
+  /**
+   * `ago`: how long since the person left, where it is told again: a seat a device of theirs took since stays. `failed`:
+   * this device couldn't join or stay connected, nobody hung up: a direct call goes on for who is left in it.
+   */
+  leave(orgId: string, callId: string, ago?: number, failed?: boolean): Promise<void>;
   decline(orgId: string, callId: string): Promise<void>;
   /** I spoke or pressed Stay: the call isn't idle. */
   activity(orgId: string, callId: string): Promise<void>;
@@ -62,8 +66,8 @@ export interface CallsApi {
   /** Turns a person's microphone off for everyone (owners and admins); they turn it back on themselves. */
   mutePerson(orgId: string, callId: string, userId: string): Promise<CallView>;
   transcript(orgId: string, callId: string): Promise<{ items: CallTranscriptItem[] }>;
-  /** "Make tasks" on a recap: one task per action item, once. */
-  makeTasks(orgId: string, callId: string): Promise<CallRecapCard>;
+  /** "Create tasks" on a recap, of these steps. A server from before the choice has no such route (`noRoute`). */
+  makeTasks(orgId: string, callId: string, items: RecapTaskInput[]): Promise<RecapTasksMade>;
   /** "Don't call me for this", about what an agent called me for (`closed` false takes it back). */
   closeAgentCall(orgId: string, callId: string, closed: boolean): Promise<void>;
   /** Starts recording the call for everyone in it; the server refuses with the cause (`recording.*`). */
@@ -111,7 +115,8 @@ export function createCallsApi(request: Requester, options: { base?: string } = 
       request<CallStarted>(`${org(orgId)}/channels/${enc(channelId)}/call`, { json: { clientId } }),
     token: (orgId, callId) => request<CallJoin>(`${call(orgId, callId)}/token`, { json: {} }),
     media: (orgId, callId, body) => request<MediaResponse>(`${call(orgId, callId)}/media/steps`, { json: body }),
-    leave: (orgId, callId, ago) => request<void>(`${call(orgId, callId)}/leave`, { json: {}, query: { ago } }),
+    leave: (orgId, callId, ago, failed) =>
+      request<void>(`${call(orgId, callId)}/leave`, { json: {}, query: { ago, failed: failed ? "true" : undefined } }),
     decline: (orgId, callId) => request<void>(`${call(orgId, callId)}/decline`, { json: {} }),
     activity: (orgId, callId) => request<void>(`${call(orgId, callId)}/activity`, { json: {} }),
     marks: (orgId, callId, media) => request<void>(`${call(orgId, callId)}/media`, { json: media }),
@@ -128,7 +133,8 @@ export function createCallsApi(request: Requester, options: { base?: string } = 
     mutePerson: (orgId, callId, userId) =>
       request<CallView>(`${call(orgId, callId)}/people/${enc(userId)}/mute`, { json: {} }),
     transcript: (orgId, callId) => request<{ items: CallTranscriptItem[] }>(`${call(orgId, callId)}/transcript`),
-    makeTasks: (orgId, callId) => request<CallRecapCard>(`${call(orgId, callId)}/recap/tasks`, { json: {} }),
+    makeTasks: (orgId, callId, items) =>
+      request<RecapTasksMade>(`${call(orgId, callId)}/recap/tasks`, { method: "PUT", json: { items } }),
     closeAgentCall: (orgId, callId, closed) =>
       request<void>(`${call(orgId, callId)}/agent-call`, { method: "PUT", json: { closed } }),
     startRecording: (orgId, callId, input) =>

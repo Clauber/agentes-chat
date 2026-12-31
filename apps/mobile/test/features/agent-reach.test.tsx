@@ -3,11 +3,11 @@ import { BRAKES_DEFAULTS } from "@agenteschat/client";
 import { LODI_ID, withRightHand } from "../../../web/test/fake-api";
 import { ADA_ID, ATLAS_ID, asked, controls, meWithRole, ORG_ID, phone, press, seedState, show, words } from "../render";
 
-const { AgentChooseScreen } = await import("../../src/features/agents/AgentChooseScreen");
 const { AgentEditorsScreen } = await import("../../src/features/agents/AgentEditorsScreen");
 const { AgentEditScreen } = await import("../../src/features/agents/AgentEditScreen");
 const { AgentMoreScreen } = await import("../../src/features/agents/AgentMoreScreen");
 const { AgentProfileScreen } = await import("../../src/features/agents/AgentProfileScreen");
+const { AgentViewScreen } = await import("../../src/features/agents/views/AgentViewScreen");
 const { AgentsScreen } = await import("../../src/features/agents/AgentsScreen");
 
 type State = ReturnType<typeof seedState>;
@@ -33,7 +33,9 @@ describe("a teammate's private agent", () => {
     expect(words()).toContain("Private · Ops");
     await show(<AgentProfileScreen id={ATLAS_ID} />, { state });
     expect(words()).toContain("Private");
-    expect(words()).toContain("Atlas's instructions, memory, tools, conversations, routines and files stay with João");
+    expect(words()).toContain(
+      "Atlas's instructions, memory, tools, conversations, routines and files are only for João",
+    );
     expect(offers("Who can talk, Only João")).toBe(true);
     expect(offers("Memory")).toBe(false);
     expect(offers("Apps")).toBe(false);
@@ -66,34 +68,39 @@ describe("a teammate's private agent", () => {
   test("who doesn't see how it works isn't told who edits it", async () => {
     await show(<AgentEditorsScreen agentId={ATLAS_ID} />, { state: withAtlas([], PRIVATE) });
     expect(words()).toContain("Only the people Atlas answers");
-    expect(words()).not.toContain("Only whoever looks after it");
+    expect(words()).not.toContain("Only whoever looks after the agent");
     await show(<AgentEditorsScreen agentId={ATLAS_ID} />, { state: withAtlas([]) });
-    expect(words()).toContain("Only whoever looks after it");
+    expect(words()).toContain("Only whoever looks after the agent");
     expect(words()).not.toContain("Only the people Atlas answers");
   });
 
   test("one unlisted to me is not offered among the agents another may call, and one already chosen keeps its name", async () => {
-    const choose = async (listed: boolean) => {
+    const offered = async (listed: boolean) => {
       const state = listed ? withAtlas([]) : withAtlas([], PRIVATE);
       const ada = state.agents.find((a) => a.id === ADA_ID);
       Object.assign(ada ?? {}, {
         canManage: true,
         brakes: { ...BRAKES_DEFAULTS, callAgents: "some", callAgentIds: [ATLAS_ID] },
       });
-      await show(
-        <>
-          <AgentMoreScreen agentId={ADA_ID} />
-          <AgentChooseScreen />
-        </>,
-        { state },
-      );
+      await show(<AgentMoreScreen agentId={ADA_ID} />, { state });
       // Its row names who it may call.
       expect(controls().filter((name) => name.startsWith("Atlas"))).toEqual(["Atlas"]);
       await press("Only these");
-      return controls().filter((name) => name.startsWith("Atlas")).length;
+      return offers("Atlas");
     };
-    expect(await choose(true)).toBe(2);
-    expect(await choose(false)).toBe(1);
+    expect(await offered(true)).toBe(true);
+    expect(await offered(false)).toBe(false);
+  });
+
+  test("who an agent may call is saved as each one is touched", async () => {
+    const state = withAtlas([]);
+    Object.assign(state.agents.find((a) => a.id === ADA_ID) ?? {}, { canManage: true, brakes: BRAKES_DEFAULTS });
+    await show(<AgentMoreScreen agentId={ADA_ID} />, { state });
+    await press("Only these");
+    await press(/^Atlas/);
+    expect(asked(state, "agents.update").map((args) => args.at(-1))).toEqual([
+      { brakes: { callAgents: "some", callAgentIds: [ATLAS_ID] } },
+    ]);
   });
 });
 
@@ -107,6 +114,8 @@ describe("an archived agent", () => {
   test("comes back from Agents, after a choice and not by the tap alone", async () => {
     const state = archived(true);
     await show(<AgentsScreen />, { state });
+    await press("Show agents");
+    await press("Archived · 1");
     await press(/^Olga/);
     expect(asked(state, "agents.unarchive")).toEqual([]);
     await press("Restore");
@@ -114,10 +123,21 @@ describe("an archived agent", () => {
     expect(words()).not.toContain("Archived");
   });
 
+  test("with nobody else on the team they start folded, with how many", async () => {
+    const state = archived(true);
+    state.agents = [];
+    await show(<AgentsScreen />, { state });
+    expect(words()).not.toContain("Olga");
+    await press(/^Archived · 1/);
+    expect(words()).toContain("Olga");
+  });
+
   test("shows only to who manages it", async () => {
     await show(<AgentsScreen />, { state: archived(false) });
     expect(offers("Ada")).toBe(true);
-    expect(words()).not.toContain("Olga");
+    await press("Show agents");
+    expect(offers("Select")).toBe(true);
+    expect(words()).not.toContain("Archived");
   });
 });
 
@@ -135,15 +155,12 @@ describe("what an agent does on its own, who it reports to, where it merges and 
   test.each([
     ["personal", false],
     ["team", true],
-  ] as const)("a %s workspace: on its own pages %p", async (mode, here) => {
+  ] as const)("a %s workspace: where it merges is on its profile %p, the rest under Advanced", async (mode, here) => {
     await show(<AgentEditScreen id={ADA_ID} />, { state: workspace(mode) });
-    expect(LATER.filter(offers)).toEqual(here ? LATER : []);
-    expect(offers("Advanced")).toBe(!here);
-    if (!here) {
-      await press("Advanced");
-      expect(phone.opened).toEqual([`/agent-more/${ADA_ID}`]);
-    }
-    await show(<AgentProfileScreen id={ATLAS_ID} view="access" />, { state: workspace(mode) });
+    expect(LATER.filter(offers)).toEqual([]);
+    await press("Advanced");
+    expect(phone.opened).toEqual([`/agent-more/${ADA_ID}`]);
+    await show(<AgentViewScreen id={ATLAS_ID} view="access" />, { state: workspace(mode) });
     expect(words().includes(REPOS)).toBe(here);
     expect(offers("Advanced")).toBe(!here);
     if (!here) {
@@ -159,19 +176,16 @@ describe("what an agent does on its own, who it reports to, where it merges and 
       Object.assign(state.agents.find((a) => a.id === ADA_ID) ?? {}, { canEdit: true, canManage });
       return state;
     };
-    for (const Screen of [
-      ({ id }: { id: string }) => <AgentEditScreen id={id} />,
-      ({ id }: { id: string }) => <AgentMoreScreen agentId={id} />,
-    ]) {
-      await show(<Screen id={ADA_ID} />, { state: editor(true) });
-      expect(offers("Delete")).toBe(true);
-      await show(<Screen id={ADA_ID} />, { state: editor(false) });
-      expect(controls()).not.toEqual([]);
-      expect(offers("Delete")).toBe(false);
-      await show(<Screen id={LODI_ID} />, { state: withRightHand(workspace("team"), { canManage: true }) });
-      expect(words()).not.toBe("");
-      expect(offers("Delete")).toBe(false);
-    }
+    await show(<AgentMoreScreen agentId={ADA_ID} />, { state: editor(true) });
+    expect(offers("Delete")).toBe(true);
+    await show(<AgentMoreScreen agentId={ADA_ID} />, { state: editor(false) });
+    expect(controls()).not.toEqual([]);
+    expect(offers("Delete")).toBe(false);
+    await show(<AgentMoreScreen agentId={LODI_ID} />, {
+      state: withRightHand(workspace("team"), { canManage: true }),
+    });
+    expect(words()).not.toBe("");
+    expect(offers("Delete")).toBe(false);
   });
 
   test("Advanced has them all", async () => {

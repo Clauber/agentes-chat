@@ -20,6 +20,7 @@ import {
   isAgentesCloud,
   isIntegrationBearer,
   mcpRequestHeaders,
+  noteAccess,
   type OauthDeps,
   openAppFileLink,
   receiveAppFile,
@@ -36,6 +37,7 @@ import type { OpenAPIHono } from "@hono/zod-openapi";
 import type { Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
+import { accessFrom } from "../http/access-from";
 import { withUploadRoom } from "../http/body-limit";
 import { requestLimitIp } from "../http/client-ip";
 import { apiError } from "../http/errors";
@@ -326,6 +328,7 @@ export function registerAppsRoot(app: OpenAPIHono, deps: AppDeps, options: AppsR
           body: parsed === null ? text : undefined,
           signal: c.req.raw.signal,
         });
+        noteAppAccess(deps, c, principal);
         const res = await serve(request, principal, parsed ?? undefined, largeBody(c));
         await touchGrant(deps.db, principal.grantId);
         // Buffered: ChatGPT refuses a chunked JSON answer, so it goes with a Content-Length.
@@ -339,6 +342,15 @@ export function registerAppsRoot(app: OpenAPIHono, deps: AppDeps, options: AppsR
   }
 }
 
+/** A call an app makes for a person (ADR 0353). It named itself when connected: its User-Agent is only its library's. */
+const noteAppAccess = (deps: AppDeps, c: Context, principal: { userId: string; app: { name: string } }) =>
+  noteAccess(principal.userId, {
+    ...accessFrom(c.req.raw.headers, deps.config.TRUSTED_PROXIES),
+    client: "app",
+    program: principal.app.name,
+    os: null,
+  });
+
 /** Where the command `upload_file` answers sends its file: the bytes as they are, for a signed link (`file-links.ts`). */
 function registerAppFiles(app: OpenAPIHono, deps: AppDeps) {
   app.put(APP_FILES_PATH, async (c) => {
@@ -351,6 +363,7 @@ function registerAppFiles(app: OpenAPIHono, deps: AppDeps) {
         "app_file.link_ended",
         "This upload link ran out or its app was disconnected. Ask upload_file for a new one",
       );
+    noteAppAccess(deps, c, link.principal);
     const size = Number(c.req.header("content-length"));
     if (!(size > 0))
       return apiError(c, 411, "app_file.no_size", "Send a file that isn't empty, with its Content-Length");
@@ -477,6 +490,7 @@ function appsServices(deps: AppDeps): AppsServices {
       composio: custom.composio,
       cloud: isAgentesCloud(config.PUBLIC_URL),
       inReview: custom.inReview,
+      reviewers: custom.reviewers,
     },
     composioCallsPerMonth: config.COMPOSIO_CALLS_PER_MONTH,
     disconnect: (userId, orgId, connectionId) => disconnectConnection(deps, custom, userId, orgId, connectionId),

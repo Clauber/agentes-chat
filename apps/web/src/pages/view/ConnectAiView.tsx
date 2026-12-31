@@ -1,6 +1,6 @@
 import type { AiComputer, Credential } from "@agenteschat/client";
 import { ApiError, useHealth } from "@agenteschat/client";
-import { existingAi, lendsOthersPlan, pickable } from "@agenteschat/client/lib/ai-accounts";
+import { existingAi, lendsOthersPlan, pickable, signedInToChatGpt } from "@agenteschat/client/lib/ai-accounts";
 import { CUSTOM_PROVIDER } from "@agenteschat/client/lib/endpoints";
 import { errorText, keyRefusal } from "@agenteschat/client/lib/errors";
 import {
@@ -155,6 +155,7 @@ function ConnectAiForm({
   const edition = useHealth().data?.edition ?? null;
   const computers = useMemo(() => (computer ? [{ ...computer, mine: false } as AiComputer] : []), [computer]);
   const gateOf = (c: PlanChoice) => planGateWithoutAgent({ choice: c, edition, setup: null, computers }).gate;
+  const hasChatGpt = signedInToChatGpt(data.have?.accounts);
   const host = useMemo<SignInHost>(() => {
     // The page ended (another phone connected, newer opens pushed it out): it says so, not "the sign-in didn't finish".
     const ends = <T,>(call: Promise<T>) =>
@@ -165,6 +166,7 @@ function ConnectAiForm({
     return {
       orgId,
       os: computer?.os ?? null,
+      hasChatGpt,
       agents: {
         addCredential: (_org, input) => ends(api.saveKey(input)),
         endpointModels: (_org, input) => ends(api.endpointModels(input)),
@@ -177,7 +179,7 @@ function ConnectAiForm({
         accountLogin: (_org, _machine, login) => ends(api.signInStatus(login)),
       },
     };
-  }, [api, orgId, computer?.os, onError]);
+  }, [api, orgId, computer?.os, hasChatGpt, onError]);
 
   const plan = choice === "key" ? null : choice;
   const busy = save.isPending || use.isPending;

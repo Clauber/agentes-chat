@@ -338,9 +338,32 @@
                 },
                 "required": ["runs", "queued", "oldestQueuedMs"],
                 "description": "Runs their own workspace held back, in none of the counts beside this one: it had runs at work and waits past its share of the workers, while another workspace's later run was claimed at once. One workspace's burst, not slow workers."
+              },
+              "routines": {
+                "type": "object",
+                "properties": {
+                  "late": {
+                    "type": "integer"
+                  },
+                  "workspaces": {
+                    "type": "integer"
+                  }
+                },
+                "required": ["late", "workspaces"],
+                "description": "Routines' jobs waiting over 5 minutes for a worker (`late`), in none of the counts beside this one, and how many workspaces they are of (`workspaces`): one workspace's burst waits for its own share, many workspaces' waits mean slow workers."
               }
             },
-            "required": ["windowSeconds", "runs", "queued", "queuedLate", "p50Ms", "p95Ms", "oldestQueuedMs", "held"],
+            "required": [
+              "windowSeconds",
+              "runs",
+              "queued",
+              "queuedLate",
+              "p50Ms",
+              "p95Ms",
+              "oldestQueuedMs",
+              "held",
+              "routines"
+            ],
             "description": "How long agents' runs for people wait for a worker (routines' background runs, which wait behind them by design, left out): those claimed in the last 5 minutes and those still waiting (created in the last hour). Growing while every process looks idle: jobs aren't being claimed."
           }
         },
@@ -1090,6 +1113,73 @@
         },
         "required": ["people"]
       },
+      "OperatorAccessRecords": {
+        "type": "object",
+        "properties": {
+          "records": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "address": {
+                  "type": ["string", "null"],
+                  "description": "The network address; null when unknown, or kept under another `AGENTES_SECRET`."
+                },
+                "client": {
+                  "type": "string",
+                  "enum": ["web", "desktop", "phone", "app"],
+                  "description": "A browser, the desktop app, the phone app, or an AI app or token that acts for the person."
+                },
+                "program": {
+                  "type": ["string", "null"]
+                },
+                "os": {
+                  "type": ["string", "null"]
+                },
+                "country": {
+                  "type": ["string", "null"]
+                },
+                "way": {
+                  "type": "string",
+                  "enum": [
+                    "used",
+                    "failed",
+                    "password",
+                    "email_code",
+                    "google",
+                    "github",
+                    "apple",
+                    "second_step",
+                    "recovery_code",
+                    "device",
+                    "owner",
+                    "other"
+                  ],
+                  "description": "`used`: signed-in requests. `failed`: refused sign-ins. Any other: a sign-in, by that way."
+                },
+                "times": {
+                  "type": "integer",
+                  "description": "Sign-ins or refused tries; 0 for `used`."
+                },
+                "firstAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "lastAt": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              },
+              "required": ["address", "client", "program", "os", "country", "way", "times", "firstAt", "lastAt"]
+            }
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "More than 5000: ask for a shorter period."
+          }
+        },
+        "required": ["records", "truncated"]
+      },
       "OperatorEventPage": {
         "type": "object",
         "properties": {
@@ -1118,7 +1208,7 @@
           },
           "type": {
             "type": "string",
-            "description": "`user.signed_up`, `session.created`, `user.deletion_requested`, `user.deletion_canceled`, `user.deleted`, `organization.created`, `organization.deletion_requested`, `organization.deletion_canceled`, `organization.plan_move_requested`, `organization.deleted`, `invitation.created`, `agent.created`, `agent.deleted`, `mail.sent`, `mail.bounced`, `mail.complained`, `run.finished`, `run.hop_limit`, `task.finished`, `desktop_control.ended`, `content.viewed`, `support.requested`, `support.replied`, `platform_ai.threshold`, `account.failure`, `desktop.started`, `surface.cap_reached`, `outside_access.granted`, `outside_access.denied` or `outside_access.ended` (ADR 0056 §5 lists each one's `data`; ADR 0191 the last three's). Ignore types you don't know: new ones keep v1."
+            "description": "`user.signed_up`, `session.created`, `user.deletion_requested`, `user.deletion_canceled`, `user.deleted`, `organization.created`, `organization.deletion_requested`, `organization.deletion_canceled`, `organization.plan_move_requested`, `organization.deleted`, `invitation.created`, `agent.created`, `agent.deleted`, `mail.sent`, `mail.bounced`, `mail.complained`, `run.finished`, `run.hop_limit`, `task.finished`, `desktop_control.ended`, `content.viewed`, `access_records.viewed`, `support.requested`, `support.replied`, `platform_ai.threshold`, `account.failure`, `desktop.started`, `surface.cap_reached`, `outside_access.granted`, `outside_access.denied` or `outside_access.ended` (ADR 0056 §5 lists each one's `data`; ADR 0191 the last three's). Ignore types you don't know: new ones keep v1."
           },
           "orgId": {
             "type": ["string", "null"],
@@ -10533,6 +10623,11 @@
             "type": "string",
             "format": "date-time"
           },
+          "agentsAt": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "Since when the agents of system-mode computers run it too, not their image's copy; null: they run the image's."
+          },
           "confirmedAt": {
             "type": ["string", "null"],
             "format": "date-time",
@@ -10566,7 +10661,18 @@
             "description": "The turns that ended with the release every computer has since it went to them, while it is watched (7 days), and the same CLI's other versions' in the 7 days before it did (`baseRuns`, `baseFailed`). Null for any other release."
           }
         },
-        "required": ["cli", "version", "channel", "state", "foundAt", "stateAt", "confirmedAt", "reason", "turns"]
+        "required": [
+          "cli",
+          "version",
+          "channel",
+          "state",
+          "foundAt",
+          "stateAt",
+          "agentsAt",
+          "confirmedAt",
+          "reason",
+          "turns"
+        ]
       }
     },
     "parameters": {}
@@ -11843,6 +11949,103 @@
           },
           "409": {
             "description": "Refused as the workspace stands",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/review/users/{userId}/access-records": {
+      "get": {
+        "tags": ["Operator"],
+        "summary": "From where and with what one account was used in a period, oldest first",
+        "description": "What this server keeps for `ACCESS_RECORDS_DAYS` (ADR 0353), a deleted account's too: one row per day (UTC), address, program and way, with its first and last time. Never with the read-only token. The read is recorded first, as `access_records.viewed` in the events.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "required": true,
+            "name": "userId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500,
+              "description": "Why it is read (a sample, a report, a case): kept in the `content.viewed` event."
+            },
+            "required": true,
+            "description": "Why it is read (a sample, a report, a case): kept in the `content.viewed` event.",
+            "name": "reason",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "Who reads it: an operator, or the service that samples."
+            },
+            "required": true,
+            "description": "Who reads it: an operator, or the service that samples.",
+            "name": "operator",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "description": "Used at or after."
+            },
+            "required": true,
+            "description": "Used at or after.",
+            "name": "from",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "description": "Used before."
+            },
+            "required": true,
+            "description": "Used before.",
+            "name": "to",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperatorAccessRecords"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong token",
             "content": {
               "application/json": {
                 "schema": {
@@ -18834,7 +19037,7 @@
       "get": {
         "tags": ["Operator"],
         "summary": "The coding CLIs' vendor releases and where each went",
-        "description": "How this server follows the coding CLIs' vendor releases (ADR 0327), and the 100 newest it found: `canary` is found and goes to no computer yet (its hash waits for a second download; one confirmed goes to every computer within the hour), `fleet` goes to every computer, `held` to no computer that doesn't have it, `replaced` is one a newer release went to every computer before. There is no canary stage or soak. A computer that has a release keeps it whatever its state.",
+        "description": "How this server follows the coding CLIs' vendor releases (ADR 0327), and the 100 newest it found: `canary` is found and goes to no computer yet (its hash waits for a second download; one confirmed goes to every computer within the hour), `fleet` goes to every computer, `held` to no computer that doesn't have it, `replaced` is one a newer release went to every computer before. There is no canary stage or soak. A computer that has a release keeps it whatever its state. On a computer whose image installs the CLIs (system mode), its agents run a CLI's image copy until a person sends a release of it for the first time (`agentsAt`), and then every later release by itself; where the image has no copy, or one too old for any turn, they run every release sent.",
         "responses": {
           "200": {
             "description": "OK",
@@ -18863,7 +19066,7 @@
       "put": {
         "tags": ["Operator"],
         "summary": "Hold a coding CLI's release, or send it to every computer",
-        "description": "`held`: no computer that doesn't have it gets it, and the hourly job never moves it on. Holding a release whose hash isn't confirmed yet (`confirmedAt` null) is final: the job stops checking its hash, so it can't be confirmed, and `fleet` then answers 409 `unconfirmed`. Held after it went to every computer, it stops reaching more computers: a computer that has it keeps it, since its runner never switches to an older version, so this is no rollback. `fleet`: every computer is sent it at once (each downloads it within its own 30 minutes), as a held one again, and it is watched for a rise for 7 days. 404: no such release. 409 `unconfirmed`: `fleet` for a release whose hash never held.",
+        "description": "`held`: no computer that doesn't have it gets it, and the hourly job never moves it on. Holding a release whose hash isn't confirmed yet (`confirmedAt` null) is final: the job stops checking its hash, so it can't be confirmed, and `fleet` then answers 409 `unconfirmed`. Held after it went to every computer, it stops reaching more computers: a computer that has it keeps it, since its runner never switches to an older version, so this is no rollback. `fleet`: every computer is sent it at once (each downloads it within its own 30 minutes), as a held one again, and it is watched for a rise for 7 days. In system mode a person's `fleet`, also for a release the job already sent, has the agents run it in place of the image's copy, and from then on every later release of that CLI, with nobody naming it again; `held` takes every computer's agents off that one at once, back to the release before where that was theirs and is still on the computer, else to the image's copy (with none there, they stay on it), until the CLI's next release. A version this server's own code isn't ready for goes to none of those agents (`agentsAt` null) until a server update that is; a `fleet` sent before then counts from there. 404: no such release. 409 `unconfirmed`: `fleet` for a release whose hash never held.",
         "parameters": [
           {
             "schema": {

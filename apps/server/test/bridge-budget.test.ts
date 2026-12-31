@@ -7,6 +7,7 @@ import {
   handleMissionMcpCall,
   handleMissionMcpList,
   issueRunToolToken,
+  type RoutineBrief,
   revokeRunToolTokens,
   setAgentHold,
 } from "@agenteschat/engine";
@@ -20,8 +21,11 @@ afterEach(async () => {
   await t.close();
 });
 
-/** A run of an agent on its paired computer (or of the right hand, there), its two bridge frames, and warm caches. */
-async function bridgedRun(as: "agent" | "rightHand" = "agent") {
+/**
+ * A run of an agent on its paired computer (or of the right hand, there; or a routine's), its two bridge frames, and
+ * warm caches.
+ */
+async function bridgedRun(as: "agent" | "rightHand" | "routine" = "agent") {
   t = await createTestServer({ env: { ALLOW_SIGNUP: "true" }, embeddings: true });
   const owner = browser(t);
   await signUp(owner, "owner@example.com");
@@ -30,7 +34,7 @@ async function bridgedRun(as: "agent" | "rightHand" = "agent") {
     .select({ id: schema.agents.id })
     .from(schema.agents)
     .where(eq(schema.agents.builtin, "right_hand"));
-  const agentId = as === "agent" ? seeded.agentId : (rightHand?.id as string);
+  const agentId = as === "rightHand" ? (rightHand?.id as string) : seeded.agentId;
   await t.db
     .insert(schema.agentScopes)
     .values(["*", "browser:use"].map((scope) => ({ orgId, agentId, scope })))
@@ -41,7 +45,7 @@ async function bridgedRun(as: "agent" | "rightHand" = "agent") {
     runnerVersion: "1.0.0",
     protocol: MACHINE_PROTOCOL_VERSION,
   });
-  if (as === "agent") await t.db.update(schema.agents).set({ machineId }).where(eq(schema.agents.id, agentId));
+  if (as !== "rightHand") await t.db.update(schema.agents).set({ machineId }).where(eq(schema.agents.id, agentId));
   // The right hand is on no computer of its own: its run's tools act on a seat of the workspace's.
   else
     await t.db
@@ -54,10 +58,29 @@ async function bridgedRun(as: "agent" | "rightHand" = "agent") {
       })
       .where(eq(schema.machines.id, machineId));
   const [person] = await t.db.select({ id: schema.users.id }).from(schema.users);
+  const background = as === "routine";
+  const brief: RoutineBrief = {
+    routineId: crypto.randomUUID(),
+    routineRunId: crypto.randomUUID(),
+    name: "Morning check",
+    creatorUserId: person?.id as string,
+    deliverTo: { channelId, threadId: null },
+    access: "act",
+    report: "when_new",
+    trigger: "schedule",
+    dueAt: new Date().toISOString(),
+  };
   // Written straight to its table: posted, it would start a run of its own.
   const [message] = await t.db
     .insert(schema.messages)
-    .values({ orgId, channelId, authorType: "person", authorUserId: person?.id, body: "hi" })
+    .values({
+      orgId,
+      channelId,
+      authorType: "person",
+      authorUserId: person?.id,
+      body: "hi",
+      ...(background ? { meta: { routineBrief: brief, background } } : {}),
+    })
     .returning();
   if (!message) throw new Error("no message");
   const [run] = await t.db
@@ -73,6 +96,7 @@ async function bridgedRun(as: "agent" | "rightHand" = "agent") {
       status: "running",
       brain: "claude_code",
       transcript: { messages: [] },
+      background,
       startedAt: new Date(),
     })
     .returning();
@@ -83,13 +107,13 @@ async function bridgedRun(as: "agent" | "rightHand" = "agent") {
   >[0];
   const list = () => handleMissionMcpList(deps, machineId, { type: "mcp.list", callId: "list", taskId: "run", token });
   let calls = 0;
-  const call = (tool: string) =>
+  const call = (tool: string, args: Record<string, unknown> = {}) =>
     handleMissionMcpCall(deps, machineId, {
       type: "mcp.call",
       callId: `call-${++calls}`,
       taskId: "run",
       tool,
-      args: {},
+      args,
       token,
     });
   enableCaches();
@@ -124,10 +148,10 @@ test("a run's list and call through the bridge on warm caches, with every tool s
   expect(called.statements.filter((s, i) => called.statements.indexOf(s) !== i)).toEqual([]);
   // Counted on the run without its transcript being read or rewritten.
   const [row] = await t.db
-    .select({ transcript: schema.agentRuns.transcript })
+    .select({ transcript: schema.agentRuns.transcript, bridge: schema.agentRuns.bridge })
     .from(schema.agentRuns)
     .where(eq(schema.agentRuns.id, runId));
-  expect(row?.transcript).toEqual({ messages: [], bridgeCalls: 2 });
+  expect(row).toEqual({ transcript: { messages: [] }, bridge: { calls: 2 } });
 });
 
 test("the right hand's list and call through the bridge on warm caches: few statements, its computer found again by each", async () => {
@@ -227,3 +251,33 @@ test("on warm caches, the bridge's next frame follows a change to what the run m
   await revokeRunToolTokens(t.db, { runId });
   expect(await list()).toMatchObject({ ok: false, error: { code: "bridge.invalid_token" } });
 });
+
+/** A command the agent's own program asks to run. */
+const COMMAND = { tool_name: "Bash", input: { command: "ls -la" }, tool_use_id: "own-1" };
+
+for (const [as, most] of Object.entries({
+  agent: { list_issues: 21, permission_prompt: 21 },
+  routine: { list_issues: 19, permission_prompt: 18 },
+}))
+  test(`a call of ${as === "routine" ? "a routine's run" : "a person's run"} on warm caches: who is behind it, and its routine's brief, cost no statement`, async () => {
+    const { call } = await bridgedRun(as as "agent" | "routine");
+    for (const [tool, limit] of Object.entries(most)) {
+      const args = tool === "permission_prompt" ? COMMAND : {};
+      await call(tool, args);
+      const { out, statements } = await traced(() => call(tool, args));
+      expect(out.ok).toBe(true);
+      expect(statements.filter((s) => /^select ("meta" from "messages"|"builtin" from "agents")/.test(s))).toEqual([]);
+      expect(
+        statements.filter((s) => /^select [^(]*"trigger_message_id", "background" from "agent_runs"/.test(s)),
+      ).toEqual([]);
+      expect(statements.length).toBeLessThanOrEqual(limit);
+    }
+  });
+
+for (const as of ["agent", "routine"] as const)
+  test(`on warm caches, a permission taken from the agent in the middle of ${as === "routine" ? "a routine's" : "a person's"} run holds at the next call`, async () => {
+    const { agentId, call } = await bridgedRun(as);
+    expect((await call("list_issues")).ok).toBe(true);
+    await t.db.delete(schema.agentScopes).where(eq(schema.agentScopes.agentId, agentId));
+    expect(await call("list_issues")).toMatchObject({ ok: false, error: { code: "tool.not_allowed" } });
+  });

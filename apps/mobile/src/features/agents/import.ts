@@ -67,6 +67,8 @@ export interface AgentRow {
   /** The person can check or uncheck it. */
   free: boolean;
   on: boolean;
+  /** The department a new one goes to: the workspace's own of that name, else one made with it. */
+  department: string | null;
 }
 
 /** The agents of the plan, new ones first, each with what happens to it. */
@@ -96,6 +98,7 @@ export function agentRows(
         reason: item.reason ?? blocked.get(id) ?? null,
         asks: asksOf(item, agent?.approvals),
         free,
+        department: item.department ?? null,
         on: item.action === "unchanged" || (free && pick.has(id)),
       };
     });
@@ -109,7 +112,7 @@ export interface KindGroup {
   /** Items that come: picked new or changed ones, and the ones already here. */
   coming: number;
   total: number;
-  /** What one switch checks or unchecks. */
+  /** What can come now (`kindIds` is what its switch ticks): none, no switch. */
   free: string[];
   on: boolean;
 }

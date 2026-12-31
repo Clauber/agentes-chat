@@ -90,6 +90,20 @@ export const words: EmailWords = {
     next: "Verwacht je deze persoon? Stuur dan een nieuwe uitnodiging.",
     button: "Nieuwe uitnodiging sturen",
     why: (org) => `Je krijgt deze e-mail omdat je deze uitnodiging hebt gemaakt of de leden van ${org} beheert.`,
+    full: {
+      seats: {
+        headline: "Iemand wacht op een plek",
+        body: (email) => [{ b: email }, " opende de uitnodiging voor je werkruimte, maar er is geen plek meer."],
+        next: "Wie de werkruimte beheert, kan een plek toevoegen. Daarna werkt dezelfde link.",
+      },
+      link: {
+        headline: "Een uitnodigingslink heeft de limiet bereikt",
+        body: () =>
+          "Iemand opende een uitnodigingslink voor je werkruimte, maar die heeft al iedereen binnengelaten die mocht.",
+        next: "Verhoog de limiet en dezelfde link werkt weer.",
+      },
+      button: "Uitnodigingen openen",
+    },
     personal: {
       body: (email) =>
         email
@@ -370,6 +384,88 @@ export const words: EmailWords = {
       "Hij werkt 10 minuten. Was jij dit niet? Geef hem aan niemand en laat het weten aan wie deze server beheert.",
     why: "Je krijgt deze e-mail omdat iemand een code vroeg om in te loggen op je agentes.chat-account.",
   },
+  twoStep: {
+    preheader: "Was jij dit niet? Controleer dan nu je account.",
+    on: {
+      subject: "Inloggen in twee stappen staat aan",
+      body: (email) => [
+        "Het account ",
+        { b: email },
+        " vraagt nu bij het inloggen om een code uit je authenticator-app.",
+      ],
+    },
+    off: {
+      subject: "Inloggen in twee stappen staat uit",
+      body: (email) => ["Het account ", { b: email }, " vraagt bij het inloggen niet meer om een tweede code."],
+    },
+    codes: {
+      subject: "Je hebt nieuwe herstelcodes",
+      body: (email) => [
+        "Er zijn nieuwe herstelcodes gemaakt voor het account ",
+        { b: email },
+        ". De oude werken niet meer.",
+      ],
+    },
+    recovery: {
+      subject: "Er is ingelogd met een herstelcode",
+      body: (email, left) => [
+        "Iemand heeft met een herstelcode ingelogd op het account ",
+        { b: email },
+        `. Codes over: ${left}.`,
+      ],
+    },
+    ending: {
+      subject: "Inloggen in twee stappen gaat uit",
+      body: (email, day) => [
+        "Iemand die deze mailbox kan openen, zegt de authenticator-app en de herstelcodes van het account ",
+        { b: email },
+        " kwijt te zijn. Inloggen in twee stappen gaat uit op ",
+        { nobr: `${day}.` },
+      ],
+      keep: "Was jij dit niet, of heb je de app gevonden? Open vóór die dag Je account en druk op Aan laten. Was jij dit niet, wijzig dan ook je wachtwoord.",
+    },
+    locked: {
+      subject: "Verkeerde codes hebben je tweede stap geblokkeerd",
+      body: (email) => [
+        "Iemand is voorbij de eerste stap van het inloggen op het account ",
+        { b: email },
+        " gekomen en typte daarna 10 verkeerde codes. Diegene is niet binnengekomen. 15 minuten lang werkt geen enkele code, ook de juiste niet.",
+      ],
+      notYou:
+        "Was jij dit niet? Misschien kent iemand je wachtwoord. Stel een nieuw in: ben je uitgelogd, druk dan op de inlogpagina op Wachtwoord vergeten.",
+      why: "Je krijgt deze e-mail vanwege verkeerde codes bij de tweede stap van je agentes.chat-account.",
+    },
+    provider: {
+      subject: (provider) => `Met ${provider} kan nu worden ingelogd op je account`,
+      body: (email, provider) => [
+        "Op het account ",
+        { b: email },
+        ` kan nu worden ingelogd met ${provider}, dat een eigen tweede stap heeft. Daarbij wordt niet om de code uit je app gevraagd.`,
+      ],
+      notYou: (provider) => `Was jij dit niet? Ontkoppel ${provider} in Je account en wijzig je wachtwoord.`,
+    },
+    code: {
+      subject: (code) => `${code} is je code om inloggen in twee stappen uit te zetten`,
+      preheader: "Typ hem op de inlogpagina. Hij werkt 10 minuten.",
+      headline: "App en herstelcodes kwijt?",
+      body: (email) => [
+        "Typ deze code op de inlogpagina om inloggen in twee stappen uit te zetten voor het account ",
+        { b: email },
+        ". Het gaat 7 dagen later uit.",
+      ],
+      why: "Je krijgt deze e-mail omdat iemand bij het inloggen op je agentes.chat-account zei de authenticator-app kwijt te zijn.",
+    },
+    codeOn: {
+      subject: (code) => `${code} is je code om inloggen in twee stappen in te stellen`,
+      preheader: "Typ hem in agentes.chat. Hij werkt 10 minuten.",
+      headline: "Inloggen in twee stappen instellen",
+      body: (email) => ["Typ deze code om inloggen in twee stappen in te stellen voor het account ", { b: email }, "."],
+      why: "Je krijgt deze e-mail omdat je account vroeg om inloggen in twee stappen in te stellen op agentes.chat.",
+    },
+    notYou: "Was jij dit niet? Wijzig je wachtwoord en controleer inloggen in twee stappen in Je account.",
+    button: "Je account openen",
+    why: "Je krijgt deze e-mail omdat inloggen in twee stappen is gewijzigd in je agentes.chat-account.",
+  },
   emailChange: {
     code: {
       subject: (code) => `${code} is je code om je e-mailadres te wijzigen`,
@@ -637,6 +733,20 @@ export const words: EmailWords = {
         },
       },
     },
+  },
+  /** A sign-in from a browser or app new to the account (ADR 0353). */
+  newSignIn: {
+    subject: "Nieuwe login op je agentes.chat-account",
+    preheader: "Vanuit een browser of app die je account nog niet had gebruikt.",
+    headline: "Nieuwe login op je account",
+    body: "Er is op je account ingelogd vanuit een browser of app die het nog niet had gebruikt.",
+    facts: { when: "Wanneer", using: "Met", place: "Vanaf" },
+    notYou:
+      "Was jij dit niet? Log je andere apparaten uit en maak een nieuw wachtwoord. Beide vind je achter deze knop.",
+    button: "Recente logins bekijken",
+    why: "Je krijgt deze e-mail omdat er vanuit een nieuwe browser of app op je agentes.chat-account is ingelogd.",
+    phoneApp: "Telefoonapp",
+    desktopApp: "Desktop-app",
   },
   githubLinked: {
     subject: "Er is een GitHub-account aan je agentes.chat-account gekoppeld",

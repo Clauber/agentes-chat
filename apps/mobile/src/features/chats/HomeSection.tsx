@@ -1,9 +1,7 @@
-import type { ComponentRef, ReactNode, RefObject } from "react";
+import type { ComponentProps, ComponentRef, ReactNode, RefObject } from "react";
 import { useCallback, useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import Animated, {
-  FadeIn,
-  FadeOut,
   LayoutAnimationConfig,
   LinearTransition,
   useAnimatedStyle,
@@ -26,12 +24,16 @@ import {
   ROOMY_ROW,
   ROW_PRESS_DELAY,
   RowPressable,
-  SCREEN_X,
   Text,
   useReducedMotion,
+  useTheme,
 } from "@/ui";
+import { FADE_IN_LATE, FADE_OUT } from "@/ui/entrances";
 import { heldTouch } from "@/ui/held-touch";
+import { useRowSize } from "@/ui/RoomyPage";
 import { HAS_SYSTEM_MENU, type MenuSymbol, SystemMenu, SystemMenuActions } from "@/ui/SystemMenu";
+import { os } from "@/ui/Text";
+import { weights } from "@/ui/type-scale";
 import { useColors } from "../shared/hooks";
 import { showActionSheet } from "../shared/PickerSheet";
 import { HOME_SECTIONS, type HomeSection, parseCollapsed, toggleCollapsed } from "./logic";
@@ -85,6 +87,7 @@ export function LandRow({
   fresh = false,
   index = 0,
   moves = false,
+  folds = false,
   unread = null,
   children,
 }: {
@@ -93,6 +96,11 @@ export function LandRow({
   fresh?: boolean;
   index?: number;
   moves?: boolean;
+  /**
+   * It stands under a heading that folds, beside it in the list: as that opens it fades in, once what was under the
+   * heading has made room, and out as it closes.
+   */
+  folds?: boolean;
   /** The conversation's key while it carries an unread mark, or `WORDS`: what the hint over the list finds. */
   unread?: Unread | null;
   children: ReactNode;
@@ -106,15 +114,18 @@ export function LandRow({
   // from nothing, as it fades in from nothing anyway. Once landing, it stays so (it never draws again for it).
   const [lands, setLands] = useState(arrives || comes);
   if (comes && !lands) setLands(true);
-  const layout = moves && !reduced ? LIST_MOVE : undefined;
+  const motions = {
+    layout: moves && !reduced ? LIST_MOVE : undefined,
+    ...(folds && !reduced ? { entering: FADE_IN_LATE, exiting: FADE_OUT } : {}),
+  };
   if (lands)
     return (
-      <LandingRow spot={spot} arrives={arrives} comes={comes} index={index} layout={layout}>
+      <LandingRow spot={spot} arrives={arrives} comes={comes} index={index} motions={motions}>
         {children}
       </LandingRow>
     );
   return (
-    <Animated.View ref={spot} collapsable={false} layout={layout}>
+    <Animated.View ref={spot} collapsable={false} {...motions}>
       {children}
     </Animated.View>
   );
@@ -126,14 +137,14 @@ function LandingRow({
   arrives,
   comes,
   index,
-  layout,
+  motions,
   children,
 }: {
   spot: RefObject<ComponentRef<typeof View> | null>;
   arrives: boolean;
   comes: boolean;
   index: number;
-  layout: typeof LIST_MOVE | undefined;
+  motions: Pick<ComponentProps<typeof Animated.View>, "layout" | "entering" | "exiting">;
   children: ReactNode;
 }) {
   const [delay] = useState(Math.min(index, LAND_ROWS) * LAND_GAP);
@@ -149,7 +160,7 @@ function LandingRow({
   }, [comes, delay, shown]);
   const look = useAnimatedStyle(() => ({ opacity: shown.get() }));
   return (
-    <Animated.View ref={spot} collapsable={false} layout={layout} style={look}>
+    <Animated.View ref={spot} collapsable={false} {...motions} style={look}>
       {children}
     </Animated.View>
   );
@@ -171,18 +182,20 @@ export interface SectionHold {
 }
 
 /**
- * A section of a list: the title (20, semibold: a step over the rows' 17-point names, so a section reads above its
- * rows) and a chevron that turns when collapsed; tapping the header collapses or opens it. No count of its rows beside
- * the title (owner's decision: the titles stand alone); closed, an unread count still says what waits in it.
+ * A section of a list: a small title on its rows' margins, as every other heading of a list (`SectionHeader`), and
+ * right after it a chevron that turns when collapsed. Tapping the header collapses or opens it. No count of its rows
+ * beside the title (owner's decision: the titles stand alone); closed, an unread count still says what waits in it. What
+ * opens folded and is told by how much it holds says so (`count`: a repository's skills).
  *
- * In a list of conversations (`roomy`) the title is a quiet word over its rows, on their margins, the chevron right
- * after it: the names are what the list is read by, and a heading a step over them on every group spoke louder than
- * any conversation. What says by itself what it is (the widgets' cards, the favorites' faces) needs no title while it
- * is open (`bare`): one closed before keeps its title, which opens it again.
+ * Over conversations the title is quiet: the names are what the list is read by, and a heading a step over them on
+ * every group spoke louder than any conversation. On the app's other lists (`Paper`) it is in the ink, as every heading
+ * there. What says by itself what it is (the widgets' cards, the favorites' faces) needs no title while it is open
+ * (`bare`): one closed before keeps its title, which opens it again. Without `children` it is its header alone: its
+ * rows stand beside it in the list, where one of them can travel to another section (`LandRow`'s `folds`).
  */
 export function CollapsibleSection({
   title,
-  roomy = false,
+  roomy,
   bare = false,
   collapsed,
   onToggle,
@@ -191,10 +204,11 @@ export function CollapsibleSection({
   mark,
   kept,
   unread,
+  count,
   children,
 }: {
   title: string;
-  /** A section of a list of conversations (`ROOMY_ROW`): a quiet title on its rows' margins. */
+  /** Over rows on a conversation's own measures (`ROOMY_ROW`), where the page itself doesn't say so (`RoomyPage`). */
   roomy?: boolean;
   /** No title while open: what it holds says what it is. */
   bare?: boolean;
@@ -202,6 +216,8 @@ export function CollapsibleSection({
   kept?: ReactNode;
   /** Closed, its unread count beside the title; `hot` in red (a DM or a mention calls on me). */
   unread?: { count: number; hot: boolean };
+  /** How many it holds, faint after the title. */
+  count?: number;
   /** Before the title: a sector's mark (`RoleMark`), in Conversas' Setores. */
   mark?: ReactNode;
   collapsed: boolean;
@@ -217,9 +233,10 @@ export function CollapsibleSection({
    * the app's sheet.
    */
   hold?: SectionHold;
-  children: ReactNode;
+  children?: ReactNode;
 }) {
-  const c = useColors();
+  const { colors: c, paper } = useTheme();
+  const { side } = useRowSize(roomy);
   const system = hold && !menu && HAS_SYSTEM_MENU ? hold : null;
   const sheet =
     hold && !system ? { label: hold.label, onPress: () => void showActionSheet(title, hold.actions) } : undefined;
@@ -230,7 +247,7 @@ export function CollapsibleSection({
   }));
   const turning = (
     <Animated.View style={chevron}>
-      <Icon name="chev" size={roomy ? 12 : 14} color={c.faint} />
+      <Icon name="chev" size={12} color={c.faint} />
     </Animated.View>
   );
   // A full-width row: it lights a beat after the finger lands, as the list's rows do (not when a scroll starts).
@@ -254,27 +271,30 @@ export function CollapsibleSection({
           }
         : {})}
       accessibilityRole="button"
-      accessibilityLabel={title}
+      accessibilityLabel={count === undefined ? title : `${title}, ${count}`}
       accessibilityState={{ expanded: !collapsed }}
-      style={({ pressed }) => [styles.head, roomy && styles.roomyHead, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.head, { paddingHorizontal: side }, pressed && styles.pressed]}
     >
       {mark}
       <Text
-        variant={roomy ? "small" : "title3"}
-        tone={roomy ? "muted" : "ink"}
-        style={[styles.title, roomy && styles.roomyTitle]}
+        variant="small"
+        tone={paper ? "ink" : "muted"}
+        style={[styles.title, !paper && styles.quietTitle]}
         accessibilityRole="header"
         numberOfLines={1}
       >
         {title}
       </Text>
-      {roomy ? turning : null}
+      {count === undefined ? null : (
+        <Count value={count} size={os === "ios" ? 15 : 14} weight={weights.medium} color={c.faint} />
+      )}
+      {turning}
       {collapsed && unread && unread.count > 0 ? (
         <Count
           value={unread.count}
           max={99}
           inverted
-          inRow={roomy}
+          inRow
           {...(unread.hot ? { fill: TAB_BADGE.background, color: TAB_BADGE.text } : {})}
         />
       ) : null}
@@ -284,7 +304,6 @@ export function CollapsibleSection({
           <IconButton icon="more" small label={menu.label} onPress={menu.onPress} />
         </View>
       ) : null}
-      {roomy ? null : turning}
     </Pressable>
   );
   const header = system ? (
@@ -305,22 +324,21 @@ export function CollapsibleSection({
     // The section travels when one above it closes or opens, instead of jumping there.
     <Animated.View layout={reduced ? undefined : LIST_MOVE}>
       {bare && !collapsed ? null : header}
-      {/* Opened while the list shows, its rows fade in; open when the list mounts, they just show. Closed, they fade
-          out where they were while what is under the section comes up. Going with the section itself (another workspace
+      {/* Opened while the list shows, its rows fade in once what was there has gone down; open when the list mounts, they
+          just show. Closed, they fade out where they were while what is under the section comes up. Going with the section itself (another workspace
           comes) they go at once: left fading, they stood over the new one's list. Always one child: several get a
           wrapper each, and a row left alone was drawn all over. */}
-      <LayoutAnimationConfig skipEntering skipExiting>
-        {collapsed ? (
-          <View>{kept}</View>
-        ) : (
-          <Animated.View
-            entering={reduced ? undefined : FadeIn.duration(160)}
-            exiting={reduced ? undefined : FadeOut.duration(150)}
-          >
-            {children}
-          </Animated.View>
-        )}
-      </LayoutAnimationConfig>
+      {children === undefined ? null : (
+        <LayoutAnimationConfig skipEntering skipExiting>
+          {collapsed ? (
+            <View>{kept}</View>
+          ) : (
+            <Animated.View entering={reduced ? undefined : FADE_IN_LATE} exiting={reduced ? undefined : FADE_OUT}>
+              {children}
+            </Animated.View>
+          )}
+        </LayoutAnimationConfig>
+      )}
     </Animated.View>
   );
 }
@@ -342,23 +360,13 @@ export function SeeAllRow({ label, onPress }: { label: string; onPress: () => vo
 }
 
 const styles = StyleSheet.create({
-  // The screen's sides (SCREEN_X), 28 above (one step between the home's blocks, from the right hand's field on) and 10
-  // below, over what the section holds.
-  head: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    paddingTop: 28,
-    paddingHorizontal: SCREEN_X,
-    paddingBottom: 10,
-  },
-  // A quiet word over a list of conversations: on its rows' margins, a wide step above it and a small one below.
-  roomyHead: { gap: 4, paddingTop: 24, paddingBottom: 8, paddingHorizontal: PAGE_X },
-  roomyTitle: { fontWeight: "500" },
+  // On its rows' margins, a wide step above it and a small one below.
+  head: { flexDirection: "row", alignItems: "center", gap: 4, paddingTop: 24, paddingBottom: 8 },
+  quietTitle: { fontWeight: "500" },
   pressed: { opacity: 0.6 },
   title: { fontWeight: "600", flexShrink: 1 },
-  // The toolbar's 32 over the title's 25-point line: the header keeps its height.
-  menu: { marginVertical: -4 },
+  // The button overhangs the quiet title's 20-point line: the header is as tall with it as without.
+  menu: { height: 20, justifyContent: "center" },
   grow: { flex: 1 },
   more: {
     flexDirection: "row",

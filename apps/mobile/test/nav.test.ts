@@ -324,35 +324,48 @@ describe("Android pushes from the native tabs", () => {
   const chat = { name: "chat/[channelId]", key: "chat" };
   const next = { name: "chat/[channelId]", key: "next" };
   const held = { stackPresentation: "transparentModal" } as const;
+  type Args = Parameters<typeof androidStackProps>;
+  /** A screen read for the first time: nothing drawn before. */
+  const first = (shown: Args[0], routes: Args[1], route: Args[2]) => androidStackProps(shown, routes, route, new Set());
 
-  test("opening a cold link keeps the native toolbar above the page, even as it changes tone", () => {
-    expect(androidStackProps(false, [tabs], chat)).toEqual({});
-    expect(androidStackProps(false, [tabs, chat], chat)).toEqual({});
-    expect(androidStackProps(false, [tabs, chat], chat, "gray")).toEqual({ headerConfig: { backgroundColor: "gray" } });
+  test("opening a cold link keeps the native toolbar above the page", () => {
+    expect(first(false, [tabs], chat)).toEqual({});
+    expect(first(false, [tabs, chat], chat)).toEqual({});
   });
 
   test("the tab stays in view even when the first frame sees the previous state", () => {
-    expect(androidStackProps(true, [tabs], chat)).toEqual(held);
-    expect(androidStackProps(true, [tabs, chat], chat)).toEqual(held);
-    expect(androidStackProps(true, [tabs, chat, next], chat)).toEqual(held);
-    expect(androidStackProps(true, [tabs, chat, next], next)).toEqual({});
-    expect(androidStackProps(true, [tabs, chat], next)).toEqual({});
-  });
-
-  test("painting the header preserves the native presentation and clears only the tint at the top", () => {
-    const page = { name: "me/index", key: "me" };
-    const headerConfig = { backgroundColor: "gray" };
-    expect(androidStackProps(true, [tabs, page], page, "gray")).toEqual({ ...held, headerConfig });
-    expect(androidStackProps(true, [tabs, page], page)).toEqual(held);
-    expect(androidStackProps(true, [page, chat], chat, "gray")).toEqual({ headerConfig });
+    expect(first(true, [tabs], chat)).toEqual(held);
+    expect(first(true, [tabs, chat], chat)).toEqual(held);
+    expect(first(true, [tabs, chat, next], chat)).toEqual(held);
+    expect(first(true, [tabs, chat, next], next)).toEqual({});
+    expect(first(true, [tabs, chat], next)).toEqual({});
   });
 
   test("the root, restored pages, viewer and other navigators don't keep a backdrop", () => {
-    expect(androidStackProps(true, undefined, chat)).toEqual({});
-    expect(androidStackProps(true, [tabs], { name: chat.name })).toEqual({});
-    expect(androidStackProps(true, [tabs], tabs)).toEqual({});
-    expect(androidStackProps(true, [chat, next], next)).toEqual({});
-    expect(androidStackProps(true, [tabs], { ...chat, params: { still: "1" } })).toEqual({});
-    expect(androidStackProps(true, [tabs], { name: "images", key: "viewer" })).toEqual({});
+    expect(first(true, undefined, chat)).toEqual({});
+    expect(first(true, [tabs], { name: chat.name })).toEqual({});
+    expect(first(true, [tabs], tabs)).toEqual({});
+    expect(first(true, [chat, next], next)).toEqual({});
+    expect(first(true, [tabs], { ...chat, params: { still: "1" } })).toEqual({});
+    expect(first(true, [tabs], { name: "images", key: "viewer" })).toEqual({});
+  });
+
+  // Its tabs are detached: turning see-through then closed the app.
+  test("a screen drawn opaque stays opaque", () => {
+    const opaque = new Set<string>();
+    // The start screen, opened in place, then with that mark dropped.
+    expect(androidStackProps(true, [tabs, chat], { ...chat, params: { still: "1" } }, opaque)).toEqual({});
+    expect(androidStackProps(true, [tabs, chat], chat, opaque)).toEqual({});
+    // A screen left right over the tabs as the one under it is taken out.
+    expect(androidStackProps(true, [tabs, chat, next], next, opaque)).toEqual({});
+    expect(androidStackProps(true, [tabs, next], next, opaque)).toEqual({});
+  });
+
+  test("a see-through screen may turn opaque, and the next one over the tabs is see-through", () => {
+    const opaque = new Set<string>();
+    expect(androidStackProps(true, [tabs, next], next, opaque)).toEqual(held);
+    // Its conversation put under it.
+    expect(androidStackProps(true, [tabs, chat, next], next, opaque)).toEqual({});
+    expect(androidStackProps(true, [tabs], { ...chat, key: "again" }, opaque)).toEqual(held);
   });
 });

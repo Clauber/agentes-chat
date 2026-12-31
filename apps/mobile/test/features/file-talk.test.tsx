@@ -35,6 +35,7 @@ const { messageActionsOf } = await import("../../src/features/chat/sheets");
 const { messageTalkFile, useTalkFocus } = await import("../../src/features/live-files/talk/hooks");
 const { default: i18n } = await import("i18next");
 const { MessageRow } = await import("../../src/features/chat/MessageRow");
+const { RealtimeProvider } = await import("../../src/providers/realtime");
 
 const NOON = "2026-10-14T15:00:00.000Z";
 /** A person's message in #eng, `more` of it said. */
@@ -143,7 +144,7 @@ async function opens(kind: string, mentions: number, messageId?: string) {
   return [atOnce, phone.opened];
 }
 
-const { Runs } = await import("../../src/features/live-files/document/DocumentScreen");
+const { Runs } = await import("../../src/features/live-files/document/DocWords");
 test("a link in a document opens over the app, the words beside it do nothing", async () => {
   await show(<Runs runs={[{ text: "See " }, { text: "the plan", link: "https://example.com/plan" }]} />);
   await press("the plan");
@@ -161,11 +162,16 @@ test.each(Object.entries(liveScreens))(
   async (kind, Screen) => {
     const file = { id: "file", kind, title: "Plan", version: 1, content: { kind } };
     const conversation = { channelId: `talk-of-${kind}`, rootId: "root" };
-    await show(<Screen id="file" slide={null} focusId="comment" />, {
-      server: (api) => {
-        api.artifacts.get = async () => ({ ...file, conversation }) as never;
+    await show(
+      <RealtimeProvider>
+        <Screen id="file" slide={null} focusId="comment" />
+      </RealtimeProvider>,
+      {
+        server: (api) => {
+          api.artifacts.get = async () => ({ ...file, conversation }) as never;
+        },
       },
-    });
+    );
     await settle(8);
     expect(phone.opened).toEqual([`/chat/talk-of-${kind}?thread=root&m=comment`]);
   },

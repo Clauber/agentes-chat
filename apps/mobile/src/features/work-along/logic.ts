@@ -39,7 +39,7 @@ export function workAlong(work: readonly WorkItem[], now: number): { lead: WorkI
 }
 
 /**
- * The line's words: "Theo · esperando você", "Atlas · ajudando a Ada" (work Ada handed it, `forName`), "Atlas ·
+ * The line's words: "Theo · esperando você", "Atlas · a pedido da Ada" (work Ada handed it, `forName`), "Atlas ·
  * Corrigir o link", "Atlas está trabalhando". `mark` wraps what may give way on a short line (the names, a title), so
  * the words between them stay whole (`markInk`, then `markedPieces`).
  */
@@ -53,7 +53,7 @@ export function alongWords(
   if (lead.waiting) return t("mobile.along.waits", { name: mark(name) });
   if (forName) {
     const g = agentGrammar(forName);
-    const what = t("chat.consultPanel.helping", { name: mark(g.name), context: g.context });
+    const what = t("chat.consultPanel.asked", { name: mark(g.name), context: g.context });
     return t("mobile.along.on", { name: mark(name), what });
   }
   return lead.what

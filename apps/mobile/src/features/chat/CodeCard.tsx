@@ -7,19 +7,20 @@ import {
   isJsonLang,
 } from "@agenteschat/client/lib/code";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
-import { Text as RNText, ScrollView, type ScrollViewInstance, StyleSheet, View } from "react-native";
+import { Text as RNText, ScrollView, StyleSheet, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   EmptyState,
   Icon,
   PressScale,
-  SheetBar,
+  SHEET_X,
+  SheetScreen,
+  SheetTitle,
+  SOFT_BUTTON,
   Text,
   TOOL_H,
   TOUCH,
   useReducedMotion,
-  useRouteSheetScrollable,
   useTheme,
   useToast,
 } from "@/ui";
@@ -271,7 +272,18 @@ export function CodeText({
  * Copy; then the icon turns into a check and "Copiado" shows beside it for a moment. When the system refuses, a toast
  * says so (the button itself stays as it was). `label`: what it copies, to a screen reader (the code by default).
  */
-export function CopyButton({ text, plate = false, label }: { text: string; plate?: boolean; label?: string }) {
+export function CopyButton({
+  text,
+  plate = false,
+  soft = false,
+  label,
+}: {
+  text: string;
+  plate?: boolean;
+  /** Beside a sheet's ×: its size and its soft circle (`IconButton soft`). */
+  soft?: boolean;
+  label?: string;
+}) {
   const { t } = useRowEnv();
   const c = useColors();
   const toast = useToast();
@@ -298,7 +310,12 @@ export function CopyButton({ text, plate = false, label }: { text: string; plate
       accessibilityLabel={done ? t("mobile.code.copied") : (label ?? t("mobile.code.copy"))}
       // The system's finger target round its 32 points: 44 on iOS, Material's 48 on Android.
       hitSlop={(TOUCH - TOOL_H) / 2}
-      style={[styles.tool, done ? styles.toolDone : null, plate ? { backgroundColor: c.plate } : null]}
+      style={[
+        styles.tool,
+        soft ? [styles.toolSoft, { backgroundColor: c.tonal }] : null,
+        done ? styles.toolDone : null,
+        plate ? { backgroundColor: c.plate } : null,
+      ]}
       contentStyle={styles.toolIn}
     >
       <Icon name={done ? "check" : "copy"} size={18} color={done ? c.ok : c.muted} />
@@ -316,66 +333,59 @@ export function CopyButton({ text, plate = false, label }: { text: string; plate
 /** The full screen code (`/code`, a sheet): line numbers, wrap on demand, copy. */
 export function CodeSheet() {
   const { t } = useRowEnv();
-  const c = useColors();
-  const insets = useSafeAreaInsets();
-  // The sheet's scroll view (dragging at its top moves the sheet).
-  const scroll = useRef<ScrollViewInstance>(null);
-  useRouteSheetScrollable(scroll);
   const [wrap, setWrap] = useState(false);
   const code = opened;
-  const lines = code ? highlightCode(code.text, code.lang) : [];
-  if (!code) {
+  // Opened again with nothing to show (the app started over on it): said as every empty place says it.
+  if (!code)
     return (
-      // Opened again with nothing to show (the app started over on it): said as every empty place says it, with the
-      // sheet's bar to close it.
-      <View style={styles.sheet}>
-        <SheetBar onClose={() => router.back()} />
-        <View style={styles.gone}>
-          <EmptyState size="panel" icon="code" title={t("mobile.code.gone")} />
-        </View>
-      </View>
+      <SheetScreen>
+        <SheetTitle />
+        <EmptyState size="panel" icon="code" title={t("mobile.code.gone")} />
+      </SheetScreen>
     );
-  }
+  const lines = highlightCode(code.text, code.lang);
   return (
-    <ScrollView
-      ref={scroll}
-      style={styles.fill}
-      // The bar and its tools ride pinned at the top, on the sheet's color as the code passes under them.
-      stickyHeaderIndices={[0]}
-      contentContainerStyle={{ paddingBottom: 24 + insets.bottom }}
-    >
-      <View style={{ backgroundColor: c.grouped }}>
-        <SheetBar
-          title={codeLabel(code.lang) || t("mobile.code.label")}
-          onClose={() => router.back()}
-          trailing={<CopyButton text={code.text} plate />}
-        />
-        <View style={styles.sheetTools}>
-          <PressScale
-            onPress={() => setWrap((w) => !w)}
-            accessibilityRole="switch"
-            accessibilityState={{ checked: wrap }}
-            // A toolbar's 32-point pill: the slop gives it the 44 a finger needs.
-            hitSlop={(TOUCH - TOOL_H) / 2}
-            style={[styles.pill, { backgroundColor: wrap ? c.ink : c.plate }]}
-            contentStyle={styles.center}
-          >
-            <Text variant="label" style={{ color: wrap ? c.bg : c.ink2 }}>
-              {t("mobile.code.wrap")}
-            </Text>
-          </PressScale>
-        </View>
-      </View>
+    <SheetScreen>
+      <SheetTitle
+        title={codeLabel(code.lang) || t("mobile.code.label")}
+        trailing={<CopyButton text={code.text} soft />}
+        under={<WrapPill on={wrap} onPress={() => setWrap((w) => !w)} />}
+      />
       {wrap ? (
-        <View style={styles.sheetBody}>
-          <CodeText lines={lines} numbered wrap />
-        </View>
+        <CodeText lines={lines} numbered wrap />
       ) : (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.sheetBody}>
+        // From edge to edge: a long line leaves by the sheet's side, not by a margin.
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.bleed}
+          contentContainerStyle={styles.sheetBody}
+        >
           <CodeText lines={lines} numbered />
         </ScrollView>
       )}
-    </ScrollView>
+    </SheetScreen>
+  );
+}
+
+/** "Wrap lines", which stays with the code's head. */
+function WrapPill({ on, onPress }: { on: boolean; onPress: () => void }) {
+  const { t } = useRowEnv();
+  const c = useColors();
+  return (
+    <PressScale
+      onPress={onPress}
+      accessibilityRole="switch"
+      accessibilityState={{ checked: on }}
+      // A toolbar's 32-point pill: the slop gives it the 44 a finger needs.
+      hitSlop={(TOUCH - TOOL_H) / 2}
+      style={[styles.pill, { backgroundColor: on ? c.ink : c.tonal }]}
+      contentStyle={styles.center}
+    >
+      <Text variant="label" style={{ color: on ? c.bg : c.ink2 }}>
+        {t("mobile.code.wrap")}
+      </Text>
+    </PressScale>
   );
 }
 
@@ -395,6 +405,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 6,
     borderRadius: 16,
   },
+  toolSoft: { height: SOFT_BUTTON, minWidth: SOFT_BUTTON, borderRadius: SOFT_BUTTON / 2 },
   toolIn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4 },
   center: { alignItems: "center", justifyContent: "center" },
   toolDone: { paddingHorizontal: 10 },
@@ -409,11 +420,8 @@ const styles = StyleSheet.create({
   mono: { fontFamily: MONO, fontSize: 13, lineHeight: 20 },
   wrap: { flexShrink: 1 },
   italic: { fontStyle: "italic" },
-  sheet: { flex: 1 },
-  gone: { flex: 1, justifyContent: "center", padding: 24 },
-  sheetTools: { flexDirection: "row", gap: 8, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 8 },
-  pill: { minHeight: TOOL_H, paddingHorizontal: 14, borderRadius: TOOL_H / 2 },
+  pill: { alignSelf: "flex-start", minHeight: TOOL_H, paddingHorizontal: 14, borderRadius: TOOL_H / 2 },
   raw: { height: 28, paddingHorizontal: 12, marginRight: 4, borderRadius: 14 },
-  fill: { flex: 1 },
-  sheetBody: { paddingHorizontal: 16, paddingTop: 4 },
+  bleed: { marginHorizontal: -SHEET_X },
+  sheetBody: { paddingHorizontal: SHEET_X },
 });

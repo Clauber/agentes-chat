@@ -1,16 +1,33 @@
 import { providerAppealUrl } from "@agenteschat/adapters";
-import { and, type Executor, eq, inArray, isNull, notInArray, or, type SQL, schema, sql } from "@agenteschat/db";
+import {
+  and,
+  type Executor,
+  eq,
+  getTableColumns,
+  inArray,
+  isNull,
+  notInArray,
+  or,
+  type SQL,
+  schema,
+  sql,
+} from "@agenteschat/db";
 import { serverText } from "@agenteschat/i18n";
 import type { AppLocale } from "@agenteschat/i18n/locale";
 import { PROVIDERS, type ProviderCause, ProviderError, providerCause } from "@agenteschat/providers";
 import { wakeLineOfRun } from "./approval-order";
-import { contextFull, emptyAnswer } from "./brains/failure-causes";
+import type { ArtifactActor } from "./artifacts";
+import { authorityOfRun, type RunAuthority, runAuthorityById } from "./authority";
+import { contextFull, emptyAnswer, modelStopped } from "./brains/failure-causes";
 import { BRAIN_NAMES, type ComputerBrainKind, planName, SYSTEM_REFUSED } from "./brains/types";
+import { cliWorkSql } from "./cli-work";
 import { kickSignInLine } from "./computer-queue";
 import { UNREADABLE_KEY } from "./errors";
 import { cutText, pgSafeJson } from "./format";
+import { wakeOffers } from "./held-offers";
 import { queueTaskWorkEnded } from "./issue-work";
 import { recordRunFinished } from "./operator-events";
+import { wakeNextRoutine } from "./routine-line";
 import { AGENTS_PAUSED_WAIT, runState } from "./run-state";
 import { markSetupUsed } from "./setup-checklist";
 import { BILLING_HOLDS, standingErrorDetail, standingText } from "./standing";
@@ -197,6 +214,33 @@ export function replyThreadOf(
 ): string | null {
   return run.threadRootId === run.triggerMessageId && !run.replyInThread && !run.confidential ? null : run.threadRootId;
 }
+
+/** Who holds what one agent uses at a time (a browser profile, a phone): the run, or the background task without one. */
+export const holderIdOf = (ctx: Pick<ToolContext, "runId" | "bridge">) => ctx.runId || (ctx.bridge?.taskId ?? "");
+
+/**
+ * The run a call answers to, whose bounds it keeps: its own, or the one that started the background task it comes from
+ * (ADR 0032, addendum of 2026-12-30). What only a run may do (record a step, wait for a person, use a person's own
+ * things) asks for `runId` instead.
+ */
+export const askedByRunOf = (ctx: { runId?: string | null; bridge?: ToolContext["bridge"] }) =>
+  ctx.runId || (ctx.bridge?.startedByRunId ?? "");
+
+/** Who is behind the run a call answers to (`askedByRunOf`): what every guard of a tool asks. */
+export const authorityOfCall = (
+  ctx: Pick<ToolContext, "orgId" | "runId" | "bridge" | "readRun"> & { db: Executor },
+): Promise<RunAuthority> =>
+  ctx.readRun ? authorityOfRun(ctx.db, ctx.readRun) : runAuthorityById(ctx.db, ctx.orgId, askedByRunOf(ctx));
+
+/** The agent of a call, as the reader and maker of files, with the run the call answers to (`askedByRunOf`). */
+export const fileActorOf = (ctx: ToolContext): Extract<ArtifactActor, { type: "agent" }> => ({
+  type: "agent",
+  agentId: ctx.agentId,
+  channelId: ctx.channelId,
+  threadId: replyThreadOf(ctx),
+  runId: askedByRunOf(ctx) || null,
+  ...(ctx.runId ? {} : { offRun: true }),
+});
 
 /**
  * Allowed transitions of `agent_runs.status` (docs/adr/0008-agent-runs.md):
@@ -399,7 +443,7 @@ export function stoppedForTools(message: string): string {
  * (`provider_error: cause@Claude: …`, `gave_up: …` after the outage's waits), else `cli_failed: Claude Code: what it
  * said`, `cli_sandbox: Grok Build` when its sandbox didn't start, `cli_empty: Codex` when it ended its turn with nothing
  * in it, `cli_full: Claude Code` when its session couldn't hold the work, or `cli_closed: Claude Code: exit 1` when it
- * ended without a word. Null for any other code.
+ * ended without a word; `model_refused` when its model's safeguards stopped it. Null for any other code.
  */
 export function cliFailureText(
   failure: CliFailure,
@@ -415,6 +459,8 @@ export function cliFailureText(
     return brain && PLAN_BRAINS.has(brain) && refused ? text.replace(/^(\w+): \w+@/, "$1: plan_no_access@") : text;
   }
   if (SANDBOX_FAILED.test(failure.message)) return `cli_sandbox: ${of.brain}`;
+  // No failure of the CLI's: the model said no, and sending the same again gets the same answer.
+  if (modelStopped(failure.message)) return "model_refused";
   // It ended its turn with nothing in it: a CLI that answers nothing says why nowhere, so the line says what to do.
   if (contextFull(failure.message)) return `cli_full: ${of.brain}`;
   if (emptyAnswer({ message: failure.message, cause: failure.provider?.cause })) return `cli_empty: ${of.brain}`;
@@ -548,6 +594,15 @@ export const workStep = (lookedCounts: boolean) =>
         inArray(agentRunSteps.kind, ["message", "approval"]),
         and(eq(agentRunSteps.kind, "tool_call"), sql`not ${LOOKED_ONLY}`),
       );
+
+/**
+ * For a select over `agent_runs`: it did more than look, so what it read may be done or under way (a write, a follow-up,
+ * work handed to another agent) though it said nothing. Its own notes, passing and news to an agent (`heads_up`) start
+ * nothing.
+ */
+export const actedSql = sql<boolean>`exists (select 1 from ${agentRunSteps} where ${agentRunSteps.runId} = agent_runs.id
+  and ((${workStep(false)} and not coalesce(${agentRunSteps.data}->>'name' in ('pass', 'notebook_write')
+    or ${agentRunSteps.data}->'input'->>'heads_up' = 'true', false)) or ${cliWorkSql("agent_run_steps")}))`;
 
 /** The step a failed run keeps once another run went on from it: the task manager stops listing it. */
 export const wentOnSql = (runId: SQL) =>
@@ -786,7 +841,8 @@ export const canceledBySql = (error: SQL) =>
  * background work off. A work that ended any other way is followed up instead (`endWork`).
  */
 export function continuableEnd(run: Pick<AgentRun, "status" | "error" | "workId" | "transcript">) {
-  if (!run.transcript) return false;
+  // Its conversation was dropped (`pruneEndedRunTranscripts`): nothing to go on from.
+  if (!run.transcript || run.transcript.pruned) return false;
   if (run.status === "canceled") return canceledBy(run.error) !== null;
   return run.status === "failed" && Boolean(run.workId) && providerFailure(run.error) !== null;
 }
@@ -816,6 +872,9 @@ const inFlightSql = sql`(${agentRuns.transcript} -> ${BOUNDARY_IN_FLIGHT}::text)
 const foldedInboxSql = sql`(case when jsonb_typeof(${inFlightSql}) = 'array' then array(
   select u.id from unnest(array(select jsonb_array_elements_text(${inFlightSql})::uuid) || ${agentRuns.pendingMessageIds})
   with ordinality as u(id, n) group by u.id order by min(u.n)) else ${agentRuns.pendingMessageIds} end)`;
+
+/** A sign of life of the worker executing a run, which takes what the bridge keeps in `agent_runs.bridge`. */
+export const beatNow = (now = new Date()) => ({ heartbeatAt: now, bridgeBeat: now });
 
 /**
  * Compare-and-set transition: succeeds only if the run is still in `from`.
@@ -850,13 +909,21 @@ export async function transitionRun(
           ? sql`((${t}) - ${BOUNDARY_IN_FLIGHT}::text)`
           : Object.fromEntries(Object.entries(t).filter(([k]) => k !== BOUNDARY_IN_FLIGHT));
   }
-  const [row] = await db
+  // What the run held before this move, read under its row's lock: a move that waits for another write of the row
+  // (`roomGate` letting it in) finds what that write left, where an unlocked read would still see the row before it.
+  const held = db
+    .select({ id: agentRuns.id, asked: sql<unknown>`${agentRuns.state} -> 'roomAsk'`.as("asked") })
+    .from(agentRuns)
+    .where(and(eq(agentRuns.id, runId), eq(agentRuns.status, from)))
+    .for("no key update")
+    .as("held");
+  const [moved] = await db
     .update(agentRuns)
     .set({
       status: to,
       updatedAt: now,
       ...(to === "running"
-        ? { startedAt: sql`coalesce(${agentRuns.startedAt}, ${now.toISOString()}::timestamptz)`, heartbeatAt: now }
+        ? { startedAt: sql`coalesce(${agentRuns.startedAt}, ${now.toISOString()}::timestamptz)`, ...beatNow(now) }
         : {}),
       // Back to work after waiting (a person, an approval, its computer): its "thinking for …" counts from here. A
       // first start keeps counting from when the run was created, as the person who wrote to it saw it.
@@ -866,13 +933,25 @@ export async function transitionRun(
       waitingMachineId: null,
       ...set,
     })
-    .where(and(eq(agentRuns.id, runId), eq(agentRuns.status, from)))
-    .returning();
-  // Out of work on a plan sign-in that has runs waiting for it: the first of them takes the slot now.
-  const ask = (row?.transcript as { roomAsk?: { machineId?: string; signIn?: string } } | null)?.roomAsk;
-  if (row && from === "running" && ask?.machineId && ask.signIn)
+    .from(held)
+    .where(eq(agentRuns.id, held.id))
+    .returning({ ...getTableColumns(agentRuns), asked: held.asked });
+  if (!moved) return null;
+  const { asked, ...row } = moved;
+  // Out of work on a plan sign-in that has runs waiting for it: the first of them takes the slot now. A worker that ends
+  // or parks its run says in the transcript what the run held; for one stopped by anyone else, the row does.
+  const ask = (patch.transcript === undefined ? asked : row.transcript?.roomAsk) as
+    | { machineId?: string; signIn?: string }
+    | null
+    | undefined;
+  if (from === "running" && ask?.machineId && ask.signIn)
     await kickSignInLine(db, ask.machineId, ask.signIn).catch(() => {});
-  if (row && isTerminal(to)) {
+  // Its held cards had no reply to go under: a reply takes them with it, in its own transaction.
+  if (from === "running" && !(to === "done" && set.replyMessageId)) await wakeOffers(db, runId);
+  // A routine's run no longer at work, ended or parked: its agent's next routine may start.
+  if (row.background && (from === "queued" || from === "running") && to !== "running")
+    await wakeNextRoutine(db, row.orgId, row.agentId, now).catch(() => {});
+  if (isTerminal(to)) {
     await recordRunFinished(
       db,
       row,
@@ -900,7 +979,7 @@ export async function transitionRun(
       await queueTaskWorkEnded(db, row);
     }
   }
-  return row ?? null;
+  return row;
 }
 
 /** A run's browser profile turns end with it (done, failed or canceled; ADR 0110 §4). */

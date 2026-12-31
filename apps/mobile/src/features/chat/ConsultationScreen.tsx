@@ -1,4 +1,4 @@
-import { useConsultations, useExchangeConversation } from "@agenteschat/client";
+import { useConsultations, useDms, useExchangeConversation } from "@agenteschat/client";
 import {
   consultChoiceKey,
   consultChoiceLabel,
@@ -11,6 +11,7 @@ import {
   openableConsultation,
   thoughtWithLine,
 } from "@agenteschat/client/lib/consult-group";
+import { errorText } from "@agenteschat/client/lib/errors";
 import { firstName, namesText } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { groupsWith } from "@agenteschat/client/lib/timeline";
@@ -24,18 +25,17 @@ import {
   LineIcon,
   SCREEN_X,
   Segmented,
-  SHEET_BAR,
-  SHEET_X,
+  SheetFoot,
   SheetSurface,
+  SheetTitle,
   Text,
-  useRouteSheetHeader,
   useRouteSheetScrollable,
 } from "@/ui";
-import { SHEET_TOP } from "@/ui/Sheet";
+import { SPACE } from "@/ui/rhythm";
 import { ToastAnchorInView } from "@/ui/Toast";
 import { Lightbox } from "../lightbox/Lightbox";
 import { chatHref } from "../links/logic";
-import { AgentFace } from "../shared/Face";
+import { AgentFace, withAgentFaces } from "../shared/Face";
 import { LoadFailed } from "../shared/FirstUse";
 import { useColors, useDirectory, useMeId, useOrgId } from "../shared/hooks";
 import { FocusLive, goBack } from "../shared/parts";
@@ -44,7 +44,7 @@ import { ChatSkeleton } from "./ChatSkeleton";
 import { consultLineLabel } from "./ConsultGroup";
 import { requestComposerText } from "./composer-request";
 import { lineOwnItem } from "./logic";
-import { RowLookContext, useConversationLook } from "./look";
+import { RowLookContext, useChipLine, useConversationLook } from "./look";
 import { MessageRow } from "./MessageRow";
 import { MessageText } from "./MessageText";
 import { ConversationRowData } from "./row-data";
@@ -157,33 +157,25 @@ function Consultation({
   // The consulted agent's own words came: its last one is the answer. Left out (its run also answers a question
   // from another conversation), the answer shows on its own.
   const said = query.data?.messages.some((m) => m.author.id === q?.consultedAgentId && m.channelId !== channelId);
-  // The two agents' names are the sheet's header, above the list and outside it: a drag on them always moves the sheet
-  // (pinned inside the list, it scrolled the list unless it was at its very top). The foot lies over the list's end on
-  // the sheet's own color, with its height kept free under the last row. The list is the sheet's scroll view.
+  // The list is the sheet's scroll view, the two agents' names its head and the way to talk its foot, both pinned.
   const title = q
     ? t("chat.consultPanel.title", {
         from: pivotName ?? from.name,
         to: agents.length > 1 ? namesText(t, agents.map(nameOf), 1) : to.name,
       })
     : "";
-  const head = useMemo(
-    () => (
-      <View style={[styles.head, { backgroundColor: c.bg }]}>
-        <Text variant="title" accessibilityRole="header" numberOfLines={1} style={styles.title}>
-          {title}
-        </Text>
-      </View>
-    ),
-    [title, c.bg],
-  );
-  useRouteSheetHeader(head);
   const [footHeight, setFootHeight] = useState(0);
   const scroll = useRef<ScrollViewInstance>(null);
   useRouteSheetScrollable(scroll);
+  // Nobody is sent to where they already are: the DM with the agent that asked.
+  const here = useDms(orgId).data?.find((dm) => dm.channelId === channelId)?.with;
+  const talks = asker && !(here?.type === "agent" && here.id === asker.id);
   const talk = () => {
     if (asker) requestComposerText(channelId, `@${asker.handle} `);
     goBack(chatHref(channelId));
   };
+  const asked = [{ name: to.name, agentId: q?.consultedAgentId }];
+  const line = useChipLine("caption");
   // Where the question stands, right under its last words (later exchanges come after it).
   const outcome = (
     <>
@@ -195,7 +187,7 @@ function Consultation({
       {q?.status === "answered" && q.answer && !said ? (
         <View style={[styles.answer, styles.pad]}>
           <Text variant="caption" tone="faint" style={styles.bold}>
-            {t("chat.consultation.answerOf", { name: to.name, context: to.context })}
+            {withAgentFaces(t("chat.consultation.answerOf", { name: to.name, context: to.context }), asked, line)}
           </Text>
           <MessageText body={q.answer} />
         </View>
@@ -223,7 +215,8 @@ function Consultation({
             />
           )}
           <Text variant="caption" tone="faint" style={styles.grow}>
-            {consultLineLabel(t, state, q, to)}
+            {/* At work its face stands before the words already, in its aura. */}
+            {withAgentFaces(consultLineLabel(t, state, q, to), state === "working" ? [] : asked, line)}
             {reason ? `\n${reason}` : ""}
           </Text>
         </View>
@@ -231,14 +224,11 @@ function Consultation({
     </>
   );
   // The screen's `SheetSurface` holds this (one surface: a second one stepped the sheet's colors twice in dark mode).
+  const foot = !asker || talks;
   return (
     <>
-      <ScrollView
-        ref={scroll}
-        style={[styles.screen, { backgroundColor: c.bg }]}
-        contentContainerStyle={[styles.list, { paddingBottom: footHeight + 12 }]}
-        scrollIndicatorInsets={{ bottom: footHeight }}
-      >
+      <SheetTitle title={title} />
+      <ScrollView ref={scroll} style={styles.screen} contentContainerStyle={styles.list}>
         {choices.length > 1 && picked ? (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pad}>
             <Segmented
@@ -267,7 +257,7 @@ function Consultation({
         {/* Didn't load: what happened and the way to ask again; loaded with nothing in it: that it isn't there. */}
         {!query.isLoading && !query.data ? (
           query.isError ? (
-            <LoadFailed onRetry={() => void query.refetch()} />
+            <LoadFailed error={query.error} onRetry={() => void query.refetch()} />
           ) : (
             <EmptyState
               size="inline"
@@ -286,6 +276,11 @@ function Consultation({
               loading={all.isFetching}
               onPress={openWhole}
             />
+            {all.isError ? (
+              <Text variant="footnote" tone="danger" accessibilityLiveRegion="polite" style={styles.failed}>
+                {errorText(t, all.error, i18n.language)}
+              </Text>
+            ) : null}
           </View>
         ) : null}
         <RowLookContext.Provider value={look}>
@@ -312,68 +307,53 @@ function Consultation({
         </RowLookContext.Provider>
         {lastOwn ? null : outcome}
       </ScrollView>
-      <View
-        style={[
-          styles.foot,
-          // Android: Material 3's docked bar, 12 over and under what it holds, in the bars' tone.
-          Platform.OS === "android"
-            ? { paddingTop: 12, paddingBottom: insets.bottom + 12, backgroundColor: c.chrome }
-            : { paddingBottom: insets.bottom + 8, backgroundColor: c.bg },
-        ]}
-        onLayout={(e) => setFootHeight(e.nativeEvent.layout.height)}
-      >
-        {/* With an agent to talk to, its button alone says the way to change course (there is no composer here);
+      {foot ? (
+        <SheetFoot>
+          <View style={styles.foot} onLayout={(e) => setFootHeight(e.nativeEvent.layout.height)}>
+            {/* With an agent to talk to, its button alone says the way to change course (there is no composer here);
             with none, a plain line says it is read only. */}
-        {asker ? null : (
-          <View style={styles.line}>
-            <LineIcon variant="footnote" name="lock" size={16} color={c.muted} />
-            <Text variant="footnote" tone="muted" style={styles.grow}>
-              <Text variant="footnote" tone="ink2" style={styles.bold}>
-                {t("chat.consultPanel.readOnly")}
-              </Text>
-              {` ${t("chat.consultPanel.steer", { name: from.name, context: from.context })}`}
-            </Text>
+            {asker ? null : (
+              <View style={styles.line}>
+                <LineIcon variant="footnote" name="lock" size={16} color={c.muted} />
+                <Text variant="footnote" tone="muted" style={styles.grow}>
+                  <Text variant="footnote" tone="ink2" style={styles.bold}>
+                    {t("chat.consultPanel.readOnly")}
+                  </Text>
+                  {` ${t("chat.consultPanel.steer", { name: from.name, context: from.context })}`}
+                </Text>
+              </View>
+            )}
+            {talks ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                icon="chat"
+                wide
+                label={t("chat.consultPanel.talk", { name: from.name, context: from.context })}
+                onPress={talk}
+              />
+            ) : null}
           </View>
-        )}
-        {asker ? (
-          <Button
-            variant="secondary"
-            size="sm"
-            icon="chat"
-            wide
-            label={t("chat.consultPanel.talk", { name: from.name, context: from.context })}
-            onPress={talk}
-          />
-        ) : null}
-      </View>
+        </SheetFoot>
+      ) : null}
       {/* Android: the snackbar keeps over the foot while the sheet is in view. */}
-      {Platform.OS === "android" ? <ToastAnchorInView height={footHeight} /> : null}
+      {foot && Platform.OS === "android" ? <ToastAnchorInView height={footHeight + insets.bottom + SPACE[6]} /> : null}
     </>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  // The sheet's header: the two agents' names in its middle, at every sheet's sides, with the task sheets' room under
-  // the grabber and their bar's height (a comfortable place to take the sheet by). Android's starts under the sheet's
-  // handle band (48), its row a top app bar's 48.
-  head: {
-    paddingHorizontal: SHEET_X,
-    paddingTop: Platform.OS === "android" ? SHEET_TOP : SHEET_BAR.top,
-    minHeight: Platform.OS === "android" ? SHEET_TOP + 48 : SHEET_BAR.top + SHEET_BAR.height,
-    justifyContent: "center",
-  },
-  title: { textAlign: "center" },
-  list: { gap: 2 },
+  list: { gap: 2, paddingBottom: SPACE[3] },
   pad: { paddingHorizontal: SCREEN_X },
   // Room for a few turns of the skeleton, which sits at the bottom of what it is given (cut at its top).
   loading: { height: 320 },
   whole: { alignItems: "center" },
+  failed: { textAlign: "center", paddingHorizontal: 16 },
   // Sentences that wrap: the icon stays on their first line (`LineIcon`), not between the lines.
   line: { flexDirection: "row", alignItems: "flex-start", gap: 8, paddingVertical: 6 },
   grow: { flex: 1, minWidth: 0 },
   bold: { fontWeight: "600" },
   answer: { gap: 4, paddingVertical: 8 },
-  // The screen's side inset, as the title and the lines above it.
-  foot: { position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: SCREEN_X, paddingTop: 8, gap: 8 },
+  foot: { gap: 8 },
 });

@@ -434,14 +434,12 @@ describe("the viewer's own logins of one account are one row (IA e uso › Conta
           usage: week("2026-11-02T10:00:00.000Z", 40, "ada"),
           agents: [{ agentId: "ada", name: "Ada", tokens: 1000, now: true }],
           monthTokens: 1000,
-          equivalentUsd: 2,
         }),
         row("other", { mine: false, ownerName: "Caio" }),
         row("b", {
           usage: week("2026-11-02T11:00:00.000Z", 62, "theo"),
           agents: [{ agentId: "theo", name: "Theo", tokens: 500, now: false }],
           monthTokens: 500,
-          equivalentUsd: 1,
           signedOut: true,
         }),
       ],
@@ -456,7 +454,7 @@ describe("the viewer's own logins of one account are one row (IA e uso › Conta
       ["ada", 1000],
       ["theo", 500],
     ]);
-    expect([glm?.monthTokens, glm?.equivalentUsd]).toEqual([1500, 3]);
+    expect(glm?.monthTokens).toBe(1500);
     // Out only when every login is.
     expect(glm?.signedOut).toBe(false);
   });

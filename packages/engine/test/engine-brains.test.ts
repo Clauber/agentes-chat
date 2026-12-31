@@ -249,6 +249,7 @@ test("each turn keeps its trace with the claim: the server's marks, its runner's
         timings: {
           warm: false,
           cold: "new_session",
+          cli: "2.1.352",
           initMs: 9100,
           firstTokenMs: 9600,
           evidence: ["+412ms [DEBUG] [API REQUEST] /v1/messages"],
@@ -268,6 +269,8 @@ test("each turn keeps its trace with the claim: the server's marks, its runner's
 
   const [run] = await f.db.select().from(schema.agentRuns);
   expect(run?.status).toBe("done");
+  // The version its own process said, whatever the computer's list says.
+  expect(run?.cli).toBe("claude 2.1.352");
   const [claim] = (run?.profiles ?? []) as { turns: Record<string, unknown>[]; slow: unknown[] }[];
   const [turn] = claim?.turns ?? [];
   expect(turn).toMatchObject({ brain: "claude_code", end: "done", tools: { count: 1 } });
@@ -414,6 +417,41 @@ test("a computer brain that keeps doing real work between promises gets both con
     "Corrigi o lint; vou rodar os testes de novo.",
     "Tudo verde.",
   ]);
+});
+
+test("a computer brain that works past its promise and never writes the answer is asked once, then the run failed", async () => {
+  const promise = "Rodei os testes; vou corrigir o lint.";
+  f = await setup({
+    judge: (kind, _id, state) =>
+      kind === "follow_through" ? (state.reply === promise ? "continue" : "done") : undefined,
+  });
+  await computerAgent(f);
+  const ran = (id: string): BrainEvent => ({
+    type: "tool_call",
+    id,
+    name: "Bash",
+    input: { command: "bun run lint" },
+    executed: { content: "ok" },
+  });
+  const turns: BrainEvent[][] = [
+    [ran("t1"), { type: "done", text: promise }],
+    [ran("t2"), { type: "done", text: "" }],
+    [{ type: "done", text: "" }],
+  ];
+  const { brain, seen } = scriptedComputerBrain((n) => turns[n] ?? [{ type: "done", text: "EXTRA" }]);
+  const handlers = createJobHandlers({
+    ...f.jobDeps,
+    brains: { claude_code: () => brain },
+    machines: { status: async (id) => statusOf(id) },
+  });
+  await post(f, "@dev arruma o lint e os testes");
+  await drainOutbox(f.db, handlers);
+
+  expect(seen.length).toBe(3);
+  expect(seen[2]?.trigger).toContain(promise);
+  const [run] = await f.db.select().from(schema.agentRuns);
+  expect(run?.status).toBe("failed");
+  expect(run?.error).toStartWith("cli_empty: ");
 });
 
 test("computer sessions: the conversation's session goes on while recent and small; a big, idle or routine one starts fresh", async () => {
@@ -1259,6 +1297,7 @@ test("asked in a call for more while its first answer waits, an approval through
   f = await setup({ toolSources: [fakeGithub().source] });
   await grantScopes(f.db, f.org.id, f.agent.id, ALL_GITHUB_SCOPES);
   const machineId = await computerAgent(f);
+  const callId = crypto.randomUUID();
   const ask = (words: string) =>
     f.db.transaction((tx) =>
       deliverNotice(tx, {
@@ -1272,7 +1311,7 @@ test("asked in a call for more while its first answer waits, an approval through
           kind: "call_ask",
           from: "Ana",
           text: `Ana asked you this out loud just now: "${words}"`,
-          refs: { personId: f.owner.id, callId: crypto.randomUUID(), words },
+          refs: { personId: f.owner.id, callId, words },
         },
       }),
     );
@@ -1620,8 +1659,70 @@ test("a runner that started a new session though resume was asked: the run recor
   expect(steps.some((s) => (s.data as { sessionFresh?: boolean }).sessionFresh === true)).toBe(true);
 });
 
+test("Codex keeps intermediate pictures private and gets a chance to deliver a missing final", async () => {
+  const files: ToolSource = {
+    name: "files",
+    tools: async () =>
+      ["read_file", "upload_file"].map((name) => ({
+        name,
+        description: name,
+        scope: "drive:write",
+        inputSchema: { type: "object", properties: {} },
+        execute: async () => ({ content: "" }),
+      })),
+  };
+  f = await setup({ toolSources: [files] });
+  await computerAgent(f, { brain: "codex" });
+  await grantScopes(f.db, f.org.id, f.agent.id, [{ connectionId: null, scope: "drive:write" }]);
+  const { brain, seen } = scriptedComputerBrain((n) =>
+    n === 0
+      ? [
+          { type: "file", path: "generated-images/first.png" },
+          { type: "file", path: "generated-images/second.png" },
+          { type: "file", path: "notes.pdf" },
+          { type: "tool_call", id: "inspect", name: "read_file", input: {} },
+          { type: "done", text: "" },
+        ]
+      : [{ type: "done", text: n === 1 ? "Aqui está." : "As duas ficaram desfocadas." }],
+  );
+  const shared: string[] = [];
+  const handlers = createJobHandlers({
+    ...f.jobDeps,
+    brains: { codex: () => ({ ...brain, kind: "codex" }) },
+    machines: {
+      status: async (id) =>
+        statusOf(id, {
+          protocol: MACHINE_PROTOCOL_VERSION,
+          executors: { codex: { version: "codex-cli 0.166.0" }, detectedAt: new Date().toISOString() },
+        }),
+    },
+    shareFile: async (_ctx, _machine, path) => {
+      shared.push(path);
+      return { content: "Shared.", data: { artifact: { id: crypto.randomUUID(), version: 1, title: "notes" } } };
+    },
+  });
+  await post(f, "@dev faça uma foto");
+  await drainOutbox(f.db, handlers);
+  expect(shared).toEqual(["notes.pdf"]);
+  expect(seen).toHaveLength(3);
+  expect((await timeline(f)).at(-1)?.body).toBe("As duas ficaram desfocadas.");
+});
+
 test("a file a computer brain's own tool made goes to the Drive and is a card on the reply", async () => {
-  f = await setup({});
+  // The workspace has an image AI of its own too.
+  const imageAi: ToolSource = {
+    name: "live-files",
+    tools: async () => [
+      {
+        name: "generate_image",
+        description: "Make images.",
+        scope: "drive:write",
+        inputSchema: { type: "object", properties: {} },
+        execute: async () => ({ content: "" }),
+      },
+    ],
+  };
+  f = await setup({ toolSources: [imageAi] });
   const machineId = await computerAgent(f, { brain: "codex" });
   const systems: string[] = [];
   const { brain } = scriptedComputerBrain((_n, turn) => {
@@ -1660,8 +1761,13 @@ test("a file a computer brain's own tool made goes to the Drive and is a card on
     { machineId, path: "generated-images/image-1.png", channelId: f.general.id },
     { machineId, path: "generated-images/image-2.png", channelId: f.general.id },
   ]);
-  // Codex is told its pictures go with its reply, under its words.
+  // Codex is told its pictures go with its reply, under its words, and that its own tool comes first.
   expect(systems[0]).toContain(CODEX_IMAGE_NOTE);
+  expect(systems[0]).toContain("A canvas of pictures from the conversation");
+  expect(systems[0]).not.toContain("prefer it to an image tool of your own");
+  expect(systems[0]).not.toContain("generate_image for new artwork");
+  // A routine's run has no reply to carry a picture: it is told how one goes with its message.
+  expect(systems[0]).toContain("upload_file its copy before hand_off");
   const reply = (await timeline(f)).at(-1);
   expect(reply).toMatchObject({ body: "Aqui está." });
   expect(reply?.meta.artifacts).toEqual([{ id: artifactId, version: 1, title: "image-1.png" }]);

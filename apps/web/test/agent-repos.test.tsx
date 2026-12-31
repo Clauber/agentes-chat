@@ -14,12 +14,13 @@ import {
   repoListOf,
   sameRepoChoice,
   toggleRepo,
+  undoRepos,
 } from "@agenteschat/client/lib/repos";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { setNavigateAway } from "@/lib/navigate";
 import { openMenu } from "./catalog";
 import { ADA_ID, createFakeApi, ENG_ID, meWithRole, ORG_ID, seedState } from "./fake-api";
-import { addAgentApp, agentAppRow, renderApp, screen, settle } from "./render";
+import { addAgentApp, renderApp, screen, settle } from "./render";
 
 afterEach(() => cleanup());
 
@@ -70,6 +71,15 @@ describe("the repositories rules", () => {
       list: ["walt/notes", "acme/*"],
     });
     expect(applyPick(["acme/api"], { mode: "all", list: ["acme/api"] }, exists)).toEqual(ALL_REPOS);
+  });
+
+  test("Desfazer puts back only what its own change did, over whatever was changed since", () => {
+    const took = { before: ["a/1", "a/2", "a/3"], after: ["a/1", "a/3"] };
+    expect(undoRepos(["a/1", "a/3"], took)).toEqual(["a/1", "a/2", "a/3"]);
+    // Someone else took one off and gave another.
+    expect(undoRepos(["a/3", "b/1"], took)).toEqual(["a/3", "b/1", "a/2"]);
+    expect(undoRepos(["a/1", "a/2", "b/1"], { before: ["a/1"], after: ["a/1", "a/2"] })).toEqual(["a/1", "b/1"]);
+    expect(undoRepos(["a/2", "a/1"], { before: ["a/1", "a/2"], after: ["a/2", "a/1"] })).toEqual(["a/1", "a/2"]);
   });
 });
 
@@ -146,7 +156,7 @@ describe("agent page: GitHub repositories", () => {
     expect(left[0]).toStartWith("https://github.com/login/oauth/authorize");
   });
 
-  test("under GitHub: the chips, Mudar opens the picker, Usar estes goes to the save bar, Salvar sends the list", async () => {
+  test("under GitHub: the chips, Mudar opens the picker, Usar estes saves the list at once, Desfazer puts it back", async () => {
     const { state } = await go("?tab=access", withRepos(["acme/app"]));
     const row = await addAgentApp("GitHub");
     expect(row.textContent).toContain("Em quais repositórios");
@@ -167,14 +177,67 @@ describe("agent page: GitHub repositories", () => {
     expect(row.querySelector('[title="Começa por acme/app quando ninguém diz qual."]')?.textContent).toContain(
       "acme/app",
     );
+    const sent = () => state.calls.filter((c) => c.method === "repositories.set").map((c) => c.args[2]);
+    await settle(6);
+    expect(sent()).toEqual([["acme/app", "acme/api"]]);
     await click(within(row).getByRole("button", { name: "Pronto" }));
-    expect(saveBar()?.textContent).toContain("Repositórios do GitHub");
-    expect(agentAppRow("GitHub")?.textContent).toContain("Antes: ");
-
-    await click(within(saveBar() as HTMLElement).getByRole("button", { name: /^Salvar/ }));
-    await settle(8);
-    expect(state.calls.find((c) => c.method === "repositories.set")?.args[2]).toEqual(["acme/app", "acme/api"]);
     expect(saveBar()).toBeNull();
+    // After the toast of the app just given, this one's.
+    await click(screen().getAllByRole("button", { name: "Desfazer" }).at(-1) as HTMLElement);
+    await settle(6);
+    expect(sent().at(-1)).toEqual(["acme/app"]);
+  });
+
+  test("a chip's menu saves at once, and the last repository can't be removed there: none left would mean every one", async () => {
+    const { state } = await go("?tab=access", withRepos(["acme/app", "acme/api"]));
+    const row = await addAgentApp("GitHub");
+    const chip = (name: string) => within(row).queryByRole("button", { name: new RegExp(`^${name}`) });
+    const menu = await openMenu(chip("acme/app") as HTMLElement);
+    await click(within(menu).getByRole("menuitem", { name: /^Remover|^Tirar/ }));
+    await settle(6);
+    expect(state.calls.filter((c) => c.method === "repositories.set").map((c) => c.args[2])).toEqual([["acme/api"]]);
+    expect(row.textContent).toContain("acme/api");
+    expect(chip("acme/api")).toBeNull();
+  });
+
+  test("the two lists' toasts each keep their Desfazer, which takes back its own change and nobody else's", async () => {
+    const { state } = await go("?tab=access", withRepos(["acme/app", "acme/api", "walt/notes"]));
+    const row = await addAgentApp("GitHub");
+    const chip = within(row).getByRole("button", { name: /^walt\/notes/ });
+    await click(within(await openMenu(chip)).getByRole("menuitem", { name: /^Tirar/ }));
+    await settle(6);
+    await click(within(row).getByRole("button", { name: "Escolher" }));
+    const dialog = screen().getByRole("dialog", { name: "Onde Ada faz merge sem perguntar" });
+    await click(within(dialog).getByRole("checkbox", { name: /acme\/api/ }));
+    await click(within(dialog).getByRole("button", { name: "Salvar" }));
+    await settle(6);
+    const toastOf = (list: string) => screen().getByText(list).closest('[role="status"]') as HTMLElement;
+    const undo = async (list: string) => {
+      await click(within(toastOf(list)).getByRole("button", { name: "Desfazer" }));
+      await settle(6);
+    };
+    // Another person changed both lists since.
+    state.agentRepos = { [ADA_ID]: ["acme/api", "acme/infra"] };
+    state.agentMergeRepos = { [ADA_ID]: ["acme/api", "acme/infra"] };
+    await undo("Em quais repositórios: acme/app e acme/api");
+    expect(state.agentRepos[ADA_ID]).toEqual(["acme/api", "acme/infra", "walt/notes"]);
+    await undo("Pode fazer merge sem perguntar: acme/api");
+    expect(state.agentMergeRepos[ADA_ID]).toEqual(["acme/infra"]);
+  });
+
+  test("a Desfazer whose list became every repository since says so and leaves it", async () => {
+    const { state } = await go("?tab=access", withRepos(["acme/app", "acme/api"]));
+    const row = await addAgentApp("GitHub");
+    const chip = within(row).getByRole("button", { name: /^acme\/api/ });
+    await click(within(await openMenu(chip)).getByRole("menuitem", { name: /^Tirar/ }));
+    await settle(6);
+    state.agentRepos = { [ADA_ID]: [] };
+    const toast = screen().getByText("Em quais repositórios: acme/app").closest('[role="status"]') as HTMLElement;
+    await click(within(toast).getByRole("button", { name: "Desfazer" }));
+    await settle(6);
+    expect(screen().getByRole("alert").textContent).toContain("mudou");
+    expect(row.textContent).toContain("Todos os repositórios");
+    expect(state.agentRepos[ADA_ID]).toEqual([]);
   });
 
   test("Só alguns with nothing chosen can't be saved; a repository that no longer exists says so", async () => {

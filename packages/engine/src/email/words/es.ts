@@ -83,6 +83,20 @@ export const words: EmailWords = {
     next: "Si esperas a esa persona, envíale una invitación nueva.",
     button: "Enviar una invitación nueva",
     why: (org) => `Recibiste este correo porque creaste esta invitación o administras los miembros de ${org}.`,
+    full: {
+      seats: {
+        headline: "Alguien espera una plaza",
+        body: (email) => [{ b: email }, " abrió la invitación a tu espacio de trabajo y no quedan plazas."],
+        next: "Quien administra el espacio de trabajo puede abrir una plaza, y entonces funcionará el mismo enlace.",
+      },
+      link: {
+        headline: "Un enlace de invitación llegó a su límite",
+        body: () =>
+          "Alguien abrió un enlace de invitación a tu espacio de trabajo que ya dejó entrar a todas las personas que podía.",
+        next: "Sube el límite y el mismo enlace volverá a funcionar.",
+      },
+      button: "Abrir invitaciones",
+    },
     personal: {
       body: (email) =>
         email
@@ -366,6 +380,92 @@ export const words: EmailWords = {
     noSupport: "Vale 10 minutos. Si no fuiste tú, no se lo des a nadie y avisa a quien administra este servidor.",
     why: "Recibes este correo porque alguien pidió un código para entrar en tu cuenta de agentes.chat.",
   },
+  twoStep: {
+    preheader: "Si no fuiste tú, revisa tu cuenta ahora.",
+    on: {
+      subject: "La verificación en dos pasos está activada",
+      body: (email) => [
+        "La cuenta ",
+        { b: email },
+        " ahora pide un código de tu app de autenticación al iniciar sesión.",
+      ],
+    },
+    off: {
+      subject: "La verificación en dos pasos está desactivada",
+      body: (email) => ["La cuenta ", { b: email }, " ya no pide un segundo código al iniciar sesión."],
+    },
+    codes: {
+      subject: "Tienes nuevos códigos de recuperación",
+      body: (email) => [
+        "Se crearon nuevos códigos de recuperación para la cuenta ",
+        { b: email },
+        ". Los anteriores ya no funcionan.",
+      ],
+    },
+    recovery: {
+      subject: "Se usó un código de recuperación para iniciar sesión",
+      body: (email, left) => [
+        "Alguien inició sesión en la cuenta ",
+        { b: email },
+        ` con un código de recuperación. Códigos restantes: ${left}.`,
+      ],
+    },
+    ending: {
+      subject: "La verificación en dos pasos se va a desactivar",
+      body: (email, day) => [
+        "Alguien que puede abrir este correo dijo que perdió la app de autenticación y los códigos de recuperación de la cuenta ",
+        { b: email },
+        ". La verificación en dos pasos se desactiva el ",
+        { nobr: `${day}.` },
+      ],
+      keep: "¿No fuiste tú, o encontraste la app? Abre Tu cuenta antes de ese día y presiona Mantener activada. Si no fuiste tú, cambia también tu contraseña.",
+    },
+    locked: {
+      subject: "Los códigos incorrectos bloquearon tu segundo paso",
+      body: (email) => [
+        "Alguien pasó el primer paso para entrar en la cuenta ",
+        { b: email },
+        " y escribió 10 códigos incorrectos. No entró. Durante 15 minutos no funciona ningún código, ni siquiera el correcto.",
+      ],
+      notYou:
+        "¿No fuiste tú? Puede que alguien sepa tu contraseña. Crea una nueva: si no tienes la sesión iniciada, presiona Olvidé mi contraseña en la página de inicio de sesión.",
+      why: "Recibiste este correo por los códigos incorrectos en el segundo paso de tu cuenta de agentes.chat.",
+    },
+    provider: {
+      subject: (provider) => `${provider} ahora puede entrar en tu cuenta`,
+      body: (email, provider) => [
+        "Ahora se puede entrar en la cuenta ",
+        { b: email },
+        ` con ${provider}, que tiene su propio segundo paso. Ese acceso no pide el código de tu app.`,
+      ],
+      notYou: (provider) => `¿No fuiste tú? Desvincula ${provider} en Tu cuenta y cambia tu contraseña.`,
+    },
+    code: {
+      subject: (code) => `${code} es tu código para desactivar la verificación en dos pasos`,
+      preheader: "Escríbelo en la página de inicio de sesión. Vale por 10 minutos.",
+      headline: "¿Perdiste la app y los códigos de recuperación?",
+      body: (email) => [
+        "Escribe este código en la página de inicio de sesión para desactivar la verificación en dos pasos de la cuenta ",
+        { b: email },
+        ". Se desactiva 7 días después.",
+      ],
+      why: "Recibiste este correo porque alguien que iniciaba sesión en tu cuenta de agentes.chat dijo que perdió la app de autenticación.",
+    },
+    codeOn: {
+      subject: (code) => `${code} es tu código para configurar la verificación en dos pasos`,
+      preheader: "Escríbelo en agentes.chat. Vale por 10 minutos.",
+      headline: "Configurar la verificación en dos pasos",
+      body: (email) => [
+        "Escribe este código para configurar la verificación en dos pasos de la cuenta ",
+        { b: email },
+        ".",
+      ],
+      why: "Recibiste este correo porque tu cuenta pidió configurar la verificación en dos pasos en agentes.chat.",
+    },
+    notYou: "¿No fuiste tú? Cambia tu contraseña y revisa la verificación en dos pasos en Tu cuenta.",
+    button: "Abrir Tu cuenta",
+    why: "Recibiste este correo porque la verificación en dos pasos cambió en tu cuenta de agentes.chat.",
+  },
   emailChange: {
     code: {
       subject: (code) => `${code} es tu código para cambiar tu correo`,
@@ -632,6 +732,20 @@ export const words: EmailWords = {
         },
       },
     },
+  },
+  /** A sign-in from a browser or app new to the account (ADR 0353). */
+  newSignIn: {
+    subject: "Nuevo inicio de sesión en tu cuenta de agentes.chat",
+    preheader: "Desde un navegador o una app que tu cuenta no había usado antes.",
+    headline: "Nuevo inicio de sesión en tu cuenta",
+    body: "Se inició sesión en tu cuenta desde un navegador o una app que no había usado antes.",
+    facts: { when: "Cuándo", using: "Con", place: "Desde" },
+    notYou:
+      "¿No fuiste tú? Cierra la sesión de tus otros dispositivos y crea una contraseña nueva. Las dos cosas están detrás de este botón.",
+    button: "Ver inicios de sesión recientes",
+    why: "Recibiste este correo porque se inició sesión en tu cuenta de agentes.chat desde un navegador o una app nuevos.",
+    phoneApp: "App móvil",
+    desktopApp: "App de escritorio",
   },
   githubLinked: {
     subject: "Se vinculó una cuenta de GitHub a tu cuenta de agentes.chat",

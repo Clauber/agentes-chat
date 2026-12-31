@@ -90,7 +90,7 @@ test("a card under a message stands the card gap off it, in its row or in one of
   // The agent's own long work under its "Vou cuidar disso" is one of them.
   expect(
     gapped(
-      ".ac-msg__text,.ac-msg-media)~:is(.rq,.rq-open,.mi-card,.iw-card,.brw-ac,.work-slot)",
+      ".ac-msg__text,.ac-msg-media)~:is(.rq,.rq-open,.mi-card,.iw-card,.brw-ac,.brw-spot,.work-slot)",
       "margin-top",
       "var(--msg-card-gap)",
     ),

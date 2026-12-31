@@ -209,6 +209,7 @@ export async function setup(
      * tool lists other tests pin stay as they are.
      */
     sayNow?: boolean;
+    openingLineMs?: number;
     /**
      * Add the built-in `send_gif` and `send_sticker` tools (ADR 0091), with `gifs` as the server's GIF search (also
      * `post_message`'s `gif`).
@@ -250,8 +251,11 @@ export async function setup(
     wikiTools?: boolean;
     /** Add the sandbox tools with connected machines (a machine hub on this db). */
     machines?: boolean;
-    /** With `machines`: the mission tools (propose_mission and, in a mission thread, its tools). The hub's mission hooks are always set. */
-    missionTools?: boolean;
+    /**
+     * With `machines`: the mission tools, in a mission's thread. `"propose"` adds `propose_mission`, which no run lists
+     * since missions were retired. The hub's mission hooks are always set.
+     */
+    missionTools?: boolean | "propose";
     /**
      * Answers of the fake judge (judge.ts): by judgment kind and question id. Default: every Noul 0, but an agent's
      * mention needs nothing (`createFakeJudge`).
@@ -383,7 +387,9 @@ export async function setup(
     judge: context.judge,
   };
   const sources = [
-    ...(options.missionTools && machineHub ? [createMissionToolSource(missionDeps)] : []),
+    ...(options.missionTools && machineHub
+      ? [createMissionToolSource(missionDeps, options.missionTools === "propose" ? { proposes: true } : {})]
+      : []),
     ...(options.askUser
       ? [createAskUserToolSource({ judge: context.judge, tools: (): ToolGateway | undefined => tools })]
       : []),
@@ -480,6 +486,7 @@ export async function setup(
     workAutoAfterMs: options.workAuto?.afterMs ?? 24 * 3600_000,
     workAutoAfterCalls: options.workAuto?.afterCalls ?? 100_000,
     workAutoMinMs: options.workAuto?.minMs,
+    openingLineMs: options.openingLineMs,
     workTickMs: options.workAuto?.tickMs ?? 60_000,
     ...(options.brains ? { brains: options.brains } : {}),
   };
@@ -631,6 +638,10 @@ export function withReview(verdict: ReviewVerdict | (() => ReviewVerdict), reply
     return { chunks: [JSON.stringify({ changes: ids.map((id) => ({ id, rule: "", replaces: "", ...v })) })] };
   };
 }
+
+/** The fake judge's answer to the evaluation of a change to a team skill (ADR 0348): it passes. */
+export const passSkillChecks = (kind: string, questionId: string) =>
+  kind === "proposal_review" && questionId === "passes" ? 1 : undefined;
 
 /** The reviews queued for new proposals (job `proposals.settle`), oldest first: their ids, origin and the words. */
 export async function queuedJobs(f: Pick<Fixture, "db" | "org">) {

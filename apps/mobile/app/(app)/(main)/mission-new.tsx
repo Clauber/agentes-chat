@@ -1,3 +1,4 @@
+import { MISSIONS_RETIRED } from "@agenteschat/client/lib/missions-retired";
 import { useLocalSearchParams } from "expo-router";
 import { NewMissionScreen } from "@/features/chat/NewMissionScreen";
 import { isSafeId } from "@/features/shared/logic";
@@ -5,7 +6,8 @@ import { LandOn } from "@/ui/navigation";
 
 /**
  * "Nova missão" (`newMissionHref`), pushed over the conversation it starts from: `channelId`, the home `threadId`, the
- * `goal` so far, the `agentId` picked at first and the thread on screen (`current`). No channel: the home.
+ * `goal` so far, the `agentId` picked at first and the thread on screen (`current`). No channel, or missions
+ * retired (ADR 0029): the home.
  */
 export default function NewMissionRoute() {
   const { channelId, threadId, goal, agentId, current } = useLocalSearchParams<{
@@ -15,7 +17,7 @@ export default function NewMissionRoute() {
     agentId?: string;
     current?: string;
   }>();
-  if (!isSafeId(channelId)) return <LandOn href="/" />;
+  if (MISSIONS_RETIRED || !isSafeId(channelId)) return <LandOn href="/" />;
   return (
     <NewMissionScreen
       channelId={channelId}

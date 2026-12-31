@@ -75,7 +75,7 @@ export function billingRoutes(deps: AppDeps) {
       summary:
         "The sealed address of what the billing service takes off the workspace's plans for you (owners and admins)",
       description:
-        "For the onboarding's plan step: `url` is the billing service's `offer.json` for this workspace and you, for 5 minutes. The browser reads it with its own cookies, adding `locale`. The answer names the discount and each plan's price meanwhile, decided as Checkout's coupon is: this server names neither. 404 `billing.off` when this server has no billing service.",
+        "For the onboarding's plan step and Plan and billing: `url` is the billing service's `offer.json` for this workspace and you, for 5 minutes. The browser reads it with its own cookies, adding `locale`. The answer names the discount and each plan's price meanwhile, decided as Checkout's coupon is, and the plan in force with its next charge: this server names none of them. 404 `billing.off` when this server has no billing service.",
       request: { params: OrgParams },
       responses: { 200: json(z.object({ url: z.string(), expiresAt: z.string() })), ...errors },
     }),

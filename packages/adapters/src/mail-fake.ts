@@ -81,6 +81,7 @@ export function createFakeMailConnector(
       cc: m.cc ?? [],
       subject: m.subject ?? "",
       date: m.date ?? new Date().toISOString(),
+      ...(m.receivedAt ? { receivedAt: m.receivedAt } : {}),
       snippet: m.snippet ?? (m.text ?? "").slice(0, 200),
       unread: m.unread ?? true,
       flagged: m.flagged ?? false,

@@ -8,7 +8,7 @@ export const legalDe: Partial<Record<LegalKind, LegalDocument>> = {
       "Die Vereinbarung über die Nutzung von agentes.chat: Ihr Workspace, Ihre Agenten und wofür jede Seite verantwortlich ist.",
     courtesy:
       "Dies ist eine unverbindliche Übersetzung. Weicht sie von der englischen Fassung ab, ist die englische Fassung maßgeblich.",
-    updated: "2026-12-26",
+    updated: "2026-12-30",
     sections: [
       {
         id: "agreement",
@@ -24,6 +24,7 @@ export const legalDe: Partial<Record<LegalKind, LegalDocument>> = {
         blocks: [
           "Der Dienst ist ein Workspace, in dem Menschen und KI-Agenten zusammenarbeiten. Er umfasst Kanäle, Threads und Direktnachrichten sowie Agenten mit eigenen Rollen, Anweisungen, Erinnerungen und Budgets. Außerdem umfasst er Aufgaben, Wiki, Drive, Kalender und Routinen, Freigaben, Konnektoren zu anderen Diensten und die Möglichkeit, Computer anzubinden, auf denen Agenten arbeiten können.",
           "Der Dienst ist neu und entwickelt sich weiter: Funktionen können sich ändern, eingeschränkt oder entfernt werden. Wir können neue Konten für eine gewisse Zeit nur auf Einladung eröffnen oder für jeden, der sich registriert. Soweit praktikabel, informieren wir Sie im Voraus, bevor wir etwas entfernen, auf das Sie angewiesen sind.",
+          "Wir können Anrufe für einen Server einschalten, den Sie selbst hosten, und wir können sie einschränken oder ausschalten.",
         ],
       },
       {
@@ -54,11 +55,13 @@ export const legalDe: Partial<Record<LegalKind, LegalDocument>> = {
               "Schadsoftware, Phishing oder Inhalte zu erstellen oder zu verbreiten, die Minderjährige sexualisieren, Gewalt fördern oder auf andere Weise rechtswidrig sind",
               "die Grenzen und Schutzmechanismen des Dienstes zu umgehen, etwa Budgets, Ratenbegrenzungen, Freigaben, Berechtigungen oder die Prüfungen bei angebundenen Computern und Datenbanken",
               "den Dienst oder über ihn andere anzugreifen, einschließlich der Suche nach Schwachstellen, seiner Überlastung oder des Einschleusens von Anweisungen, die darauf abzielen, die Agenten anderer Personen zu übernehmen",
+              "auf einem von uns bereitgestellten Computer Kryptowährungen zu schürfen",
               "auf einen Dienst, einen Computer oder Daten zuzugreifen, zu deren Nutzung Sie nicht berechtigt sind, oder einen angebundenen Dienst entgegen dessen eigenen Bedingungen zu nutzen",
               "gegen die Nutzungsrichtlinien der KI-Modellanbieter zu verstoßen, auf deren Modellen Ihre Agenten laufen.",
             ],
           },
           "Wir können einen Agenten, einen Konnektor oder ein Konto sperren, soweit praktikabel nach vorheriger Mitteilung, wenn Aktivitäten die Sicherheit, die Integrität oder den rechtmäßigen Betrieb des Dienstes oder Dritter gefährden. Wir können mutmaßliche Verstöße gegen diesen Abschnitt untersuchen, auch indem wir Workspace-Inhalte lesen, wie es die Datenschutzerklärung beschreibt.",
+          "Unsere Server messen, wie ein Computer arbeitet, zum Beispiel wie er den Prozessor nutzt und wie viel er sendet. Diese Messung liest niemals, was sich darauf befindet.",
         ],
       },
       {
@@ -198,7 +201,7 @@ export const legalDe: Partial<Record<LegalKind, LegalDocument>> = {
       "Welche Daten wir erheben, was Agenten wohin senden, wer Ihren Workspace sehen kann und welche Rechte Sie haben.",
     courtesy:
       "Dies ist eine unverbindliche Übersetzung. Weicht sie von der englischen Fassung ab, ist die englische Fassung maßgeblich.",
-    updated: "2026-12-26",
+    updated: "2026-12-30",
     sections: [
       {
         id: "overview",
@@ -277,7 +280,7 @@ export const legalDe: Partial<Record<LegalKind, LegalDocument>> = {
               "**Speicherung, E-Mail und Benachrichtigungen.** Hochgeladene Dateien und Sicherungen werden bei unseren Speicheranbietern aufbewahrt. E-Mails und Smartphone-Benachrichtigungen, die eine Nachricht zitieren, laufen über unseren E-Mail-Anbieter sowie über Apple und Google. Eine Supportanfrage, die Sie uns senden, erreicht unser Team zusammen mit dem, was Sie anhängen, per E-Mail.",
               "**Missbrauchsprüfungen.** Ein automatisierter Prüfer, der bei TypeSafe läuft, liest eine Stichprobe dessen, was Agenten getan haben. Wir bewahren nur sein Urteil auf.",
               "**Weitere KI-Dienste, die wir bereitstellen.** TypeSafe beurteilt außerdem, ob eine Aktion eines Agenten auf eine Person warten soll, wählt ein Modell oder Werkzeuge für eine Aufgabe aus und liest den Text oder das Bild eines Bildschirms, um zu finden, worauf geklickt werden soll, wenn ein Agent einen Computer nutzt.",
-              "**Sprachnachrichten und Anrufe.** Eine Sprachnachricht wird auf unseren eigenen Servern in Text umgewandelt oder, wenn diese es nicht können, von DeepInfra, Inc. In einem Anruf mit einem Agenten wandelt unser Anbieter für Sprachverarbeitung oder unsere eigene Software auf den Servern unseres Netzwerkanbieters das Gesagte in Text und die Antworten des Agenten in Sprache um. Der Netzwerkanbieter überträgt außerdem Ton und Bild eines Anrufs und erstellt dessen Aufzeichnung, wenn jemand ihn aufzeichnet. Der Text eines Anrufs und seine Aufzeichnung sind Workspace-Inhalte.",
+              "**Sprachnachrichten und Anrufe.** Eine Sprachnachricht wird auf unseren eigenen Servern in Text umgewandelt oder, wenn diese es nicht können, von DeepInfra, Inc. In einem Anruf mit einem Agenten wandelt unser Anbieter für Sprachverarbeitung oder unsere eigene Software auf den Servern unseres Netzwerkanbieters das Gesagte in Text und die Antworten des Agenten in Sprache um. Der Netzwerkanbieter überträgt außerdem Ton und Bild eines Anrufs und erstellt dessen Aufzeichnung, wenn jemand ihn aufzeichnet. Der Text eines Anrufs und seine Aufzeichnung sind Workspace-Inhalte. Wenn wir Anrufe für einen selbst gehosteten Server einschalten, laufen diese Anrufe über denselben Dienst. Wir erhalten ihren Ton, ihr Bild und die geteilten Bildschirme, die Namen der Personen, die an diesen Anrufen teilnehmen, das Gesagte und das, was ein Agent zum Antworten braucht. Wir verwenden dies nur, damit der Anruf funktioniert, und auf unserer Seite wird es innerhalb weniger Minuten nach dem Ende des Anrufs gelöscht.",
               "**Websuche.** Wenn ein Agent im Web sucht, gehen die Wörter, nach denen er sucht, an eine Suchmaschine: von unseren Servern aus an DuckDuckGo oder an diejenige, die der Agent in seinem eigenen Browser öffnet. Wenn er eine Seite öffnet, sieht die Website die Adresse, die er angefragt hat, wie bei jedem Besucher.",
               "**Website-Icons.** Um das Icon einer Website anzuzeigen, fragen unsere Server diese Website allein unter ihrer Hauptdomain danach (example.com für docs.example.com), höchstens etwa einmal am Tag. Lässt sich das eigene Icon einer weithin bekannten Website nicht abrufen, fragen sie stattdessen den Icon-Dienst von DuckDuckGo, allein mit dieser Domain, und senden diesem Dienst nie den Namen einer anderen Website. Keine der beiden Anfragen enthält etwas, das Sie oder Ihren Workspace identifiziert.",
               "**GIFs.** Wenn ein Agent oder eine Person nach einem GIF sucht, gehen die Suchwörter an den GIF-Anbieter GIPHY.",
@@ -316,7 +319,7 @@ export const legalDe: Partial<Record<LegalKind, LegalDocument>> = {
               "**Kontodaten:** für die Dauer des Bestehens des Kontos. Wenn Sie Ihr Konto in der App löschen, wird es sofort überall abgemeldet und 7 Tage später entfernt, sofern Sie es nicht vorher wiederherstellen, und verschwindet danach innerhalb von 30 Tagen aus unseren Sicherungen, mit Ausnahme von Aufzeichnungen, die wir gesetzlich aufbewahren müssen. Jeder Workspace, in dem Sie das einzige Mitglied waren, wird zum selben Zeitpunkt geschlossen, und seine Inhalte werden 7 Tage später wie nachstehend beschrieben gelöscht. Die Workspaces, denen Sie angehörten, behalten Ihren Namen und Ihre E-Mail-Adresse in ihren Audit-Protokollen, solange der jeweilige Workspace besteht.",
               "**Workspace-Inhalte:** für die Dauer des Bestehens des Workspace, ausgenommen die E-Mails der Agenten (siehe unten), und früher, wenn der Workspace bestimmte Inhalte löscht. Endet der agentes.chat-Tarif eines Workspace, bleiben seine Inhalte 90 Tage lang verfügbar und werden dann gelöscht. Löscht ein Eigentümer einen Workspace, wird dieser sofort für alle geschlossen, und seine Inhalte werden 7 Tage später gelöscht, sofern ein Eigentümer ihn nicht vorher wiederherstellt, und verschwinden danach innerhalb von 30 Tagen aus unseren Sicherungen, mit Ausnahme von Inhalten, die wir gesetzlich oder als Nachweis von Missbrauch (siehe unten) aufbewahren müssen, und mit Ausnahme der Auszüge, die wir für den Support oder eine Untersuchung lesen und für die ihre eigene Zeile weiter unten gilt.",
               "**E-Mails der Agenten:** Jede Unterhaltung wird 180 Tage nach ihrer letzten Nachricht gelöscht oder zusammen mit ihrem Agenten oder Workspace, falls das früher geschieht. Kopien in unseren Backups und bei MillionSend können bis zu 30 Tage länger bestehen. Die Aufzeichnung der Arbeit des Agenten daran, das, was Personen oder Agenten daraus in den übrigen Workspace übernommen haben, und die Adresse eines Absenders, den jemand als Spam markiert hat, bleiben bei den übrigen Workspace-Inhalten.",
-              "**Protokolle:** Anfrage- und Sicherheitsprotokolle bis zu 90 Tage. Aufzeichnungen über die Modellnutzung (Tokens und Kosten) für die Dauer des Bestehens des Workspace, da Budgets und Nutzungsberichte darauf beruhen.",
+              "**Protokolle:** Anfrageprotokolle bis zu 90 Tage. Aufzeichnungen darüber, wann, von welcher Netzwerkadresse und mit welchem Programm Ihr Konto genutzt wurde, 6 Monate lang, auch nachdem Sie sich abgemeldet oder Ihr Konto gelöscht haben, weil einige Gesetze dies verlangen. Aufzeichnungen über die Modellnutzung (Tokens und Kosten) für die Dauer des Bestehens des Workspace, da Budgets und Nutzungsberichte darauf beruhen.",
               "**Analyse:** so lange, wie wir die Daten benötigen, um den Dienst zu verstehen und zu verbessern. Wenn Ihr Konto endgültig gelöscht wird, lassen wir Himetrica Ihre E-Mail-Adresse und die Kennung Ihres Kontos aus Ihren App-Analysedaten entfernen. Die Besuche und Ereignisse bleiben ohne sie erhalten. Sie können auch jederzeit an privacy@agentes.chat schreiben, und wir löschen oder anonymisieren die Daten.",
               "**Supportanfragen:** was Sie uns gesendet haben, als Sie um Hilfe baten, 90 Tage lang. Die E-Mail, in der es eingegangen ist, verbleibt 90 Tage lang im Postfach unseres Teams. Bilder und Videos 30 Tage lang (die Kopie in dieser E-Mail nicht mitgerechnet).",
               "**Support und Untersuchungen:** was wir lesen, um eine Supportanfrage zu beantworten oder einer Störung oder mutmaßlichem Missbrauch nachzugehen, sowie jede Kopie davon in unserem Arbeits-Thread, bis zu 90 Tage, nachdem wir es gelesen haben, auch wenn der Workspace es früher löscht, es sei denn, es ist ein Nachweis von Missbrauch (siehe unten). Unsere Schlussfolgerung zu einem Fall, die nichts von dem Inhalt enthält, verbleibt bei der Aufzeichnung des Falls. Unsere Aufzeichnung jedes Lesevorgangs mit den Werkzeugen, die Abschnitt 6 beschreibt (wer, wann, welches Element und warum, niemals der Inhalt), ein Jahr lang.",
@@ -416,7 +419,7 @@ export const legalDe: Partial<Record<LegalKind, LegalDocument>> = {
         id: "contact",
         heading: "17. Kontakt",
         blocks: [
-          "AGENTESCHAT, LLC, geschäftlich tätig unter dem Namen agentes.chat. Mitteilungen: 2810 North Church Street, Ste 91038, Wilmington, DE 19802, USA · privacy@agentes.chat. Datenschutzanfragen aus der EU, dem Vereinigten Königreich und Brasilien erreichen unser Datenschutzteam unter derselben Adresse. Für Hilfe zum Dienst schreiben Sie an support@agentes.chat. Für alles andere schreiben Sie an hello@agentes.chat.",
+          "AGENTESCHAT, LLC, geschäftlich tätig unter dem Namen agentes.chat. Mitteilungen: 2810 North Church Street, Ste 91038, Wilmington, DE 19802, USA · privacy@agentes.chat. Datenschutzanfragen aus der EU, dem Vereinigten Königreich und Brasilien erreichen unser Datenschutzteam unter derselben Adresse. Unsere gesetzliche Vertreterin in Brasilien ist Agentes Chat Tecnologia Ltda, CNPJ 70.431.016/0001-34, erreichbar unter privacy@agentes.chat. Für Hilfe zum Dienst schreiben Sie an support@agentes.chat. Für alles andere schreiben Sie an hello@agentes.chat.",
         ],
       },
     ],

@@ -1,3 +1,4 @@
+import { markOnDark } from "@agenteschat/tokens/mark-surface";
 import { CONNECTOR_MARK, OWN_MARK } from "./connected";
 
 /**
@@ -38,6 +39,8 @@ const BRAND_COLORS: Record<string, string[]> = {
 /** Our own sky's blues, for a service with no brand color. */
 const SKY = ["#2B74E6", "#78B4FF", "#0F56C4"];
 
+const HEX = /^#[0-9a-fA-F]{6}$/;
+
 const toHex = (rgb: number[]) => `#${rgb.map((v) => Math.round(v).toString(16).padStart(2, "0")).join("")}`;
 function shade(color: string, toward: number[], k: number) {
   const n = Number.parseInt(color.slice(1, 7), 16);
@@ -52,7 +55,7 @@ export function brandLook(iconUrl: string | null | undefined, brandColor: string
   const file = mark?.replace(/^.*\/([a-z0-9-]+)\.(?:svg|png)$/, "$1");
   const known = file ? BRAND_COLORS[file] : undefined;
   if (known) return { mark, own, colors: known };
-  if (brandColor && /^#[0-9a-fA-F]{6}$/.test(brandColor)) {
+  if (brandColor && HEX.test(brandColor)) {
     return {
       mark,
       own,
@@ -69,4 +72,9 @@ export function brandRandom(seed: string) {
     s = (s * 1664525 + 1013904223) >>> 0;
     return s / 2 ** 32;
   };
+}
+
+/** A one-color mark's color on each theme: the brand's own, on dark lifted when it sinks there. Null takes the ink. */
+export function markTones(brandColor: string | null | undefined): { light: string; dark: string } | null {
+  return brandColor && HEX.test(brandColor) ? { light: brandColor, dark: markOnDark(brandColor) } : null;
 }

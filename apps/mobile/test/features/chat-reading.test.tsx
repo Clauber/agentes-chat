@@ -2,7 +2,7 @@ import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { type ApiClient, ApiError, useLeaveChannel } from "@agenteschat/client";
 import { useState } from "react";
 import { act, fireEvent } from "../../../../packages/ui/node_modules/@testing-library/react";
-import { meWithRole, withChatPrefs } from "../../../web/test/fake-api";
+import { LODI_ID, meWithRole, seedDm, withChatPrefs, withRightHand } from "../../../web/test/fake-api";
 import {
   above,
   Before,
@@ -18,7 +18,7 @@ import {
   sockets,
   toMe,
 } from "../chat";
-import { animate, chatList, given, keyboard, keys, now, resizeChatList, scroll, styleOf, tell } from "../native";
+import { animate, chatList, given, keys, now, resizeChatList, scroll, styleOf, tell } from "../native";
 import {
   asked,
   controls,
@@ -38,7 +38,7 @@ import {
 
 const { frameClock } = await import("../../src/agent/clock");
 const { ChatScreen } = await import("../../src/features/chat/ChatScreen");
-const { composerLift, listKeyboardRoom } = await import("../../src/features/chat/dock-height");
+const { listKeyboardRoom } = await import("../../src/features/chat/dock-height");
 const { RealtimeProvider } = await import("../../src/providers/realtime");
 const { useUserEvents } = await import("../../src/features/shared/userEvents");
 
@@ -51,8 +51,8 @@ function News() {
 /** Not yet placed: a trace of it, no more. */
 const HIDDEN = 0.05;
 /** How much of the conversation shows: next to nothing until it is placed. */
-const shown = (some = /newest|Achei a causa/) =>
-  Math.min(...[...above(on().getAllByText(some)[0] as Element)].map((at) => styleOf(at).opacity ?? 1));
+const showing = (el: Element) => Math.min(...[...above(el)].map((at) => styleOf(at).opacity ?? 1));
+const shown = (some = /newest|Achei a causa/) => showing(on().getAllByText(some)[0] as Element);
 /** Where the list was sent, and how much of it showed then. */
 const watchMoves = (then = () => {}) => {
   const { moves } = chatList;
@@ -548,6 +548,15 @@ describe("opening", () => {
     expect(held).toBe(0);
     holds.mockRestore();
   });
+
+  test("where nobody wrote yet the right hand says hello once: no trace of it shows through from the list", async () => {
+    const state = withRightHand(seedState());
+    const channelId = seedDm(state, { type: "agent", id: LODI_ID });
+    state.messages = [];
+    await openChat({ state, channelId });
+    const hellos = on().getAllByText("Hi, I'm Lodi. I'll build the team with you.");
+    expect(hellos.map(showing).filter((much) => much > 0)).toEqual([1]);
+  });
 });
 
 /** The conversation, or nothing of it, as the person comes and goes: what the phone read of it stays. */
@@ -765,12 +774,12 @@ describe("the conversation's end stays where the composer starts", () => {
   let room = 0;
   let open = 0;
   function places() {
-    const sticky = [...document.querySelectorAll("div")].map((at) => given.get(at)).find((at) => at?.offset?.opened);
-    const lift = sticky?.offset.opened;
-    expect(chatList.props.keyboardOffset).toBe(lift);
+    const field = on().getByLabelText(/^Message/, { selector: "textarea" });
+    const moved = [...above(field)].map((at) => styleOf(at).transform?.[0]?.translateY).find((y) => y !== undefined);
+    const lift = chatList.props.keyboardOffset;
     const end = chatList.props.contentInsetEndAdjustment.get();
     return {
-      dock: composerLift(Number(keyboard.height.get()), Number(keyboard.progress.get()), lift),
+      dock: -moved,
       list: listKeyboardRoom(room, open, lift) + end,
     };
   }
@@ -804,6 +813,12 @@ describe("the conversation's end stays where the composer starts", () => {
   test("from its first drawing, before anything is laid out", async () => {
     await openChat();
     expect(chatList.firstEnd).toBeGreaterThan(0);
+  });
+
+  test("a keyboard shorter than the room under the dock never pushes it down", async () => {
+    await rest();
+    await slide(1);
+    expect([chatList.props.keyboardOffset > 1, places().dock]).toEqual([true, 0]);
   });
 
   test("as the keyboard comes, loses its row of suggestions with no word from the system, and goes", async () => {

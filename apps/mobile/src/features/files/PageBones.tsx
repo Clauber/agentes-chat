@@ -1,10 +1,13 @@
 import { StyleSheet, View } from "react-native";
-import Animated from "react-native-reanimated";
-import { SCREEN_X, usePulse } from "@/ui";
+import Animated, { FadeOut } from "react-native-reanimated";
+import { motion, SCREEN_X, usePulse, useTheme } from "@/ui";
 import { useColors } from "../shared/hooks";
 
 /** Widths of the text's lines while it loads, so it reads as a page of text, not a pattern. */
 const BONES = [92, 84, 96, 71, 88, 64, 90, 78];
+
+/** How they leave the page that came under them. */
+const LEAVE = FadeOut.duration(motion.base);
 
 /**
  * A page while it loads (a file, a page an agent made, a block opened whole): lines where its text goes, pulsing as
@@ -13,6 +16,7 @@ const BONES = [92, 84, 96, 71, 88, 64, 90, 78];
  */
 export function PageBones({ cover = false }: { cover?: boolean }) {
   const c = useColors();
+  const { reducedMotion } = useTheme();
   const pulse = usePulse();
   const bones = (
     <Animated.View
@@ -27,9 +31,13 @@ export function PageBones({ cover = false }: { cover?: boolean }) {
   );
   if (!cover) return bones;
   return (
-    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: c.bg }]}>
+    <Animated.View
+      pointerEvents="none"
+      {...(reducedMotion ? {} : { exiting: LEAVE })}
+      style={[StyleSheet.absoluteFill, { backgroundColor: c.bg }]}
+    >
       {bones}
-    </View>
+    </Animated.View>
   );
 }
 

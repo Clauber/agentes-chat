@@ -71,6 +71,20 @@ export const ptBR: Words = {
     next: "Se você espera essa pessoa, mande um novo convite.",
     button: "Mandar um novo convite",
     why: (org) => `Você recebeu este e-mail porque criou este convite, ou cuida dos membros da ${org}.`,
+    full: {
+      seats: {
+        headline: "Alguém espera uma vaga",
+        body: (email) => [{ b: email }, " abriu o convite para o seu workspace, e não há vaga."],
+        next: "Quem administra o workspace pode abrir uma vaga, e aí o mesmo link funciona.",
+      },
+      link: {
+        headline: "Um link de convite chegou ao limite",
+        body: () =>
+          "Alguém abriu um link de convite para o seu workspace, e ele já deixou entrar todas as pessoas que podia.",
+        next: "Aumente o limite e o mesmo link volta a valer.",
+      },
+      button: "Abrir convites",
+    },
     personal: {
       body: (email) =>
         email
@@ -334,6 +348,84 @@ export const ptBR: Words = {
     ],
     noSupport: "Vale por 10 minutos. Se não foi você, não passe para ninguém e avise quem cuida deste servidor.",
     why: "Você recebeu este e-mail porque alguém pediu um código para entrar na sua conta do agentes.chat.",
+  },
+  twoStep: {
+    preheader: "Se não foi você, confira sua conta agora.",
+    on: {
+      subject: "A verificação em duas etapas está ligada",
+      body: (email) => ["A conta ", { b: email }, " agora pede um código do seu app autenticador quando você entra."],
+    },
+    off: {
+      subject: "A verificação em duas etapas está desligada",
+      body: (email) => ["A conta ", { b: email }, " não pede mais um segundo código quando você entra."],
+    },
+    codes: {
+      subject: "Você tem novos códigos de recuperação",
+      body: (email) => [
+        "Novos códigos de recuperação foram criados para a conta ",
+        { b: email },
+        ". Os antigos não funcionam mais.",
+      ],
+    },
+    recovery: {
+      subject: "Um código de recuperação foi usado para entrar",
+      body: (email, left) => [
+        "Alguém entrou na conta ",
+        { b: email },
+        ` com um código de recuperação. Códigos que restam: ${left}.`,
+      ],
+    },
+    ending: {
+      subject: "A verificação em duas etapas vai ser desligada",
+      body: (email, day) => [
+        "Alguém que abre este e-mail disse que perdeu o app autenticador e os códigos de recuperação da conta ",
+        { b: email },
+        ". A verificação em duas etapas desliga em ",
+        { nobr: `${day}.` },
+      ],
+      keep: "Não foi você, ou achou o app? Abra Sua conta antes desse dia e aperte Manter ligada. Se não foi você, troque também sua senha.",
+    },
+    locked: {
+      subject: "Códigos errados travaram sua segunda etapa",
+      body: (email) => [
+        "Alguém passou da primeira etapa para entrar na conta ",
+        { b: email },
+        " e digitou 10 códigos errados. Essa pessoa não entrou. Por 15 minutos nenhum código funciona, nem o certo.",
+      ],
+      notYou:
+        "Não foi você? Alguém pode saber sua senha. Crie uma nova: se você estiver fora da conta, aperte Esqueci a senha na página de entrada.",
+      why: "Você recebeu este e-mail por causa de códigos errados na segunda etapa da sua conta do agentes.chat.",
+    },
+    provider: {
+      subject: (provider) => `${provider} agora entra na sua conta`,
+      body: (email, provider) => [
+        "A conta ",
+        { b: email },
+        ` agora abre com ${provider}, que tem sua própria segunda etapa. Esse login não pede o código do seu app.`,
+      ],
+      notYou: (provider) => `Não foi você? Desvincule ${provider} em Sua conta e troque sua senha.`,
+    },
+    code: {
+      subject: (code) => `${code} é seu código para desligar a verificação em duas etapas`,
+      preheader: "Digite na página de entrada. Vale por 10 minutos.",
+      headline: "Perdeu o app e os códigos de recuperação?",
+      body: (email) => [
+        "Digite este código na página de entrada para desligar a verificação em duas etapas da conta ",
+        { b: email },
+        ". Ela desliga 7 dias depois.",
+      ],
+      why: "Você recebeu este e-mail porque alguém entrando na sua conta do agentes.chat disse que perdeu o app autenticador.",
+    },
+    codeOn: {
+      subject: (code) => `${code} é seu código para configurar a verificação em duas etapas`,
+      preheader: "Digite no agentes.chat. Vale por 10 minutos.",
+      headline: "Configurar a verificação em duas etapas",
+      body: (email) => ["Digite este código para configurar a verificação em duas etapas da conta ", { b: email }, "."],
+      why: "Você recebeu este e-mail porque sua conta pediu para configurar a verificação em duas etapas no agentes.chat.",
+    },
+    notYou: "Não foi você? Troque sua senha e confira a verificação em duas etapas em Sua conta.",
+    button: "Abrir Sua conta",
+    why: "Você recebeu este e-mail porque a verificação em duas etapas mudou na sua conta do agentes.chat.",
   },
   emailChange: {
     code: {
@@ -604,6 +696,19 @@ export const ptBR: Words = {
         },
       },
     },
+  },
+  /** A sign-in from a browser or app new to the account (ADR 0353). */
+  newSignIn: {
+    subject: "Nova entrada na sua conta do agentes.chat",
+    preheader: "De um navegador ou app que sua conta ainda não tinha usado.",
+    headline: "Nova entrada na sua conta",
+    body: "Alguém entrou na sua conta por um navegador ou app que ela ainda não tinha usado.",
+    facts: { when: "Quando", using: "Com", place: "De" },
+    notYou: "Não foi você? Saia dos outros aparelhos e crie uma senha nova. Os dois ficam atrás deste botão.",
+    button: "Ver entradas recentes",
+    why: "Você recebeu este e-mail porque alguém entrou na sua conta do agentes.chat por um navegador ou app novo.",
+    phoneApp: "App de celular",
+    desktopApp: "App de computador",
   },
   githubLinked: {
     subject: "Uma conta do GitHub foi vinculada à sua conta do agentes.chat",

@@ -26,7 +26,7 @@ export async function mailWorld(options: NonNullable<Parameters<typeof setup>[0]
   };
   f = await setup({ ...options, toolSources: [own, ...(options.toolSources ?? [])] });
   setAgentMailServer(ms.mail);
-  await f.db.update(schema.users).set({ emailVerified: true });
+  await f.db.update(schema.users).set({ emailVerified: true, locale: "en" });
 
   /** Gives an agent its address, its inbox made. */
   async function addressOf(agent: { id: string; orgId: string }) {

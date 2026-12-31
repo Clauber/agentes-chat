@@ -16,7 +16,7 @@ import {
   NEW_AGENT_DEFAULTS,
   rightHandId,
   setAddressEnabled,
-  setAddressWriters,
+  setAddressSettings,
   setAgentHold,
   setAgentMailServer,
   setMemberRoles,
@@ -435,7 +435,7 @@ test("its email is on or off as the source's and answers the same senders", asyn
   const w = await mailWorld();
   f = w.f;
   const { db, org, owner, agent: source } = f;
-  await setAddressWriters(db, source, { writers: "list", writerRules: ["boss@example.com"] });
+  await setAddressSettings(db, source, { writers: "list", writerRules: ["boss@example.com"] });
   const copy = await copyAs(owner.id, source);
   await w.drain();
   const address = await currentAddress(db, copy.id);
@@ -453,7 +453,7 @@ test("while agents get no address by themselves, a copy's email starts off, with
   const w = await mailWorld();
   f = w.f;
   const { db, owner, agent: source } = f;
-  await setAddressWriters(db, source, { writers: "list", writerRules: ["boss@example.com"] });
+  await setAddressSettings(db, source, { writers: "list", writerRules: ["boss@example.com"] });
   setAgentMailServer(w.ms.mail, null, null, false);
   const copy = await copyAs(owner.id, source);
   await w.drain();

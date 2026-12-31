@@ -22,7 +22,7 @@ const FOLD = titleFold(os);
 const ANDROID = os === "android";
 
 /**
- * The scroll of a screen with a large title (`LargeTitleScreen`, `PushedLargeTitle`): `y` from rest (`useCoverScroll`;
+ * The scroll of a screen with a large title (`LargeTitleScreen`, `PaperScreen`): `y` from rest (`useCoverScroll`;
  * `rest` is the header height where iOS insets the list by the bar, else 0), and a scroll that comes to rest with the
  * title half faded goes on to the nearer of the title whole and the title gone (`titleSnap`). The scroll view takes
  * `ref`, `onScroll` and the two end handlers.

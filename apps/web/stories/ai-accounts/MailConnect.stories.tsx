@@ -1,9 +1,10 @@
-import type { ApiClient } from "@agenteschat/client";
+import type { ApiClient, MailAccount } from "@agenteschat/client";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { fakeMailOf } from "../../test/fake-api";
 import { MAIL_PROVIDERS } from "../../test/fakes/mail";
-import { ORG_ID, screen } from "../app";
+import { ADA_ID, ORG_ID, screen } from "../app";
 import { dialogOpen, press } from "../plays";
+import { edited } from "../shell/shell";
 
 const meta = {
   title: "Web/AI accounts/Mail connect",
@@ -37,3 +38,45 @@ export const ICloud: StoryObj = connect("iCloud");
 
 /** Gmail: signing in happens on Google's page. */
 export const Gmail: StoryObj = connect("Gmail");
+
+/** Back from Google: which agent uses the mailbox. `adaIs`: whose agent Ada is, who leads the list. */
+const whichAgent = (adaIs: string): StoryObj =>
+  screen(`/org/${ORG_ID}/settings/connectors?mail=connected&account=mail-1`, {
+    state: edited((s) => {
+      const ada = s.agents.find((a) => a.id === ADA_ID);
+      if (ada) ada.ownerUserId = adaIs;
+    }),
+    prepare: (api) => {
+      mailOn(api);
+      const mail = fakeMailOf.get(api);
+      if (mail)
+        mail.accounts = [
+          {
+            id: "mail-1",
+            provider: "gmail",
+            via: "composio",
+            preset: null,
+            address: "walter@example.com",
+            label: "walter@example.com",
+            offActions: [],
+            askActions: [],
+            aliases: [],
+            defaultFrom: null,
+            status: "active",
+            lastError: null,
+            createdAt: new Date().toISOString(),
+            ownerUserId: "u-walter",
+            agents: [],
+          } satisfies MailAccount,
+        ];
+    },
+    play: async () => {
+      await dialogOpen(/Which agent uses it/);
+    },
+  });
+
+/** An agent of the person's own is picked, with the routine that starts with them. */
+export const WhichAgent: StoryObj = whichAgent("u-walter");
+
+/** No agent of the person's own: nobody is picked until they pick. */
+export const WhichAgentNoneOfMine: StoryObj = whichAgent("u-joao");

@@ -7,8 +7,10 @@ import {
   useUndoWhenAsks,
   useUsage,
 } from "@agenteschat/client";
+import { shownEmailState } from "@agenteschat/client/lib/agent-email";
 import { APPROVALS_LEVELS, approvalsLevelOf, approvalsLevelText } from "@agenteschat/client/lib/approvals-level";
 import { managesAgent, readsAgentEmail } from "@agenteschat/client/lib/audience";
+import { SPEEDS } from "@agenteschat/client/lib/brain-advanced";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { formatMonth, formatPercent, formatUsd } from "@agenteschat/client/lib/format";
 import {
@@ -29,6 +31,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { usd } from "@/components/AgentFields";
 import { rowName, useAiChoicePick } from "@/components/ai/AiChoice";
+import { usePlanHold } from "@/components/ai/plan-hold";
 import { useConnectAi } from "@/components/connect-ai-context";
 import { useOrg } from "@/components/org-context";
 import { ownsOrManages } from "@/lib/agent-edit";
@@ -169,7 +172,7 @@ function BrainRows() {
   );
 }
 
-/** Its model and effort as two selects that save at once, and its account, which opens "Quem pensa". */
+/** Its model, effort and speed (where it has a faster way, ADR 0149), each saved at once, and its account, which opens "Quem pensa". */
 function BrainChoiceRows() {
   const { t } = useTranslation();
   const { org } = useOrg();
@@ -181,8 +184,7 @@ function BrainChoiceRows() {
   const effortLabel = t("agentPage.work.brain.effort");
   // A model of its own on a plan without a list, or the list still on its way: its name and effort, as the line says.
   const listed = pick.models.length > 0 && !state.loading;
-  // Rápida spends the plan faster (ADR 0149): said where it applies, as the line did.
-  const speed = agent.brain?.speed ? t("agentPage.work.brain.speeds.fast") : undefined;
+  const speedLabel = t("agentPage.work.brain.speed");
   const account = pick.row ? rowName(t, pick.row) : line.account;
   return (
     <>
@@ -190,7 +192,6 @@ function BrainChoiceRows() {
         id="agent-brain"
         title={line.label}
         lead={line.mark ? <ProviderLogo id={line.mark} size="sm" /> : undefined}
-        status={listed ? speed : undefined}
         value={listed ? undefined : [line.model, line.more].filter(Boolean).join(" · ")}
       >
         {listed && (
@@ -222,6 +223,24 @@ function BrainChoiceRows() {
           />
         </SettingRow>
       )}
+      {listed && pick.speed && (
+        <SettingRow
+          id="agent-speed"
+          title={speedLabel}
+          hint={{ name: t("common.about", { label: speedLabel }), text: t("agentPage.work.brain.speedText") }}
+          nested
+          fit
+        >
+          <Segmented
+            size="sm"
+            label={speedLabel}
+            value={pick.speed}
+            onValueChange={pick.pickSpeed}
+            options={SPEEDS.map((s) => ({ value: s, label: t(`agentPage.work.brain.speeds.${s}`) }))}
+            disabled={pick.locked}
+          />
+        </SettingRow>
+      )}
       <SettingRow
         id="agent-account"
         title={t("agentPage.work.brain.account")}
@@ -238,6 +257,7 @@ function BrainChoiceRows() {
 function EmailRow() {
   const { t } = useTranslation();
   const { agent, goTo } = useAgentEdit();
+  const held = usePlanHold() !== null;
   if (!agent.email) return null;
   const { address, state } = agent.email;
   return (
@@ -245,7 +265,7 @@ function EmailRow() {
       id="agent-email-address"
       title={t("agentPage.tabs.email")}
       status={state === "on" ? address : undefined}
-      value={state === "on" ? undefined : t(`agentEmail.state.${state}`)}
+      value={state === "on" ? undefined : t(`agentEmail.state.${shownEmailState(state, held)}`)}
       onOpen={readsAgentEmail(agent) ? () => goTo("email") : undefined}
     />
   );

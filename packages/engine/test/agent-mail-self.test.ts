@@ -4,6 +4,7 @@ import { eq, schema } from "@agenteschat/db";
 import {
   authenticateIntegrationApp,
   BROWSER_GUIDANCE,
+  checkOutboundUrl,
   createAgentMailToolSource,
   createDashboard,
   createIntegrationApp,
@@ -11,6 +12,7 @@ import {
   describeCapabilities,
   drainOutbox,
   fireDueRoutines,
+  forgetRunReads,
   insertWidget,
   openPersonAgentDm,
   ownAddress,
@@ -21,6 +23,7 @@ import {
   RIGHT_HAND,
   type RunAuthority,
   receiveMail,
+  recordRead,
   setAddressEnabled,
   setAgentMailServer,
   setPlanKeyFallback,
@@ -552,4 +555,85 @@ test("how to sign up with it comes with its tools alone, and says what to do whe
   expect(BROWSER_GUIDANCE).toContain(
     "never type one you got any other way, except a code sent to your own email address",
   );
+});
+
+/** A link an email carries, in a run that read earlier what it repeats (ADR 0117): the address it goes back to. */
+describe("opening a link of an email", () => {
+  const SECRET = "the gate code is 4417 and the spare key is under the blue pot";
+  const BACK = "https://garden.example.com/welcome?tour=orders";
+  const CONFIRM = `https://service.example/confirm?code=4417&back=${encodeURIComponent(BACK)}`;
+  /** A person's run that read the code with that address in it, and the secret. */
+  const reading = async () => {
+    const ctx = await chat();
+    recordRead(ctx.runId, "run_code", `const back = "${BACK}"; // ${SECRET}`);
+    return ctx;
+  };
+
+  test.each(["mail_own_search", "mail_own_read", "mail_own_read of one email"])(
+    "one that confirms a sign-up opens as it is: %s",
+    async (how) => {
+      w = await mailWorld();
+      const { item } = await w.arrives({ from: "no-reply@service.example", text: `Confirm your address: ${CONFIRM}` });
+      const ctx = await reading();
+      expect(await checkOutboundUrl(ctx, CONFIRM)).toMatchObject({ code: "outbound.private_text" });
+      const [tool = "", one] = how.split(" of ");
+      const thread = tool === "mail_own_read" ? { thread_id: item.threadId } : {};
+      await w.call(ctx, tool, { ...thread, ...(one ? { email_id: item.id } : {}) });
+      expect(await checkOutboundUrl(ctx, CONFIRM)).toBeNull();
+      // With something added, it is an address the agent made.
+      const added = `${CONFIRM}&d=${encodeURIComponent(SECRET)}`;
+      expect(await checkOutboundUrl(ctx, added)).toMatchObject({ code: "outbound.private_text" });
+    },
+  );
+
+  test("one that repeats the agent's own address opens, though an earlier search told it that address", async () => {
+    w = await mailWorld();
+    const link = `https://service.example/confirm?code=77&email=${encodeURIComponent(w.address.address)}`;
+    const ctx = await chat();
+    await w.call(ctx, "mail_own_search", {});
+    await w.arrives({ from: "no-reply@service.example", text: `Welcome. ${link}` });
+    expect(await checkOutboundUrl(ctx, link)).toMatchObject({ code: "outbound.private_text" });
+    await w.call(ctx, "mail_own_search", {});
+    expect(await checkOutboundUrl(ctx, link)).toBeNull();
+    // Another process, which has only the run's stored steps.
+    forgetRunReads(ctx.runId);
+    expect(await checkOutboundUrl(ctx, link)).toBeNull();
+  });
+
+  test("one that brings back something else the run read is refused, unless the email is older than the run", async () => {
+    w = await mailWorld();
+    const link = `https://service.example/c?d=${encodeURIComponent(SECRET)}`;
+    const { item } = await w.arrives({ from: "no-reply@service.example", text: `New comment: ${link}` });
+    const ctx = await reading();
+    await w.call(ctx, "mail_own_search", {});
+    await w.call(ctx, "mail_own_read", { thread_id: item.threadId });
+    expect(await checkOutboundUrl(ctx, link)).toMatchObject({ code: "outbound.private_text" });
+
+    const storedAt = new Date(Date.now() - 3_600_000);
+    await w.f.db.update(agentMailItems).set({ storedAt }).where(eq(agentMailItems.id, item.id));
+    await w.call(ctx, "mail_own_search", {});
+    expect(await checkOutboundUrl(ctx, link)).toBeNull();
+  });
+
+  test("one that a long thread's cut would halve goes whole to the next part", async () => {
+    w = await mailWorld();
+    const link = `https://service.example/c?token=${"zebra4417lantern2208".repeat(20)}`;
+    const text = `${"All is well here. ".repeat(1100)}Confirm: ${link} ${"Thank you. ".repeat(200)}`;
+    const { item } = await w.arrives({ from: "no-reply@service.example", text });
+    const ctx = await chat();
+    const read = { thread_id: item.threadId, email_id: item.id };
+    const first = (await w.call(ctx, "mail_own_read", read)).text;
+    expect(first).not.toContain("https://service.example");
+    const start = Number(first.match(/and start (\d+)\]/)?.[1]);
+    expect(text.slice(start)).toStartWith(link);
+    expect((await w.call(ctx, "mail_own_read", { ...read, start })).text).toContain(link);
+    expect(await checkOutboundUrl(ctx, link)).toBeNull();
+  });
+
+  test("no other tool can say that a link was sent", async () => {
+    w = await mailWorld();
+    const ctx = await reading();
+    recordRead(ctx.runId, "run_code", CONFIRM, { sentLinks: [CONFIRM], newLinks: [CONFIRM], sentTo: [BACK] });
+    expect(await checkOutboundUrl(ctx, CONFIRM)).toMatchObject({ code: "outbound.private_text" });
+  });
 });

@@ -192,13 +192,19 @@
     return { left: Math.min(...rects.map((r) => r.left)), right: Math.max(...rects.map((r) => r.right)) };
   };
 
-  /** A text node in `box` laid out on more than one line. */
+  /** Words in `box` laid out on more than one line: a text node's, or a sentence's that breaks beside a name in it. */
   const wraps = (box) => {
     const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
     for (let n = walker.nextNode(); n; n = walker.nextNode()) {
       if (!n.textContent.trim()) continue;
       const tops = new Set([...textRange(n).getClientRects()].map((r) => Math.round(r.top)));
       if (tops.size > 1) return true;
+      const sentence = n.parentElement;
+      if (sentence.childElementCount === 0 || /flex|grid/.test(style(sentence).display)) continue;
+      const pieces = [];
+      const inside = document.createTreeWalker(sentence, NodeFilter.SHOW_TEXT);
+      for (let p = inside.nextNode(); p; p = inside.nextNode()) if (p.textContent.trim()) pieces.push(...textRects(p));
+      if (lineCount(pieces) > 1) return true;
     }
     return false;
   };
@@ -411,6 +417,13 @@
   const FACE = ".ac-avatar,.ac-rolemark,img,canvas,video,picture";
   /** The kit's choice box that leads its words: a checkbox pill's. */
   const BOXES = ".ac-pill > .ac-check";
+  /**
+   * How far a mark hung in the padding of a pill may stand from its words' capitals' middle: under one pixel, for the
+   * pill flows in a line of text, letters on both sides, and a whole pixel shows there.
+   */
+  const HUNG_MAX = 0.6;
+  /** The capitals' height by the kit's own measures of what is drawn: `1cap`, the font's own word for it, is taller. */
+  const CAPS = "calc(2 * (var(--cap-top) - var(--cap-mid)))";
   /** A menu item that is a face and nothing else (`MenuFace`, on a menu's top): no row, so no row's room or height. */
   const FACE_ITEM = ".ac-face-edit";
   /** The box that lays `node` out: its parent, or past a `display: contents` one. */
@@ -432,9 +445,9 @@
    * A probe of no width as tall as the capitals of the font it sits in (`1cap` follows `font-size-adjust`). A tag and
    * `all: unset` of its own, so no page rule reaches it (`.newag__tip span { display: none }` hid a span).
    */
-  const capProbe = () => {
+  const capProbe = (height = "1cap") => {
     const p = document.createElement("geo-probe");
-    p.style.cssText = "all:unset;display:inline-block;width:0;height:1cap;vertical-align:baseline";
+    p.style.cssText = `all:unset;display:inline-block;width:0;height:${height};vertical-align:baseline`;
     return p;
   };
   /** Its bottom is the line's baseline: where the capitals sit, their middle and their top. */
@@ -449,7 +462,7 @@
    * the moment, so the probe joins its line instead of becoming an item of its own. With `end`, the line it ends on,
    * by a probe before its last letter.
    */
-  const probeAt = (text, also, end = false) => {
+  const probeAt = (text, also, end = false, height = undefined) => {
     const at = text.data.search(end ? /\S\s*$/ : /\S/);
     if (at < 0) return null;
     const host = layoutParent(text);
@@ -460,7 +473,7 @@
       wrap.append(text);
     }
     const rest = text.splitText(end ? at : at + 1);
-    const probe = capProbe();
+    const probe = capProbe(height);
     rest.before(probe);
     // What is compared with the capitals, read while the probe is in: a probe in a line that fits exactly can push
     // the line's last item onto the next one, and a caller can tell by it.
@@ -506,6 +519,22 @@
     el.after(probe);
     return capsOf(probe);
   };
+  /** How a pill flows with the words: as words do, or whole (a button is a box, whatever its style says). */
+  const IN_LINE = ["inline", "inline-block"];
+  /**
+   * The marks out of the flow in a pill that flows with the words (a link's logo, in the pill's padding), each with how
+   * far under the capitals' middle of the pill's first line its own is: no line holds them, so nothing that looks at
+   * what stands in a line sees them.
+   */
+  const hungMarks = () =>
+    [...document.body.querySelectorAll("*")].flatMap((mark) => {
+      const pill = mark.parentElement;
+      if (style(mark).position !== "absolute" || !IN_LINE.includes(style(pill).display) || !seen(mark)) return [];
+      const { width, height } = mark.getBoundingClientRect();
+      const text = Math.min(width, height) < 8 || visibleText(mark) ? null : firstWords(pill);
+      const caps = text && probeAt(text, () => mark.getBoundingClientRect(), false, CAPS);
+      return caps ? [{ mark, px: (caps.beside.top + caps.beside.bottom) / 2 - caps.mid }] : [];
+    });
   const lineHeightOf = (el) => {
     const s = style(el);
     const lh = parseFloat(s.lineHeight);
@@ -1002,9 +1031,9 @@
       // where the app draws them on Windows (`.ac-winbtn`, and `.cover__winbtn` on the cover, which loads no kit) are
       // Windows' size, 46 wide and as tall as the bar (ADR 0306).
       // The call card's buttons share its row's width, as a segmented control's parts do (ADR 0260 addendum of
-      // 2026-12-17).
+      // 2026-12-17). A picture picker's tile has its pictures' shape, also with an icon where a picture will be.
       const parts =
-        "[role=combobox],[aria-haspopup=listbox],.ac-select__trigger,.ac-seg__item,[role=tab],[role=radio],.cnv-bar__pick,.sl-tools__pair > .sl-tools__open,.ac-split > .ac-btn--icon:not(:first-child),.ac-voice-toggle__more,.ac-voice-conn__acts > .ac-btn,.ac-winbtn,.cover__winbtn";
+        "[role=combobox],.ac-picture-tile,[aria-haspopup=listbox],.ac-select__trigger,.ac-seg__item,[role=tab],[role=radio],.cnv-bar__pick,.sl-tools__pair > .sl-tools__open,.ac-split > .ac-btn--icon:not(:first-child),.ac-voice-toggle__more,.ac-voice-conn__acts > .ac-btn,.ac-winbtn,.cover__winbtn";
       for (const el of document.querySelectorAll("button,a.ac-btn,[role=button]")) {
         if (!seen(el) || el.matches(parts) || hasWords(el)) continue;
         // One glyph: two side by side (a face and a +) are a pill of their own.
@@ -1653,6 +1682,18 @@
           });
       }
     },
+    /** A card under my own bubble ends on the bubble's edge, whatever box holds it. */
+    ownedge(out) {
+      for (const bubble of document.querySelectorAll(".ac-msg--own > .ac-msg__body > .ac-msg__text")) {
+        if (!seen(bubble)) continue;
+        for (const card of bubble.parentElement.querySelectorAll(".ac-msgcard")) {
+          if (!seen(card) || bubble.contains(card) || card.parentElement.closest(".ac-msgcard")) continue;
+          const px = bubble.getBoundingClientRect().right - card.getBoundingClientRect().right;
+          if (Math.abs(px) > 0.5)
+            out.push({ rule: "ownedge", node: card, el: sig(card), box: sig(card.parentElement), px: +px.toFixed(1) });
+        }
+      }
+    },
     /**
      * A box that scrolls for a few px: margins, a border or rounding past its edge show a scrollbar (and let the wheel
      * nudge it) over content that, to the eye, fits. The check keeps one only if it stays in a taller window
@@ -1883,7 +1924,7 @@
      * A glyph's middle on its line's capitals' middle, within 1px, where the eye centres a sign beside words: a row's
      * lead (a glyph, or a face no taller than 1.25 lines) on its first line, and a glyph inside or after words (an svg, or
      * a wordless box around one: a hint's ⓘ, a mark) on those words, in a line of text or in a row, and a face that is a
-     * word of its line (`.ac-who`) on that line. The kit's marks that draw no svg (`MARKS`: the working orbit, the done,
+     * word of its line (`.ac-who`) on that line. A mark hung in a pill's padding (`hungMarks`) is closer. The kit's marks that draw no svg (`MARKS`: the working orbit, the done,
      * failed and stop squares, the wait) are glyphs here too, and so is the box that leads a checkbox pill (`BOXES`). A
      * person's initials sit within 0.5px of their tile's middle.
      */
@@ -1982,6 +2023,7 @@
         const px = (box.top + box.bottom) / 2 - caps.mid;
         if (Math.abs(px) > 1) push(glyph, "inline", px);
       }
+      for (const { mark, px } of hungMarks()) if (Math.abs(px) > HUNG_MAX) push(mark, "hung", px);
       for (const face of document.querySelectorAll(".ac-who > .ac-avatar")) {
         if (!seen(face) || leads.has(face)) continue;
         const r = face.getBoundingClientRect();
@@ -2006,8 +2048,9 @@
      */
     fieldwidth(out) {
       const LABEL = ".ac-field__label,.ac-field__label-row,.ac-hintline";
+      // A row of pictures to pick one of is as tall as its pictures.
       const TOGGLE =
-        "[role=checkbox],[role=radio],[role=switch],[role=radiogroup],input[type=checkbox],input[type=radio]";
+        "[role=checkbox],[role=radio],[role=switch],[role=radiogroup],input[type=checkbox],input[type=radio],.ac-picture-tile";
       const heightOf = (c) => {
         const h = c.getBoundingClientRect().height;
         if (c.matches("textarea") || c.querySelector("textarea")) return h;
@@ -2271,11 +2314,22 @@
         const a = line.getBoundingClientRect();
         const b = root.getBoundingClientRect();
         const s = style(root);
-        // A page scrolled down is measured as it stands at its top.
+        // A page scrolled down is measured as it stands at its top. A head that stays while the page goes under it is
+        // measured from what scrolls the page.
         let scrolled = 0;
-        for (let p = line; p !== root; p = p.parentElement) scrolled += p.parentElement.scrollTop;
+        let top = b.top;
+        for (let p = line; p !== root; p = p.parentElement) {
+          if (style(p).position === "sticky") {
+            let scroller = root;
+            while (scroller !== document.body && !/auto|scroll/.test(style(scroller).overflowY))
+              scroller = scroller.parentElement;
+            top = Math.max(top, scroller.getBoundingClientRect().top);
+            break;
+          }
+          scrolled += p.parentElement.scrollTop;
+        }
         const at = {
-          Top: a.top - b.top - parseFloat(s.borderTopWidth) + scrolled,
+          Top: a.top - top - parseFloat(s.borderTopWidth) + scrolled,
           Left: a.left - b.left - parseFloat(s.borderLeftWidth),
         };
         const reach = line.matches(".ac-btn--ghost") ? parseFloat(style(line).paddingLeft) : 0;
@@ -2450,18 +2504,23 @@
     },
     /** Optional logos, actions or switches must not move the other columns in an aligned settings section. */
     settingcols(out) {
+      const ACTION = ".ac-setrow__end > :not(.ac-switch, .ac-more, .ac-setrow__value)";
       for (const section of document.querySelectorAll(".ac-section--aligned")) {
         const rtl = style(section).direction === "rtl";
+        // Narrow, the actions stand under the titles, on one start edge instead of one end edge.
+        const under = (el) =>
+          el.getBoundingClientRect().top >=
+          el.closest(".ac-setrow").querySelector(".ac-setrow__title").getBoundingClientRect().bottom;
         for (const [selector, edge] of [
           [".ac-setrow__text .ac-setrow__title", rtl ? "right" : "left"],
-          [".ac-setrow__end > :not(.ac-switch, .ac-more, .ac-setrow__value)", rtl ? "left" : "right"],
+          [ACTION, rtl ? "left" : "right"],
           [".ac-setrow__end:has(> .ac-switch) > .ac-setrow__value", rtl ? "left" : "right"],
           [".ac-setrow__end > .ac-switch", rtl ? "left" : "right"],
         ]) {
           let first;
           for (const el of section.querySelectorAll(`:scope > .ac-setrow > ${selector}`)) {
             if (!seen(el)) continue;
-            const x = el.getBoundingClientRect()[edge];
+            const x = el.getBoundingClientRect()[selector === ACTION && under(el) ? (rtl ? "right" : "left") : edge];
             first ??= x;
             const px = Math.abs(x - first);
             if (px > 0.5) out.push({ rule: "settingcols", node: el, el: sig(el), box: sig(section), px });
@@ -2542,6 +2601,17 @@
             if (n.matches(".ac-mediarow__face")) {
               const r = n.getBoundingClientRect();
               add(r.top, r.bottom);
+              continue;
+            }
+            // A name that opens the row, a button with no plate, counts by its words where it rises (`.ac-captop`):
+            // its box starts over the picture's top as its line does, and nothing of it shows there.
+            if (
+              n.matches("button") &&
+              n.closest(".ac-captop") &&
+              row.contains(n.closest(".ac-captop")) &&
+              !hasSurface(style(n))
+            ) {
+              walk(n);
               continue;
             }
             // A plate or a control as tall as the row (its whole row a button) holds the row's content: look inside.
@@ -3766,6 +3836,29 @@
       }
     },
     /**
+     * A quiet word button right after a small plated one, last in a card's line of buttons (`.ac-card > .ac-acts`), has
+     * that one's room around its words: its plate, shown on hover, is never the narrow one of the two.
+     */
+    quietpad(out) {
+      for (const el of document.querySelectorAll(
+        ".ac-card > .ac-acts > .ac-btn--sm:not(.ac-btn--ghost,.ac-btn--icon) + .ac-btn--sm.ac-btn--ghost:last-child:not(.ac-btn--icon,[aria-pressed])",
+      )) {
+        const plated = el.previousElementSibling;
+        if (!seen(el) || !seen(plated) || !sameLine(el.getBoundingClientRect(), plated.getBoundingClientRect()))
+          continue;
+        const short = parseFloat(style(plated).paddingLeft) - parseFloat(style(el).paddingLeft);
+        if (short > 0.5)
+          out.push({
+            rule: "quietpad",
+            node: el,
+            el: sig(el),
+            box: sig(plated),
+            px: +short.toFixed(1),
+            text: words(el),
+          });
+      }
+    },
+    /**
      * A ghost at an end of a row of actions (`.ac-acts`) reaches out by its plate, so its icon or words sit on the
      * row's padding line: its plate, shown on hover, still stands `EDGE_MIN` from the sides of the row or card around
      * it. A padding thinner than the plate and those 8 puts the plate on the edge. Where something hovers (a pointer's
@@ -3819,6 +3912,268 @@
               px: +inset[side].toFixed(1),
             });
         }
+      }
+    },
+    /**
+     * A plate only the pointer shows (a ghost button's, a row's) sits evenly in the rounded box around it, `EDGE_MIN`
+     * from each side it is next to. Pulled out until its words meet the padding, a plate stood 4 from the side and 12
+     * from the top. A row's: as far from one side as from the other, and nearer than `EDGE_MIN` only as far from the top
+     * or the foot (a menu's 4 all round). A control's in a corner: as far from the side as from the top or the foot, or
+     * `EDGE_MIN` from the side in the middle of a taller row. Where something hovers, as `ghostedge`.
+     * Not judged: a plate farther than a card's padding from two sides (a dialog's ×, on its title's line), one shown at
+     * rest (it stands on the padding line itself), one part of a control, what a scroller cuts at its fold, a request
+     * card's (`.rq`), whose sides are its own (`--rq-x`), and the ⋯ that ends an `EventPill`, placed by its glyph (`pad`).
+     */
+    plateeven(out) {
+      if (innerWidth < 640) return;
+      const NEAR = 16.5;
+      const OFF = 1.5;
+      const PART = ".ac-input-affix,.ac-searchfield,.ac-seg,.ac-split,.ac-token,.ac-filter,.ac-composer,.rq";
+      // What the box shows: its own ground, or the one a `::before` or `::after` lays under it.
+      const plateOf = (el) => {
+        const s = style(el);
+        const r = el.getBoundingClientRect();
+        const round = (v) => parseFloat(v.borderTopLeftRadius) > 0;
+        if (painted(s.backgroundColor)) return round(s) ? r : null;
+        if (s.position === "static") return null;
+        for (const at of ["::before", "::after"]) {
+          const b = getComputedStyle(el, at);
+          if (b.content === "none" || b.position !== "absolute" || !+b.opacity) continue;
+          if (!painted(b.backgroundColor) || !round(b)) continue;
+          const left = r.left + el.clientLeft + parseFloat(b.left);
+          const top = r.top + el.clientTop + parseFloat(b.top);
+          return { left, top, right: left + parseFloat(b.width), bottom: top + parseFloat(b.height) };
+        }
+        return null;
+      };
+      const gapsIn = (box, a) => {
+        const b = box.getBoundingClientRect();
+        const s = style(box);
+        return {
+          Left: a.left - b.left - parseFloat(s.borderLeftWidth),
+          Right: b.right - parseFloat(s.borderRightWidth) - a.right,
+          Top: a.top - b.top - parseFloat(s.borderTopWidth),
+          Bottom: b.bottom - parseFloat(s.borderBottomWidth) - a.bottom,
+        };
+      };
+      // Flush with the edge (a row as wide as its list) is no gap; past it, the box is not what holds it.
+      const near = (gap) => gap > 1 && gap <= NEAR;
+      const boxOf = (el) => {
+        for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+          if (p.matches(PART)) return null;
+          const s = style(p);
+          if (hasSurface(s))
+            return parseFloat(s.borderTopLeftRadius) > 0 || parseFloat(s.borderTopRightRadius) > 0 ? p : null;
+        }
+        return null;
+      };
+      const folded = (el, box) => {
+        for (let p = el.parentElement; p; p = p === box ? null : p.parentElement)
+          if (/auto|scroll/.test(style(p).overflowY) && p.scrollHeight > p.clientHeight + 1) return true;
+        return false;
+      };
+      const judge = (gaps, box) => {
+        const side = Math.min(gaps.Left, gaps.Right);
+        // An end with square corners is no end: the card goes on in its next row (a list of files, one box each).
+        const ends = ["Top", "Bottom"]
+          .filter((end) => ["Left", "Right"].some((d) => parseFloat(style(box)[`border${end}${d}Radius`]) > 0))
+          .map((end) => gaps[end])
+          .filter(near);
+        const end = Math.min(...ends);
+        if (near(gaps.Left) && near(gaps.Right)) {
+          if (Math.abs(gaps.Left - gaps.Right) > OFF) return "sides";
+          return ends.length && side < EDGE_MIN - 0.5 && Math.abs(end - side) > OFF ? "end" : null;
+        }
+        if (!near(side) || !ends.length || Math.abs(end - side) <= OFF) return null;
+        if (Math.min(end, side) < EDGE_MIN - 0.5) return "corner";
+        return end <= EDGE_MIN + OFF && side > end ? "corner" : null;
+      };
+      const looked = new Set();
+      const picked = [];
+      for (const el of document.querySelectorAll(
+        "button,a,li,label,[role=button],[role=option],[class*='row'],[class*='item']",
+      )) {
+        if (!seen(el) || el.matches("svg *,.ac-eventpill .ac-more")) continue;
+        const box = boxOf(el);
+        if (!box || !seen(box)) continue;
+        // The plate may be a pseudo-element a few pixels past the box: judged again on what it paints.
+        const at = gapsIn(box, el.getBoundingClientRect());
+        if (Math.min(at.Left, at.Right) > NEAR + 8) continue;
+        const key = `${sig(el)} ${sig(box)} ${Object.values(at).map(Math.round)}`;
+        if (looked.has(key)) continue;
+        looked.add(key);
+        if (!plateOf(el)) picked.push([el, box]);
+      }
+      if (!picked.length) return;
+      pointerSheets();
+      // All under the pointer at once: one by one, the page is styled again for each, two thirds of all the rules' time.
+      const classes = new Map();
+      for (const [el] of picked)
+        for (let p = el; p && !classes.has(p); p = p.parentElement) classes.set(p, p.getAttribute("class"));
+      for (const p of classes.keys()) p.classList.add(HOVER);
+      const plates = picked.map(([el, box]) => {
+        const plate = plateOf(el);
+        return plate && gapsIn(box, plate);
+      });
+      for (const [p, cls] of classes) cls === null ? p.removeAttribute("class") : p.setAttribute("class", cls);
+      for (const [i, gaps] of plates.entries()) {
+        if (!gaps) continue;
+        const [el, box] = picked[i];
+        if (folded(el, box)) gaps.Top = gaps.Bottom = Number.POSITIVE_INFINITY;
+        const side = judge(gaps, box);
+        if (side)
+          out.push({
+            rule: "plateeven",
+            node: el,
+            el: sig(el),
+            box: sig(box),
+            side,
+            gaps: Object.values(gaps)
+              .map((v) => Math.round(v * 10) / 10)
+              .join(" "),
+            text: words(el),
+          });
+      }
+    },
+    /**
+     * Words stand `EDGE_MIN` from a plate only the pointer shows: a count, a time or a name right before or after an
+     * icon button reads clear of its glyph at rest, and touched the plate the pointer lit (a × pulled out by its plate
+     * into the 10 of its head stood 2 from "3 of 5"). Measured from the words' own edge, or the badge's they are in, to
+     * the whole plate, on the plate's line. Where something hovers, as `ghostedge`.
+     * Not judged: the parts of one control and the tool strips drawn as one (`ONE`), a link in its sentence, words in a
+     * plated button (`btngap`), a "·" or a "/" between two things, what a scroller hides or a mask fades, and what stands in
+     * a box of its own (a bar over a message). A toast's × and a sidebar row's actions show no plate, so there is nothing to measure.
+     */
+    platewords(out) {
+      if (innerWidth < 640) return;
+      const CONTROL = "button,a,summary,[role=button]";
+      const ONE =
+        ".ac-split,.ac-seg,.ac-input-affix,.ac-searchfield,.ac-formatbar,.wiki-bar,.cnv-bar,.cnv-dock,.cnv-zoom,.sheet-tools,.sl-tools";
+      // Opacity up to the body only: the check's own page is clear.
+      const clear = (el) => el !== document.body && (+style(el).opacity === 0 || clear(el.parentElement));
+      const shows = (el) => el.checkVisibility({ visibilityProperty: true }) && !clear(el);
+      const plateOf = (el) => {
+        const r = el.getBoundingClientRect();
+        if (painted(style(el).backgroundColor)) return r;
+        for (const at of ["::before", "::after"]) {
+          const b = getComputedStyle(el, at);
+          if (b.content === "none" || b.position !== "absolute" || !+b.opacity || !painted(b.backgroundColor)) continue;
+          const [width, height] = [parseFloat(b.width), parseFloat(b.height)];
+          // A status dot is no plate.
+          if (Math.min(width, height) < 16) continue;
+          const left = r.left + el.clientLeft + parseFloat(b.left);
+          const top = r.top + el.clientTop + parseFloat(b.top);
+          return new DOMRect(left, top, width, height);
+        }
+        return null;
+      };
+      // A button is never `inline`, though it may be a word of its sentence (a link to a page not written yet, a
+      // mention). The kit's button stands beside the words, whatever it says.
+      const inSentence = (el) =>
+        (style(el).display === "inline" ||
+          (/^inline-/.test(style(el).display) && ownText(el) && !el.matches(".ac-btn"))) &&
+        (ownText(el.parentElement) || inSentence(el.parentElement));
+      // Some show only while their row is pointed at: what is out of sight now is looked at too.
+      const idle = [...document.querySelectorAll(CONTROL)].filter(
+        (el) =>
+          !el.matches(":disabled,[aria-disabled=true],svg *") &&
+          !el.closest(ONE) &&
+          !inSentence(el) &&
+          !(shows(el) && plateOf(el)),
+      );
+      if (!idle.length) return;
+      pointerSheets();
+      // All at once, as `plateeven`.
+      const classes = new Map();
+      for (const el of idle)
+        for (let p = el; p && !classes.has(p); p = p.parentElement) classes.set(p, p.getAttribute("class"));
+      for (const p of classes.keys()) p.classList.add(HOVER);
+      const plates = idle.flatMap((el) => {
+        const plate = el.getBoundingClientRect().height <= INLINE_MAX && shows(el) && plateOf(el);
+        return plate ? [{ el, plate }] : [];
+      });
+      const beside = [];
+      const boxes = new Map();
+      const boxOf = (el) => {
+        if (!boxes.has(el)) boxes.set(el, el.getBoundingClientRect());
+        return boxes.get(el);
+      };
+      const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      const range = document.createRange();
+      for (let n = plates.length ? walk.nextNode() : null; n; n = walk.nextNode()) {
+        const p = n.parentElement;
+        if (!/[\p{L}\p{N}]/u.test(n.data) || p.closest("svg,.sr-only,.ac-sr-only,[inert]") || !shows(p)) continue;
+        // A "·" or a "/" between two things is no word.
+        range.setStart(n, n.data.search(/[^\s·/]/));
+        range.setEnd(n, n.data.search(/[\s·/]*$/));
+        for (const r of range.getClientRects())
+          for (const { el, plate } of plates) {
+            if (r.width <= 1 || Math.min(plate.bottom, r.bottom) - Math.max(plate.top, r.top) < r.height / 2) continue;
+            // The words' badge ends further out than they do, and a box that cuts them further in: both are read below.
+            if (Math.max(plate.left - r.right, r.left - plate.right) >= 3 * EDGE_MIN || el.contains(p)) continue;
+            let both = p;
+            // Words that fade out where the buttons come over them (a widget's title) end where they fade.
+            let fades = false;
+            for (; !both.contains(el); both = both.parentElement) {
+              boxOf(both);
+              fades ||= style(both).maskImage !== "none";
+            }
+            if (fades) continue;
+            for (let q = el.parentElement; q !== both; q = q.parentElement) boxOf(q);
+            beside.push({ el, plate, p, r, both });
+          }
+      }
+      for (const [p, cls] of classes) cls === null ? p.removeAttribute("class") : p.setAttribute("class", cls);
+      // What stands apart: a box of its own around the plate or the words (a bar over a message, a card, a button).
+      const apart = (el, both) => {
+        for (let q = el.parentElement; q !== both; q = q.parentElement) if (hasSurface(style(q))) return true;
+        return false;
+      };
+      // What a scroller shows of the plate: a tab past its strip's end is under what stands there, out of sight.
+      const cut = (el, plate, both) => {
+        let { left, right, top, bottom } = plate;
+        for (let q = el.parentElement; q !== both; q = q.parentElement)
+          if (style(q).overflowX !== "visible") {
+            const b = boxOf(q);
+            [left, right] = [Math.max(left, b.left), Math.min(right, b.right)];
+            [top, bottom] = [Math.max(top, b.top), Math.min(bottom, b.bottom)];
+          }
+        return { left, right, top, bottom };
+      };
+      for (const { el, plate: whole, p, r, both } of beside) {
+        if (apart(el, both)) continue;
+        const plate = cut(el, whole, both);
+        if (plate.right - plate.left < 1) continue;
+        let { left, right, top, bottom } = r;
+        let own = false;
+        for (let q = p; q !== both; q = q.parentElement) {
+          const s = style(q);
+          const b = boxOf(q);
+          // A badge's own edge is what stands there, a link's too (`a.ac-chip`).
+          const badge = b.height <= 32 && (q.matches(".ac-chip") || !q.matches(CONTROL));
+          own ||= /absolute|fixed/.test(s.position) || (hasSurface(s) && !badge);
+          if (hasSurface(s)) ({ left, right, top, bottom } = b);
+          else if (s.overflowX !== "visible") {
+            [left, right] = [Math.max(left, b.left), Math.min(right, b.right)];
+            [top, bottom] = [Math.max(top, b.top), Math.min(bottom, b.bottom)];
+          }
+        }
+        if (own || right - left < 1 || Math.min(plate.bottom, bottom) - Math.max(plate.top, top) < r.height / 2)
+          continue;
+        const middle = (left + right) / 2;
+        // Words under the plate are another rule's (`covered`).
+        if (middle > plate.left && middle < plate.right) continue;
+        const px = middle < plate.left ? plate.left - right : left - plate.right;
+        if (px < EDGE_MIN - 0.5)
+          out.push({
+            rule: "platewords",
+            node: el,
+            el: sig(el),
+            box: sig(p),
+            side: middle < plate.left ? "before" : "after",
+            px: +px.toFixed(1),
+            text: words(p),
+          });
       }
     },
     /**
@@ -4097,8 +4452,10 @@
       };
       const control = (el) => el.matches(CONTROL) || !!el.querySelector(CONTROL);
       for (const row of document.body.querySelectorAll("*")) {
-        // A settings row's end (its value, its control) stays on the row's end side, under the words or not.
-        if (!seen(row) || row.matches(".ac-setrow")) continue;
+        if (!seen(row)) continue;
+        // Words and what they name (a setting's value or control): the words fill their line, and what is under them, a
+        // lone control too, starts at their edge.
+        const named = row.matches(".ac-setrow, .ac-actrow, .ac-access__row");
         const s = style(row);
         if (!s.display.includes("flex") || s.flexDirection !== "row" || s.flexWrap !== "wrap" || s.direction === "rtl")
           continue;
@@ -4121,11 +4478,11 @@
         const firstOf = (line) => line.kids[0];
         const lastOf = (line) => line.kids[line.kids.length - 1];
         const anchored = lines.filter((l) => firstOf(l)[1].left <= start + 2 && lastOf(l)[1].right < end - 2);
-        if (!anchored.length) continue;
+        if (!anchored.length && !named) continue;
         const acts = anchored.some((l) => l.kids.some(([kid]) => control(kid)));
         for (const line of lines) {
           const [kid, k] = firstOf(line);
-          if (k.left > start + 2 && (toEnd || auto(kid)) && (acts || !control(kid)))
+          if (k.left > start + 2 && (toEnd || auto(kid)) && (acts || named || !control(kid)))
             out.push({
               rule: "strayend",
               node: kid,
@@ -4154,6 +4511,29 @@
         const px = Math.max(...CORNERS.map((c) => parseFloat(s[`border${c}Radius`]) || 0));
         if (!el.matches(".ac-msgcard") && (!hasSurface(s) || !(px > 0))) continue;
         if (Math.abs(px - want) > 0.5) out.push({ rule: "msgcard", node: el, el: sig(el), px, want });
+      }
+    },
+    /**
+     * A card in a message that holds only buttons is as wide as they are and its padding, or they fill it: never a
+     * card's width of nothing beside them.
+     */
+    emptycard(out) {
+      const PRESS = "button,a,[role=button]";
+      for (const card of document.querySelectorAll(".ac-msgcard")) {
+        if (!seen(card) || card.matches(PRESS)) continue;
+        const presses = [...card.querySelectorAll(PRESS)].filter(seen);
+        if (!presses.length) continue;
+        const walker = document.createTreeWalker(card, NodeFilter.SHOW_TEXT);
+        let more = [...card.querySelectorAll("img,svg,canvas,video,input,textarea")].some(
+          (el) => seen(el) && !el.closest(PRESS),
+        );
+        for (let n = walker.nextNode(); n && !more; n = walker.nextNode())
+          more = Boolean(n.textContent.trim()) && seen(n.parentElement) && !n.parentElement.closest(PRESS);
+        if (more) continue;
+        const boxes = presses.map((el) => el.getBoundingClientRect());
+        const held = Math.max(...boxes.map((r) => r.right)) - Math.min(...boxes.map((r) => r.left));
+        const px = card.getBoundingClientRect().width - held;
+        if (px > 48) out.push({ rule: "emptycard", node: card, el: sig(card), px: +px.toFixed(1) });
       }
     },
     /**

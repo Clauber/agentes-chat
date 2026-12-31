@@ -25,8 +25,6 @@ import { lookOf } from "@/lib/look";
 export { layoutGraph, type Placed };
 
 const GRAPH_H = 560;
-/** The home's preview: drawn this tall, so its dots read at about their size in the full graph. */
-const MINI_H = 200;
 /** Screen px the full graph keeps clear: the filter over its top, the legend and zoom bar over its foot, a label's half at the sides. */
 const ROOM = { top: 60, bottom: 60, side: 48 };
 const FIT: ZoomView = { scale: 1, x: 0, y: 0 };
@@ -34,13 +32,13 @@ const FIT: ZoomView = { scale: 1, x: 0, y: 0 };
 const dotRadius = (links: number) => 5 + Math.sqrt(links) * 2.4;
 
 /**
- * The graph's drawing width for a box of `width` x `height` px, drawn `drawHeight` tall: the viewBox takes the box's
+ * The graph's drawing width for a box of `width` x `height` px, drawn `GRAPH_H` tall: the viewBox takes the box's
  * shape, so the drawing fills it instead of sitting letterboxed in a wide window or a phone's tall one, and the layout
  * spreads into the extra room.
  */
-export function graphWidth(width: number, height: number, drawHeight = GRAPH_H) {
-  if (!(width > 0 && height > 0)) return Math.round(drawHeight * (960 / GRAPH_H));
-  return Math.round(Math.min(4, Math.max(0.5, width / height)) * drawHeight);
+export function graphWidth(width: number, height: number) {
+  if (!(width > 0 && height > 0)) return 960;
+  return Math.round(Math.min(4, Math.max(0.5, width / height)) * GRAPH_H);
 }
 
 /** Pages linked to `slug` (both directions). */
@@ -50,24 +48,20 @@ export const neighborsOf = (graph: WikiGraph, slug: string) =>
 type Filter = "all" | "agent" | "obsidian" | `folder:${string}`;
 
 interface GraphProps {
-  onOpen?: () => void;
   /** An empty wiki's ways out, for whoever may edit it. */
   onNew?: () => void;
   onImport?: () => void;
-  mini?: boolean;
 }
 
 /**
  * "Grafo": the wiki's map, drawn as the person last chose (`wikiView`, kept for them on every device): a brain, a
  * town, metro lines, bookshelves (`WikiSceneView`), or the plain graph, the only one with every name at rest and the
  * filters by author and source: pages and their links; hover lights the neighbors, click opens; filter by who wrote
- * them (agents), where they came from (Obsidian) or the top folder. `mini`: the home's preview, always the plain graph
- * (no filters, no labels, not interactive). Full screen shows the map alone over the whole window, every view and
- * control still there, without the browser's own full screen.
+ * them (agents), where they came from (Obsidian) or the top folder. Full screen shows the map alone over the whole
+ * window, every view and control still there, without the browser's own full screen.
  */
 export function WikiGraphView(props: GraphProps) {
   const [full, setFull] = useState(false);
-  if (props.mini) return <GraphBody {...props} />;
   return (
     <WindowFocus on={full} onLeave={() => setFull(false)}>
       <GraphBody {...props} full={full} onFull={setFull} />
@@ -76,10 +70,8 @@ export function WikiGraphView(props: GraphProps) {
 }
 
 function GraphBody({
-  onOpen,
   onNew,
   onImport,
-  mini = false,
   full = false,
   onFull,
 }: GraphProps & { full?: boolean; onFull?: (on: boolean) => void }) {
@@ -87,7 +79,7 @@ function GraphBody({
   const { org } = useOrg();
   const dir = useDirectory(org.id);
   const navigate = useNavigate();
-  const shape: WikiView = mini ? "graph" : wikiViewOf(org.chatPrefs);
+  const shape: WikiView = wikiViewOf(org.chatPrefs);
   const setPrefs = useSetChatPrefs(org.id);
   // The one scene in sight beside the graph: the one drawn, else the last one drawn here; the others in the ⋯.
   const [scene, setScene] = useState<WikiSceneKind>(shape === "graph" ? "brain" : shape);
@@ -116,7 +108,6 @@ function GraphBody({
     };
   }, [data, filter]);
   const [el, setEl] = useState<SVGSVGElement | null>(null);
-  const H = mini ? MINI_H : GRAPH_H;
   const [box, setBox] = useState({ w: 0, h: 0 });
   useEffect(() => {
     if (!el || typeof ResizeObserver === "undefined") return;
@@ -126,35 +117,36 @@ function GraphBody({
     ro.observe(el);
     return () => ro.disconnect();
   }, [el]);
-  const W = graphWidth(box.w, box.h, H);
+  const W = graphWidth(box.w, box.h);
   /** Screen px per drawing unit (the viewBox is drawn whole, centred). */
-  const unit = box.w > 0 && box.h > 0 ? Math.min(box.w / W, box.h / H) : 1;
+  const unit = box.w > 0 && box.h > 0 ? Math.min(box.w / W, box.h / GRAPH_H) : 1;
   const placed = useMemo(() => {
     if (!filtered || shape !== "graph") return [];
-    const pad = mini
-      ? undefined
-      : { top: ROOM.top / unit, bottom: ROOM.bottom / unit, left: ROOM.side / unit, right: ROOM.side / unit };
-    return layoutGraph(filtered, W, H, 240, pad);
-  }, [filtered, W, H, unit, mini, shape]);
+    const pad = { top: ROOM.top / unit, bottom: ROOM.bottom / unit, left: ROOM.side / unit, right: ROOM.side / unit };
+    return layoutGraph(filtered, W, GRAPH_H, 240, pad);
+  }, [filtered, W, unit, shape]);
   const [view, setView] = useState<ZoomView>(FIT);
   // A new layout (another filter, another size) opens fitted.
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset on a new layout only
   useEffect(() => setView(FIT), [placed]);
-  const stage = { w: W, h: H };
+  const stage = { w: W, h: GRAPH_H };
   // Pinch or Ctrl/⌘ + wheel zooms at the pointer, the wheel alone moves around (a canvas's keys, as in Figma). Native
   // and not passive: React's wheel listener can't keep the page from scrolling.
   /** A point on screen in drawing units (the viewBox is drawn whole, centred in the box). */
   const toStage = (x: number, y: number) => {
     const r = el?.getBoundingClientRect();
-    if (!r) return { x: W / 2, y: H / 2 };
-    return { x: (x - r.left - (r.width - W * unit) / 2) / unit, y: (y - r.top - (r.height - H * unit) / 2) / unit };
+    if (!r) return { x: W / 2, y: GRAPH_H / 2 };
+    return {
+      x: (x - r.left - (r.width - W * unit) / 2) / unit,
+      y: (y - r.top - (r.height - GRAPH_H * unit) / 2) / unit,
+    };
   };
   const live = useRef({ toStage, stage, zoomed: false });
   useEffect(() => {
     live.current = { toStage, stage, zoomed: isZoomed(view, stage, stage) };
   });
   useEffect(() => {
-    if (!el || mini) return;
+    if (!el) return;
     const onWheel = (e: WheelEvent) => {
       const { toStage: at, stage: s, zoomed } = live.current;
       const zoom = e.ctrlKey || e.metaKey;
@@ -167,12 +159,12 @@ function GraphBody({
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
-  }, [el, mini]);
+  }, [el]);
   // One finger (or the mouse) drags, two pinch: each move zooms by how far the fingers spread, at their middle.
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const [panning, setPanning] = useState(false);
   const onPointerDown = (e: PointerEvent<SVGSVGElement>) => {
-    if (mini || e.button !== 0 || (e.target as Element).closest(".wiki-graph__node")) return;
+    if (e.button !== 0 || (e.target as Element).closest(".wiki-graph__node")) return;
     e.currentTarget.setPointerCapture?.(e.pointerId);
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     setPanning(true);
@@ -212,25 +204,25 @@ function GraphBody({
   const line = font * (4 / 3);
   /** Every dot on screen, the most linked first. */
   const dots = useMemo<LabelCandidate[]>(() => {
-    if (mini || !filtered) return [];
+    if (!filtered) return [];
     return [...filtered.nodes]
       .sort((a, b) => (degree.get(b.slug) ?? 0) - (degree.get(a.slug) ?? 0) || a.title.localeCompare(b.title))
       .flatMap((n) => {
         const p = at.get(n.slug);
         const r = dotRadius(degree.get(n.slug) ?? 0);
-        return p && p.x > -r && p.x < W + r && p.y > -r && p.y < H + r
+        return p && p.x > -r && p.x < W + r && p.y > -r && p.y < GRAPH_H + r
           ? [{ id: n.slug, ...p, r, width: labelWidth(n.title, font) }]
           : [];
       });
-  }, [mini, filtered, at, degree, W, H, font]);
+  }, [filtered, at, degree, W, font]);
   // At rest: the names that fit, the most linked first and the biggest hub always (no more than fit a screen, so a
   // big wiki stays quick). None over another or over a dot.
   const resting = useMemo(() => {
     const first = dots[0];
     const top = dots.slice(0, 400);
     if (first && (degree.get(first.id) ?? 0) > 0) top[0] = { ...first, always: true };
-    return placeLabels(top, W, H, { line, dots });
-  }, [dots, degree, W, H, line]);
+    return placeLabels(top, W, GRAPH_H, { line, dots });
+  }, [dots, degree, W, line]);
   // On hover the names stay put: the hovered page's and its neighbours' are added (over dimmed dots if need be), and
   // only the names they would cover hide.
   const labels = useMemo(() => {
@@ -240,12 +232,11 @@ function GraphBody({
       .sort((a, b) => Number(b.id === hover) - Number(a.id === hover))
       .map((d) => ({ ...d, always: d.id === hover, lit: true }));
     const rest = dots.filter((d) => resting.has(d.id) && d.id !== hover && !near.has(d.id));
-    return placeLabels([...lit, ...rest], W, H, { line, dots: lit, prior: resting });
-  }, [hover, near, dots, resting, W, H, line]);
-  if (graph.isLoading) return mini ? null : <LoadingCards count={2} />;
-  if (!data || !filtered) return mini ? null : <ErrorState error={graph.error} onRetry={() => void graph.refetch()} />;
+    return placeLabels([...lit, ...rest], W, GRAPH_H, { line, dots: lit, prior: resting });
+  }, [hover, near, dots, resting, W, line]);
+  if (graph.isLoading) return <LoadingCards count={2} />;
+  if (!data || !filtered) return <ErrorState error={graph.error} onRetry={() => void graph.refetch()} />;
   if (data.nodes.length === 0) {
-    if (mini) return null;
     const edits = can(org, "edit_wiki");
     return (
       <section className="wiki-graph" aria-label={t("wiki.graph")}>
@@ -276,15 +267,12 @@ function GraphBody({
       </section>
     );
   }
-  const open = (slug: string) => {
-    onOpen?.();
-    void navigate({ to: "/org/$orgId/wiki/$slug", params: { orgId: org.id, slug } });
-  };
+  const open = (slug: string) => void navigate({ to: "/org/$orgId/wiki/$slug", params: { orgId: org.id, slug } });
   const draw = (v: WikiView) => {
     if (v !== "graph") setScene(v);
     setPrefs.mutate({ wikiView: v });
   };
-  const views = mini ? null : (
+  const views = (
     <>
       <Segmented
         size="sm"
@@ -318,7 +306,7 @@ function GraphBody({
       actions={views}
     />
   );
-  if (!mini && shape !== "graph")
+  if (shape !== "graph")
     return (
       <section className="wiki-graph" aria-label={t("wiki.graph")}>
         {head}
@@ -330,15 +318,14 @@ function GraphBody({
   const hasAgents = data.nodes.some((n) => n.agentId);
   const zoomed = isZoomed(view, stage, stage);
   const zoomBy = (dir: 1 | -1) =>
-    setView((v) => zoomAt(v, stepZoom(v.scale, dir, 1), { x: W / 2, y: H / 2 }, stage, stage));
+    setView((v) => zoomAt(v, stepZoom(v.scale, dir, 1), { x: W / 2, y: GRAPH_H / 2 }, stage, stage));
   const svg = (
     <svg
       ref={setEl}
       className="wiki-graph__svg"
-      viewBox={`0 0 ${W} ${H}`}
-      role={mini ? "presentation" : "img"}
-      aria-label={mini ? undefined : t("wiki.graphLabel", { count: filtered.nodes.length })}
-      aria-hidden={mini || undefined}
+      viewBox={`0 0 ${W} ${GRAPH_H}`}
+      role="img"
+      aria-label={t("wiki.graphLabel", { count: filtered.nodes.length })}
       data-panning={panning || undefined}
       data-zoomed={zoomed || undefined}
       onPointerDown={onPointerDown}
@@ -372,19 +359,6 @@ function GraphBody({
         const agent = node.agentId ? dir.agentById.get(node.agentId) : undefined;
         const r = dotRadius(degree.get(node.slug) ?? 0);
         const kind = isImportedPage(node.sourceType) ? "obsidian" : agent ? "agent" : "person";
-        if (mini) {
-          return (
-            <circle
-              key={node.slug}
-              className="wiki-graph__dot"
-              data-kind={kind}
-              cx={p.x}
-              cy={p.y}
-              r={r * 0.8}
-              style={agent ? appearanceStyle(lookOf(agent)) : undefined}
-            />
-          );
-        }
         return (
           // biome-ignore lint/a11y/useSemanticElements: an SVG node acting as a link
           <g
@@ -436,7 +410,6 @@ function GraphBody({
       </g>
     </svg>
   );
-  if (mini) return svg;
   const chips: [Filter, string][] = [
     ["all", t("wiki.allPages")],
     ...(hasAgents ? ([["agent", t("wiki.graphAgents")]] as [Filter, string][]) : []),

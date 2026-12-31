@@ -14,6 +14,11 @@ test("a pasted return: this computer's address in either spelling, its fields on
     code: "c",
     iss: "https://as.example.com",
   });
+  const longCode = "c".repeat(3000);
+  expect(parseRelayReturn(at("127.0.0.1", `state=s1&code=${longCode}`))).toEqual({
+    state: "s1",
+    code: longCode,
+  });
   // The vendor said no: its words, short, never a code.
   expect(parseRelayReturn(at("127.0.0.1", "state=s1&error=access_denied&error_description=No"))).toEqual({
     error: "access_denied",
@@ -30,6 +35,7 @@ test("anything else isn't a return: another host, port, path or scheme, missing 
     `https://127.0.0.1:${RELAY_PORT}/api/app/connectors/oauth/callback?state=s&code=c`,
     at("127.0.0.1", "state=s"),
     at("127.0.0.1", `state=${"s".repeat(201)}&code=c`),
+    at("127.0.0.1", `state=s1&code=${"c".repeat(8001)}`),
     "not an address",
     "",
   ]) {

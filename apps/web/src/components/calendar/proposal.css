@@ -1,0 +1,13 @@
+/* How an event's proposal ended, over the room its buttons keep: on its middle, one row or two, from the card's own
+   edge. */
+.rq__foot:has(> .cal-proposal__ended) {
+  position: relative;
+}
+.cal-proposal__ended {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  padding-inline: calc(var(--rq-x) - var(--space-2));
+  font-size: var(--text-sm);
+}

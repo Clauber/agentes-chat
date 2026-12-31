@@ -178,3 +178,124 @@ A link that says "Follow progress" makes people leave to see progress. The sessi
     conversation. A
     session that changes state is announced to the conversation it was named in (`coding.session`, ids only), so its
     name says it is at work the moment the agent writes, with nobody polling a session at rest.
+
+## Addendum (2026-12-26): how much the app does on its own
+
+Every T3 Code session an agent started ran as `approval-required`, so a person answered the app for each edit and
+command. People asked to choose. A coding app's connection now has a mode, `connector_connections.coding_mode`
+(migration 0559), one of `CODING_MODES` in the [app catalog](../../packages/providers/src/coding.ts):
+
+1. **`ask`** (what every session did before): T3 Code's `approval-required`. The app asks in its
+   own window before each edit and command.
+2. **`edits`**: T3 Code's `auto-accept-edits`. File edits go through, everything else still asks.
+3. **`auto`** (the default): T3 Code's `auto`. The AI approves routine actions itself and asks about risky ones.
+   OpenCode has no such judgment and always asks.
+4. **`full`**: T3 Code's `full-access`. Edits and commands run without asking, with whatever the app reaches.
+
+Only an app whose catalog entry says `modes` takes one (`takesCodingMode`). Orca and Maestri have none to give, and
+their sessions are as before.
+
+**Auto is the default, for existing connections too.** Supervised stopped a session at its first edit until a person
+opened the app. The migration's column default gives every connection `auto`. It is a connection's starting value, never
+a fallback: an app that takes no mode, and a launch whose connection or agent is gone, get an explicit `ask`.
+
+**A refused mode steps down.** T3 Code refuses a mode above the access approved for the connection
+(`runtime_mode_escalation_denied`) or one the provider lacks (`invalid_request`, "does not offer runtime mode"), before
+it creates anything, so the same launch can go again with the same `clientRequestId` (`t3LaunchModes`):
+
+- `auto` goes again as `auto-accept-edits`, then as `approval-required`: some providers have neither Auto nor
+  Auto-accept edits, and a connection approved for supervised work refuses edits too. It never goes without a mode. T3
+  Code's own default would then apply, and T3 Code ships with `full-access`: an AI without Auto would run commands
+  without asking while the connection says Auto.
+- `full` goes once more with no `runtimeMode`, so T3 Code's own default applies: the project's or the app's, never
+  above the approved access. Nothing is above `full`, so that is never looser than what was chosen.
+- `ask` and `edits` are never sent again.
+
+A session never opens looser than its connection's mode. A launch that failed for any other reason isn't sent again,
+since the thread may have started. A mode still refused fails with a message of its own
+(`coding.launch.mode`).
+
+**On the connection, not the agent.** The mode is the app's, so it lives where the app is: the connection's own dialog
+(Settings › Apps, and the store's "Manage connection"), the same one that already knows it is T3 Code by its launch
+tool. A row there, "Default thread permission", under "What they can do". A person looking for how much T3 Code asks
+looks at T3 Code, not at an agent's computer settings. A task keeps its connection (`targetId`), so its launch reads
+that connection's mode.
+
+**It never widens the product's rules.** The mode is what the coding app asks inside its own session. It changes
+nothing the Tool Gateway decides: the launch still needs the connection's grants, the start tool's approval policy and
+the person behind the run, as above. The launching agent's approvals level (ADR 0173) narrows it: at `always` every
+session launches as `ask`, whatever the connection says (`codingModeApplied`), because "Sempre perguntar" means every
+change asks first. `risky` and `never` launch in the connection's mode. Routines and runs nobody is behind never
+reach the coding tools, so no mode reaches them either.
+
+**Full access is an explicit choice.** Only who may change the connection (`connectionFor(…, "change")`: who manages
+connectors, for the team's) sets it, through `PUT …/connectors/custom/{serverId}/coding-mode`, and only on a connection
+whose server lists a coding app's launch tool. No agent tool, import or default of ours sets it. In the apps, the other three
+save at once, Full access only from its own danger button after a sentence that says what it does. Each change is a
+`coding.mode_changed` audit row on the connection with `from` and `to`.
+
+**Read at every launch.** The mode is read as a launch calls the app (`launchCodingMode` in `access.ts`), a launch
+resumed after a model question included, so a narrowed mode applies at once. A session already running keeps the mode
+it started with: T3 Code fixes it at launch. In `ask` and `edits` the model picker offers only providers that run in the
+mode (`t3Models`), since another would refuse it. In `auto` and `full` it offers them all.
+
+## Addendum (2026-12-28): a refusal is not a lost reply, and whose pull request it is
+
+1. **T3 Code can say no.** It takes no message, answer or stop for a session that runs with more access than the
+   connection was granted, which happens once someone switches a session we started from Supervised to Full access.
+   We read that as a lost reply: the card said the app was disconnected and the agent asked for another approval,
+   which ended the same way. A refusal we know (`CodingRefused`, by T3's error code) now leaves the session as it was,
+   and tells the agent and the person why and what to do: set the session back to Supervised or go on in T3 Code. The
+   words are ours, never the app's. Any other failure is still a reply that may have been lost.
+2. **We don't ask for more access.** Starting sessions or connecting with Full access would let messages through, and
+   would let an agent of the workspace steer an unsupervised worker on someone's computer. That is the person's call,
+   made in T3 Code.
+3. **A pull request is the session's when T3 Code links it.** With none linked, one cited in the answer counts only when
+   it is of the project's own repository, under any name T3 Code gives its remotes (a fork's is often opened
+   upstream). A session that read someone else's pull request to compare used to show that one's state and lines as its
+   own work. When T3 Code can't say which repository the project has, no cited link is taken.
+
+## Addendum (2026-12-30): several sessions in a thread, and work one agent passes to another
+
+A thread took one session for good. Even after it ended, the next request there was refused and sent back to the main
+conversation. A request that reached the coding agent through another agent opened nothing: the two agents' own
+conversation has no person in it, so the agent looked for a way around, such as a routine. This amends the paragraphs
+above that bind a thread to one session.
+
+1. **A thread holds several sessions.** A follow-up goes on in the session it is about. New work, or work on another
+   project, opens another session in the same thread, whether the first one ended or not. A start in a thread that
+   already has sessions is refused once, with their list, and goes through with `separate: true`. We chose that over
+   opening at once because a follow-up mistaken for new work leaves half of a change in each of two worktrees. When the
+   person's words don't say which session they mean, it is the newest. A launch the app never confirmed no longer
+   counts, so the person can ask again in the same thread. The agent never does it on its own.
+2. **Asked through another agent, a session opens where the person asked.** `codingPlace` (`place.ts`) finds that
+   conversation as the cards of a consulted run do (`consultationOrigin`, ADR 0034). The card, the questions and the
+   results are there, by the agent that does the work. Asked a question, that agent tells the one that asked only that
+   the session is open. Handed the work (ADR 0121), it reports to the person right there, so the card is its report and
+   nothing follows it unless the agent has more to say. The task of that work then waits in review: the agent's turn is
+   over and the session goes on.
+   The app and the project come from the person's own message to the first agent and from their answers along the way,
+   never from what one agent wrote to another. The coding task keeps the run the person asked and the root of its thread
+   (`coding_tasks.asked_run_id`, `asked_root_id`), so an outside app that waits on a request gets the session that request
+   opened and not a later one of the same thread. With no person behind the chain, or none who reads where it started,
+   nothing opens, as before.
+3. **Who goes on with it.** The same person, and nobody else. In the thread opened for the session, their plain message
+   reaches the agent that runs it even when that agent isn't in the channel. An agent in the conversation sees the
+   sessions of the others there and passes a request on to the one it belongs to. The agent that was asked sees only its
+   own: it isn't in the conversation.
+4. **Sealing either conversation hides the task**: the one where the person asked and the one in which the agents talked
+   (ADR 0190). A request sealed before its session opens, such as while a person decides on the approval, opens nothing
+   and leaves no card.
+5. **Several projects in one request** each get their session. The one the agent chose is checked against all the
+   projects the person named, not only the first.
+6. **What would be refused is refused before a person approves it.** A start, a message or a stop is checked first
+   (`checkCall`): the project, the app, whose session it is, who asked for it, whether it ever opened. The approval
+   names the session it is about, since a thread can hold several. The launch still checks its project again once
+   approved.
+7. **A person's change waits for a read in flight.** A working session is read every few seconds under a lease, and a
+   message or a stop that met one failed. It now waits for the read to end, up to 10 seconds, and only then is access
+   checked: it can be taken away meanwhile.
+8. **On screen**, a thread opened for one session has its name, state and controls in the header. Once it holds another,
+   the header is a plain thread's and every session shows as its card, the first one's under the agent's words. The
+   card of a session a consulted agent opened is for the person, as its questions and files are: it stays in the
+   conversation when that agent's words fold into its colleague's (ADR 0034).

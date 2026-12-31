@@ -23,6 +23,7 @@ import {
   useTaskConversation,
   useThreadMessages,
 } from "@agenteschat/client";
+import { questionEmailOf } from "@agenteschat/client/lib/agent-questions";
 import { approvalCardItems } from "@agenteschat/client/lib/approval-card";
 import { approvalOriginWords } from "@agenteschat/client/lib/approval-origin";
 import { appCreatedLine } from "@agenteschat/client/lib/apps";
@@ -40,6 +41,7 @@ import {
   askersOf,
   canClearAll,
   channelOf,
+  departmentBudgetLine,
   groupByDay,
   headlineName,
   headlineNames,
@@ -104,7 +106,7 @@ import { Fragment, type ReactNode, useCallback, useEffect, useMemo, useRef, useS
 import { useTranslation } from "react-i18next";
 import { MessageBody } from "@/chat/MessageBody";
 import { AdminAskActions } from "@/components/AdminAsk";
-import { AgentAvatar } from "@/components/AgentAvatar";
+import { AgentAvatar, namedActor, withAgentFaces } from "@/components/AgentAvatar";
 import { ApprovalGroupAsk } from "@/components/ApprovalAsk";
 import { ApprovalGroupMore, ApprovalMore } from "@/components/ApprovalItem";
 import { ApprovalRead } from "@/components/ApprovalRead";
@@ -117,9 +119,10 @@ import { type Dir, Face, Headline, joinerOf, nameOf, SystemFace, sayWords } from
 import { useOrg } from "@/components/org-context";
 import { UsageLimitActions } from "@/components/PeopleUsage";
 import { AllowTalkButton } from "@/components/ReachLines";
-import { RequestCard, RequestChoices } from "@/components/RequestCard";
+import { questionEmailParts, RequestCard, RequestChoices } from "@/components/RequestCard";
 import { ChangeRequestCard } from "@/components/RightHandCards";
 import { CardSky, colorOf, prepareBurst } from "@/components/Sky";
+import { SkillChangeRead } from "@/components/skills/SkillChangeRead";
 import { TalkRequestActions } from "@/components/TalkAsks";
 import { WidgetNoticeActions, widgetNoticeLine } from "@/components/widgets/WidgetNotice";
 import { useDirectory } from "@/hooks/useDirectory";
@@ -255,7 +258,12 @@ function sourceOf(t: TFunction, n: AppNotification, channelName: (id: string) =>
     // One agent's wall opens that agent: the face on the row already says whose.
     else if (cause === "access_gap" && n.source.agentId) return null;
     else if (cause) [icon, label] = ["plug", t("settings.section.connectors")];
-  } else if (n.kind === "plan_lent" || n.kind === "plan_serves" || n.kind === "budget_paused")
+  } else if (
+    n.kind === "plan_lent" ||
+    n.kind === "plan_serves" ||
+    n.kind === "budget_paused" ||
+    n.kind === "department_budget"
+  )
     [icon, label] = ["bulb", t("settings.section.usage")];
   else if (n.kind === "plan_model_dropped") [icon, label] = ["bulb", t("brain.title")];
   else if (n.kind === "audience_narrowed") [icon, label] = ["person", t("agentPage.fields.audience")];
@@ -629,7 +637,11 @@ function itemWords(t: TFunction, n: AppNotification, dir: Dir, channelName: (id:
           : widgetLine
             ? widgetLine
             : // What the right hand found is the headline itself: nothing under it says it again.
-              n.kind === "team_watch" || n.kind === "budget_paused" || n.kind === "mail_unanswered"
+              n.kind === "team_watch" ||
+                n.kind === "budget_paused" ||
+                n.kind === "department_budget" ||
+                n.kind === "mail_unanswered" ||
+                n.kind === "server_key_gone"
               ? null
               : // What an agent applied (ADR 0219): the newest change, in a line.
                 n.kind === "proposal_applied"
@@ -744,7 +756,7 @@ function InboxRow({
           : t("notifications.wait.joinRequest", { count: 1, name: asked.names[0] })
         : ((n.kind === "invitation_accepted" ? joinerOf(t, dir, n) : undefined) ??
           // A computer's own sign-in row has no one behind it: its headline is the name.
-          (name || (teamWatchLine(t, n) ?? "")));
+          (name || (n.kind === "department_budget" ? departmentBudgetLine(t, n) : (teamWatchLine(t, n) ?? ""))));
   const words = itemWords(t, n, dir, channelName, i18n.language);
   const subject = briefQuestion(n, i18n.language)?.title || messageSubject(t, n);
   const channel = n.source.channelId && channelName(n.source.channelId);
@@ -1033,7 +1045,7 @@ function InboxRead({
       />
     );
   } else if (n.kind === "agent_question") {
-    const title = l.title ?? l.text ?? "";
+    const title = l.email?.question ?? l.title ?? l.text ?? "";
     const suggestions = l.suggestions ?? [];
     const waitedMs = Date.now() - new Date(n.createdAt).getTime();
     const g = agentGrammar(name);
@@ -1053,6 +1065,7 @@ function InboxRead({
         preview={l.context && <MessageBody body={l.context} resolveMention={dir.mentionName} className="rq-said" />}
         details={longContext && <MessageBody body={l.context ?? ""} resolveMention={dir.mentionName} />}
         more={longContext ? t("notifications.wait.whole") : undefined}
+        {...questionEmailParts(t, questionEmailOf(l.email))}
         body={
           <>
             {l.title && l.text && (
@@ -1133,7 +1146,10 @@ function InboxRead({
     body = (
       <div className="ib-item">
         <p className="ib-read__who">
-          {[first ? name : "", source?.[1] ?? "", whenText(t, i18n.language, n.updatedAt)].filter(Boolean).join(" · ")}
+          {withAgentFaces(
+            [first ? name : "", source?.[1] ?? "", whenText(t, i18n.language, n.updatedAt)].filter(Boolean).join(" · "),
+            first ? [namedActor(first, name)] : [],
+          )}
         </p>
         <h2 className="ib-read__title nt-what">
           <Headline n={n} dir={dir} channelName={channelName} />
@@ -1154,6 +1170,9 @@ function InboxRead({
         )}
         {n.kind === "change_request" && !isCardAsk(n) && <ChangeRequestCard n={n} say={said} />}
         {n.kind === "usage_limit" && <UsageLimitActions n={n} />}
+        {n.kind === "skill_update" && n.source.skillId && n.source.changeId && !n.doneAt && (
+          <SkillChangeRead skillId={n.source.skillId} changeId={n.source.changeId} />
+        )}
         <DeviceNoticeActions n={n} />
         <NoInternetNoticeActions n={n} />
         <AdminAskActions n={n} />
@@ -1202,7 +1221,7 @@ function InboxRead({
             )}
             {/* What the right hand found names its way out on the button; anything else only opens. */}
             <Button
-              variant={canReply ? "default" : "primary"}
+              variant={canReply || (n.kind === "skill_update" && n.waiting) ? "default" : "primary"}
               title={t("notifications.openTip")}
               onClick={() => h.onOpen(n)}
             >

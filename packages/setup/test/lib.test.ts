@@ -1364,7 +1364,7 @@ describe("the plan", () => {
       "network: Tailscale, COMPOSE_PROFILES=tailscale, device name agentes",
       "Tailscale: show the admin console steps and ask for an auth key",
       "email: none for now (set SMTP_URL or MILLIONSEND_API_KEY later)",
-      "agents' computer: this machine, each agent a user of its own with a screen (HOST_COMPUTER_TOKEN, also in host-computer-token)",
+      "agents' computer: this machine, each agent a user of their own with a screen (HOST_COMPUTER_TOKEN, also in host-computer-token)",
       "usage statistics: sent to agentes.chat (TELEMETRY=on)",
       "compose: download docker-compose.yml from https://agentes.chat/install/docker-compose.yml",
       "start: docker compose up -d tailscale, wait until it's on the tailnet with HTTPS",

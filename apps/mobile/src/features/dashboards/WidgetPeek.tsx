@@ -1,32 +1,30 @@
-import { useBuildOnceAi, useRefreshWidget, useRemoveWidget, type Widget, widgetNeedsAi } from "@agenteschat/client";
+import { useBuildOnceAi, type Widget, widgetNeedsAi } from "@agenteschat/client";
 import type { WidgetBoardMode } from "@agenteschat/ui/widgets/look";
 import { Link } from "expo-router";
 import { memo, useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Platform, StyleSheet, useWindowDimensions, View } from "react-native";
-import { useToast } from "@/ui";
+import { Platform, StyleSheet, useWindowDimensions, View } from "react-native";
+import type { HeaderMenuItem } from "@/ui";
 import { router } from "@/ui/navigation";
 import { widgetHref } from "../links/logic";
-import { useFailed } from "../routines/hooks";
+import { chooseAction } from "../settings/parts";
+import { heldRow } from "../shared/held-row";
 import { useOrgId } from "../shared/hooks";
-import { successHaptic } from "../shared/parts";
 import type { CustomHandlers } from "./CustomView";
 import { useCustomHandlers } from "./custom-actions";
-import { useAgentLook } from "./hooks";
 import { shownWidgetTitle } from "./logic";
-import { widgetEditHref } from "./WidgetEditScreen";
+import { useWidgetActs } from "./useWidgetActs";
 import { useWidgetSurface, WidgetCard, type WidgetCardData } from "./WidgetView";
 
 /** The long press's preview: the widget drawn big, as tall as this. */
 const PREVIEW_HEIGHT = 360;
 
 /**
- * A widget's card on a board or the home's strip that opens its screen, with iOS's own gestures (ADR 0135): a tap
- * zooms the card into its screen (iOS 18+); a long press lifts it into the system's preview with the widget drawn
- * big. Readers can change this card's colors locally. Editors also get the shared actions.
- * Tapping the preview opens the widget. Elsewhere (Android) the card just opens it. The board mode affects the
- * trigger only. The preview shows the widget's own look and the strip stays clean (ADR 0324 §3).
- * `board`: the board's route id for Organize (`home` for My Home) and whether it is My Home (Remove's words).
+ * A widget's card on a board or the home's strip: a tap opens its screen, and a hold what is done to it. Readers can
+ * change this card's colors locally, who edits also gets the shared actions. On iOS both are the system's own gestures
+ * (ADR 0135): the tap zooms the card into its screen (iOS 18+), the hold lifts it into a preview with the widget drawn
+ * big, and a tap on that opens it too. The board mode is the card's alone: the preview shows the widget's own look, and
+ * the strip stays clean (ADR 0324 §3). `board`: its board in the app's routes (`home` for My Home).
  */
 export const WidgetPeek = memo(function WidgetPeek({
   widget: w,
@@ -38,21 +36,16 @@ export const WidgetPeek = memo(function WidgetPeek({
 }: {
   widget: Widget;
   canEdit: boolean;
-  board: { id: string; home: boolean };
+  board: string;
   boardMode?: WidgetBoardMode;
   onModeChange?: (mode: WidgetBoardMode) => void;
   compact?: boolean;
 }) {
   const { t } = useTranslation();
   const { width } = useWindowDimensions();
-  const orgId = useOrgId();
-  const toast = useToast();
-  const failed = useFailed();
-  const look = useAgentLook(w.agentId);
   const surface = useWidgetSurface();
-  const refresh = useRefreshWidget(orgId);
-  const remove = useRemoveWidget(orgId);
-  useBuildOnceAi(orgId, w, canEdit);
+  const acts = useWidgetActs();
+  useBuildOnceAi(useOrgId(), w, canEdit);
   const href = widgetHref(w.id);
   // The card's data, one object while the widget stays.
   const data = useMemo<WidgetCardData>(
@@ -78,7 +71,27 @@ export const WidgetPeek = memo(function WidgetPeek({
   );
   // A custom widget's buttons and ticks work on the board too (ADR 0324 §5).
   const custom = useCustomHandlers(w);
+  const color = boardMode === "clean";
+  const menu: HeaderMenuItem[] = [
+    ...(onModeChange
+      ? [
+          {
+            icon: "palette" as const,
+            sf: "paintpalette" as const,
+            label: t(color ? "widgets.panel.showColor" : "widgets.panel.showClean"),
+            onPress: () => onModeChange(color ? "colorful" : "clean"),
+          },
+        ]
+      : []),
+    ...(canEdit ? Object.values(acts.items(w, { board })) : []),
+  ];
   if (Platform.OS !== "ios") {
+    const open = () =>
+      chooseAction(
+        shownWidgetTitle(w.title, w.kind, (k) => t(k)),
+        menu.map((i) => ({ ...i, starts: i.section !== undefined })),
+        t("mobile.common.cancel"),
+      );
     return (
       <WidgetCard
         widget={data}
@@ -86,38 +99,10 @@ export const WidgetPeek = memo(function WidgetPeek({
         boardMode={boardMode}
         custom={custom}
         onPress={() => router.push(href)}
+        {...(menu.length > 0 ? { held: heldRow(t("widgets.menu.label"), open) } : {})}
       />
     );
   }
-  const shown = shownWidgetTitle(w.title, w.kind, (k) => t(k));
-  const updateNow = () =>
-    refresh.mutate(w.id, {
-      onSuccess: () => toast({ title: t("mobile.dashboards.widget.refreshing", { name: look.name }) }),
-      onError: failed,
-    });
-  // The same words as the widget's own screen (ADR 0135): its routine stops and its history goes.
-  const confirmRemove = () =>
-    Alert.alert(
-      t("widgets.removeConfirm.title", { title: shown }),
-      w.schedule === "manual"
-        ? t("widgets.removeConfirm.textManual")
-        : t("widgets.removeConfirm.textRoutine", { name: look.name || t("channel.unknownAgent") }),
-      [
-        { text: t("mobile.common.cancel"), style: "cancel" },
-        {
-          text: t("widgets.removeConfirm.confirm"),
-          style: "destructive",
-          onPress: () =>
-            remove.mutate(w.id, {
-              onSuccess: () => {
-                successHaptic();
-                toast({ title: t("mobile.dashboards.widget.removed") });
-              },
-              onError: failed,
-            }),
-        },
-      ],
-    );
   return (
     <Link href={href} asChild>
       <Link.Trigger withAppleZoom>
@@ -129,36 +114,13 @@ export const WidgetPeek = memo(function WidgetPeek({
           <WidgetCard big widget={{ ...data, w: 8, h: 4 }} custom={custom} />
         </View>
       </Link.Preview>
-      {canEdit || onModeChange ? (
+      {menu.length > 0 ? (
         <Link.Menu>
-          {onModeChange ? (
-            <Link.MenuAction
-              icon="paintpalette"
-              onPress={() => onModeChange(boardMode === "clean" ? "colorful" : "clean")}
-            >
-              {t(boardMode === "clean" ? "widgets.panel.showColor" : "widgets.panel.showClean")}
+          {menu.map((i) => (
+            <Link.MenuAction key={i.label} icon={i.sf} destructive={i.destructive} onPress={i.onPress}>
+              {i.label}
             </Link.MenuAction>
-          ) : null}
-          {canEdit ? (
-            <Link.MenuAction icon="pencil" onPress={() => router.push(widgetEditHref(w.id, "title"))}>
-              {t("widgets.panel.edit")}
-            </Link.MenuAction>
-          ) : null}
-          {canEdit ? (
-            <Link.MenuAction icon="arrow.clockwise" onPress={updateNow}>
-              {t("widgets.menu.refresh")}
-            </Link.MenuAction>
-          ) : null}
-          {canEdit ? (
-            <Link.MenuAction icon="square.grid.2x2" onPress={() => router.push(`/board-organize/${board.id}`)}>
-              {t("widgets.organize.start")}
-            </Link.MenuAction>
-          ) : null}
-          {canEdit ? (
-            <Link.MenuAction icon="trash" destructive onPress={confirmRemove}>
-              {board.home ? t("widgets.menu.removeHome") : t("widgets.menu.removeBoard")}
-            </Link.MenuAction>
-          ) : null}
+          ))}
         </Link.Menu>
       ) : null}
     </Link>

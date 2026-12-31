@@ -3,6 +3,7 @@ import {
   useAgentEmailMutations,
   useEmailDomain,
   useWorkspaceEmail,
+  type WorkspaceEmail,
   type WorkspaceEmailInput,
 } from "@agenteschat/client";
 import { emailDomainLine, emailDomainStage } from "@agenteschat/client/lib/agent-email";
@@ -23,9 +24,16 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentEmailHealth } from "@/components/AgentEmailHealth";
 import { AgentSwitches } from "@/components/AgentSwitches";
+import { usePlanHold } from "@/components/ai/plan-hold";
 import { EmailDomainDialog } from "@/components/EmailDomainDialog";
+import { SignatureSample } from "@/components/EmailSignature";
+import { EmailSignatureDialog } from "@/components/EmailSignatureDialog";
 import { ErrorState, LoadingList } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
+import { useDirectory } from "@/hooks/useDirectory";
+
+/** How many agents a workspace's signature is shown on. */
+const SAMPLES = 3;
 
 /** Settings › Workspace › Agents' email: the domain of the agents' addresses, and which agents have one (ADR 0333). */
 export function AgentEmailSettings() {
@@ -37,6 +45,7 @@ export function AgentEmailSettings() {
 function EmailSettings({ mail }: { mail: OrgAgentMail }) {
   const { t } = useTranslation();
   const { org } = useOrg();
+  const held = usePlanHold() !== null;
   const email = useWorkspaceEmail(org.id);
   const { updateWorkspace } = useAgentEmailMutations(org.id);
   const [allOff, setAllOff] = useState(false);
@@ -61,6 +70,12 @@ function EmailSettings({ mail }: { mail: OrgAgentMail }) {
     <>
       <AgentEmailHealth health={email.data?.health} />
       <DomainCard mail={mail} />
+      {email.data?.signature && (
+        <SignatureCard
+          signature={email.data.signature}
+          agents={[...new Set([...on, ...agents.map((a) => a.agentId)])]}
+        />
+      )}
       <Card aria-labelledby="email-agents">
         <CardHeader id="email-agents" title={t("agentEmail.workspace.agents")} />
         {!email.data ? (
@@ -90,7 +105,7 @@ function EmailSettings({ mail }: { mail: OrgAgentMail }) {
                 if (agent.state === "failed") return t("agentEmail.workspace.notReady");
                 return agent.address && agent.state !== "creating"
                   ? agent.address
-                  : t("agentEmail.workspace.settingUp");
+                  : t(held ? "agentEmail.held.text" : "agentEmail.workspace.settingUp");
               }}
             />
           </Locked>
@@ -120,6 +135,63 @@ function EmailSettings({ mail }: { mail: OrgAgentMail }) {
         </DialogFooter>
       </Dialog>
     </>
+  );
+}
+
+/** What every agent signs its emails with, shown on a few of them, and whether one can have its own. */
+function SignatureCard({
+  signature,
+  agents,
+}: {
+  signature: NonNullable<WorkspaceEmail["signature"]>;
+  /** The ones it is shown on first. */
+  agents: string[];
+}) {
+  const { t } = useTranslation();
+  const { org } = useOrg();
+  const dir = useDirectory(org.id);
+  const { updateWorkspace } = useAgentEmailMutations(org.id);
+  const [open, setOpen] = useState(false);
+  const shown = agents.flatMap((id) => dir.agentById.get(id) ?? []).slice(0, SAMPLES);
+  const first = shown[0];
+  if (!first) return null;
+  const { default: every } = signature;
+  const pending = updateWorkspace.isPending ? updateWorkspace.variables.signatureOwn : undefined;
+  return (
+    <Card aria-labelledby="email-signature">
+      <CardHeader id="email-signature" title={t("agentEmail.signature.title")} />
+      <div className="email-sign__samples">
+        {shown.map((agent) => (
+          <SignatureSample
+            key={agent.id}
+            of={{ agentId: agent.id, everyone: true }}
+            name={agent.name}
+            signature={every}
+          />
+        ))}
+      </div>
+      <Locked when={updateWorkspace.isPending}>
+        <SettingRows>
+          <SettingRow
+            id="email-signature-every"
+            title={t("agentEmail.signature.everyone")}
+            status={t(every.kind === "made" ? "agentEmail.signature.madeForIt" : `agentEmail.signature.${every.kind}`)}
+          >
+            <Button size="sm" aria-describedby="email-signature-every-status" onClick={() => setOpen(true)}>
+              {t("approvalsLevel.edit")}
+            </Button>
+          </SettingRow>
+          <SettingRow title={t("agentEmail.signature.ownAllowed")}>
+            <Switch
+              checked={pending ?? signature.own}
+              aria-label={t("agentEmail.signature.ownAllowed")}
+              onCheckedChange={(signatureOwn) => updateWorkspace.mutate({ signatureOwn })}
+            />
+          </SettingRow>
+        </SettingRows>
+      </Locked>
+      <EmailSignatureDialog everyone agent={first} signature={every} open={open} onOpenChange={setOpen} />
+    </Card>
   );
 }
 

@@ -1,12 +1,14 @@
 import type {
   Agent,
   DatabaseConnectError,
+  DatabaseConnected,
   DatabaseConnection,
   DatabasePolicy,
   DatabaseProvider,
 } from "@agenteschat/client";
-import { keys, useAgentDatabases, useAgents, useDatabaseAction } from "@agenteschat/client";
+import { keys, useAgentDatabases, useAgents, useDatabaseAction, useDatabases } from "@agenteschat/client";
 import type { Level } from "@agenteschat/client/lib/access-levels";
+import { managesAgent } from "@agenteschat/client/lib/audience";
 import {
   activeGrantCount,
   DATABASE_PROVIDER_URLS,
@@ -14,10 +16,12 @@ import {
   databaseErrorOf,
   databaseNameOf,
   databaseOffActions,
+  databaseProviderOf,
   databaseReviewTools,
   defaultDatabasePolicy,
   isDatabaseUrl,
   POSTGRES_MARK,
+  readAllGrantSql,
   readOnlyRoleSql,
   widensDatabaseScope,
 } from "@agenteschat/client/lib/databases";
@@ -39,42 +43,44 @@ import {
   useUnsavedInDialog,
 } from "@agenteschat/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { AgentAvatar } from "@/components/AgentAvatar";
+import { useFlowAfter } from "@/components/app-store-context";
+import { ConnectorIcon } from "@/components/ConnectorIcon";
 import { DatabaseRulesPanel } from "@/components/DatabaseRules";
 import { FlowTitle } from "@/components/FlowTitle";
 import { ErrorState, LoadingList, useStepText } from "@/components/Loading";
 import { CommandBlock } from "@/components/machine-bits";
 import { useOrg } from "@/components/org-context";
 import { ToolReview, type ToolReviewState } from "@/components/ToolReview";
+import { type AgentPick, useConnectedNotice, WhichAgent } from "@/components/WhichAgent";
 import { useEdited } from "@/hooks/useEdited";
 import { useToast } from "@/lib/toast";
 
 /**
  * People's Postgres databases for agents (ADR 0039), in the connectors' own
- * shapes: a catalog card, the same connect flow as email (conectar → o que
- * faz → quem pode usar → regras), a connected row, "Reconectar" and
- * "Desconectar". Agents only read.
+ * shapes: a catalog card, a connect flow of three steps (where it is and its
+ * address → which databases, where the server has others → which agent uses
+ * it), a connected row, "Reconectar" and "Desconectar". What it does, who uses
+ * it and each agent's rules open from the row, or from "Ajustar" as it
+ * connects. Agents only read.
  */
 
 /** Read-only for now: "Sem acesso" or "Ler". */
 const DB_LEVELS: Level[] = ["none", "read"];
 
 export function DatabaseIcon({ size = "md" }: { size?: "sm" | "md" | "lg" | "line" }) {
-  return (
-    <span
-      className={`connector-icon${size === "md" ? "" : ` connector-icon--${size}`} connector-icon--brand`}
-      aria-hidden="true"
-    >
-      <img className="connector-icon__img" src={POSTGRES_MARK} alt="" />
-    </span>
-  );
+  return <ConnectorIcon def={{ iconUrl: POSTGRES_MARK, brandColor: null }} label="PostgreSQL" size={size} />;
 }
 
 export type DatabaseFlowState =
+  /** Connecting: the address, then which databases (`others`: how many more its server has), then which agent uses it. */
   | { step: 0 }
+  | { step: "which"; connection: DatabaseConnection; others: number }
+  | { step: "done"; connection: DatabaseConnection }
+  /** A connected one's: what it does, who uses it, each one's rules. */
   | { step: 1 | 2; connection: DatabaseConnection }
   | { step: 3; connection: DatabaseConnection; agentIds: string[] };
 
@@ -89,26 +95,92 @@ export function DatabaseConnectFlow({
   onClose: () => void;
 }) {
   const { t } = useTranslation();
+  const { org } = useOrg();
+  const api = useApi();
+  const qc = useQueryClient();
+  const notice = useConnectedNotice();
+  const after = useFlowAfter("dbFlow", onChange);
+  const databases = useDatabases(org.id, flow?.step === "done");
+  const leave = useRef(() => {});
+  const has = useMemo(
+    () =>
+      databases.data || databases.isError
+        ? new Set((databases.data ?? []).flatMap((d) => d.agents.map((a) => a.agentId)))
+        : undefined,
+    [databases.data, databases.isError],
+  );
   if (!flow) return null;
   const name = flow.step === 0 ? t("database.name") : flow.connection.label;
   const title =
     flow.step === 0
       ? t("connectFlow.connectTitle", { name })
-      : flow.step === 1
-        ? t("connectFlow.toolsTitle", { name })
-        : flow.step === 2
-          ? t("connectFlow.whoTitle", { name })
-          : t("database.rulesTitle", { name });
+      : flow.step === "which"
+        ? t("database.scopeEdit")
+        : flow.step === "done"
+          ? t("connectFlow.done.which")
+          : flow.step === 1
+            ? t("connectFlow.toolsTitle", { name })
+            : flow.step === 2
+              ? t("connectFlow.whoTitle", { name })
+              : t("database.rulesTitle", { name });
+  const end = (connection: DatabaseConnection, picks: AgentPick[], total: number) => {
+    const agents = picks.map((p) => ({ agentId: p.agent.id }));
+    void qc.invalidateQueries({ queryKey: keys.databases(org.id) });
+    notice(
+      connection.label,
+      picks,
+      total,
+      after(() => ({ step: 2, connection: { ...connection, agents } })),
+    );
+    onClose();
+  };
+  // Left once it is connected, it says so: connected, and nobody uses it yet.
+  const close = () =>
+    flow.step === "done" ? leave.current() : flow.step === "which" ? end(flow.connection, [], 0) : onClose();
   return (
     <Dialog
       open
-      onOpenChange={(o) => !o && onClose()}
+      onOpenChange={(o) => !o && close()}
       title={<FlowTitle tile={<DatabaseIcon size="lg" />}>{title}</FlowTitle>}
+      description={flow.step === "done" ? t("connectFlow.done.title", { name }) : undefined}
       closeLabel={t("common.close")}
-      className="cflow"
+      className={flow.step === "done" ? "cflow conn-pick" : "cflow"}
     >
       {flow.step === 0 && (
-        <ConnectStep onConnected={(connection) => onChange({ step: 1, connection })} onClose={onClose} />
+        <ConnectStep
+          onConnected={({ otherDatabases, ...connection }) =>
+            onChange(
+              otherDatabases > 0 ? { step: "which", connection, others: otherDatabases } : { step: "done", connection },
+            )
+          }
+          onClose={onClose}
+        />
+      )}
+      {flow.step === "which" && (
+        <WhichDatabasesStep
+          connection={flow.connection}
+          others={flow.others}
+          onNext={(connection) => onChange({ step: "done", connection })}
+        />
+      )}
+      {flow.step === "done" && (
+        <WhichAgent
+          key={flow.connection.id}
+          mayGive={managesAgent}
+          has={has}
+          levels={DB_LEVELS}
+          under={() =>
+            flow.connection.canWrite && <div className="small muted conn-who__under">{t("database.canWrite")}</div>
+          }
+          give={(agentId, level) =>
+            api.databases.setAgent(org.id, agentId, flow.connection.id, {
+              level: level === "none" ? "none" : "read",
+              policy: defaultDatabasePolicy(flow.connection),
+            })
+          }
+          leave={leave}
+          onEnd={(picks, total) => end(flow.connection, picks, total)}
+        />
       )}
       {flow.step === 1 && (
         <ActionsStep
@@ -177,22 +249,21 @@ export function ReadOnlyUserHelp({
 }
 
 /**
- * Step 1: where the database lives, a name and its address (or the fields
- * under "Avançado"), with how to make a read-only user; "Conectar" tests it
- * (server reachable and public, secure connection, login, what the user can do).
+ * Step 1: where the database lives (read from its address once there is one) and that address, with how to make a
+ * read-only user; its name and the address field by field sit under "Avançado". "Conectar" tests it (server reachable
+ * and public, secure connection, login, what the user can do). An address with no database in it opens the whole server.
  */
 function ConnectStep({
   onConnected,
   onClose,
 }: {
-  onConnected: (connection: DatabaseConnection) => void;
+  onConnected: (connected: DatabaseConnected) => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
   const { org } = useOrg();
-  const toast = useToast();
   const { connect } = useDatabaseAction(org.id);
-  const [provider, setProvider] = useState<DatabaseProvider>("supabase");
+  const [chosen, setChosen] = useState<DatabaseProvider | null>(null);
   const [label, setLabel] = useState("");
   const [url, setUrl] = useState("");
   const [host, setHost] = useState("");
@@ -201,17 +272,18 @@ function ConnectStep({
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [sslmode, setSslmode] = useState<"require" | "disable">("require");
-  /** "Quais bancos"; null = follows whether a database name was given. */
-  const [scope, setScope] = useState<"one" | "all" | null>(null);
-  const [prefix, setPrefix] = useState("");
   const [advanced, setAdvanced] = useState(false);
   const [touched, setTouched] = useState(false);
   const [error, setError] = useState<DatabaseConnectError | null>(null);
-  useUnsavedInDialog(useEdited(true, [label, url, host, port, database, username, password, prefix]));
+  useUnsavedInDialog(useEdited(true, [label, url, host, port, database, username, password]));
   const fields = host.trim() !== "" && username.trim() !== "" && password !== "";
   const urlError = touched && !fields && !isDatabaseUrl(url) ? t("database.urlInvalid") : undefined;
   const dbName = database.trim() || databaseNameOf(url);
-  const whole = (scope ?? (dbName ? "one" : "all")) === "all";
+  const whole = !dbName;
+  const provider = chosen ?? databaseProviderOf(host) ?? databaseProviderOf(url) ?? "supabase";
+  // Every server has a database called `postgres`: one with no name of its own goes by where it is.
+  const name =
+    label.trim() || (dbName === "postgres" && provider !== "other" ? t(`database.provider.${provider}`) : "");
   const testing = useStepText(connect.isPending, [
     t("database.testing.reach"),
     ...(whole ? [t("database.testing.databases")] : []),
@@ -227,7 +299,7 @@ function ConnectStep({
     connect.mutate(
       {
         provider,
-        ...(label.trim() ? { label: label.trim() } : {}),
+        ...(name ? { label: name } : {}),
         ...(url.trim() ? { url: url.trim() } : {}),
         ...(host.trim() ? { host: host.trim() } : {}),
         ...(host.trim() && Number.isFinite(n) && n > 0 && n < 65536 ? { port: n } : {}),
@@ -235,19 +307,9 @@ function ConnectStep({
         ...(username.trim() ? { username: username.trim() } : {}),
         ...(password ? { password } : {}),
         ...(sslmode === "disable" ? { sslmode } : {}),
-        ...(whole ? { wholeServer: true, ...(prefix.trim() ? { databasePrefix: prefix.trim() } : {}) } : {}),
+        ...(whole ? { wholeServer: true } : {}),
       },
-      {
-        onSuccess: (connection) => {
-          toast.show(
-            connection.wholeServer && connection.databaseCount !== null
-              ? t("database.connectedToastAll", { name: connection.label, count: connection.databaseCount })
-              : t("database.connectedToast", { name: connection.label }),
-          );
-          onConnected(connection);
-        },
-        onError: (e) => setError(databaseErrorOf(e)),
-      },
+      { onSuccess: onConnected, onError: (e) => setError(databaseErrorOf(e)) },
     );
   };
 
@@ -265,15 +327,8 @@ function ConnectStep({
           <Field label={t("database.providerLabel")} id="db-provider">
             <Select
               value={provider}
-              onValueChange={(v) => setProvider(v as DatabaseProvider)}
+              onValueChange={(v) => setChosen(v as DatabaseProvider)}
               options={DATABASE_PROVIDERS.map((p) => ({ value: p, label: t(`database.provider.${p}`) }))}
-            />
-          </Field>
-          <Field label={t("connectFlow.name")} id="db-label">
-            <Input
-              value={label}
-              placeholder={t("database.namePlaceholder")}
-              onChange={(e) => setLabel(e.target.value)}
             />
           </Field>
           <Field label={t("database.url")} id="db-url" error={urlError}>
@@ -290,18 +345,16 @@ function ConnectStep({
               }}
             />
           </Field>
-          <ScopeFields
-            whole={whole}
-            prefix={prefix}
-            onScope={(v) => {
-              setScope(v);
-              setError(null);
-            }}
-            onPrefix={setPrefix}
-          />
           <ReadOnlyUserHelp provider={provider} database={dbName} wholeServer={whole} />
           <Disclosure summary={t("mail.advanced")} className="cflow__more" open={advanced} onOpenChange={setAdvanced}>
             <div className="cflow__key">
+              <Field label={t("connectFlow.name")} id="db-label">
+                <Input
+                  value={label}
+                  placeholder={t("database.namePlaceholder")}
+                  onChange={(e) => setLabel(e.target.value)}
+                />
+              </Field>
               <p className="small muted">{t("database.advancedText")}</p>
               <div className="mail-host">
                 <Field label={t("database.host")} id="db-host">
@@ -369,13 +422,15 @@ function ConnectStep({
   );
 }
 
-/** "Quais bancos" and, for every database, "Só os que começam com". */
+/** "Quais bancos": `database`, named under the choice, or every one and "Só os que começam com". */
 function ScopeFields({
+  database,
   whole,
   prefix,
   onScope,
   onPrefix,
 }: {
+  database: string;
   whole: boolean;
   prefix: string;
   onScope: (scope: "one" | "all") => void;
@@ -387,6 +442,7 @@ function ScopeFields({
       <Field
         label={t("database.scope")}
         group
+        example={!whole && database ? codeAndBold(t("database.scopeReads", { name: `\`${database}\`` })) : undefined}
         hint={
           whole
             ? { name: t("common.about", { label: t("database.scope") }), text: t("database.scopeAllHelp") }
@@ -423,7 +479,79 @@ function ScopeFields({
   );
 }
 
-/** Step 2: which of the database's tools agents get, in the standard tool review (Consulta · Desligada). */
+/** Step 2, only where the server has more than the one connected: that one, or every one of them (or by how they start). */
+function WhichDatabasesStep({
+  connection,
+  others,
+  onNext,
+}: {
+  connection: DatabaseConnection;
+  others: number;
+  onNext: (connection: DatabaseConnection) => void;
+}) {
+  const { t } = useTranslation();
+  const { org } = useOrg();
+  const { update } = useDatabaseAction(org.id);
+  const [whole, setWhole] = useState(connection.wholeServer);
+  const [prefix, setPrefix] = useState("");
+  const testing = useStepText(update.isPending, [t("database.testing.databases"), t("connectFlow.almost")]);
+  const next = () => {
+    if (whole === connection.wholeServer && !(whole && prefix.trim())) return onNext(connection);
+    // With no name typed it goes by what it reads: the server, or the one database.
+    const renamed =
+      whole !== connection.wholeServer &&
+      connection.label === (connection.wholeServer ? connection.host : connection.database);
+    update.mutate(
+      {
+        connectionId: connection.id,
+        wholeServer: whole,
+        ...(whole ? { databasePrefix: prefix.trim() } : {}),
+        ...(renamed ? { label: whole ? connection.host : connection.database } : {}),
+      },
+      { onSuccess: onNext },
+    );
+  };
+  return (
+    <form
+      style={{ display: "contents" }}
+      onSubmit={(e) => {
+        e.preventDefault();
+        next();
+      }}
+    >
+      <Locked when={update.isPending}>
+        <DialogBody className="cflow__body">
+          <p className="muted cflow__text">{t("database.found", { count: others + 1 })}</p>
+          <ScopeFields
+            database={connection.database}
+            whole={whole}
+            prefix={prefix}
+            onScope={(v) => {
+              setWhole(v === "all");
+              update.reset();
+            }}
+            onPrefix={setPrefix}
+          />
+          {/* A user made to read the one database can't read the rest until this runs there. */}
+          {whole && !connection.wholeServer && !connection.canWrite && (
+            <div className="mail-howto">
+              <span className="small muted">{t("database.howAll")}</span>
+              <CommandBlock command={readAllGrantSql(connection.username)} />
+            </div>
+          )}
+          {update.isError && <Alert>{codeAndBold(t(`database.error.${databaseErrorOf(update.error)}`))}</Alert>}
+        </DialogBody>
+      </Locked>
+      <DialogFooter bar busyNote={testing}>
+        <Button type="submit" variant="primary" disabled={update.isPending} loading={update.isPending}>
+          {t("connectFlow.next")}
+        </Button>
+      </DialogFooter>
+    </form>
+  );
+}
+
+/** What it does: which of the database's tools agents get, in the standard tool review (Consulta · Desligada). */
 function ActionsStep({
   connection,
   onNext,
@@ -464,7 +592,7 @@ function ActionsStep({
   );
 }
 
-/** Step 3: "Sem acesso" or "Ler" per agent; each keeps its rules for this database. Then the rules. */
+/** Who uses it: "Sem acesso" or "Ler" per agent; each keeps its rules for this database. Then the rules. */
 function WhoStep({
   connection,
   onBack,
@@ -580,7 +708,7 @@ function WhoStep({
 }
 
 /**
- * Step 4: the rules of each agent with access (which tables, hidden columns,
+ * The rules of each agent with access (which tables, hidden columns,
  * limits), one agent at a time. Optional: without rules an agent reads every
  * table except the columns found sensitive.
  */
@@ -673,7 +801,7 @@ function RulesStep({
 }
 
 /**
- * One agent's rules in step 4, starting from what it has. "Usar as mesmas
+ * One agent's rules in that step, starting from what it has. "Usar as mesmas
  * regras em" copies them to other agents in the step; each is still saved and
  * checked on its own.
  */
@@ -747,12 +875,14 @@ function AgentRules({
               <span className="mail-list__status" role="status">
                 {copied && (
                   <span className="mail-list__clear small muted">
-                    {t("database.copy.done", {
-                      names: others
-                        .filter((a) => copied.ids.includes(a.id))
-                        .map((a) => a.name)
-                        .join(", "),
-                    })}
+                    <span>
+                      {t("database.copy.done", {
+                        names: others
+                          .filter((a) => copied.ids.includes(a.id))
+                          .map((a) => a.name)
+                          .join(", "),
+                      })}
+                    </span>
                     <Button
                       type="button"
                       size="sm"
@@ -869,6 +999,7 @@ export function DatabaseScopeDialog({
           <Locked when={update.isPending}>
             <DialogBody className="cflow__body">
               <ScopeFields
+                database={connection?.database ?? ""}
                 whole={whole}
                 prefix={prefix ?? connection?.databasePrefix ?? ""}
                 onScope={(v) => {

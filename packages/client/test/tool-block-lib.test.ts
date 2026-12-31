@@ -115,6 +115,45 @@ describe("the block's lines", () => {
     expect(toolNow(items)?.key).toBe("4");
   });
 
+  test("saved, each file read or written keeps its own line to open; the same again still counts on one", () => {
+    const at = new Date(Date.UTC(2026, 11, 26)).toISOString();
+    const lines = toolItemsSaved(
+      workFromSteps(
+        [
+          ["read_file", { path: "a.ts" }, "const a = 1;"],
+          ["read_file", { path: "b.ts" }, "const b = 2;"],
+          ["read_file", { path: "b.ts" }, "const b = 2;"],
+          ["write_file", { path: "b.ts", content: "const b = 3;\nexport { b };\n" }, "Wrote b.ts (24 bytes)."],
+        ].flatMap(([name, input, content], i) => [
+          { seq: i * 2, kind: "tool_call", data: { toolUseId: `t${i}`, name, input }, createdAt: at },
+          { seq: i * 2 + 1, kind: "tool_result", data: { toolUseId: `t${i}`, content }, createdAt: at },
+        ]),
+      ),
+    ).flatMap((i) => (i.kind === "call" ? [i.line] : []));
+    expect(lines.map((l) => [l.count, l.result])).toEqual([
+      [1, "const a = 1;"],
+      [2, "const b = 2;"],
+      [1, "Wrote b.ts (24 bytes)."],
+    ]);
+    expect(lines.at(-1)?.input).toBe("b.ts\n+ const b = 3;\n+ export { b };");
+  });
+
+  test("saved, two long writes that differ only past what a line shows are two lines", () => {
+    const at = new Date(Date.UTC(2026, 11, 26)).toISOString();
+    const work = workFromSteps(
+      ["one", "two"].flatMap((end, i) => [
+        {
+          seq: i * 2,
+          kind: "tool_call",
+          data: { toolUseId: end, name: "write_file", input: { path: "a.ts", content: "x".repeat(5000) + end } },
+          createdAt: at,
+        },
+        { seq: i * 2 + 1, kind: "tool_result", data: { toolUseId: end, content: "Wrote a.ts." }, createdAt: at },
+      ]),
+    );
+    expect(toolItemsSaved(work)).toHaveLength(2);
+  });
+
   test("a stopped run shows its running call as stopped; messages it read are their own items", () => {
     const items = toolItemsLive(
       [call("1", "create_issue", { running: true }), { kind: "steer", messageId: "m9" }],

@@ -2,17 +2,17 @@ import {
   AGENT_MAIL_FILES_MAX_BYTES,
   type AgentMail,
   AgentMailError,
+  type AgentMailFile,
   type AgentMailSent,
   MailAuthError,
-  type MailFile,
 } from "@agenteschat/adapters";
-import { and, type Database, desc, type Executor, eq, gt, lt, schema, sql } from "@agenteschat/db";
+import { and, type Database, desc, type Executor, eq, gt, inArray, lt, schema, sql } from "@agenteschat/db";
 import { type ArtifactDeps, type SentFile, sentFileOf } from "../artifacts";
 import { recordAudit } from "../audit";
 import { plainLines } from "../email/inert";
 import { ConflictError, NotFoundError, ValidationError } from "../errors";
 import { shownName, withBytes } from "../mail/files";
-import { addressDomain, oneLine } from "../mail/text";
+import { addressDomain, mailboxOf, oneLine } from "../mail/text";
 import { recordOperatorEvent } from "../operator-events";
 import { enqueue } from "../outbox";
 import { standingRefusal } from "../standing";
@@ -31,8 +31,9 @@ import {
   tellOfPause,
   unansweredJob,
 } from "./limits";
+import { type AgentMailPicture, aiLine, emailHtml, pictureFile, type Signer } from "./signature";
 
-const { agentMailItems, agentMailThreads, agentRunSteps, agents, approvals } = schema;
+const { agentAddresses, agentMailItems, agentMailThreads, agentRunSteps, agents, approvals } = schema;
 
 /** How long the provider remembers a request's key: a repeat within it never sends twice, one after it could. */
 const KEY_LIFE_MS = 24 * 3600_000;
@@ -55,6 +56,8 @@ export interface OwnEmail {
   bcc: string[];
   subject: string;
   text: string;
+  /** The picture it carries, whose words end the text; null or left out: none. */
+  signature?: AgentMailPicture | null;
   /** The email it answers, whose conversation it goes on. */
   answers: AgentMailItem | null;
 }
@@ -62,8 +65,8 @@ export interface OwnEmail {
 /** With what its row keeps of the files it carries. */
 type Carried = OwnEmail & { files: AgentMailItem["attachments"] };
 
-/** The bytes of an email's files, when it is given to the provider. */
-type ReadFiles = (item: AgentMailItem) => Promise<MailFile[]>;
+/** The bytes of an email's files and of its picture, when it is given to the provider. */
+type ReadFiles = (item: AgentMailItem) => Promise<AgentMailFile[]>;
 
 export type SendResult =
   | { state: "sent" }
@@ -80,6 +83,7 @@ export const STOPPED = {
   archived: "This agent is archived, so it sends no email.",
   workspace_paused: "Work here is paused, so no email goes out.",
   sending_paused: "Sending email is paused here.",
+  recipient_off: "This email goes to an address that takes no email, so it was not sent to anyone.",
 } as const;
 
 /** Everyone it goes to. */
@@ -88,20 +92,27 @@ export const everyone = (mail: Pick<OwnEmail, "to" | "cc" | "bcc">) =>
 
 /**
  * `text` as a person sees it (`plainLines`), ending with who wrote it, once: the server's own words, whatever the agent
- * wrote there.
+ * wrote there, in English too. `own`: the lines of its signature that a person wrote.
  */
-export function signed(text: string, agent: string, workspace: string): string {
-  const signature = [oneLine(agent), `AI agent at ${oneLine(workspace)}`];
+export function signed(
+  text: string,
+  { agent, ...at }: Pick<Signer, "agent" | "workspace" | "locale">,
+  own: string[] = [],
+): string {
+  const signature = [oneLine(agent), ...own, aiLine(at)];
   const lines = plainLines(text).split("\n");
-  const drop = new Set([...signature, "", "--"].map((l) => l.toLowerCase()));
+  const drop = new Set([...signature, aiLine({ ...at, locale: "en" }), "", "--"].map((l) => l.toLowerCase()));
   while (lines.length > 0 && drop.has((lines.at(-1) ?? "").trim().toLowerCase())) lines.pop();
   return [...lines, "", ...signature].join("\n").trimStart();
 }
 
-/** Why nothing leaves this address now; null: it may. The admins hear of a pause met here (`tellOfPause`). */
+/**
+ * Why this email doesn't leave now; null: it may. The admins hear of a pause met here (`tellOfPause`). `tellsTeam`: the
+ * words may say whose address is a colleague's.
+ */
 export async function sendStopped(
   db: Executor,
-  addressId: string | null,
+  { addressId, recipients, tellsTeam }: { addressId: string | null; recipients: string[]; tellsTeam?: boolean },
   now: Date,
 ): Promise<{ code: keyof typeof STOPPED; message: string } | null> {
   const settings = addressId ? await mailSettings(db, { id: addressId }) : null;
@@ -111,10 +122,35 @@ export async function sendStopped(
   const { orgId, agentId } = settings.address;
   if (settings.agent.archivedAt) return stopped("archived");
   if (await standingRefusal(db, orgId, agentId)) return stopped("workspace_paused");
+  const off = await switchedOff(db, tellsTeam ? orgId : null, recipients);
+  if (off) return stopped("recipient_off", ` ${off}`);
   const health = await emailHealth(db, orgId, now);
   if (health.status !== "paused") return null;
   await tellOfPause(db, orgId, health, now);
   return stopped("sending_paused", ` ${pausedWhy(health)}`);
+}
+
+/**
+ * Which of `recipients` are agents' addresses that are off, in words for the agent; null: none. Their inboxes refuse
+ * email, which would come back and count in the workspace's bounces. Of one that isn't of the workspace `team` it says
+ * only what its mail server would.
+ */
+async function switchedOff(db: Executor, team: string | null, recipients: string[]): Promise<string | null> {
+  const rows = await db
+    .select({ address: agentAddresses.address, orgId: agentAddresses.orgId })
+    .from(agentAddresses)
+    .where(and(eq(agentAddresses.enabled, false), inArray(agentAddresses.address, recipients.map(mailboxOf))));
+  if (rows.length === 0) return null;
+  const owner = new Map(rows.map((row) => [row.address, row.orgId]));
+  const off = recipients.filter((a) => owner.has(mailboxOf(a)));
+  return [
+    ...off.map((a) =>
+      owner.get(mailboxOf(a)) === team
+        ? `${a} is a colleague agent's, whose email is turned off: write to them in the chat instead.`
+        : `${a} takes no email.`,
+    ),
+    ...(off.length < recipients.length ? [`To write to the others, send an email without ${off.join(", ")}.`] : []),
+  ].join(" ");
 }
 
 export const pausedWhy = ({ metric, resumesAt }: Awaited<ReturnType<typeof emailHealth>>) =>
@@ -124,23 +160,25 @@ export const pausedWhy = ({ metric, resumesAt }: Awaited<ReturnType<typeof email
  * Sends one email of a run's tool call (`key`: the call's own; `approvalId`: a person said yes to it). The same call
  * again only tells what became of the email it began, so it never leaves twice. The caller checked who may receive it;
  * this checks what may have changed since, and the limits, one send of the workspace at a time. `attach`: the files it
- * carries, or why it can't go with them.
+ * carries, or why it can't go with them. `tellsTeam`: as `sendStopped` takes it.
  */
 export async function sendOwnEmail(
   db: Database,
-  call: { orgId: string; agentId: string; runId: string; key: string; approvalId?: string },
+  call: { orgId: string; agentId: string; runId: string; key: string; approvalId?: string; tellsTeam?: boolean },
   email: OwnEmail,
   attach: () => SentFile[] | Promise<SentFile[] | string> = () => [],
   now = new Date(),
 ): Promise<SendResult> {
-  const { orgId, agentId, runId, key, approvalId } = call;
+  const { orgId, agentId, runId, key, approvalId, tellsTeam } = call;
   // A file may have changed since the call began the email, which takes nothing back.
   const [begun] = await db.select().from(agentMailItems).where(eq(agentMailItems.sendKey, key));
   if (begun) return outcome(begun) ?? LATER;
   const attached = await attach();
   if (typeof attached === "string") return refused(attached);
+  const { signature } = email;
   // Read before the email begins: one that can't be read stops it here.
-  const bytes = await withBytes(attached);
+  const bytes: AgentMailFile[] = await withBytes(attached);
+  if (signature) bytes.push(await pictureFile(orgId, signature));
   const files = attached.map(({ id, pin, name, size, contentType }) => ({ id, pin, name, size, contentType }));
   const mail: Carried = { ...email, files };
   const claimed = await db.transaction(async (tx) => {
@@ -167,9 +205,9 @@ export async function sendOwnEmail(
         .where(eq(agentMailItems.id, mail.answers.id));
       if (answered?.state === "held") return refused("This email is in Spam now, so it is not answered.");
     }
-    const stopped = await sendStopped(tx, mail.addressId, now);
-    if (stopped) return refused(stopped.message);
     const recipients = everyone(mail);
+    const stopped = await sendStopped(tx, { addressId: mail.addressId, recipients, tellsTeam }, now);
+    if (stopped) return refused(stopped.message);
     const limit = await sendLimitReached(tx, { orgId, agentId }, recipients, now);
     if (limit) return refused(limit);
     if (mail.answers) {
@@ -204,6 +242,7 @@ export async function sendOwnEmail(
         subject: mail.subject,
         text: mail.text,
         attachments: mail.files,
+        signature: signature && { ...signature, html: emailHtml(mail.text, signature) },
         state: "sending",
         runId,
         approvalId,
@@ -237,7 +276,8 @@ export async function deliver(
   now = new Date(),
 ): Promise<SendResult> {
   const settings = item.addressId ? await mailSettings(db, { id: item.addressId }) : null;
-  const stopped = await sendStopped(db, item.addressId, now);
+  const recipients = everyone({ to: item.toAddresses, cc: item.ccAddresses, bcc: item.bccAddresses });
+  const stopped = await sendStopped(db, { addressId: item.addressId, recipients }, now);
   if (!settings || stopped) return fail(db, item, stopped?.code ?? "address_gone", stopped?.message);
   if (now.getTime() - item.at.getTime() > KEY_LIFE_MS) return fail(db, item, "expired");
   const mail = agentMailFor(item.orgId);
@@ -266,8 +306,9 @@ const FILE_REFUSED =
 /** The files of an email that waited, read again as they were when it was written. */
 export const readAgain =
   (artifacts: ArtifactDeps | undefined): ReadFiles =>
-  async ({ orgId, attachments }) => {
-    if (attachments.length === 0) return [];
+  async ({ orgId, attachments, signature }) => {
+    const picture = signature ? [await pictureFile(orgId, signature)] : [];
+    if (attachments.length === 0) return picture;
     if (!artifacts) throw new Error("no file storage to read an email's files from");
     const files: SentFile[] = [];
     for (const { id, pin, name } of attachments) {
@@ -277,7 +318,7 @@ export const readAgain =
         throw new ConflictError("this file was renamed since", "artifact.changed_since");
       files.push({ ...file, name });
     }
-    return withBytes(files);
+    return [...(await withBytes(files)), ...picture];
   };
 
 /** Gives one email to the provider; a string: why it doesn't take it. */
@@ -290,7 +331,6 @@ async function hand(
 ): Promise<AgentMailSent | string> {
   const answered = await answeredBy(db, item);
   if (item.answersId && !answered) return "not_found";
-  const text = item.text ?? "";
   const mine = eq(agentMailItems.id, item.id);
   let { draftId } = item;
   /** Keeps the draft it goes out as, the first one made: a slow attempt may still be at work beside this one. */
@@ -315,9 +355,19 @@ async function hand(
     item.toAddresses.length === 1 &&
     item.toAddresses[0] === answered.from &&
     answered.replyTo.every((a) => a === answered.from);
+  let attachments: AgentMailFile[] = [];
+  try {
+    if (!draftId) attachments = await read(item);
+  } catch (error) {
+    // Changed or deleted since: it goes out as it was approved or not at all.
+    const gone = [ConflictError, NotFoundError, ValidationError].some((kind) => error instanceof kind);
+    if (gone) return "file_changed";
+    throw error;
+  }
+  const said = { text: item.text ?? "", html: item.signature?.html, attachments };
   if (!draftId && plain) {
     const { threadId, emailId } = answered;
-    const result = await mail.reply({ inboxId, threadId, emailId, text, key: `${item.id}:reply` });
+    const result = await mail.reply({ inboxId, threadId, emailId, ...said, key: `${item.id}:reply` });
     if (result.state === "sent") return result;
     if (!result.releasable) {
       await mail.deleteDraft(inboxId, result.draftId);
@@ -328,25 +378,7 @@ async function hand(
   if (!draftId) {
     const { toAddresses: to, ccAddresses: cc, bccAddresses: bcc, subject } = item;
     const answers = answered ? { answers: { threadId: answered.threadId, emailId: answered.emailId } } : {};
-    let attachments: MailFile[];
-    try {
-      attachments = await read(item);
-    } catch (error) {
-      // Changed or deleted since: it goes out as it was approved or not at all.
-      const gone = [ConflictError, NotFoundError, ValidationError].some((kind) => error instanceof kind);
-      if (gone) return "file_changed";
-      throw error;
-    }
-    const made = await mail.createDraft({
-      inboxId,
-      to,
-      cc,
-      bcc,
-      subject: subject ?? "",
-      text,
-      attachments,
-      ...answers,
-    });
+    const made = await mail.createDraft({ inboxId, to, cc, bcc, subject: subject ?? "", ...said, ...answers });
     draftId = await keepDraft(made.draftId);
   }
   try {

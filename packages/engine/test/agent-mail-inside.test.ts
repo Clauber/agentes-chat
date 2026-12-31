@@ -574,6 +574,10 @@ describe("a run that holds nothing from inside", () => {
       expect(await w.call(got.ctx, "web_search", { id: "opening hours" })).toMatchObject(leaves);
       expect(await reply(got.ctx, got.id)).toMatchObject(leaves);
       expect(await w.call(got.ctx, "web_search", { id: "opening hours" })).toMatchObject(leaves);
+      // A background task it started has no run to tell what it holds, so nothing leaves it: nobody is asked there.
+      const bridge = { machineId: crypto.randomUUID(), taskId: crypto.randomUUID(), startedByRunId: got.ctx.runId };
+      const task = { ...got.ctx, runId: "", triggerMessageId: "", bridge };
+      expect(await w.call(task, "web_search", { id: "opening hours" })).toMatchObject({ asked: false, isError: true });
       await allDone();
       if (email) got = await next(got, email);
     }
@@ -793,8 +797,10 @@ describe("the card holds all that leaves", () => {
     expect(w.ms.sent[0]?.text).toBe(seen);
     const only = await w.call(ctx, "mail_own_reply", { email_id: id, body: "\u200b\u{e0041} \u2800" });
     expect(only.text).toBe("Write the email in body.");
-    const to = { subject: "Hel\u200blo", body: "Hi.", to: ["ada\u200d@example.com"] };
-    expect((await w.call(ctx, "mail_own_send", to)).text).toContain("is not an email address");
+    const to = { subject: "Hel\u200blo", body: "Hi." };
+    // Neither is an address with a character in it that its card doesn't show.
+    for (const address of ["ada\u200d@example.com", "ada\ue000@example.com", "ada\u2800@example.com"])
+      expect((await w.call(ctx, "mail_own_send", { ...to, to: [address] })).text).toContain("is not an email address");
     expect(await w.call(ctx, "mail_own_send", { ...to, to: ["ada@example.com"] })).toMatchObject({ asked: true });
     expect(parseMailDetail((await cardOf(ctx.runId, "mail_own_send")).detail)?.subject).toBe("Hello");
   });

@@ -80,6 +80,10 @@ describe("the inbox summary", () => {
     q.latest = { text: "**Qual** lista?", suggestions: ["Clientes", "Parceiros"] };
     expect(briefQuestion(q, "pt-BR")).toEqual({ title: "Qual lista?", detail: "Clientes ou Parceiros" });
     expect(briefQuestion(q, "en")?.detail).toBe("Clientes or Parceiros");
+    // Who wrote the email it is asked for is never cut: the address ends it, after whatever name they typed.
+    const emailFrom = `${"Ana <ana@example.com> ".repeat(8)}<rui@example.net>`;
+    const mailed = { ...q, latest: { text: "…", email: { question: "Qual lista?", emailFrom } } };
+    expect(briefQuestion(mailed, "en")).toEqual({ title: "Qual lista?", detail: emailFrom });
     expect(briefQuestion({ ...q, kind: "approval", latest: { title: "internal_tool" } }, "en")).toBeNull();
     expect(waitingBadge("agent_question")).toBe("notifications.brief.reply");
     expect(waitingBadge("approval")).toBe("notifications.source.approval");
@@ -243,6 +247,21 @@ describe("answering and opening", () => {
     expect(
       openTarget(notification({ id: "3", kind: "dm", actors: [{ type: "agent", id: "ada" }], source: { dmId: "d" } })),
     ).toEqual({ to: "/org/$orgId/c/$channelId", params: { channelId: "d" } });
+    // An ask to connect a service: the app store at that service, or its connect dialog with the server's address.
+    const asks = (connector?: string) =>
+      openTarget(
+        notification({
+          id: "3c",
+          kind: "admin_ask",
+          source: { ...(connector ? { connector } : {}) },
+          latest: { reason: "connector" },
+        }),
+      );
+    const apps = { to: "/org/$orgId/settings/$section", params: { section: "connectors" } } as const;
+    expect(asks()).toEqual(apps);
+    expect(asks("meta-ads")).toEqual({ ...apps, search: { apps: "store", app: "meta-ads" } });
+    const address = "https://mcp.example.com/mcp";
+    expect(asks(address)).toEqual({ ...apps, search: { apps: "store", address } });
     // A delegated agent's report posted in the right hand's DM: that DM, by its channel, never the writer's own DM.
     expect(
       openTarget(

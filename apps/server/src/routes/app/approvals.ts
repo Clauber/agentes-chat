@@ -2,6 +2,7 @@ import {
   APPROVAL_REASON_MAX,
   APPROVE_ALWAYS_OFF,
   addAgentRule,
+  approvalSignaturePicture,
   COVER_MODES,
   cancelAheadApproval,
   decideApproval,
@@ -15,12 +16,15 @@ import {
   memoryJudging,
   RIGHT_HAND_CAPS,
   removeApprovalRule,
+  restoreAgentRule,
   runApprovalNow,
   setMyCover,
   setRightHandApprovals,
   undoRightHandDecision,
 } from "@agenteschat/engine";
 import { createRoute, z } from "@hono/zod-openapi";
+import { imageFile } from "../../http/image-file";
+import { PictureFile, SignatureShown } from "./agent-mail";
 import {
   type AppDeps,
   body,
@@ -70,6 +74,10 @@ export const ApprovalEmail = z
       )
       .optional()
       .openapi({ description: "The files that leave with it." }),
+    signature: SignatureShown.optional().openapi({
+      description:
+        "The picture an agent's own email leaves with, whose words are the last paragraph of `body`: only for whoever may decide it.",
+    }),
   })
   .openapi("ApprovalEmail");
 
@@ -129,6 +137,10 @@ export const Approval = z
       .string()
       .nullable()
       .openapi({ description: "The agent's required reason: what it found and why this action." }),
+    emailLine: z.string().optional().openapi({
+      description:
+        "What `why` opens with when an email led to it: who wrote it and its subject. Outside words, drawn as written.",
+    }),
     origin: ApprovalOrigin.nullable().openapi({
       description:
         "Asked while nobody was watching: by a routine, or by unattended work. Null where an email started the work.",
@@ -341,6 +353,23 @@ export function approvalRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId, approvalId } = c.req.valid("param");
       return c.json(await getApproval(db, c.get("user").id, orgId, approvalId), 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/organizations/{orgId}/approvals/{approvalId}/signature",
+      tags,
+      security,
+      summary: "The picture an agent's own email leaves with",
+      description: "Only for whoever may decide the approval: 404 for anyone else, and for an email with none.",
+      request: { params: ApprovalParams },
+      responses: { 200: PictureFile, ...errors },
+    }),
+    async (c) => {
+      const { orgId, approvalId } = c.req.valid("param");
+      return imageFile(await approvalSignaturePicture(db, c.get("user").id, orgId, approvalId));
     },
   );
 
@@ -658,6 +687,25 @@ export function approvalRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId, agentId, ruleId } = c.req.valid("param");
       await removeApprovalRule(db, c.get("user").id, orgId, agentId, ruleId);
+      return c.body(null, 204);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "put",
+      path: "/organizations/{orgId}/agents/{agentId}/approval-rules/{ruleId}",
+      tags,
+      security,
+      summary: "Undo of a rule the caller took off: the agent runs that kind without asking again",
+      description:
+        "`ruleId` is the removed rule's; the one kept again has an id of its own. 404 for one someone else removed.",
+      request: { params: AgentParams.extend({ ruleId: z.uuid() }) },
+      responses: { ...noContent, ...errors },
+    }),
+    async (c) => {
+      const { orgId, agentId, ruleId } = c.req.valid("param");
+      await restoreAgentRule(db, c.get("user").id, orgId, agentId, ruleId);
       return c.body(null, 204);
     },
   );

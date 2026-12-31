@@ -5,6 +5,7 @@ import { connectedIds, connectedItems } from "@agenteschat/client/lib/connected"
 import { CUSTOM_LOOK, FIRST_AREAS, type FirstArea, MAILBOX_APP } from "@agenteschat/client/lib/first-areas";
 import { toYmd } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
+import { choiceOf } from "@agenteschat/client/lib/mail";
 import { connectorName } from "@agenteschat/client/lib/scopes";
 import { Button, Field, Icon, Input, Locked, normalizeAppearance, Textarea } from "@agenteschat/ui";
 import { type ReactNode, useEffect, useRef, useState } from "react";
@@ -158,7 +159,7 @@ export function AgentStep({
   // What is connected here, by app: its newest connection, or the person's Gmail.
   const connectedOf = (app: AreaApp): { account: string } | null => {
     if (app.mailbox) {
-      const box = (mail.data ?? []).find((m: MailAccount) => m.provider === "gmail");
+      const box = (mail.data ?? []).find((m: MailAccount) => choiceOf(m) === "gmail");
       return box ? { account: box.address } : null;
     }
     const item = items.filter((i) => i.def?.id === app.id).at(-1);
@@ -217,7 +218,7 @@ export function AgentStep({
     if (returned.mail === "connected" && mail.data) {
       back.current = true;
       const box = mail.data.find((m) => m.id === returned.account) ?? mail.data[0];
-      if (box) setMailFlow({ step: 1, account: box });
+      if (box) setMailFlow({ step: "done", account: box });
     }
   }, [returned, agent, connections.data, servers.data, catalog.data, mail.data]);
 

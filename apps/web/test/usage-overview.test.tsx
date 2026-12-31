@@ -11,7 +11,14 @@ import { type PosterShot, posterPicture } from "@/components/usage/poster-canvas
 import { STALE_MS } from "../src/app/query-client";
 import { burnMarks } from "../src/components/usage/burn-marks";
 import { ADA_ID, createFakeApi, fakeUsageOverview, meWithRole, ORG_ID, seedState } from "./fake-api";
-import { manyUsageRows, usageAtTheLimit, usageByDepartment, usageFirstDay, usageNone } from "./fakes/usage-overview";
+import {
+  manyUsageRows,
+  usageAtTheLimit,
+  usageByDepartment,
+  usageDepartmentBudgets,
+  usageFirstDay,
+  usageNone,
+} from "./fakes/usage-overview";
 import { renderApp, screen, settle } from "./render";
 
 /*
@@ -72,8 +79,8 @@ const press = async (el: Element) => {
 };
 
 type Api = ReturnType<typeof createFakeApi>;
-async function openUsage(api: Api = createFakeApi(seedState())) {
-  await renderApp(`/org/${ORG_ID}/settings/usage?tab=usage`, { api });
+async function openUsage(api: Api = createFakeApi(seedState()), search = "") {
+  await renderApp(`/org/${ORG_ID}/settings/usage?tab=usage${search}`, { api });
   await settle(6);
 }
 const status = () => screen().getByRole("region", { name: "Situação" });
@@ -215,6 +222,24 @@ test("by department, only where the workspace has them: tokens and shares, each 
   expect(say()).toMatch(/^Engenharia.+ respostas64% do uso do time\s*$/);
   expect(within(period()).queryByRole("link", { name: "Ver detalhes" })).toBeNull();
   expect(text(document.querySelector(".uso-facts"))).not.toContain("$");
+});
+
+test("a department's budget: what was used and what is left, this month alone, and the share for who sees no money", async () => {
+  await openUsage(createFakeApi(usageDepartmentBudgets(seedState())), "&by=departments");
+  const budgets = () => [...document.querySelectorAll(".uso-budget")].map(text);
+  // A link opens the way it asks for.
+  expect(within(period()).getByRole("radio", { name: "Setores" }).getAttribute("aria-checked")).toBe("true");
+  expect(budgets()).toEqual(["US$ 1.310 de US$ 1.200 · US$ 110 acima", "US$ 126 de US$ 150 · restam US$ 24"]);
+  expect(document.querySelectorAll(".uso-budget .ac-meter[data-over]")).toHaveLength(1);
+  await pick("Período", "Últimos 7 dias");
+  expect(budgets()).toEqual([]);
+  cleanup();
+
+  const member = usageDepartmentBudgets(seedState());
+  if (member.me?.organizations[0]) member.me.organizations[0].role = "member";
+  await openUsage(createFakeApi(member), "&by=departments");
+  expect(budgets()).toEqual(["109% do orçamento", "84% do orçamento"]);
+  expect(text(period())).not.toContain("$");
 });
 
 test("one account's view: its limits now with its window's chart, its own use by agent and by model", async () => {

@@ -262,6 +262,7 @@ interface Context {
       brain: string;
       accountId: string | null;
       ownerId: string | null;
+      groupId: string | null;
       archived: boolean;
       audience: Pick<
         typeof agents.$inferSelect,
@@ -303,6 +304,7 @@ async function loadContext(db: Database, orgId: string): Promise<Context> {
         brain: agents.brain,
         accountId: agents.brainAccountId,
         ownerId: agents.ownerUserId,
+        groupId: agents.groupId,
         archivedAt: agents.archivedAt,
         audience: {
           audienceMode: agents.audienceMode,
@@ -343,6 +345,7 @@ async function loadContext(db: Database, orgId: string): Promise<Context> {
           brain: a.brain,
           accountId: a.accountId,
           ownerId: a.ownerId,
+          groupId: a.groupId,
           archived: a.archivedAt !== null,
           audience: a.audience,
         },

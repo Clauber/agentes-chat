@@ -1,8 +1,9 @@
-import { and, desc, type Executor, eq, gt, isNull, rowsOf, type SQL, schema, sql } from "@agenteschat/db";
+import { and, desc, type Executor, eq, gt, isNull, planOnce, rowsOf, type SQL, schema, sql } from "@agenteschat/db";
 import { messageRoot, samePrincipal, UUID } from "./authority";
 import { CONFIDENTIAL_STUB, confidentialThreadSql } from "./confidential";
 import { ago, cutText, fromNow } from "./format";
 import { messageLink } from "./message-links";
+import { inTheApp } from "./own-reach";
 import { type AgentRun, replyThreadOf } from "./runs";
 import { channelReaderSql, everyReaderSql } from "./task-access";
 import type { ToolContext } from "./tools/types";
@@ -33,10 +34,13 @@ type Caller = AgentRun | ToolContext;
 // The prompt, listing and execution must agree. Two jobs can ask on the same timeline. Only the job
 // itself or a reply addressed to it may take back one of its requests. A new ordinary turn can still
 // retire an ordinary request here. A run keeps its own detached requests if its destination changes.
+// A turn in the thread under a message reaches what the turn that message started asked in the main timeline.
 function requestHere(caller: Caller, askedBy: SQL, thread: SQL, card?: SQL) {
   const { orgId } = caller;
   const id = "runId" in caller ? caller.runId : caller.id;
   const runId = UUID.test(id) ? id : null;
+  // A computer's task may have no thread behind it (`run-tools.ts`).
+  const threadRootId = UUID.test(caller.threadRootId) ? caller.threadRootId : null;
   // Quoting someone else's work in a channel doesn't give the speaker control of its requests.
   const job = (run: SQL, actor = false) => sql`(select coalesce(r.work_id::text, ${
     actor
@@ -56,7 +60,9 @@ function requestHere(caller: Caller, askedBy: SQL, thread: SQL, card?: SQL) {
           and c.deleted_at is null and c.thread_id is not distinct from ${thread}))`
     : sql``;
   return sql`(${askedBy} = ${runId}::uuid or (
-    ${thread} is not distinct from ${replyThreadOf(caller)}::uuid ${sameCard}
+    ((${thread} is not distinct from ${replyThreadOf(caller)}::uuid ${sameCard}) or exists (
+      select 1 from ${schema.agentRuns} ar where ar.org_id = ${orgId}::uuid and ar.id = ${askedBy}
+        and ar.thread_root_id = ${threadRootId}::uuid))
     and ${job(askedBy)} is not distinct from ${job(sql`${runId}::uuid`, true)}
   ))`;
 }
@@ -213,8 +219,8 @@ export async function hasOpenRequest(db: Executor, caller: Caller) {
   const q = openRequestQueries(db, caller);
   const [row] = rowsOf<{ open: boolean }>(
     await db.execute(
-      sql`select (exists(${q.handoffs}) or exists(${q.secrets}) or exists(${q.questions}) or exists(${q.changes})
-        or exists(${q.approvals})) as open`,
+      planOnce(sql`select (exists(${q.handoffs}) or exists(${q.secrets}) or exists(${q.questions}) or exists(${q.changes})
+        or exists(${q.approvals})) as open`),
     ),
   );
   return row?.open === true;
@@ -268,6 +274,10 @@ export const WITHDRAW_REQUEST_TOOL = "withdraw_request";
 
 export const WITHDRAW_RULE =
   "When the person picks another way, the need goes away, or you got what you needed another way, withdraw the request at once with `withdraw_request`: people stop waiting on it.";
+
+/** A question open while the agent reads this belongs to a turn of its own parked on it (`holdsMessages`). */
+const QUESTION_RULE =
+  "The turn of yours that asked a question waits for the answer and goes on with it then: don't ask it again or do that work here. When their message settles it, act on it now and withdraw the question.";
 
 /** An approval card the agent asked for and nobody decided yet, anywhere in the workspace. */
 export interface OpenApproval {
@@ -323,7 +333,7 @@ export async function openApprovalsOf(
           or (${channels.kind} = 'channel' and ${channels.visibility} = 'public')
           or (exists (select 1 from ${everyReaderSql(sql`${orgId}::uuid`, sql`${channelId}::uuid`)} h)
             and not exists (select 1 from ${everyReaderSql(sql`${orgId}::uuid`, sql`${channelId}::uuid`)} h
-              where not ${channelReaderSql(sql`${approvals.channelId}`, sql`h.user_id`)}))))`,
+              where not ${inTheApp(() => channelReaderSql(sql`${approvals.channelId}`, sql`h.user_id`))}))))`,
       here: caller
         ? sql<boolean>`(${approvals.channelId} = ${channelId}::uuid
             and ${requestHere(caller, sql`${approvals.runId}`, sql`${messages.threadId}`)})`
@@ -372,7 +382,12 @@ export function openRequestsBlock(rows: OpenRequest[], cards: OpenApproval[] = [
   return [
     "# Your open requests",
     ...(rows.length > 0
-      ? ["What you asked people for and nobody answered yet:", ...rows.map(openRequestLine), WITHDRAW_RULE]
+      ? [
+          "What you asked people for and nobody answered yet:",
+          ...rows.map(openRequestLine),
+          ...(rows.some((r) => r.kind === "question") ? [QUESTION_RULE] : []),
+          WITHDRAW_RULE,
+        ]
       : []),
     ...(cards.length > 0
       ? [

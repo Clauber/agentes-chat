@@ -14,7 +14,7 @@ import { personBehindCall } from "./requester";
 import { rightHandReader } from "./right-hand";
 import { ROUTINE_CODE_TEXT } from "./routine-state";
 import { listRoutineRuns, routineSeer } from "./routines";
-import { runErrorDetail } from "./runs";
+import { askedByRunOf, runErrorDetail } from "./runs";
 import type { JsonSchema } from "./tools/json-schema";
 import type { ToolContext, ToolDefinition } from "./tools/types";
 import { untrustedBlock } from "./untrusted";
@@ -161,6 +161,7 @@ export function explainTools(deps: { ai?: Pick<AiStatusDeps, "gateway" | "machin
             name: routines.name,
             agentId: routines.agentId,
             createdByUserId: routines.createdByUserId,
+            target: routines.target,
             pausedReason: routines.pausedReason,
             active: routines.active,
             failuresInRow: routines.failuresInRow,
@@ -174,7 +175,7 @@ export function explainTools(deps: { ai?: Pick<AiStatusDeps, "gateway" | "machin
               or(eq(routines.active, false), gt(routines.failuresInRow, 0)),
             ),
           ),
-        routineSeer(db, orgId, person),
+        routineSeer(db, orgId, person, askedByRunOf(ctx)),
       ]);
 
       const lines = [`${agent.name} (@${agent.handle})${owner[0] ? `, responsible person ${owner[0]}` : ""}.`];
@@ -228,7 +229,7 @@ export function explainTools(deps: { ai?: Pick<AiStatusDeps, "gateway" | "machin
           : `Channels: ${shown
               .map(
                 (s) =>
-                  `#${s.name} (${s.autoReply ? "answers on its own" : 'only when mentioned. Way out: turn on "On its own" here (propose_settings_change reply_mode)'}${leads.has(s.id) ? ", responsible for the channel" : ""})`,
+                  `#${s.name} (${s.autoReply ? "answers on its own" : 'only when mentioned. Way out: turn on "On their own" here (propose_settings_change reply_mode)'}${leads.has(s.id) ? ", responsible for the channel" : ""})`,
               )
               .join(", ")}.`,
       );
@@ -284,7 +285,7 @@ export function explainTools(deps: { ai?: Pick<AiStatusDeps, "gateway" | "machin
           .select()
           .from(routines)
           .where(and(eq(routines.orgId, orgId), isNull(routines.deletedAt))),
-        routineSeer(db, orgId, person),
+        routineSeer(db, orgId, person, askedByRunOf(ctx)),
       ]);
       const seen = rows.filter(sees);
       const lower = asked.toLowerCase();

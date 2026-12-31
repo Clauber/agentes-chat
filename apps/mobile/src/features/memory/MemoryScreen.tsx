@@ -1,124 +1,293 @@
-import {
-  type Memory,
-  useForgetRightHandLearned,
-  useMemoryAction,
-  useOrgMemories,
-  useSetTeamWeekPrefs,
-  useSettings,
-  useTeamWeekPrefs,
-  useUpdateSettings,
-} from "@agenteschat/client";
-import { canTalk } from "@agenteschat/client/lib/audience";
+import { type Memory, useArchiveMemories, useMemory, useOrgMemories } from "@agenteschat/client";
+import { canTalk, mayAsk } from "@agenteschat/client/lib/audience";
 import { errorText } from "@agenteschat/client/lib/errors";
-import { relativeTime } from "@agenteschat/client/lib/format";
-import { can } from "@agenteschat/client/lib/permissions";
+import { formatInt } from "@agenteschat/client/lib/format";
 import { memoryLine } from "@agenteschat/client/lib/proposals";
-import { memoryAudienceGroups, rightHandOf } from "@agenteschat/client/lib/right-hand";
-import { useDeferredValue, useMemo, useState } from "react";
+import { rightHandOf } from "@agenteschat/client/lib/right-hand";
+import { memo, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Pressable, ScrollView, StyleSheet, View } from "react-native";
-import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { StyleSheet, View } from "react-native";
+import type { KeyboardAwareScrollViewRef } from "react-native-keyboard-controller";
 import { useOrg } from "@/providers/org";
 import {
-  Button,
-  EmptyState,
-  Filters,
-  GroupedList,
-  GroupedRow,
-  LIST_AVATAR,
-  ListRow,
-  RefreshControl,
-  SCREEN_X,
-  SearchField,
+  DOCK,
+  Dock,
+  Icon,
+  IconButton,
+  Locked,
+  PageChip,
+  RowPressable,
   SectionHeader,
   SkeletonList,
   Text,
-  useReducedMotion,
+  textLineOf,
+  useFontScale,
   useToast,
 } from "@/ui";
+import { DIMMED } from "@/ui/ListRow";
 import { router } from "@/ui/navigation";
-import { MemoryFix } from "../agents/AgentProfileScreen";
+import { PAGE_X } from "@/ui/page";
+import { RoomyPage } from "@/ui/RoomyPage";
+import { SPACE } from "@/ui/rhythm";
 import { canEditMemories } from "../agents/logic";
-import { useMemoryOriginText } from "../agents/useMemoryOriginText";
 import { useOpenDm } from "../new/useOpenDm";
-import { useFailed } from "../routines/hooks";
-import { confirmAction, Gap, moreAction } from "../settings/parts";
-import { Face } from "../shared/Face";
-import { FirstUse, LoadFailed, NoResults } from "../shared/FirstUse";
-import { useColors, useDirectory, useMeId, useOrgId, usePullRefresh } from "../shared/hooks";
-import { genderOf } from "../shared/logic";
-import { PushedLargeTitle } from "../shared/PushedLargeTitle";
-import { goBack, PushedHeader, successHaptic } from "../shared/parts";
+import { moreAction } from "../settings/parts";
+import { useAskGlass } from "../shared/AskGlass";
+import { AgentFace } from "../shared/Face";
+import { FirstUse, LoadFailed, NoMatch, NoResults } from "../shared/FirstUse";
+import { useDirectory, useGrowingList, useMeId, useMyRoleIds, useOrgId, usePullRefresh } from "../shared/hooks";
+import { firstOf } from "../shared/logic";
+import { PaperScreen } from "../shared/PaperScreen";
+import { pickOne } from "../shared/PickerSheet";
+import { picksShape } from "../shared/PicksGlass";
+import { PickMark, successHaptic, useLatest } from "../shared/parts";
+import { useSearchDock } from "../shared/SearchDock";
 import { SheetHostProvider, useSheet } from "../shared/SheetHost";
-import { agentFilters, inAgent, justLearned, mostUsed, searchMemories } from "./logic";
+import { RetryLine } from "../shared/TeamSkyEmpty";
+import { useSayToAgent } from "../shared/useSayToAgent";
+import { HowItLearns } from "./HowItLearns";
+import { agentFilters, inAgent, type MemoryGroup, mayChange, memoryGroups, memoryNote, searchMemories } from "./logic";
 
-const openMemory = (id: string) => router.push(`/memory/${id}`);
+/** What each group is called: the words an agent's own memory has for them. */
+const GROUP = {
+  rules: "agentPage.memory.rules",
+  ways: "memory.tabs.lessons",
+  facts: "memory.tabs.known",
+  howTo: "agentPage.memory.howTo",
+  archived: "memory.tabs.archived",
+} as const satisfies Record<MemoryGroup["key"], string>;
+
+/** The rows drawn as the page opens, and as many more each time its end comes near. */
+const FIRST = 16;
+const FACE = 28;
 
 /**
- * Memória, pushed from Você: the search, a filter per agent, what they learned last and what they use most.
+ * Memory, from the menu (ADR 0339): what the agents learned with the team, a sentence each beside the face of whoever
+ * keeps it, by what it is: the rules people gave, how each one likes things done, the facts and the decisions, how
+ * something is done. The newest come first in each. A press opens the memory, to set right or to forget.
+ *
+ * Its glass tells the right hand something to keep, and holds the search, which looks in the agents' names too. The
+ * bar's menu leaves one agent's alone (a chip under the title says whose), and holds how the right hand learns. Of one
+ * agent it also shows what was archived, and picks several to archive or restore together, in the glass's place.
  */
-export function MemoryScreen({ agent: initialAgent }: { agent?: string } = {}) {
+export function MemoryScreen({ agent }: { agent?: string | undefined }) {
+  return (
+    <SheetHostProvider>
+      <RoomyPage>
+        <Memories first={agent} />
+      </RoomyPage>
+    </SheetHostProvider>
+  );
+}
+
+function Memories({ first }: { first?: string | undefined }) {
   const { t, i18n } = useTranslation();
   const orgId = useOrgId();
+  const { org } = useOrg();
   const dir = useDirectory();
+  const sheet = useSheet();
   const memories = useOrgMemories(orgId);
-  const pull = usePullRefresh(memories.refetch);
+  const all = memories.data;
   const openDm = useOpenDm();
+  const hand = rightHandOf(dir.agents);
   // Whoever answers this person: the right hand first (the server's `canTalk` holds the talk permission).
-  const listener = [rightHandOf(dir.agents), ...dir.agents].find((a) => a && canTalk(a));
-  const lodi = rightHandOf(dir.agents);
-  const [q, setQ] = useState("");
-  const [agent, setAgent] = useState(initialAgent || "all");
-  const search = useDeferredValue(q.trim());
-  const shown = useMemo(() => inAgent(memories.data ?? [], agent), [memories.data, agent]);
-  // The lists and the search's results cross-fade as a search starts and ends, and fade in when they load.
-  const reduced = useReducedMotion();
-  const fade = reduced ? {} : { entering: FadeIn.duration(160), exiting: FadeOut.duration(120) };
-  const when = (iso: string) => relativeTime(t, i18n.language, iso);
-  // The list's own rows, as the wiki's beside it: the agent's face in the 40 column, what it learned (two lines at
-  // most), whose memory it is and when.
-  const row = (m: Memory, i: number) => (
-    <ListRow
-      key={m.id}
-      divider={i > 0}
-      leading={<Face who={{ type: "agent", id: m.agentId }} size={LIST_AVATAR} live={false} />}
-      title={m.summary ?? memoryLine(t, m)}
-      titleLines={2}
-      sub={`${dir.nameOf({ type: "agent", id: m.agentId })} · ${when(m.updatedAt)}`}
-      subLines={1}
-      chevron
-      onPress={() => openMemory(m.id)}
-    />
+  const listener = [hand, ...dir.agents].find((a) => a && canTalk(a));
+
+  const [agent, setAgent] = useState(first || "all");
+  const whose = agent === "all" ? null : agent;
+  // One agent's list holds what was archived too, and says which rules I may take back.
+  const own = useMemory(orgId, agent, whose !== null);
+  const pull = usePullRefresh(() => (whose ? Promise.all([memories.refetch(), own.refetch()]) : memories.refetch()));
+  const [archivedOnly, setArchivedOnly] = useState(false);
+  // Null while the rows open their pages.
+  const [picked, setPicked] = useState<ReadonlySet<string> | null>(null);
+  const page = useRef<KeyboardAwareScrollViewRef>(null);
+  const search = useSearchDock(t("mobile.memory.search"), () => page.current?.scrollTo({ y: 0 }));
+  const q = search.q.trim();
+  const nameOf = dir.nameOf;
+  // What they know now, until one agent's own list came. Worked out again only when it changes, not at each render.
+  const its = useMemo(() => (whose && own.data) || inAgent(all ?? [], agent), [own.data, all, agent, whose]);
+  const archivedCount = its.filter((m) => m.archived).length;
+  const archived = archivedOnly && archivedCount > 0;
+  // The last one restored, by somebody else too: back to what it knows for good, or the next one archived would turn the
+  // page over. What was picked to restore isn't picked to archive.
+  if (archivedOnly && !archived) {
+    setArchivedOnly(false);
+    setPicked(null);
+  }
+  const groups = useMemo(() => {
+    const shown = its.filter((m) => m.archived === archived);
+    return memoryGroups(q ? searchMemories(shown, q, (id) => nameOf({ type: "agent", id })) : shown);
+  }, [its, archived, q, nameOf]);
+  const held = groups.reduce((n, g) => n + g.items.length, 0);
+  const of = `${agent}|${archived}|${q}`;
+  const { rows, more } = useGrowingList(of, FIRST);
+  const open = useLatest((m: Memory) => router.push(`/memory/${m.id}?agent=${m.agentId}`));
+
+  const roleIds = useMyRoleIds();
+  const meId = useMeId();
+  const editable = whose !== null && canEditMemories(dir.agentById.get(whose), { id: meId, org, roleIds });
+  const mayPick = (m: Memory) => mayChange(m, editable);
+  const pickable = whose && own.data ? groups.flatMap((g) => g.items.filter(mayPick)) : [];
+  const chosen = picked ? pickable.filter((m) => picked.has(m.id)).map((m) => m.id) : [];
+  const pick = useLatest((m: Memory) =>
+    setPicked((was) => {
+      const next = new Set(was);
+      if (!next.delete(m.id)) next.add(m.id);
+      return next;
+    }),
   );
-  // Worked out again only when the memories or the words change, not at each render (each letter, before it settles).
-  const found = useMemo(() => (search ? searchMemories(shown, search) : []), [shown, search]);
-  const recent = useMemo(() => justLearned(shown), [shown]);
-  const used = useMemo(() => mostUsed(shown), [shown]);
+  const { change, busy } = useArchiveMany(orgId, agent, (left) => setPicked(left.length > 0 ? new Set(left) : null));
+  /** Another list: nothing of the last one stays picked. */
+  const show = (whoseNext: string, archivedNext: boolean) => {
+    setAgent(whoseNext);
+    setArchivedOnly(archivedNext);
+    setPicked(null);
+  };
+
+  const pickAgent = async () => {
+    const key = await pickOne({
+      title: t("audit.agent"),
+      value: agent,
+      options: agentFilters(all ?? [], dir.agents, t("audit.anyAgent")).map(({ key, label }) => ({
+        key,
+        label,
+        leading: key === "all" ? { kind: "icon", name: "agent" } : { kind: "agent", agentId: key },
+      })),
+    });
+    if (key) show(key, false);
+  };
+  const some = (all ?? []).length > 0 || its.length > 0;
+  const menu = moreAction(
+    t("mobile.memory.title"),
+    [
+      ...(some
+        ? [
+            {
+              icon: "filter" as const,
+              sf: "line.3.horizontal.decrease" as const,
+              label: t("audit.agent"),
+              sub: whose ? nameOf({ type: "agent", id: whose }) : t("audit.anyAgent"),
+              onPress: () => void pickAgent(),
+            },
+          ]
+        : []),
+      ...(pickable.length > 0
+        ? [
+            {
+              icon: "checkc" as const,
+              sf: "checkmark.circle" as const,
+              label: t("vault.bulk.select"),
+              onPress: () => setPicked(new Set()),
+            },
+          ]
+        : []),
+      ...(whose && archivedCount > 0
+        ? [
+            {
+              icon: "archive" as const,
+              sf: "archivebox" as const,
+              label: t("memory.tabs.archived"),
+              sub: formatInt(i18n.language, archivedCount),
+              checked: archived,
+              onPress: () => show(agent, !archived),
+            },
+          ]
+        : []),
+      ...(hand
+        ? [
+            {
+              icon: "gear" as const,
+              sf: "gearshape" as const,
+              label: t("agentPage.memory.learning.title"),
+              onPress: () => sheet.open(<HowItLearns agentId={hand.id} />),
+            },
+          ]
+        : []),
+    ],
+    { label: t("common.more"), cancel: t("common.cancel") },
+  );
+
+  // The list that didn't come: an agent's own first, for what is kept of it may be archived.
+  const broken = [own, memories].find((list) => list.isError && !list.data);
+
+  const say = useSayToAgent();
+  const ask = useAskGlass({
+    agent: hand && mayAsk(org, hand) ? hand : null,
+    hint: t("mobile.memory.ask"),
+    keep: `ask:memory:${orgId}`,
+    send: (words) => say(hand?.id ?? "", t("mobile.memory.tell", { text: words })),
+  });
+  const finds = some ? search.shape : null;
+  const glass = picked
+    ? picksShape({
+        count: chosen.length,
+        said: t("drive.selected", { count: chosen.length }),
+        hint: t("vault.bulk.select"),
+        act: { label: t(archived ? "memory.restore" : "memory.archive"), onPress: () => change(chosen, !archived) },
+        busy,
+        onClose: () => setPicked(null),
+      })
+    : search.on || !ask
+      ? finds
+      : (ask.shape ??
+        ask.rest(
+          finds ? <IconButton soft icon="search" label={t("mobile.memory.search")} onPress={search.open} /> : null,
+        ));
   return (
-    <PushedLargeTitle
+    <PaperScreen
       title={t("mobile.memory.title")}
-      refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
+      subtitle={t("mobile.memory.line")}
+      chips={
+        whose ? (
+          <>
+            <PageChip
+              leading={<AgentFace agentId={whose} size={22} live={false} />}
+              label={nameOf({ type: "agent", id: whose })}
+              {...(picked ? {} : { onPress: () => void pickAgent() })}
+            />
+            {archived ? (
+              <PageChip
+                leading={(color) => <Icon name="archive" size={16} color={color} />}
+                label={t("memory.tabs.archived")}
+                {...(picked ? {} : { onPress: () => show(agent, false) })}
+              />
+            ) : null}
+          </>
+        ) : null
+      }
+      actions={
+        !picked
+          ? menu
+            ? [menu]
+            : []
+          : chosen.length < pickable.length
+            ? [
+                {
+                  icon: "checks",
+                  sf: "checkmark.circle",
+                  text: true,
+                  label: t("mobile.picks.all"),
+                  disabled: busy,
+                  onPress: () => setPicked(new Set(pickable.map((m) => m.id))),
+                },
+              ]
+            : []
+      }
+      pull={pull}
+      scroll={page}
+      {...(held > rows ? { grows: { of: `${of}|${rows}`, more } } : {})}
+      {...(glass ? { dock: <Dock shape={glass} />, dockHeight: DOCK.height } : {})}
     >
-      {/* A search over memories there are: none over a list that failed or has nothing yet. */}
-      {(memories.data ?? []).length > 0 ? (
-        <View style={styles.search}>
-          <SearchField
-            value={q}
-            onChangeText={setQ}
-            placeholder={t("mobile.memory.search")}
-            accessibilityLabel={t("mobile.memory.search")}
-            returnKeyType="search"
-          />
-        </View>
-      ) : null}
-      {/* Loading: the rows' own shape; failed: what happened and the way to ask again. */}
-      {memories.isLoading ? <SkeletonList rows={4} /> : null}
-      {memories.isError && !memories.data ? <LoadFailed onRetry={() => void memories.refetch()} size="page" /> : null}
-      {memories.isSuccess && (memories.data ?? []).length === 0 ? (
+      {/* Its own list didn't come: what is here is what it knows now, with nothing archived and nothing to pick. */}
+      {own.isError && !own.data && its.length > 0 ? <RetryLine onRetry={() => void own.refetch()} /> : null}
+      {(memories.isLoading || own.isLoading) && its.length === 0 ? (
+        <SkeletonList rows={6} />
+      ) : broken && its.length === 0 ? (
+        <LoadFailed error={broken.error} onRetry={() => void broken.refetch()} size="page" />
+      ) : !some ? (
         <FirstUse
           place="memory"
-          size="panel"
           mood="thinking"
           acts={Boolean(listener)}
           label={listener ? t("team.sectors.ask", { name: listener.name }) : undefined}
@@ -129,318 +298,128 @@ export function MemoryScreen({ agent: initialAgent }: { agent?: string } = {}) {
               : undefined
           }
         />
-      ) : null}
-      {lodi && agent === lodi.id ? <RightHandLearning agentId={lodi.id} /> : null}
-      {(memories.data ?? []).length > 0 ? (
-        <Filters
-          items={agentFilters(memories.data ?? [], dir.agents, t("mobile.memory.all"))}
-          value={agent}
-          onChange={setAgent}
-        />
-      ) : null}
-      {search ? (
-        <Animated.View key="found" {...fade}>
-          {found.length === 0 ? (
-            <NoResults
-              title={t("common.noMatch", { q: q.trim() })}
-              label={t("filters.clearSearch")}
-              onPress={() => setQ("")}
-            />
-          ) : (
-            found.map(row)
-          )}
-        </Animated.View>
-      ) : shown.length > 0 ? (
-        <Animated.View key="lists" {...fade}>
-          {lodi && agent === lodi.id ? (
-            // The right hand's, as its Memory tab groups them: what is the viewer's alone, then each channel's.
-            memoryAudienceGroups(justLearned(shown, shown.length)).map((group) => (
-              <View key={group.key}>
-                <SectionHeader
-                  title={
-                    group.key === "you"
-                      ? t("agentPage.memory.learning.onlyYou")
-                      : group.channel
-                        ? t("agentPage.memory.learning.everyoneIn", { channel: group.channel })
-                        : t("agentPage.memory.learning.everyone")
-                  }
+      ) : held === 0 ? (
+        q ? (
+          <NoMatch q={search.q} onClear={search.clear} />
+        ) : (
+          <NoResults
+            icon="brain"
+            title={t("mobile.empty.memory.noneForAgent")}
+            label={t("audit.anyAgent")}
+            onPress={() => show("all", false)}
+          />
+        )
+      ) : (
+        <Locked when={busy}>
+          {firstOf(groups, rows).map((g) => (
+            <View key={g.key}>
+              {/* The archived ones are alone, and the chip over them says what they are. */}
+              {g.key === "archived" ? null : <SectionHeader title={t(GROUP[g.key])} />}
+              {g.items.map((m) => (
+                <MemoryRow
+                  key={m.id}
+                  memory={m}
+                  hand={hand?.id}
+                  onPress={picked ? pick : open}
+                  pick={!picked ? null : !mayPick(m) ? "never" : picked.has(m.id) ? "on" : "off"}
                 />
-                {group.items.map(row)}
-              </View>
-            ))
-          ) : (
-            <>
-              <SectionHeader title={t("mobile.memory.recent")} />
-              {recent.map(row)}
-              <SectionHeader title={t("mobile.memory.mostUsed")} />
-              {used.map(row)}
-            </>
-          )}
-        </Animated.View>
-      ) : (memories.data ?? []).length > 0 ? (
-        <EmptyState
-          size="inline"
-          title={t("mobile.empty.memory.noneForAgent")}
-          action={
-            <Button variant="secondary" size="sm" label={t("mobile.memory.all")} onPress={() => setAgent("all")} />
-          }
-        />
-      ) : null}
-    </PushedLargeTitle>
+              ))}
+            </View>
+          ))}
+        </Locked>
+      )}
+    </PaperScreen>
   );
 }
 
 /**
- * The right hand's learning, above its memories (the web's Memory tab card): the person's own switch, Forget all (only
- * their own), and for who configures the workspace, the workspace's switch.
+ * Archives or restores several of an agent's memories together, then says how many changed, with Undo, and how many
+ * didn't and why. `onLeft`: the ones that didn't, which stay picked.
  */
-function RightHandLearning({ agentId }: { agentId: string }) {
-  const { t } = useTranslation();
-  const orgId = useOrgId();
-  const { org } = useOrg();
+function useArchiveMany(orgId: string, agentId: string, onLeft: (ids: readonly string[]) => void) {
+  const { t, i18n } = useTranslation();
   const toast = useToast();
-  const prefs = useTeamWeekPrefs(orgId).data;
-  const setPrefs = useSetTeamWeekPrefs(orgId);
-  const settings = useSettings(orgId).data;
-  const setSettings = useUpdateSettings(orgId);
-  const forget = useForgetRightHandLearned(orgId, agentId);
-  const failed = (e: unknown) => toast({ title: errorText(t, e), icon: "x" });
-  const workspaceOn = settings?.rightHandLearns !== false;
-  const fromYou = t("agentPage.memory.learning.fromYou");
-  const workspace = t("agentPage.memory.learning.workspace");
-  const forgetAll = t("agentPage.memory.learning.forgetAll");
-  return (
-    <>
-      <Gap />
-      <GroupedList>
-        <GroupedRow
-          label={fromYou}
-          labelLines={2}
-          hint={{ name: t("common.about", { label: fromYou }), text: t("agentPage.memory.learning.fromYouHint") }}
-          {...(!workspaceOn ? { status: t("agentPage.memory.learning.workspaceOff") } : {})}
-          toggle={workspaceOn && !prefs?.learnOff}
-          disabled={!prefs || !workspaceOn}
-          onPress={() => setPrefs.mutate({ learnOff: !prefs?.learnOff }, { onError: failed })}
-        />
-        <GroupedRow
-          label={forgetAll}
-          danger
-          hint={{ name: t("common.about", { label: forgetAll }), text: t("agentPage.memory.learning.forgetAllHint") }}
-          disabled={forget.isPending}
-          onPress={() =>
-            confirmAction({
-              title: t("agentPage.memory.learning.forgetTitle"),
-              text: t("agentPage.memory.learning.forgetText"),
-              action: forgetAll,
-              cancel: t("common.cancel"),
-              onConfirm: () =>
-                forget.mutate(undefined, {
-                  onSuccess: () => toast({ title: t("agentPage.memory.learning.forgotten"), icon: "check" }),
-                  onError: failed,
-                }),
-            })
-          }
-        />
-        {can(org, "configure") && settings ? (
-          <GroupedRow
-            label={workspace}
-            labelLines={2}
-            hint={{ name: t("common.about", { label: workspace }), text: t("agentPage.memory.learning.workspaceHint") }}
-            toggle={workspaceOn}
-            disabled={setSettings.isPending}
-            onPress={() => setSettings.mutate({ rightHandLearns: !workspaceOn }, { onError: failed })}
-          />
-        ) : null}
-      </GroupedList>
-    </>
-  );
+  const many = useArchiveMemories(orgId);
+  const change = (ids: readonly string[], archived: boolean, undoes = false) =>
+    void many.mutateAsync({ agentId, ids, archived }).then(({ done, failed, error }) => {
+      if (!undoes) onLeft(failed);
+      const left = t("memory.manyFailed", { count: failed.length });
+      const why = failed.length > 0 ? errorText(t, error, i18n.language) : "";
+      if (done.length === 0) return toast({ title: left, subtitle: why, icon: "x" });
+      successHaptic();
+      toast({
+        title: t(archived ? "memory.archivedMany" : "memory.restoredMany", { count: done.length }),
+        // One notice says both: a second one would take Undo's place.
+        ...(why ? { subtitle: t("common.joinSentences", { a: left, b: why }) } : {}),
+        icon: archived ? "archive" : "check",
+        ...(undoes ? {} : { action: { label: t("agentGroups.undo"), onPress: () => change(done, !archived, true) } }),
+      });
+    });
+  return { change, busy: many.isPending };
 }
 
-/** One memory, with its small sky. */
-export function MemoryDetailScreen({ id }: { id: string }) {
-  return (
-    <SheetHostProvider>
-      <MemoryDetail id={id} />
-    </SheetHostProvider>
-  );
-}
-
-function MemoryDetail({ id }: { id: string }) {
+/** What an agent keeps, in a sentence beside its face; under it only what changes how it is read (`memoryNote`). */
+const MemoryRow = memo(function MemoryRow({
+  memory: m,
+  hand,
+  onPress,
+  pick,
+}: {
+  memory: Memory;
+  /** The right hand's id. */
+  hand: string | undefined;
+  onPress: (m: Memory) => void;
+  /** While memories are being picked: whether it is, or that it never can be; null: nothing is being picked. */
+  pick: "on" | "off" | "never" | null;
+}) {
   const { t } = useTranslation();
-  const c = useColors();
-  const orgId = useOrgId();
-  const meId = useMeId();
-  const { org } = useOrg();
   const dir = useDirectory();
-  const insets = useSafeAreaInsets();
-  const toast = useToast();
-  const failed = useFailed();
-  const sheet = useSheet();
-  const originText = useMemoryOriginText();
-  const memories = useOrgMemories(orgId);
-  const m = memories.data?.find((x) => x.id === id);
-  const agentId = m?.agentId ?? "";
-  const action = useMemoryAction(orgId, agentId);
-  const reduced = useReducedMotion();
-  const agent = dir.anyAgent(agentId);
-  const name = dir.nameOf({ type: "agent", id: agentId });
-  const editable = canEditMemories(agent, { id: meId, org });
-  const [details, setDetails] = useState(false);
-  if (!m) {
-    // Still loading: the rows' shape; a list that didn't load is not a memory that's gone.
-    return (
-      <View style={[styles.fill, { backgroundColor: c.bg }]}>
-        <PushedHeader title={t("mobile.memory.title")} solid={false} />
-        <ScrollView contentInsetAdjustmentBehavior="automatic">
-          {memories.isLoading ? (
-            <SkeletonList rows={3} />
-          ) : memories.isError && !memories.data ? (
-            <LoadFailed onRetry={() => void memories.refetch()} size="page" />
-          ) : (
-            <EmptyState size="page" icon="brain" title={t("mobile.memory.gone")} />
-          )}
-        </ScrollView>
-      </View>
-    );
-  }
-  const forget = () =>
-    Alert.alert(t("mobile.memory.forgetTitle"), t("mobile.memory.forgetText", { name }), [
-      { text: t("common.cancel"), style: "cancel" },
-      {
-        text: t("mobile.intentAgents.fix.forget"),
-        style: "destructive",
-        onPress: () =>
-          action.mutate(
-            { type: "archive", id: m.id, archived: true },
-            {
-              onSuccess: () => {
-                successHaptic();
-                toast({ title: t("mobile.intentAgents.fix.forgotten"), agentId });
-                goBack();
-              },
-              onError: failed,
-            },
-          ),
-      },
-    ]);
-  // Tornar do time (ADR 0167): who reviews memory makes it every agent's, its copies archived.
-  const teams = can(org, "review_memory") && !m.howTo && !m.playbook && m.kind !== "lesson";
-  const makeTeam = () =>
-    action.mutate(
-      { type: "team", id: m.id },
-      {
-        onSuccess: () => {
-          successHaptic();
-          toast({ title: t("teamMemory.made"), agentId });
-          goBack();
-        },
-        onError: failed,
-      },
-    );
-  const fix = () =>
-    sheet.open(
-      <MemoryFix
-        memory={m}
-        agentId={agentId}
-        agentName={name}
-        g={genderOf(name)}
-        source={originText(m)}
-        onSee={undefined}
-        onDone={sheet.close}
-      />,
-    );
-  // What can be done with it lives in the bar's "…": the page is the sentence it keeps.
-  const more = moreAction(
-    t("mobile.memory.title"),
-    [
-      ...(teams
-        ? [{ icon: "members" as const, sf: "person.2" as const, label: t("teamMemory.make"), onPress: makeTeam }]
-        : []),
-      ...(editable
-        ? [
-            { icon: "pen" as const, sf: "pencil" as const, label: t("mobile.memory.fix"), onPress: fix },
-            {
-              icon: "trash" as const,
-              sf: "trash" as const,
-              label: t("mobile.intentAgents.fix.forget"),
-              destructive: true,
-              onPress: forget,
-            },
-          ]
-        : []),
-    ].map((i) => ({ ...i, disabled: action.isPending })),
-    { label: t("common.more"), cancel: t("common.cancel") },
-  );
+  const line = textLineOf("body", useFontScale()).height;
+  const says = m.summary ?? memoryLine(t, m);
+  const is = memoryNote(m, hand);
+  const note =
+    is === "disputed"
+      ? t("agentPage.memory.disputed")
+      : is === "onlyYou"
+        ? t("agentPage.memory.learning.onlyYou")
+        : is
+          ? t("agentPage.memory.learning.everyoneIn", { channel: is.channel })
+          : undefined;
   return (
-    <View style={[styles.fill, { backgroundColor: c.bg }]}>
-      {/* Named as the list it opens from, never a bar with only its back. */}
-      <PushedHeader title={t("mobile.memory.title")} solid={false} {...(more ? { actions: [more] } : {})} />
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
-        contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}
-      >
-        <View style={styles.body}>
-          <View style={styles.who}>
-            <Face who={{ type: "agent", id: agentId }} size={20} />
-            <Text variant="subhead" tone="faint" style={styles.shrink}>
-              {t("mobile.memory.of", { name })}
-            </Text>
-          </View>
-          <Text variant="title2" accessibilityRole="header">
-            {m.summary ?? memoryLine(t, m)}
+    <RowPressable
+      onPress={() => onPress(m)}
+      accessibilityRole="button"
+      accessibilityLabel={[says, note, dir.nameOf({ type: "agent", id: m.agentId })].filter(Boolean).join(", ")}
+      {...(pick
+        ? {
+            disabled: pick === "never",
+            accessibilityRole: "checkbox" as const,
+            accessibilityState: { checked: pick === "on", disabled: pick === "never" },
+          }
+        : {})}
+      style={[styles.row, pick === "never" && styles.never]}
+    >
+      <View style={[styles.face, { height: line }]}>
+        <AgentFace agentId={m.agentId} size={FACE} live={false} />
+      </View>
+      <View style={styles.words}>
+        <Text variant="body" numberOfLines={4}>
+          {says}
+        </Text>
+        {note ? (
+          <Text variant="small" tone="muted">
+            {note}
           </Text>
-          {m.summary ? (
-            <Pressable
-              onPress={() => setDetails((v) => !v)}
-              accessibilityRole="button"
-              accessibilityState={{ expanded: details }}
-              hitSlop={12}
-              style={({ pressed }) => [styles.details, pressed && styles.pressed]}
-            >
-              <Text variant="subhead" tone="ink2" style={styles.bold}>
-                {t("mobile.memory.details")}
-              </Text>
-              {details ? (
-                <Animated.View entering={reduced ? undefined : FadeIn.duration(160)}>
-                  <Text variant="subhead" tone="muted" selectable>
-                    {memoryLine(t, m)}
-                  </Text>
-                </Animated.View>
-              ) : null}
-            </Pressable>
-          ) : null}
-          {/* Its facts on one faint line: confirmed only when a person did (ADR 0219), how often used, where from. */}
-          <Text variant="subhead" tone="muted">
-            {[
-              m.verified ? t("mobile.memory.confirmed") : null,
-              t("mobile.memory.uses", { count: m.uses }),
-              originText(m),
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-          </Text>
-          {m.supersedes ? (
-            <View style={[styles.before, { backgroundColor: c.sunken }]}>
-              <Text variant="subhead" tone="muted">
-                {t("mobile.memory.before", { text: m.supersedes })}
-              </Text>
-            </View>
-          ) : null}
-        </View>
-      </ScrollView>
-    </View>
+        ) : null}
+      </View>
+      {pick && pick !== "never" ? <PickMark on={pick === "on"} /> : null}
+    </RowPressable>
   );
-}
+});
 
 const styles = StyleSheet.create({
-  shrink: { flexShrink: 1 },
-  fill: { flex: 1 },
-  // 10 between the field and the agents' chips under it, as Drive and Routines: with 4 they touched the field.
-  search: { paddingHorizontal: SCREEN_X, paddingTop: 12, paddingBottom: 10 },
-  body: { paddingHorizontal: SCREEN_X, paddingTop: 14, gap: 10 },
-  who: { flexDirection: "row", alignItems: "center", gap: 6 },
-  before: { borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12 },
-  details: { gap: 6 },
-  pressed: { opacity: 0.6 },
-  bold: { fontWeight: "600" },
+  row: { flexDirection: "row", gap: SPACE[3], paddingHorizontal: PAGE_X, paddingVertical: SPACE[3] },
+  never: { opacity: DIMMED },
+  face: { justifyContent: "center" },
+  words: { flex: 1, minWidth: 0 },
 });

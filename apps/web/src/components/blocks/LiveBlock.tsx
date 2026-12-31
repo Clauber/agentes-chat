@@ -34,7 +34,7 @@ import "./blocks.css";
 
 /**
  * In the conversation a block is always this tall, from its first frame: the chat never jumps while it loads or
- * grows. A taller page is cut with a fade and "Show all" opens it in place; "Open large" shows it in the viewer.
+ * grows. A taller page is cut with a fade and "Show all" opens it in place; "Expand" shows it in the viewer.
  */
 const INLINE_HEIGHT = 420;
 

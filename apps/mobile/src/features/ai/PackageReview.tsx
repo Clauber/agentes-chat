@@ -25,8 +25,9 @@ import {
   GroupedList,
   GroupedRow,
   Locked,
-  SheetBar,
-  SheetScreen,
+  SHEET_GAP,
+  SheetFoot,
+  SheetTitle,
   SkeletonList,
   Text,
   useTheme,
@@ -75,25 +76,24 @@ export function PackageReviewSheet({ messageId, card }: { messageId: string; car
   const [choice] = usePackageChoice(messageId);
   const { notes } = packageWords(t, card);
   return (
-    <SheetScreen>
-      <SheetBar inset title={card.name} onClose={sheet.back} />
+    <>
+      <SheetTitle title={card.name} {...(details.data ? { subtitle: t("agentPackage.reviewHint") } : {})} />
       {details.isError ? (
-        <LoadFailed onRetry={() => void details.refetch()} />
+        <LoadFailed error={details.error} onRetry={() => void details.refetch()} />
       ) : !details.data ? (
         <SkeletonList rows={4} />
       ) : (
         <>
-          <Text variant="footnote" tone="muted">
-            {t("agentPackage.reviewHint")}
-          </Text>
-          <ReviewLists messageId={messageId} card={card} details={details.data} taken={taken} />
+          <Locked when={decide.isPending} style={styles.lists}>
+            <ReviewLists messageId={messageId} card={card} details={details.data} taken={taken} />
+          </Locked>
           {notes.length > 0 ? (
             <Text variant="footnote" tone="muted">
               {notes.join(" ")}
             </Text>
           ) : null}
           {decide.isError ? <Text tone="danger">{errorText(t, decide.error, i18n.language)}</Text> : null}
-          <Locked when={decide.isPending}>
+          <SheetFoot>
             <Button
               wide
               wrap
@@ -107,10 +107,10 @@ export function PackageReviewSheet({ messageId, card }: { messageId: string; car
                 )
               }
             />
-          </Locked>
+          </SheetFoot>
         </>
       )}
-    </SheetScreen>
+    </>
   );
 }
 
@@ -154,6 +154,8 @@ function ReviewLists({
           const off = out(agent.handle);
           const skills = agent.skills.filter((name) => skillsIn.has(name));
           const edited = choice.edits[agent.handle]?.instructions;
+          // The last agent in stays: a package installs at least one.
+          const last = !off && coming.length === 1;
           return (
             <GroupedRow
               key={agent.handle}
@@ -164,6 +166,7 @@ function ReviewLists({
                   now.role,
                   `@${now.handle}`,
                   skills.length > 0 ? t("agentPackage.skillsOf", { names: skills.join(", ") }) : "",
+                  last ? t("agentPackage.lastAgent") : "",
                 ]
                   .filter(Boolean)
                   .join(" · "),
@@ -175,9 +178,8 @@ function ReviewLists({
               checked={!off}
               many
               faint={off}
-              // The last agent in stays: a package installs at least one.
               onPress={
-                !off && coming.length === 1
+                last
                   ? undefined
                   : () =>
                       setChoice((was) => ({
@@ -334,10 +336,10 @@ function PackageAgentSheet({
   const edit = choice.edits[agent.handle] ?? {};
   const set = (patch: AgentEdit) =>
     setChoice((was) => ({ ...was, edits: { ...was.edits, [agent.handle]: { ...was.edits[agent.handle], ...patch } } }));
-  const field = [styles.field, fieldText("body"), { color: c.ink }];
+  const field = [fieldText("body"), styles.field, { color: c.ink }];
   return (
-    <SheetScreen>
-      <SheetBar inset icon="back" title={now.name} onClose={sheet.back} />
+    <>
+      <SheetTitle title={now.name} />
       <GroupedHeader>{t("agentPackage.name")}</GroupedHeader>
       <GroupedList>
         <TextInput
@@ -377,12 +379,15 @@ function PackageAgentSheet({
           style={styles.bare}
         />
       </GroupedList>
-      <Button wide variant="primary" label={t("agentPackage.done")} onPress={sheet.back} />
-    </SheetScreen>
+      <SheetFoot>
+        <Button wide variant="primary" label={t("agentPackage.done")} onPress={sheet.back} />
+      </SheetFoot>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
+  lists: { gap: SHEET_GAP },
   field: {
     minHeight: GROUPED_ROW.minHeight,
     paddingHorizontal: GROUPED_ROW.padX,

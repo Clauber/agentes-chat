@@ -68,7 +68,7 @@ describe("receipts under an agent's reply", () => {
     const m = message({ id: "m1", author: { type: "agent", id: "ag" }, actions: [mine, shared] });
     expect(replyCards(m, 0, false, "u1").receipts).toEqual([mine, shared]);
     expect(replyCards(m, 0, false, "u2").receipts).toEqual([shared]);
-    expect(targetHref(shared.target, "c1")).toBe("/settings/skills/weekly");
+    expect(targetHref(shared.target, "c1", "a1")).toBe("/settings/skills/weekly");
   });
 
   test("a receipt precedes routine runs and the final request keeps the last position", () => {
@@ -100,23 +100,26 @@ describe("receipts under an agent's reply", () => {
   });
 
   test("tapping the target opens what the phone has", () => {
-    expect(targetHref({ type: "issue", id: "i1", number: 23 }, "c1")).toBe("/issues/23");
-    expect(targetHref({ type: "issue", id: "i1" }, "c1")).toBeNull();
-    expect(targetHref({ type: "channel", id: "c9", title: "tech" }, "c1")).toBe("/chat/c9");
-    expect(targetHref({ type: "thread", id: "t1" }, "c1")).toBe("/chat/c1?thread=t1");
-    expect(targetHref({ type: "wiki_page", id: "w1", slug: "x" }, "c1")).toBeNull();
+    expect(targetHref({ type: "issue", id: "i1", number: 23 }, "c1", "a1")).toBe("/issues/23");
+    expect(targetHref({ type: "issue", id: "i1" }, "c1", "a1")).toBeNull();
+    expect(targetHref({ type: "channel", id: "c9", title: "tech" }, "c1", "a1")).toBe("/chat/c9");
+    expect(targetHref({ type: "thread", id: "t1" }, "c1", "a1")).toBe("/chat/c1?thread=t1");
+    expect(targetHref({ type: "wiki_page", id: "w1", slug: "x" }, "c1", "a1")).toBeNull();
     // A memory opens its own screen, where it is fixed or forgotten; a skill its page.
-    expect(targetHref({ type: "memory", id: "m1" }, "c1")).toBe("/memory/m1");
-    expect(targetHref({ type: "memory", id: "../x" }, "c1")).toBeNull();
-    expect(targetHref({ type: "skill", id: "s1" }, "c1")).toBe("/settings/skills/s1");
-    expect(targetHref({ type: "routine", id: "r1" }, "c1")).toBe("/routines/r1");
-    expect(targetHref({ type: "routine", id: "" }, "c1")).toBeNull();
+    expect(targetHref({ type: "memory", id: "m1" }, "c1", "a1")).toBe("/memory/m1?agent=a1");
+    expect(targetHref({ type: "memory", id: "../x" }, "c1", "a1")).toBeNull();
+    expect(targetHref({ type: "skill", id: "s1" }, "c1", "a1")).toBe("/settings/skills/s1");
+    expect(targetHref({ type: "routine", id: "r1" }, "c1", "a1")).toBe("/routines/r1");
+    expect(targetHref({ type: "routine", id: "" }, "c1", "a1")).toBeNull();
   });
 
   test("icons per kind and bold runs of the sentence", () => {
-    expect(receiptIcon("issue.created")).toBe("issue");
-    expect(receiptIcon("memory.saved")).toBe("brain");
-    expect(receiptIcon("routine.updated")).toBe("clock");
+    expect(receiptIcon(action({ kind: "issue.created" }))).toBe("issue");
+    expect(receiptIcon(action({ kind: "memory.saved" }))).toBe("brain");
+    expect(receiptIcon(action({ kind: "routine.updated" }))).toBe("clock");
+    const file = (variant: string) =>
+      receiptIcon(action({ kind: "workspace.changed", params: { action: "drive_file", variant } }));
+    expect([file("delete"), file("restore"), file("share")]).toEqual(["trash", "undo", "shield"]);
     expect(boldRuns("Criei a issue <b>#23</b> · Prompt")).toEqual([
       { text: "Criei a issue ", bold: false },
       { text: "#23", bold: true },
@@ -127,8 +130,8 @@ describe("receipts under an agent's reply", () => {
 
   test("every kind the app knows has its icon; one it doesn't yet gets the plain check", () => {
     expect(Object.keys(RECEIPT_ICONS).sort()).toEqual([...AGENT_ACTION_KINDS].sort());
-    expect(receiptIcon("channel.created")).toBe("hash");
-    expect(receiptIcon("something.new" as AgentActionKind)).toBe("checkc");
+    expect(receiptIcon(action({ kind: "channel.created" }))).toBe("hash");
+    expect(receiptIcon(action({ kind: "something.new" as AgentActionKind }))).toBe("checkc");
   });
 });
 
@@ -160,7 +163,11 @@ describe("receipts as on the web", () => {
     const files = action({ ...task(61), params: { ...task(61).params, files: ["print.png"] } });
     const [tasks, merge] = receiptRows([task(58), files, merged], t);
     const sheet = (row: ReceiptRow | undefined) =>
-      receiptLines(row as ReceiptRow, t).map((l) => [l.text, l.files, targetHref(l.action.target, "c1")]);
+      receiptLines(row as ReceiptRow, t).map((l) => [
+        l.text,
+        l.files,
+        targetHref(l.action.target, "c1", l.action.agentId),
+      ]);
     expect(sheet(tasks)).toEqual([
       ["Criei a tarefa #58 · Página de preços: o botão Assinar não responde no tablet 58", null, "/issues/58"],
       [

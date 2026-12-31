@@ -17,27 +17,23 @@ import { useMachineOutages } from "./queries";
 export const openSwitchComputer = (machineId: string) => router.push(`/switch-computer/${machineId}`);
 
 /**
- * Under the greeting on Conversas, as on the web: one neutral card per computer
- * that went offline with agents waiting for it, the attention color only on its icon. "O MacBook Air
- * desconectou", "Ada e Theo esperam por ele · 3 tarefas", "Trocar computador", and a close button (closed, it
- * stays closed until that computer comes back: a new outage shows again). The app has no computer
- * screen yet, so the web's "Ver computador" is left out. Shows only for who can manage the agents
- * (the endpoint refuses the others); nothing while none is offline.
+ * Under the greeting on Conversas, as on the web: one neutral card per computer that went offline with agents waiting
+ * for it, its icon in ink as every notice of the home's. "O MacBook Air desconectou", "Ada e Theo esperam por ele · 3
+ * tarefas", "Trocar computador", and a close button (closed, it stays closed until that computer comes back: a new
+ * outage shows again). The app has no computer screen yet, so the web's "Ver computador" is left out. Shows only for
+ * who can manage the agents (the endpoint refuses the others); nothing while none is offline.
  */
-export function OutageNotices() {
+export function useOutageNotices() {
   const { outages, data } = useMachineOutages();
   const { dismissed, dismiss } = useDismissedOutages(outages, Boolean(data));
   // Work we do on a computer (an update, a restart, a move) has no notice, as on the web: it comes back by itself, and
   // its agents' rows and held tasks already say they wait for it.
   const shown = outages.filter((o) => !maintenanceOf(o) && !dismissed.includes(outageKey(o)));
-  if (shown.length === 0) return null;
-  return (
-    <View style={styles.list}>
-      {shown.map((o) => (
-        <OutageNotice key={o.machineId} outage={o} onDismiss={() => dismiss(o)} />
-      ))}
+  return shown.map((o) => (
+    <View key={o.machineId} style={styles.list}>
+      <OutageNotice outage={o} onDismiss={() => dismiss(o)} />
     </View>
-  );
+  ));
 }
 
 /** The notices the person closed (kept on the phone), forgetting those whose computer came back. */
@@ -84,7 +80,7 @@ function OutageNotice({ outage: o, onDismiss }: { outage: MachineOutage; onDismi
           accessibilityRole="summary"
           accessibilityLabel={`${text.a11y}. ${text.title}. ${text.sub}`}
         >
-          <LineIcon name={computerIcon(o.platform)} variant="callout" size={16} color={c.amber} />
+          <LineIcon name={computerIcon(o.platform)} variant="callout" size={16} color={c.ink} />
           <View style={styles.tx}>
             <Text variant="callout" tone="ink" style={styles.bold} numberOfLines={2}>
               {text.title}

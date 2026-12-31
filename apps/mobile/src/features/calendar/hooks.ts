@@ -1,4 +1,4 @@
-import { type Actor, useChannels, useDms } from "@agenteschat/client";
+import { type Actor, useCalendar, useChannels, useDms, useExternalCalendar } from "@agenteschat/client";
 import type { CalItem } from "@agenteschat/client/lib/calendar";
 import { useCallback } from "react";
 import { Linking } from "react-native";
@@ -7,7 +7,33 @@ import { liveCallIn } from "../calls/logic";
 import { useCallsAvailable, useLiveCalls } from "../calls/queries";
 import { openLink } from "../links/open-link";
 import { useOrgId } from "../shared/hooks";
-import { type CallPlace, joinOf } from "./logic";
+import { type CallPlace, eventsByKey, joinOf, ownRange, readRange } from "./logic";
+
+/**
+ * The event of the calendar's key, read from the same range the calendar read (`from`, `to`, passed in the route), so
+ * both stay one cache; without them, the range the calendar reads for today.
+ */
+export function useListedEvent(key: string | undefined, from: string | undefined, to: string | undefined) {
+  const orgId = useOrgId();
+  const bounds = from && to ? { from, to } : readRange(new Date());
+  const range = useCalendar(orgId, bounds.from, bounds.to);
+  const event = key ? eventsByKey(range.data).get(key) : undefined;
+  return { range, event, bounds };
+}
+
+/** Whether a key is of an event of the person's own Google Calendar (`toItems`). */
+export const isOwnKey = (key: string | undefined) => key?.startsWith("google-") === true;
+
+/** The one it names, from what the calendar read of it for that range. */
+export function useOwnEvent(key: string | undefined, from: string | undefined, to: string | undefined) {
+  const bounds = ownRange(from && to ? { from, to } : readRange(new Date()));
+  const own = useExternalCalendar(useOrgId(), bounds.from, bounds.to);
+  return { own, event: own.data?.events.find((e) => `google-${e.id}` === key) };
+}
+
+/** The route's own words for that read: the event's key and the range it came from. */
+export const listedParams = (key: string, from: string, to: string) =>
+  `key=${encodeURIComponent(key)}&from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`;
 
 /** Where a call's channel is, for its words and its mark; null for one that isn't in this person's lists. */
 export function useCallPlaces(): (channelId: string | null | undefined) => CallPlace | null {

@@ -220,6 +220,32 @@ export function codexSandboxNote(t: TFunction, m: Pick<Machine, "name" | "codexS
   return null;
 }
 
+/** What to know of an AI's own commands where it thinks (`BrainOption.sandbox`), behind the ⓘ beside its account. */
+export function sandboxHint(t: TFunction, sandbox: "partial" | "held" | "blocked"): string {
+  if (sandbox === "partial") return t("brain.sandboxPartial");
+  const hint = t("brain.geminiHeld.hint");
+  return sandbox === "held" ? t("common.joinSentences", { a: hint, b: t("brain.geminiHeld.onPage") }) : hint;
+}
+
+/**
+ * A Linux computer where Gemini's own commands don't run (`Machine.geminiHeld`): what that means and, where AppArmor
+ * is what holds them, the line that lets its CLI through (SELF_HOSTING.md). Null where they run.
+ */
+export function geminiHeldWayOut(
+  t: TFunction,
+  m: Pick<Machine, "name" | "geminiHeld">,
+): { text: string; command: string | null } | null {
+  if (!m.geminiHeld) return null;
+  const text = t("brain.geminiHeld.text", { computer: m.name });
+  const { program } = m.geminiHeld;
+  if (!program) return { text, command: null };
+  const profile = `abi <abi/4.0>,\\nprofile agy "${program}" flags=(unconfined) {\\n  userns,\\n}\\n`;
+  return {
+    text: t("common.joinSentences", { a: text, b: t("brain.geminiHeld.run") }),
+    command: `printf '${profile}' | sudo tee /etc/apparmor.d/agy && sudo apparmor_parser -r /etc/apparmor.d/agy`,
+  };
+}
+
 /** Where Git for Windows is downloaded, which Claude Code needs on Windows. */
 export const GIT_FOR_WINDOWS_URL = "https://git-scm.com/downloads/win";
 
@@ -667,6 +693,12 @@ export const isEmailVerificationCode = (text: string) => /^\d{4,10}$/.test(text.
 export const SIGN_IN_STALL_MS = 3 * 60_000;
 
 /**
+ * ChatGPT's page open this long with its code unanswered: sign-in with a code may be off in its settings, which nothing
+ * tells. Long enough for a password, a second factor and the code.
+ */
+export const CHATGPT_STALL_MS = 90_000;
+
+/**
  * A pasted address that carries no sign-in code (no `code` in its query): Google's page shows the code and takes it
  * out of its own address, so that address signs nobody in. Said before sending, never sent.
  */
@@ -708,6 +740,10 @@ export function loginFailureLine(code: string | null | undefined) {
     detail: worded === "cli_exit" || worded === "not_signed_in_after_login" || worded === "sandbox",
   };
 }
+
+/** Whether a sign-in that ended ran out of time with nobody signed in. */
+export const loginRanOut = (status: { state: string; code?: string | null } | null | undefined) =>
+  status?.state === "expired" || status?.code === "timeout";
 
 /** What starts a sign-in on the computer (`beginAccountLogin`'s options). */
 export interface AccountLoginInput {
@@ -829,6 +865,11 @@ export function egressOfflineText(t: TFunction, m: Pick<Machine, "kind" | "egres
   const lent = m.kind === "managed" ? m.egressOffline : null;
   if (!lent) return null;
   return t(lent.stalled ? "machines.egress.stalled" : "machines.egress.offline", { name: lent.name });
+}
+
+/** The computer its agents used only the internet of was removed: they no longer do. */
+export function egressOnlyEndedText(t: TFunction, m: Pick<Machine, "egressOnlyEnded">): string | null {
+  return m.egressOnlyEnded ? t("machines.egress.onlyEnded", { name: m.egressOnlyEnded.name }) : null;
 }
 
 /**

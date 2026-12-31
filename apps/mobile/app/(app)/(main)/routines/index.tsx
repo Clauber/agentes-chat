@@ -1,6 +1,6 @@
-import { RoutinesScreen } from "@/features/routines/RoutinesScreen";
+import { CalendarPlace } from "@/features/calendar/CalendarPlace";
 
-/** Rotinas, pushed from Você ("Do workspace"). */
+/** Rotinas: the calendar's place, on its other half. */
 export default function RoutinesRoute() {
-  return <RoutinesScreen />;
+  return <CalendarPlace first="routines" />;
 }

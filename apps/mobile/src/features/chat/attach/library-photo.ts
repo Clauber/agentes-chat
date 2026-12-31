@@ -1,16 +1,8 @@
 import { Directory, File, Paths } from "expo-file-system";
-import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import { Asset } from "expo-media-library";
 import type { LocalFile } from "../../files/local-files";
-import {
-  isLibraryUri,
-  LIBRARY_MAX_SIDE,
-  UPLOAD_QUALITY,
-  UPLOAD_TYPE,
-  type UploadFormat,
-  uploadFormat,
-  uploadName,
-} from "./photo-file";
+import { redrawn } from "../../files/redrawn";
+import { isLibraryUri, UPLOAD_TYPE, uploadFormat, uploadName } from "./photo-file";
 
 /** One file per library photo, started once (at the latest when it goes up) and shared by everything that sends it. */
 const jobs = new Map<string, Promise<LocalFile>>();
@@ -61,24 +53,4 @@ async function copied(original: string, name: string): Promise<{ uri: string; wi
   const to = new File(dir, name);
   await new File(original).copy(to);
   return { uri: to.uri };
-}
-
-/**
- * The original decoded no larger than `LIBRARY_MAX_SIDE` (a 48 MP photo never whole in memory) and saved again, which
- * leaves its location behind.
- */
-async function redrawn(original: string, format: Exclude<UploadFormat, "gif">) {
-  const context = ImageManipulator.manipulate(original, { maxWidth: LIBRARY_MAX_SIDE, maxHeight: LIBRARY_MAX_SIDE });
-  try {
-    const image = await context.renderAsync();
-    try {
-      return await image.saveAsync(
-        format === "png" ? { format: SaveFormat.PNG } : { format: SaveFormat.JPEG, compress: UPLOAD_QUALITY },
-      );
-    } finally {
-      image.release();
-    }
-  } finally {
-    context.release();
-  }
 }

@@ -11,14 +11,17 @@
  * them is added here too (test/index-exports.test.ts checks).
  */
 import type { ApiClient } from "./api/client";
-import type { FetchLike } from "./api/http";
+import type { TransportOptions } from "./api/http";
 import { createHttpApi } from "./api/http-client";
 
+export * from "./api/account-safety";
 export * from "./api/agent-email";
 export * from "./api/agent-proxies";
 export * from "./api/ai-hub";
 export * from "./api/apps";
+export * from "./api/billing";
 export * from "./api/client";
+export * from "./api/connection-levels";
 export * from "./api/context";
 export * from "./api/databases";
 export * from "./api/email-domain";
@@ -128,6 +131,7 @@ export {
   HANDOFF_OVER,
   HELD_STALE_MS,
   type HeldPlace,
+  handoffEnding,
   handoffIsMine,
   handoffScreen,
   heldRowsIn,
@@ -294,7 +298,6 @@ export {
   DASHBOARD_CHANGED,
   DASHBOARD_WIDGET,
   type Dashboard,
-  type DashboardAccess,
   type DashboardAudience,
   type DashboardEditors,
   type DashboardEditPolicy,
@@ -308,15 +311,9 @@ export {
   type DashboardSummary,
   type DashboardsApi,
   type DaysWidgetSpec,
-  dashboardAccessOf,
   dashboardGroups,
   dropWidget,
-  type EditorsSummary,
-  editorsInput,
-  editorsSummary,
-  editorsText,
   type FunnelWidgetSpec,
-  fitEditRoles,
   frozenBoard,
   type GoalWidgetSpec,
   type HomeTile,
@@ -330,14 +327,12 @@ export {
   type PinWidgetInput,
   type RankWidgetSpec,
   resizeItem,
-  roleSeesBoard,
   roleShareLevel,
   type ShareDashboardInput,
   type ShareWidgetSpec,
   type StatsWidgetSpec,
   type StatusWidgetSpec,
   type TextWidgetSpec,
-  toggleEditRole,
   type UpdateDashboardInput,
   type UpdateWidgetInput,
   useAllowWidget,
@@ -351,6 +346,7 @@ export {
   useDeleteDashboard,
   useHomeBoard,
   useHomeDashboard,
+  useHomeParts,
   usePinnableBlocks,
   usePinWidget,
   usePressWidget,
@@ -469,6 +465,7 @@ export {
   useBrowserScreen,
   useDesktopPicture,
   useDesktopStatus,
+  useLastPicture,
   useStopHold,
 } from "./desktop";
 export {
@@ -596,6 +593,8 @@ export {
   type PluginStatus,
   type PluginStep,
   pluginBusy,
+  pluginStopped,
+  resumesPlugin,
 } from "./plugins/types";
 export * from "./realtime/connection";
 export * from "./realtime/consults";
@@ -651,6 +650,6 @@ export type {
 } from "./vault/types";
 
 /** The client the web app uses: the real backend on the same origin (`/api/health`, `/api/app/*`). */
-export function createApiClient(options: { fetch?: FetchLike } = {}): ApiClient {
-  return createHttpApi({ fetch: options.fetch });
+export function createApiClient(options: Pick<TransportOptions, "fetch" | "headers"> = {}): ApiClient {
+  return createHttpApi(options);
 }

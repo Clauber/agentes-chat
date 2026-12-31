@@ -1,14 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { ApiError } from "@agenteschat/client";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { heldWhole } from "@agenteschat/client/lib/format";
 import { MAX_REQUEST_HEADERS } from "@agenteschat/client/lib/request-headers";
 import { headerNamesText, needsKeyText } from "../../src/features/connectors/logic";
+
 import { translator } from "./fixtures";
 
-const src = (file: string) => readFileSync(join(import.meta.dir, "../../src/features/connectors", file), "utf8");
 const refusal = (code: string, params?: Record<string, unknown>) => new ApiError(400, code, "refused", params);
 
 /** A header's name as the lines show it: whole, never broken at a hyphen. */
@@ -60,15 +58,15 @@ describe("request headers of a server by address", () => {
   test("headers sent alone and refused: the sheet says so, never 'this server asks for a key'", async () => {
     const pt = await translator("pt-BR");
     const en = await translator("en");
-    expect(needsKeyText(pt, { status: "needs_key" }, "Acme", true)).toBe(
+    expect(needsKeyText(pt, { status: "needs_key" }, "Acme", { sentHeaders: true })).toBe(
       "O servidor não aceitou esses cabeçalhos. Confira os valores, ou conecte com uma chave de API.",
     );
-    expect(needsKeyText(en, { status: "needs_key" }, "Acme", true)).toBe(
+    expect(needsKeyText(en, { status: "needs_key" }, "Acme", { sentHeaders: true })).toBe(
       "The server didn't accept these headers. Check their values, or connect with an API key.",
     );
     expect(needsKeyText(pt, { status: "needs_key" }, "Acme")).toBe("Esse servidor pede uma chave.");
     // A server that only lets approved apps sign in says that, with or without headers.
-    expect(needsKeyText(en, { status: "needs_key", reason: "not_approved" }, "Acme", true)).toBe(
+    expect(needsKeyText(en, { status: "needs_key", reason: "not_approved" }, "Acme", { sentHeaders: true })).toBe(
       needsKeyText(en, { status: "needs_key", reason: "not_approved" }, "Acme"),
     );
   });
@@ -88,25 +86,5 @@ describe("request headers of a server by address", () => {
     expect(errorText(pt, refusal("connector.headers_with_sign_in"), "pt-BR")).toBe(
       "Este servidor pede login, e o login ainda não leva cabeçalhos. Remova os cabeçalhos para entrar, ou conecte com uma chave de API.",
     );
-  });
-});
-
-describe("the screen that connects a server by address", () => {
-  const sheet = src("ConnectForm.tsx");
-  const form = src("RequestHeaders.tsx");
-
-  test("closed until asked for, a value typed as a secret, and at the most rows no more are added, with why", () => {
-    expect(form).toContain("accessibilityState={{ expanded: open }}");
-    expect(sheet).toContain("useState(savedHeaders.length > 0 || problem !== null);");
-    const value = form.slice(form.indexOf("value={row.value}"), form.indexOf("<IconButton"));
-    expect(value).toContain("secureTextEntry");
-    expect(value).toContain('autoComplete="off"');
-    // A name longer than the server takes can't be typed: its refusal would name no way out.
-    expect(form.slice(form.indexOf("value={row.name}"), form.indexOf("value={row.value}"))).toContain(
-      "maxLength={MAX_HEADER_NAME}",
-    );
-    expect(form).toContain("const full = rows.length >= MAX_REQUEST_HEADERS;");
-    expect(form).toContain("disabled={full}");
-    expect(form).toMatch(/\{full \? \(\s*<Text variant="footnote" tone="muted">\s*\{tooMany\}/);
   });
 });

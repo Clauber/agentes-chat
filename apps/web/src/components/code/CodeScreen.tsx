@@ -14,6 +14,7 @@ import type { KeptPicture } from "@/components/computer/head";
 import { OpenedComputerContext } from "@/components/computer/open";
 import { PHONE_SHAPE, PhoneLive } from "@/components/devices/PhoneLive";
 import { colorOf } from "@/components/Sky";
+import { WindowFocus } from "@/components/WindowFocus";
 import { useToast } from "@/lib/toast";
 import { CodeScreenSky } from "./CodeSky";
 import { useInView, useScreenHeld } from "./in-view";
@@ -140,35 +141,37 @@ function AgentScreen({
   const last = view.steps[view.steps.length - 1];
   return (
     <OpenedComputerContext.Provider value={agent.id}>
-      <div className={cx("code-sstage", full && "is-full")}>
-        {full && (
-          <Button
-            size="sm"
-            variant="ghost"
-            icon="shrink"
-            iconOnly
-            className="code-sstage__exit"
-            aria-label={t("codeSessions.screen.exitFull")}
-            onClick={() => setFull(false)}
+      <WindowFocus on={full} onLeave={() => setFull(false)}>
+        <div className={cx("code-sstage", full && "is-full")}>
+          {full && (
+            <Button
+              size="sm"
+              variant="ghost"
+              icon="shrink"
+              iconOnly
+              className="code-sstage__exit"
+              aria-label={t("codeSessions.screen.exitFull")}
+              onClick={() => setFull(false)}
+            />
+          )}
+          <ComputerStage
+            agent={agent}
+            view={view}
+            surface={surface}
+            slots={{
+              sub,
+              actions: acts,
+              full,
+              setFull,
+              // A refusal the stage says (the browser busy) is a toast here: the overview has no line of its own for it.
+              say: (text) => toast.show(text, "error"),
+              picture,
+              notice: "hint",
+            }}
+            onLeave={() => setFull(false)}
           />
-        )}
-        <ComputerStage
-          agent={agent}
-          view={view}
-          surface={surface}
-          slots={{
-            sub,
-            actions: acts,
-            full,
-            setFull,
-            // A refusal the stage says (the browser busy) is a toast here: the overview has no line of its own for it.
-            say: (text) => toast.show(text, "error"),
-            picture,
-            notice: "hint",
-          }}
-          onLeave={() => setFull(false)}
-        />
-      </div>
+        </div>
+      </WindowFocus>
       {state && (
         <p id={altId} className="ac-visually-hidden">
           {screenAlt(t, computer, state, last ? stepText(t, last, last.screen) : null)}

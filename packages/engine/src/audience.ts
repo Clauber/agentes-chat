@@ -18,6 +18,9 @@ const { agents, users, organizationMembers, organizationMemberRoles, orgRoles } 
 export type AudienceMode = "everyone" | "people" | "owner";
 export const AUDIENCE_MODES: readonly AudienceMode[] = ["everyone", "people", "owner"];
 
+/** The most people one agent's audience names. */
+export const AUDIENCE_PEOPLE_MAX = 500;
+
 export interface AgentAudience {
   mode: AudienceMode;
   /**
@@ -173,7 +176,7 @@ async function audienceEditable(db: Database, actorId: string, orgId: string, ag
     .where(and(eq(agents.id, agentId), eq(agents.orgId, orgId), isNull(agents.deletedAt)));
   if (!agent || agent.archivedAt) throw new NotFoundError("Agent not found");
   if (!checked && !ownsOrManagesAgent(agent, actorId, membership)) {
-    throw new ForbiddenError("Only the agent's owner or an admin can change who talks to it");
+    throw new ForbiddenError("Only the agent's owner or an admin can change who talks to the agent");
   }
   return agent;
 }
@@ -461,7 +464,7 @@ export async function requireAgentDetails(db: Database, userId: string, orgId: s
   const agent = await getAgent(db, orgId, agentId);
   if (!agent) throw new NotFoundError("Agent not found");
   if (!seesAgentDetails(agent, userId, membership)) {
-    throw new ForbiddenError(`Only who talks to ${agent.name} sees how it works`, "agent.details_hidden", {
+    throw new ForbiddenError(`Only who talks to ${agent.name} sees how ${agent.name} works`, "agent.details_hidden", {
       agentName: agent.name,
     });
   }
@@ -726,8 +729,8 @@ export async function audienceDetail(db: Database, a: Agent, ask?: { userId: str
       code: "audience.plan_owner_only",
       params: { agentId: a.id, agentName: a.name, ...(owner ? { ownerUserId: owner.id, ownerName: owner.name } : {}) },
       english: owner
-        ? `${a.name} answers only ${owner.name}: it uses ${owner.name}'s plan.`
-        : `${a.name} thinks with a plan that answers only its owner. Whoever looks after ${a.name} can turn on “Answers other people” on its page.`,
+        ? `${a.name} uses ${owner.name}'s plan, so ${a.name} answers only ${owner.name}.`
+        : `${a.name} thinks with a plan that answers only its owner. Whoever looks after ${a.name} can turn on “Answers other people” on the agent's page.`,
     };
   }
   const { roles, people } = await answered(db, a);
@@ -903,7 +906,7 @@ export async function setAgentAudience(
   const agent = await audienceEditable(db, actorId, orgId, agentId, options.checked);
   if (!AUDIENCE_MODES.includes(audience.mode)) throw new ValidationError("Unknown audience mode");
   const requested = audience.mode === "people" ? [...new Set(audience.userIds)] : [];
-  if (requested.length > 500) throw new ValidationError("At most 500 people");
+  if (requested.length > AUDIENCE_PEOPLE_MAX) throw new ValidationError(`At most ${AUDIENCE_PEOPLE_MAX} people`);
   // Older apps don't send roles: adding a person there keeps the roles picked.
   const requestedRoles = audience.mode === "people" ? [...new Set(audience.roleIds ?? agent.audienceRoleIds)] : [];
   if (requestedRoles.length > 100) throw new ValidationError("At most 100 roles");
@@ -941,7 +944,7 @@ export async function setAgentAudience(
     }
     // With no owner it would answer nobody. One already there (its owner left) keeps it through a save of the rest.
     if (audience.mode === "owner" && agent.audienceMode !== "owner" && !hasOwner(agent)) {
-      throw new ValidationError("Only an agent with an owner can answer only its owner");
+      throw new ValidationError("Only an agent with an owner can answer only their owner");
     }
     // Under "owner" the lists are who a plan kept out (ADR 0059 §5), back once it is let out: staying "owner" keeps them.
     if (audience.mode === "owner" && agent.audienceMode === "owner") {
@@ -964,7 +967,7 @@ export async function setAgentAudience(
       if (mailLossSeen && widensReach(audienceOf(agent), audienceOf(updated), agent.ownerUserId)) {
         const lost = await foreignMailboxes(tx, orgId, agentId, actorId);
         if (lost.some((m) => !mailLossSeen.includes(m.accountId))) {
-          throw new ConflictError("It holds a mailbox you weren't asked about", "agent.mail_loss_changed");
+          throw new ConflictError("The agent holds a mailbox you weren't asked about", "agent.mail_loss_changed");
         }
       }
       await dropMailIfWidened(tx, orgId, agentId, agent.ownerUserId, audienceOf(agent), audienceOf(updated), actorId);

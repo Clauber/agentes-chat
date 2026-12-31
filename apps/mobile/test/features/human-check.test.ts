@@ -293,6 +293,10 @@ describe("refusals in the phone's words", () => {
     expect(socialRefusalText(pt, unconfirmed, true)).toBe(
       "Este e-mail já tem uma conta com senha que ainda não foi confirmada. Entre com a senha ou crie uma nova pelo e-mail.",
     );
+    // Apple's answer on an account with two-step sign-in it isn't linked to (ADR 0352).
+    expect(socialRefusalText(pt, { code: "two_step.link_first", message: "" }, true)).toContain(
+      "depois vincule este login em Sua conta",
+    );
     // A server that sends no email never confirmed it: only the password signs in.
     expect(socialRefusalText(pt, unconfirmed, false)).toBe(
       "Este e-mail já tem uma conta com senha. Entre com a senha.",

@@ -23,19 +23,28 @@ export function LastPicture({ data, dim = false }: { data: string; dim?: boolean
       cachePolicy="none"
       contentFit="cover"
       contentPosition="left top"
-      style={[StyleSheet.absoluteFill, { opacity: dim ? 0.2 : 0.45 }]}
+      style={[StyleSheet.absoluteFill, { opacity: dim ? 0.2 : 0.6 }]}
       accessible={false}
     />
   );
 }
 
+/** Words over a picture stand on a card of glass, so they read whatever is under them. */
+function OnGlass({ children }: { children: ReactNode }) {
+  const { shadows } = useTheme();
+  return (
+    <View style={[styles.lift, { boxShadow: shadows.e2 }]}>
+      <Glass style={styles.card}>{children}</Glass>
+    </View>
+  );
+}
+
 /**
- * The stage with nothing live on it: the screen itself says what it is and why, in the screen's shape, with no card
- * inside it. Switched off it is dark; on its way, the agent's sky with its pixel spinner; over either, the last picture
- * of it (`LastPictureContext`) when there is one. Its one action rides the
- * screen's capsule (`EdgeDock`): across the bottom edge, or inside it when it fills the live screen's box. `clear`
- * dims the live picture instead of covering it (a switch between watching and control, a question), and there the
- * words sit on glass so they read over the picture.
+ * The stage with nothing live on it: the screen itself says what it is and why, in the screen's shape. Switched off it
+ * is dark; on its way, the agent's sky with its pixel spinner; over either, the last picture of it
+ * (`LastPictureContext`) when there is one. Its one action rides the screen's capsule (`EdgeDock`): across the bottom
+ * edge, or inside it when it fills the live screen's box. `clear` dims the live picture instead of covering it (a switch
+ * between watching and control, a question). Over a picture in sight the words sit on glass.
  */
 export function Cover({
   icon,
@@ -64,41 +73,47 @@ export function Cover({
   /** Dimmed, not covered: the picture under it stays in sight (a switch between watching and control, a question). */
   clear?: boolean;
 }) {
-  const { colors: c, shadows, scheme } = useTheme();
+  const { colors: c, scheme } = useTheme();
   const last = useContext(LastPictureContext);
   const [stageWidth, setStageWidth] = useState(0);
   // Keep the same reading width as type grows, up to the available space inside the cover.
   const textWidth = 300 * Math.max(1, useFontScale());
+  // The screen switched off is dark in both themes.
+  const off = !clear && !sky;
   // On the words' first line, however many a long name makes them.
   const lead = spinner ? (
     <LineIcon variant="subhead" size={16} mark>
       <PixelOrbit color={color} size={16} />
     </LineIcon>
   ) : icon ? (
-    <LineIcon variant="subhead" name={icon} size={16} color={clear || sky ? c.ink : ON_SCREEN.ink} />
+    <LineIcon variant="subhead" name={icon} size={16} color={off ? ON_SCREEN.ink : c.ink} />
   ) : null;
+
+  const words = (
+    <>
+      {art}
+      <View style={styles.row}>
+        {lead}
+        <Text variant="subhead" style={[styles.text, { color: off ? ON_SCREEN.ink : c.ink }]}>
+          {text}
+        </Text>
+      </View>
+      {help ? (
+        <Text variant="small" style={[styles.center, { color: off ? ON_SCREEN.muted : c.muted }]}>
+          {help}
+        </Text>
+      ) : null}
+    </>
+  );
 
   if (clear) {
     return (
       <View style={[styles.cover, StyleSheet.absoluteFill, { backgroundColor: withAlpha(c.bg, 0.3) }]}>
-        <View style={[styles.lift, { boxShadow: shadows.e2 }]}>
-          <Glass style={styles.card}>
-            {art}
-            <View style={styles.row}>
-              {lead}
-              <Text variant="subhead" tone="ink" style={styles.text}>
-                {text}
-              </Text>
-            </View>
-            {help ? (
-              <Text variant="small" tone="muted" style={styles.center}>
-                {help}
-              </Text>
-            ) : null}
-            {/* A button keeps to its own start; its box is what the card centers. */}
-            {action ? <View>{action}</View> : null}
-          </Glass>
-        </View>
+        <OnGlass>
+          {words}
+          {/* A button keeps to its own start; its box is what the card centers. */}
+          {action ? <View>{action}</View> : null}
+        </OnGlass>
       </View>
     );
   }
@@ -121,20 +136,7 @@ export function Cover({
       ) : sky ? (
         <ComputerSky color={color} style={StyleSheet.absoluteFill} />
       ) : null}
-      <View style={[styles.say, { maxWidth: textWidth }]}>
-        {art}
-        <View style={styles.row}>
-          {lead}
-          <Text variant="subhead" style={[styles.text, { color: sky ? c.ink : ON_SCREEN.ink }]}>
-            {text}
-          </Text>
-        </View>
-        {help ? (
-          <Text variant="small" style={[styles.center, { color: sky ? c.muted : ON_SCREEN.muted }]}>
-            {help}
-          </Text>
-        ) : null}
-      </View>
+      {last && sky ? <OnGlass>{words}</OnGlass> : <View style={[styles.say, { maxWidth: textWidth }]}>{words}</View>}
       {fill && action ? <EdgeDock inside>{action}</EdgeDock> : null}
     </View>
   );

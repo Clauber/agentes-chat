@@ -240,7 +240,7 @@ export function createNotebookToolSource(): ToolSource {
       },
     },
   ];
-  return { name: "notebook", tools: async () => tools };
+  return { name: "notebook", serves: tools.map((t) => t.name), tools: async () => tools };
 }
 
 /** A page as the apps show it. */
@@ -294,7 +294,7 @@ export async function editAgentNotebook(
   const agent = await getAgent(db, orgId, agentId);
   if (!agent) throw new NotFoundError("Agent not found");
   if (page === "shared" && !editsAgent(agent, viewerId, membership))
-    throw new ForbiddenError("Only who edits the agent changes its notebook");
+    throw new ForbiddenError("Only who edits the agent changes the notebook");
   const saved = await writeNotebook(db, {
     orgId,
     agentId,

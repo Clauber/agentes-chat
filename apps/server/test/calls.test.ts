@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { createFakeVoiceService, type FakeVoiceService, VoiceServiceError } from "@agenteschat/adapters";
-import { schema } from "@agenteschat/db";
-import { forgetVoiceConfig, listPushDevices, PHONE_CALLS_SINCE } from "@agenteschat/engine";
+import { eq, schema } from "@agenteschat/db";
+import { forgetVoiceConfig, insertMessage, listPushDevices, PHONE_CALLS_SINCE } from "@agenteschat/engine";
 import { CAMERA_SCENES } from "@agenteschat/ui/camera/catalog";
 import {
   type Browser,
@@ -45,6 +45,7 @@ test("with no voice service nothing shows and every call route answers call.unav
     available: false,
     recording: false,
     guests: false,
+    visits: false,
     ownAi: false,
     agentCalls: false,
   });
@@ -145,6 +146,7 @@ test("a call in a voice channel: start, the live list, an agent in, the transcri
     available: true,
     recording: true,
     guests: false,
+    visits: false,
     ownAi: false,
     agentCalls: false,
   });
@@ -315,6 +317,7 @@ test("a phone app from before the forwarding unit's call client hears of no call
       available: false,
       recording: false,
       guests: false,
+      visits: false,
       ownAi: false,
       agentCalls: false,
     });
@@ -331,6 +334,7 @@ test("a phone app from before the forwarding unit's call client hears of no call
       available: true,
       recording: true,
       guests: false,
+      visits: false,
       ownAi: false,
       agentCalls: false,
     });
@@ -378,6 +382,7 @@ test("someone outside the workspace reads nothing of its calls", async () => {
     available: false,
     recording: false,
     guests: false,
+    visits: false,
     ownAi: false,
     agentCalls: false,
   });
@@ -430,7 +435,7 @@ test("a call rings on the person's other workspace too, and what rings them is a
   expect(ring).toMatchObject({ callId: call.id, orgId, orgName: "Acme", channelId: dmId, kind: "dm" });
   expect(said("call.ringing")).toEqual([]);
   const ringId = ring?.ringId as string;
-  const { type: _, ...drawn } = ring as Record<string, unknown>;
+  const { type: _, alert: __, ...drawn } = ring as Record<string, unknown>;
   expect(await ringing(ringId)).toEqual({ rings: [drawn as never], over: null });
 
   await owner(`/api/app/organizations/${orgId}/calls/${call.id}/leave`, { json: {} });
@@ -445,6 +450,23 @@ test("a call rings on the person's other workspace too, and what rings them is a
   // Asked every second by a device as it rings: past what the calls' other reads allow, and using up none of it.
   for (let i = 0; i < 125; i++) expect((await ana("/api/app/calls/ringing")).status).toBe(200);
   expect((await ana(`/api/app/organizations/${orgId}/calls/live`)).status).toBe(200);
+});
+
+test("a direct call ends for both as one leaves it, not as their app gives up a seat it couldn't use", async () => {
+  const { server, owner, orgId } = await start();
+  const ana = await joinByInvitation(server, owner, orgId, "ana@example.com");
+  const { user } = (await (await ana("/api/auth/get-session")).json()) as { user: { id: string } };
+  const dm = await owner(`/api/app/organizations/${orgId}/dms`, { json: { userId: user.id } });
+  const { channelId: dmId } = (await dm.json()) as { channelId: string };
+  const { call } = (await (await callIn(owner, orgId, dmId)).json()) as { call: { id: string } };
+  const path = `/api/app/organizations/${orgId}/calls/${call.id}`;
+  const state = async () => ((await (await owner(path)).json()) as { state: string }).state;
+  expect((await ana(`${path}/token`, { json: {} })).status).toBe(200);
+  expect((await ana(`${path}/leave?failed=true`, { json: {} })).status).toBe(204);
+  expect(await state()).toBe("live");
+  expect((await ana(`${path}/token`, { json: {} })).status).toBe(200);
+  expect((await ana(`${path}/leave`, { json: {} })).status).toBe(204);
+  expect(await state()).toBe("ended");
 });
 
 test("a voice service that doesn't answer is a 503 with its own code, never our paths", async () => {
@@ -621,4 +643,49 @@ test("an agent's pace: whoever edits it sets it, and the live call it is in hear
     json: { callPace: "slower" },
   });
   expect(((await lodis.json()) as { callPace: string }).callPace).toBe("slower");
+});
+
+test("a recap's tasks: the steps sent, within a new task's limits, or on the POST every step left", async () => {
+  const { server, owner, orgId, channelId, agentId } = await start();
+  const at = new Date();
+  const [call] = await server.db
+    .insert(schema.calls)
+    .values({ orgId, channelId, state: "ended", startedAt: at, endedAt: at, hadAgent: true })
+    .returning();
+  const callId = call?.id as string;
+  const actionItems = ["a1", "a2", "a3"].map((id) => ({
+    id,
+    text: `Step ${id}`,
+    owner: null,
+    due: null,
+    taskNumber: null,
+  }));
+  const recap = await insertMessage(server.db, {
+    orgId,
+    channelId,
+    author: { type: "agent", agentId, runId: null, hop: 1, stretchId: null },
+    body: "Recap",
+    meta: { callRecap: { v: 1, callId, state: "posted", decisions: [], participants: [], actionItems } },
+    origin: "system",
+  });
+  await server.db.update(schema.calls).set({ recapMessageId: recap.id }).where(eq(schema.calls.id, callId));
+  const press = (method: "POST" | "PUT", json: unknown) =>
+    owner(`/api/app/organizations/${orgId}/calls/${callId}/recap/tasks`, { method, json });
+  for (const items of [
+    [],
+    [{ id: "a1", title: "" }],
+    [{ id: "a1", title: "x".repeat(301) }],
+    [{ id: "a1", dueDate: "tomorrow" }],
+    Array.from({ length: 41 }, () => ({ id: "a1" })),
+  ]) {
+    expect((await press("PUT", { items })).status).toBe(400);
+  }
+  const first = await press("PUT", { items: [{ id: "a2", title: "Book the room" }] });
+  expect(first.status).toBe(200);
+  expect(await first.json()).toMatchObject({ callId, state: "posted", made: [{ id: "a2" }], failed: [] });
+  // What installed apps send.
+  expect(await (await press("POST", {})).json()).toMatchObject({
+    state: "tasks_made",
+    made: [{ id: "a1" }, { id: "a3" }],
+  });
 });

@@ -1,11 +1,13 @@
 import { execFile } from "node:child_process";
-import { accessSync, constants, readFileSync, statSync } from "node:fs";
+import { accessSync, constants, readFileSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, isAbsolute, join, win32 } from "node:path";
 import {
   CLI_ERROR_MAX,
   CLI_GIT_MISSING,
   CLI_HOME_ONLY,
+  CLI_NAMES,
+  type CliName,
   CURSOR_MODEL_LIMITS,
   type CursorModelInfo,
   parseExecutors,
@@ -38,8 +40,23 @@ export const EXECUTORS_TTL_MS = 10 * 60_000;
 export const EXECUTORS_RETRY_MS = 30_000;
 /** A CLI whose `--version` keeps failing this many looks in a row is gone (a broken shim, a launcher left behind). */
 export const EXECUTORS_EXIT_STRIKES = 3;
+/**
+ * A listed CLI that a look doesn't find leaves the list only when a look that starts at least this long after that one
+ * ended doesn't either. Under `EXECUTORS_RETRY_MS`, so the retry settles it; a look that starts sooner (a forced one,
+ * `fresh`) counts with the first, however long it takes.
+ */
+export const EXECUTORS_GONE_MS = 20_000;
 
 type Executors = NonNullable<RunnerInfo["executors"]>;
+/**
+ * One look at every CLI. `gone`: those the last list had and this look says aren't there, each with what it read; they
+ * are out of `found`, and `cachedExecutors` says whether they leave.
+ */
+export type ExecutorsLook = {
+  found: Executors;
+  unsure: boolean;
+  gone?: Partial<Record<CliName, string>>;
+};
 export type RunResult = { status: number | null; stdout: string; stderr?: string; error?: unknown };
 /** `input`: written to its stdin, which is then closed. */
 export type ExecutorRun = (command: string, args: string[], input?: string) => RunResult | Promise<RunResult>;
@@ -156,6 +173,15 @@ export const pickedLaunch = (command: string): string[] => [...(cliLaunch.get(co
  * doubled. `%NAME%` still expands there, so what a person typed goes through its own check first.
  */
 export const winQuote = (arg: string) => `"${arg.replace(/(\\*)"/g, '$1$1""').replace(/(\\+)$/, "$1$1")}"`;
+
+/** `file` with its links followed; itself when it isn't there. */
+export const realFile = (file: string) => {
+  try {
+    return realpathSync(file);
+  } catch {
+    return file;
+  }
+};
 
 /** A file that is there (a folder isn't). */
 export const isFile = (file: string) => {
@@ -376,6 +402,9 @@ export function cliSpawn(
   return { file: resolveCommand(file, pathList), args: [...pre, ...args] };
 }
 
+/** A folder of no project. */
+export const NO_PROJECT_FOLDER = process.platform === "win32" ? homedir() : "/";
+
 const defaultRun: Run = (command, args, input) =>
   new Promise((resolve) => {
     const run = cliSpawn([command], args);
@@ -383,6 +412,7 @@ const defaultRun: Run = (command, args, input) =>
       run.file,
       run.args,
       {
+        cwd: NO_PROJECT_FOLDER,
         encoding: "buffer",
         timeout: 8000,
         maxBuffer: 1024 * 1024,
@@ -637,7 +667,7 @@ async function detectDevin(run: Run): Promise<Probe> {
   const r = await run(DEVIN_BIN, ["--version"]);
   if (r.error || r.status !== 0) return versionFailed(r);
   const version = firstLine(r);
-  return DEVIN_VERSION.test(version) ? { entry: { version } } : {};
+  return DEVIN_VERSION.test(version) ? { entry: { version } } : { gone: answerOf(r) };
 }
 
 /** The most model families kept from one `devin models list` (its Fusion pairs counted as one per main model). */
@@ -716,9 +746,10 @@ export function parseDevinModels(output: string): CursorModelInfo[] {
 
 /**
  * One CLI's look: what it found, and whether it couldn't tell (then the last good look stands). `exited`: unsure
- * because `--version` failed with an exit code, counted toward `EXECUTORS_EXIT_STRIKES`.
+ * because `--version` failed with an exit code, counted toward `EXECUTORS_EXIT_STRIKES`. `gone`: it isn't there, by
+ * what the look read.
  */
-type Probe = { entry?: RunnerExecutorInfo; unsure?: boolean; exited?: boolean; said?: string };
+type Probe = { entry?: RunnerExecutorInfo; unsure?: boolean; exited?: boolean; said?: string; gone?: string };
 
 /** The last line a failing CLI wrote (its error), else its exit code. */
 const errorLine = (r: RunResult) =>
@@ -729,10 +760,17 @@ const errorLine = (r: RunResult) =>
     .at(-1)
     ?.slice(0, CLI_ERROR_MAX) || `exit code ${r.status}`;
 
-const versionFailed = (r: RunResult): Probe =>
-  missing(r) ? {} : r.error ? { unsure: true } : { unsure: true, exited: true, said: errorLine(r) };
-
 const firstLine = (r: RunResult) => r.stdout.trim().split("\n")[0]?.trim().slice(0, 80) ?? "";
+
+/** What a run answered, in one line for the log: its error, or its exit code and words. */
+export function answerOf(r: RunResult): string {
+  if (r.error) return (r.error instanceof Error ? r.error.message : String(r.error)).slice(0, CLI_ERROR_MAX);
+  const words = r.status === 0 ? firstLine(r) : errorLine(r);
+  return `exit ${r.status}, ${words && words !== `exit code ${r.status}` ? JSON.stringify(words) : "no words"}`;
+}
+
+const versionFailed = (r: RunResult): Probe =>
+  missing(r) ? { gone: answerOf(r) } : r.error ? { unsure: true } : { unsure: true, exited: true, said: errorLine(r) };
 
 /** A version anywhere in a `--version` output: a warning may come first, or the CLI may write it to stderr. */
 const VERSION = /\d+\.\d+\.\d+[\w.+-]*/;
@@ -798,15 +836,28 @@ export function setCodexForAgents(system: boolean) {
  * The `codex` the last look chose (`detectCodex`): `resolveCommand` starts this one, so a turn runs the Codex whose
  * version was reported, never an older copy earlier on the PATH.
  */
-let codexPick: string | undefined;
+let codexPick: { path: string; first: string | undefined } | undefined;
 
-/** The `codex` the last look chose, while it is still there. */
+/** The program the PATH's first `codex` leads to. */
+const firstCodex = () => {
+  const file = ownCommand("codex");
+  return file ? realFile(file) : undefined;
+};
+
+/**
+ * The `codex` the last look chose, while it is still there and the PATH's first one leads where it did: root puts the
+ * agents' link to another copy ahead of all others while their workers run (`CliCopies.linkForAgents`), and what
+ * starts before the next look starts that one.
+ */
 export function pickedCodex(): string | undefined {
-  return codexPick && isExecutable(codexPick) ? codexPick : undefined;
+  if (!codexPick || !isExecutable(codexPick.path)) return undefined;
+  const first = firstCodex();
+  return first && first !== codexPick.first ? undefined : codexPick.path;
 }
 
 /** Each copy's `--version`; the newest that answers wins (the first on the PATH among equals), with its path. */
 async function detectCodex(run: Run, bins: string[]): Promise<Probe> {
+  const first = firstCodex();
   const looks = await Promise.all(bins.map(async (path) => ({ path, r: await run(path, ["--version"]) })));
   const ok = looks
     .filter(({ r }) => !r.error && r.status === 0)
@@ -815,7 +866,7 @@ async function detectCodex(run: Run, bins: string[]): Promise<Probe> {
     (a, b) => (!a || newerVersion(b.version, a.version) ? b : a),
     undefined,
   );
-  codexPick = best?.path;
+  codexPick = best && { path: best.path, first };
   if (best) return { entry: best };
   return looks[0] ? versionFailed(looks[0].r) : detectVersion(run, "codex");
 }
@@ -871,7 +922,7 @@ async function detectWithModels(
   const r = await run(bin, ["--version"]);
   if (r.error || r.status !== 0) return versionFailed(r);
   const version = firstLine(r);
-  if (!shape.test(version)) return {};
+  if (!shape.test(version)) return { gone: answerOf(r) };
   const m = await run(bin, modelsArgs(version));
   const models = !m.error && m.status === 0 ? parse(m.stdout) : [];
   return {
@@ -1001,7 +1052,8 @@ export function inHomeDirs(bin: string, home = homedir(), isExe: (file: string) 
  * strikes, is `broken` with its error line: it is there and can't start, which is not missing. Claude Code on Windows
  * says why only through `gitMissing`: without Git for Windows it can't start at all. `homeOnly`: a CLI of
  * `HOME_INSTALLED` not found is in the runner's own home only (system mode), `CLI_HOME_ONLY`. `codexSignIn`: how the
- * computer's own Codex is signed in is asked too (`withCodexSignIn`); left out, only its version.
+ * computer's own Codex is signed in is asked too (`withCodexSignIn`); left out, only its version. One of `prev` that
+ * isn't there is out of `found` and in `gone`, with the file its command leads to.
  */
 export async function detectExecutors(
   run: Run = defaultRun,
@@ -1011,7 +1063,7 @@ export async function detectExecutors(
   codexBins: () => string[] = run === defaultRun ? codexCandidates : () => [],
   homeOnly: (bin: string) => boolean = () => false,
   codexSignIn?: CodexSignInProbe,
-): Promise<{ found: Executors; unsure: boolean }> {
+): Promise<ExecutorsLook> {
   const safe = (p: () => Promise<Probe>) => p().catch((): Probe => ({ unsure: true }));
   const names = ["claude", "codex", "cursor", "opencode", "grok", "antigravity", "devin"] as const;
   const codex = async () => {
@@ -1029,6 +1081,7 @@ export async function detectExecutors(
   ]);
   const found: Executors = {};
   const broken: NonNullable<Executors["broken"]> = {};
+  const gone: NonNullable<ExecutorsLook["gone"]> = {};
   let unsure = false;
   names.forEach((name, i) => {
     let p = probes[i] ?? {};
@@ -1039,12 +1092,17 @@ export async function detectExecutors(
     const entry = p.unsure ? (prev[name] ?? p.entry) : p.entry;
     if (entry) found[name] = entry;
     if (p.unsure) unsure = true;
+    if (p.gone && prev[name]) {
+      const bin = HOME_INSTALLED[name];
+      const file = pickedCommand(bin) ?? ownCommand(bin) ?? "no file on the PATH";
+      gone[name] = `the computer's look: ${p.gone}, at ${file}`;
+    }
   });
   for (const [name, bin] of Object.entries(HOME_INSTALLED) as [keyof typeof HOME_INSTALLED, string][]) {
     if (!found[name] && !broken[name] && homeOnly(bin)) broken[name] = CLI_HOME_ONLY;
   }
   if (Object.keys(broken).length) found.broken = broken;
-  return { found, unsure };
+  return { found, unsure, ...(Object.keys(gone).length ? { gone } : {}) };
 }
 
 /** The last list kept on disk, believed only as far as `hello` would carry it; null when there is none. */
@@ -1069,7 +1127,8 @@ export interface ExecutorsCache {
 /**
  * `detectExecutors` in the background, looked up again only after the TTL (sooner after an unsure look). `file`
  * keeps the last list across restarts, so the first `hello` after one already has it; `onChange` hears of a list
- * that changed.
+ * that changed. One "not there" is no proof (a computer just woken, its disk busy): a listed CLI stays until a later
+ * look says so too (`EXECUTORS_GONE_MS`), and `log` hears what each of them read.
  */
 export function cachedExecutors(
   opts: {
@@ -1084,8 +1143,10 @@ export function cachedExecutors(
     homeOnly?: (bin: string) => boolean;
     /** How the computer's own Codex is signed in (`readCodexAccount`); left out, only its version. */
     codexSignIn?: CodexSignInProbe;
-    /** System mode: each look as the agents reach it (`agentsReach`), never what root alone can start. */
-    reach?: (found: Executors) => Promise<Executors>;
+    /** System mode: each look as the agents reach it (`agentsReach`), never what root alone can start; `prev`: the last. */
+    reach?: (found: Executors, prev: Executors) => Promise<ExecutorsLook>;
+    /** Why a listed CLI wasn't found, whether it stays or leaves. */
+    log?: (line: string) => void;
   } = {},
 ): ExecutorsCache {
   const now = opts.now ?? Date.now;
@@ -1097,14 +1158,55 @@ export function cachedExecutors(
   let retry = 0;
   let running: Promise<Executors> | null = null;
   const strikes: Partial<Record<string, number>> = {};
+  /** When the look that first missed a listed CLI ended, while every look since says the same. */
+  const missed: Partial<Record<CliName, number>> = {};
+  const settle = ({ found, unsure, gone = {} }: ExecutorsLook, started: number): ExecutorsLook => {
+    const ended = now();
+    const took = ended - started;
+    const { broken: said, ...rest } = found;
+    const broken = { ...said };
+    const out: Executors = {};
+    let waits = unsure;
+    for (const cli of CLI_NAMES) {
+      const entry = rest[cli];
+      const last = value[cli];
+      const read = gone[cli];
+      const first = missed[cli];
+      delete missed[cli];
+      if (entry) {
+        out[cli] = entry;
+      } else if (last && read && (first === undefined || Math.abs(started - first) < EXECUTORS_GONE_MS)) {
+        missed[cli] = first ?? ended;
+        out[cli] = last;
+        delete broken[cli];
+        waits = true;
+        opts.log?.(`${cli} wasn't found, and stays until a later look says so too (${read}; look of ${took} ms)`);
+      } else if (last) {
+        opts.log?.(`${cli} left the programs here (${read ?? broken[cli] ?? "no answer"}; look of ${took} ms)`);
+      }
+    }
+    if (Object.keys(broken).length) out.broken = broken;
+    return { found: out, unsure: waits };
+  };
+  let started = 0;
   const look = (): Promise<Executors> =>
     (running ??= Promise.resolve()
       .then(() => opts.before?.())
       .catch(() => undefined)
-      .then(() =>
-        detectExecutors(opts.run, value, strikes, opts.gitMissing, undefined, opts.homeOnly, opts.codexSignIn),
-      )
-      .then(async (look) => (opts.reach ? { ...look, found: await opts.reach(look.found) } : look))
+      .then(() => {
+        started = now();
+        return detectExecutors(opts.run, value, strikes, opts.gitMissing, undefined, opts.homeOnly, opts.codexSignIn);
+      })
+      .then(async (look) => {
+        if (!opts.reach) return look;
+        const theirs = await opts.reach(look.found, value);
+        return {
+          found: theirs.found,
+          unsure: look.unsure || theirs.unsure,
+          gone: { ...look.gone, ...theirs.gone },
+        };
+      })
+      .then((look) => settle(look, started))
       .then(({ found, unsure }) => {
         at = now();
         retry = unsure ? Math.min(retry ? retry * 2 : EXECUTORS_RETRY_MS, EXECUTORS_TTL_MS) : 0;
@@ -1152,12 +1254,15 @@ export function cachedCodexVersion(
   now: () => number = Date.now,
   codexBins: () => string[] = run === defaultRun ? codexCandidates : () => [],
 ) {
-  let kept: { version?: string; at: number } | undefined;
+  let kept: { version?: string; at: number; files: string } | undefined;
   return async (): Promise<string | undefined | null> => {
-    if (kept && now() - kept.at < EXECUTORS_TTL_MS) return kept.version;
-    const p = await detectCodex(run, codexBins()).catch((): Probe => ({ unsure: true }));
+    const bins = codexBins();
+    // What each leads to: root moves an agents' link to another copy, or takes it away, while their worker runs.
+    const files = bins.map(realFile).join("\n");
+    if (kept && kept.files === files && now() - kept.at < EXECUTORS_TTL_MS) return kept.version;
+    const p = await detectCodex(run, bins).catch((): Probe => ({ unsure: true }));
     if (p.unsure) return null;
-    kept = { ...(p.entry ? { version: p.entry.version } : {}), at: now() };
+    kept = { ...(p.entry ? { version: p.entry.version } : {}), at: now(), files };
     return kept.version;
   };
 }

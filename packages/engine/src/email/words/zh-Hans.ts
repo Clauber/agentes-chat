@@ -77,6 +77,19 @@ export const words: EmailWords = {
     next: "如果你认识对方，请发送新的邀请。",
     button: "发送新邀请",
     why: (org) => `你收到这封邮件，是因为你创建了这个邀请，或者负责管理 ${org} 的成员。`,
+    full: {
+      seats: {
+        headline: "有人在等席位",
+        body: (email) => [{ b: email }, " 打开了加入你工作区的邀请，但已经没有席位了。"],
+        next: "工作区的负责人添加席位后，对方就能用同一个链接加入。",
+      },
+      link: {
+        headline: "有个邀请链接已达上限",
+        body: () => "有人打开了加入你工作区的邀请链接，但它允许加入的人数已满。",
+        next: "提高上限，同一个链接就能继续使用。",
+      },
+      button: "打开邀请",
+    },
     personal: {
       body: (email) =>
         email
@@ -306,6 +319,68 @@ export const words: EmailWords = {
     support: (address) => ["10 分钟内有效。如果不是你本人操作，请不要告诉任何人，并写信给 ", { mail: address }, "。"],
     noSupport: "10 分钟内有效。如果不是你本人操作，请不要告诉任何人，并告知此服务器的管理员。",
     why: "你收到这封邮件，是因为有人请求用验证码登录你的 agentes.chat 账号。",
+  },
+  twoStep: {
+    preheader: "如果不是你本人操作，请立即检查你的账号。",
+    on: {
+      subject: "两步登录已开启",
+      body: (email) => ["账号 ", { b: email }, " 现在登录时需要输入身份验证器应用中的验证码。"],
+    },
+    off: { subject: "两步登录已关闭", body: (email) => ["账号 ", { b: email }, " 登录时不再需要第二个验证码。"] },
+    codes: {
+      subject: "你有新的恢复码",
+      body: (email) => ["账号 ", { b: email }, " 已生成新的恢复码，旧的恢复码不再有效。"],
+    },
+    recovery: {
+      subject: "有人使用恢复码登录",
+      body: (email, left) => ["有人使用恢复码登录了账号 ", { b: email }, `。剩余恢复码：${left}。`],
+    },
+    ending: {
+      subject: "两步登录即将关闭",
+      body: (email, day) => [
+        "有人能打开此邮箱，并表示丢失了账号 ",
+        { b: email },
+        ` 的身份验证器应用和恢复码。两步登录将于 ${day} 关闭。`,
+      ],
+      keep: "不是你本人，或者找到了应用？请在那天之前打开“你的账号”并点击“保持开启”。如果不是你本人，也请更改密码。",
+    },
+    locked: {
+      subject: "错误的验证码锁定了你的第二步",
+      body: (email) => [
+        "有人通过了账号 ",
+        { b: email },
+        " 登录的第一步，随后输入了 10 次错误的验证码。此人没有登录成功。15 分钟内任何验证码都无效，包括正确的。",
+      ],
+      notYou: "不是你本人？可能有人知道你的密码。请设置新密码：如果你已退出登录，请在登录页面点击“忘记密码”。",
+      why: "你收到此邮件，是因为你的 agentes.chat 账号在第二步有人输入了错误的验证码。",
+    },
+    provider: {
+      subject: (provider) => `现在可以用 ${provider} 登录你的账号`,
+      body: (email, provider) => [
+        "现在可以用 ",
+        `${provider} 登录账号 `,
+        { b: email },
+        "。它有自己的第二步，不会询问你应用中的验证码。",
+      ],
+      notYou: (provider) => `不是你本人？请在“你的账号”中取消关联 ${provider}，并更改密码。`,
+    },
+    code: {
+      subject: (code) => `${code} 是你关闭两步登录的验证码`,
+      preheader: "请在登录页面输入。10 分钟内有效。",
+      headline: "丢失了应用和恢复码？",
+      body: (email) => ["在登录页面输入此验证码，即可关闭账号 ", { b: email }, " 的两步登录。它将在 7 天后关闭。"],
+      why: "你收到此邮件，是因为有人在登录你的 agentes.chat 账号时表示丢失了身份验证器应用。",
+    },
+    codeOn: {
+      subject: (code) => `${code} 是你设置两步登录的验证码`,
+      preheader: "请在 agentes.chat 中输入。10 分钟内有效。",
+      headline: "设置两步登录",
+      body: (email) => ["输入此验证码，为账号 ", { b: email }, " 设置两步登录。"],
+      why: "你收到此邮件，是因为你的账号请求在 agentes.chat 设置两步登录。",
+    },
+    notYou: "不是你本人？请更改密码，并在“你的账号”中检查两步登录。",
+    button: "打开你的账号",
+    why: "你收到此邮件，是因为你的 agentes.chat 账号的两步登录发生了变化。",
   },
   emailChange: {
     code: {
@@ -540,6 +615,19 @@ export const words: EmailWords = {
         },
       },
     },
+  },
+  /** A sign-in from a browser or app new to the account (ADR 0353). */
+  newSignIn: {
+    subject: "你的 agentes.chat 账号有新的登录",
+    preheader: "来自此账号从未使用过的浏览器或应用。",
+    headline: "你的账号有新的登录",
+    body: "有人从此账号从未使用过的浏览器或应用登录了你的账号。",
+    facts: { when: "时间", using: "使用", place: "来自" },
+    notYou: "不是你本人？请退出其他设备，然后设置新密码。点击此按钮即可完成这两项操作。",
+    button: "查看最近的登录",
+    why: "你收到这封邮件，是因为有人从新的浏览器或应用登录了你的 agentes.chat 账号。",
+    phoneApp: "手机应用",
+    desktopApp: "桌面应用",
   },
   githubLinked: {
     subject: "一个 GitHub 账号已关联到你的 agentes.chat 账号",

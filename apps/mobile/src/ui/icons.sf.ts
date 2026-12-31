@@ -42,6 +42,7 @@ export const SF_SYMBOLS: Record<IconName, { sf: SFSymbolName; fill?: SFSymbolNam
   gear: { sf: "gearshape", fill: "gearshape.fill" },
   reply: { sf: "text.bubble", fill: "text.bubble.fill" },
   copy: { sf: "doc.on.doc", fill: "doc.on.doc.fill" },
+  duplicate: { sf: "plus.square.on.square", fill: "plus.square.fill.on.square.fill" },
   link: { sf: "link" },
   expand: { sf: "arrow.up.left.and.arrow.down.right" },
   pin: { sf: "pin", fill: "pin.fill" },
@@ -87,6 +88,7 @@ export const SF_SYMBOLS: Record<IconName, { sf: SFSymbolName; fill?: SFSymbolNam
   flag: { sf: "flag", fill: "flag.fill" },
   help: { sf: "questionmark.circle", fill: "questionmark.circle.fill" },
   info: { sf: "info.circle", fill: "info.circle.fill" },
+  alert: { sf: "exclamationmark.circle", fill: "exclamationmark.circle.fill" },
   compose: { sf: "square.and.pencil" },
   checkc: { sf: "checkmark.circle", fill: "checkmark.circle.fill" },
   share: { sf: "square.and.arrow.up", fill: "square.and.arrow.up.fill" },
@@ -110,9 +112,12 @@ export const SF_SYMBOLS: Record<IconName, { sf: SFSymbolName; fill?: SFSymbolNam
   eye: { sf: "eye", fill: "eye.fill" },
   down: { sf: "arrow.down" },
   download: { sf: "arrow.down.to.line" },
+  upload: { sf: "arrow.up.to.line" },
+  palette: { sf: "paintpalette", fill: "paintpalette.fill" },
   wifi: { sf: "wifi" },
   members: { sf: "person.2", fill: "person.2.fill" },
   person: { sf: "person", fill: "person.fill" },
+  personAdd: { sf: "person.badge.plus", fill: "person.fill.badge.plus" },
   replyTo: { sf: "arrowshape.turn.up.left", fill: "arrowshape.turn.up.left.fill" },
   forward: { sf: "arrowshape.turn.up.right", fill: "arrowshape.turn.up.right.fill" },
   swap: { sf: "arrow.left.arrow.right" },
@@ -129,6 +134,7 @@ export const SF_SYMBOLS: Record<IconName, { sf: SFSymbolName; fill?: SFSymbolNam
   unread: { sf: "message.badge", fill: "message.badge.filled.fill" },
   plug: { sf: "powerplug", fill: "powerplug.fill" },
   apps: { sf: "square.grid.2x2", fill: "square.grid.2x2.fill" },
+  grid: { sf: "square.grid.2x2", fill: "square.grid.2x2.fill" },
   audienceEveryone: { sf: "person.3", fill: "person.3.fill" },
   audienceOwner: { sf: "person.badge.key", fill: "person.badge.key.fill" },
   // Live files and their tools (ADR 0196).
@@ -139,6 +145,7 @@ export const SF_SYMBOLS: Record<IconName, { sf: SFSymbolName; fill?: SFSymbolNam
   note: { sf: "note.text" },
   shape: { sf: "square.on.circle" },
   textTool: { sf: "textformat" },
+  choose: { sf: "selection.pin.in.out" },
   follow: { sf: "eye", fill: "eye.fill" },
   present: { sf: "play.rectangle", fill: "play.rectangle.fill" },
   redo: { sf: "arrow.uturn.forward" },
@@ -153,6 +160,7 @@ export const SF_SYMBOLS: Record<IconName, { sf: SFSymbolName; fill?: SFSymbolNam
   line: { sf: "line.diagonal" },
   comment: { sf: "ellipsis.bubble", fill: "ellipsis.bubble.fill" },
   crop: { sf: "crop" },
+  draw: { sf: "pencil.tip" },
   marker: { sf: "highlighter" },
   curve: { sf: "point.topleft.down.to.point.bottomright.curvepath" },
   elbow: { sf: "arrow.turn.down.right" },
@@ -166,6 +174,7 @@ export const SF_SYMBOLS: Record<IconName, { sf: SFSymbolName; fill?: SFSymbolNam
   // Three waves: the iPhone's own mark for a call's loudspeaker.
   speakerphone: { sf: "speaker.wave.3", fill: "speaker.wave.3.fill" },
   headphones: { sf: "headphones" },
+  repeat: { sf: "repeat" },
   hand: { sf: "hand.raised", fill: "hand.raised.fill" },
 };
 
@@ -213,6 +222,7 @@ export const TILE_TINTS: Partial<Record<IconName, TileTint>> = {
   calendar: "red",
   // What asks for attention or moves things along.
   flag: "orange",
+  alert: "orange",
   bolt: "orange",
   bulb: "orange",
   target: "orange",

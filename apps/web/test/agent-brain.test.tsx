@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
-import type { Agent, AgentBrain, BrowserUnavailableReason, Machine, MachineAccount } from "@agenteschat/client";
+import type { AgentBrain, BrowserUnavailableReason, Machine, MachineAccount } from "@agenteschat/client";
 import { setupDom } from "@agenteschat/ui/testing/dom";
 
 setupDom();
@@ -44,7 +44,7 @@ const rowOf = (title: string) =>
     r.querySelector(".ac-setrow__title")?.textContent?.startsWith(title),
   ) as HTMLElement | undefined;
 /**
- * Who thinks: the plan that pays in the title, the model (picked there, or read), its effort and speed, and the
+ * Who thinks: the plan that pays in the title, the model (picked there, or read), its effort, and the
  * account it thinks with, whose row opens Quem pensa.
  */
 const brainRows = () => {
@@ -369,9 +369,9 @@ describe("Quem pensa: the draft", () => {
   const api: BrainChoice = { brain: "model", model: null };
 
   test("only real differences count", () => {
-    expect(changedKeys(saved, { brain: { ...api } })).toEqual([]);
+    expect(changedKeys(saved, { brain: { ...api } }, "pt-BR")).toEqual([]);
     expect(sameBrain(api, { ...api, model: "opus" })).toBe(true);
-    expect(changedKeys(saved, { brain: { brain: "claude_code", model: null } }).map((c) => c.key)).toEqual(["brain"]);
+    expect(changedKeys(saved, { brain: { brain: "claude_code", model: null } }, "pt-BR")).toEqual(["brain"]);
   });
 });
 
@@ -396,27 +396,5 @@ describe("Quem pensa: Automático", () => {
   test("with no effort saved, Esforço reads the model's default, as Quem pensa does", async () => {
     await onClaude();
     expect(brainRows()).toMatchObject({ label: "Pensa com Claude", effort: "Padrão do modelo" });
-  });
-});
-
-describe("Velocidade (ADR 0149)", () => {
-  async function onChatGpt(patch: Partial<AgentBrain> = {}, line?: Partial<NonNullable<Agent["brain"]>>) {
-    const state = seedState();
-    const api = createFakeApi(state);
-    pairMac(api, true);
-    await api.sandbox.setTarget(ORG_ID, ADA_ID, "machine_1");
-    const ada = state.agents.find((a) => a.id === ADA_ID);
-    if (ada && line) ada.brain = { kind: "codex", model: "GPT-6 Sol", ...line };
-    api.agents.brain = async () =>
-      fakeAgentBrain(ADA_ID, { brain: "codex", effectiveModel: "gpt-6-sol", onlyOwner: true, ...patch });
-    return open(state, api);
-  }
-
-  test("its row says Rápida under the plan, where it applies", async () => {
-    await onChatGpt({ speed: "fast" }, { speed: "fast" });
-    expect(brainRows()).toMatchObject({ model: "GPT-6 Sol", status: "Rápida" });
-    cleanup();
-    await onChatGpt();
-    expect(brainRows()).toMatchObject({ model: "GPT-6 Sol", status: undefined });
   });
 });

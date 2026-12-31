@@ -1,18 +1,10 @@
 import { expect, test } from "bun:test";
-import {
-  type AgentQuestion,
-  type ApiClient,
-  type BrowserHandoff,
-  type JoinRequest,
-  type MissionReview,
-  useSkills,
-  type Widget,
-} from "@agenteschat/client";
+import type { AgentQuestion, BrowserHandoff, JoinRequest, MissionReview, Widget } from "@agenteschat/client";
 import type { ReactNode } from "react";
 import { act } from "../../../../packages/ui/node_modules/@testing-library/react";
 import { fakeBrowserOf, fakeDashboardsOf } from "../../../web/test/fake-api";
 import { flickDown } from "../native";
-import { ADA_ID, asked, ENG_ID, type FakeState, field, ORG_ID, press, seedState, show, type } from "../render";
+import { ADA_ID, asked, ENG_ID, type FakeState, field, press, seedState, settle, show, type } from "../render";
 import { approval, mission as planOf } from "./fixtures";
 
 const { ApprovalSheet } = await import("../../src/features/approvals/ApprovalSheet");
@@ -21,10 +13,9 @@ const { HandoffCard } = await import("../../src/features/browser/HandoffCard");
 const { QuestionCard } = await import("../../src/features/chat/cards");
 const { WidgetScreen } = await import("../../src/features/dashboards/WidgetScreen");
 const { JoinRequestsScreen } = await import("../../src/features/members/JoinRequestsScreen");
-const { PlanCard, ReviewCardView } = await import("../../src/features/missions/cards");
+const { ReviewCardView } = await import("../../src/features/missions/cards");
 const { RemindSheet } = await import("../../src/features/reminders/RemindSheet");
 const { ReportProblemSheet } = await import("../../src/features/report/ReportProblemSheet");
-const { SkillScreen } = await import("../../src/features/settings/SkillsScreen");
 const { PromptForm } = await import("../../src/features/shared/PromptForm");
 const { SheetHostProvider } = await import("../../src/features/shared/SheetHost");
 
@@ -69,10 +60,6 @@ const handoff: BrowserHandoff = {
   resolvedAt: null,
 };
 const nothing = () => {};
-const WrittenSkill = () => {
-  const mine = useSkills(ORG_ID).data?.find((skill) => skill.source === "manual");
-  return mine ? <SkillScreen id={mine.id} /> : null;
-};
 
 /** Where words are typed, how a person gets to the field, its name, what sends them, and the call that takes them. */
 const PLACES: [
@@ -85,7 +72,7 @@ const PLACES: [
 ][] = [
   [
     "why an approval is declined",
-    <ApprovalSheet key="" id="ask" refuse onClose={nothing} />,
+    <ApprovalSheet key="" id="ask" refuse />,
     async () => {},
     /./,
     "Refuse",
@@ -143,14 +130,6 @@ const PLACES: [
     "artifacts.answerChoices",
   ],
   [
-    "what to change in a mission's plan",
-    <PlanCard key="" missionId="ms1" goal="" />,
-    () => press(/^Change/),
-    /./,
-    "Send",
-    "missions.message",
-  ],
-  [
     "why one can't help in an agent's browser now",
     <HandoffCard key="" handoff={handoff} />,
     () => press("Not now"),
@@ -166,19 +145,16 @@ const PLACES: [
     /^Send/,
     "missions.review",
   ],
-  ["what Lodi should change in a skill", <WrittenSkill key="" />, async () => {}, "Ask Lodi", "Ask", "skills.propose"],
   [
     "what to change in a widget",
     <WidgetScreen key="" id="w1" />,
-    async () => {},
-    "Ask for a change",
+    () => press(/^(Ask Ada|Draft)/),
+    "Ask Ada for a change",
     "Send",
     "dashboards.askWidgetChange",
   ],
 ];
 
-/** The same skill each time a test opens its page: the server's made-up ones are new on every `show`. */
-let skills: ApiClient["skills"] | undefined;
 const calls: FakeState["calls"] = [];
 
 const open = (ui: ReactNode, state: FakeState) =>
@@ -188,8 +164,6 @@ const open = (ui: ReactNode, state: FakeState) =>
       const boards = fakeDashboardsOf.get(api);
       boards?.addWidget(boards.addBoard({ id: "b1" }).id, { id: "w1", agentId: ADA_ID } as Partial<Widget>);
       fakeBrowserOf.get(api)?.handoffs.set(handoff.id, { ...handoff });
-      skills ??= api.skills;
-      api.skills = skills;
       const took = (method: string, answer: unknown) =>
         (async (...args: unknown[]) => {
           state.calls.push({ method, args } as never);
@@ -263,6 +237,7 @@ test.each([
   if (stays) {
     expect(field(/./).value).toBe("After lunch");
     await act(async () => flickDown());
+    await settle();
   }
   await press(reach);
   expect(field(/./).value).toBe("After lunch");

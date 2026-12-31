@@ -1,22 +1,48 @@
+import { LINK_END } from "@agenteschat/tokens/link-end";
+
+/** A key's shape: how it starts, always at a word's start, and what follows. Both are the source of a pattern. */
+export type KeyShape = readonly [start: string, rest: string];
+export interface KeyShapes {
+  /** Every whole key. */
+  keys: RegExp;
+  /** Every shape's start: a text without one holds no key. */
+  starts: RegExp;
+}
+export const keyShapes = (...shapes: KeyShape[]): KeyShapes => ({
+  keys: new RegExp(`\\b(?:${shapes.map(([start, rest]) => start + rest).join("|")})`, "g"),
+  starts: new RegExp(`\\b(?:${shapes.map(([start]) => start).join("|")})`),
+});
+
 /** Credential shapes that never belong in an address or a message: API keys, tokens. */
-export const KEY_SHAPES =
-  /\b(sk-[A-Za-z0-9_-]{12,}|sk-ant-[A-Za-z0-9_-]{8,}|gh[pousr]_[A-Za-z0-9._-]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[abprs]-[A-Za-z0-9-]{10,})/g;
+export const KEY_SHAPES: KeyShape[] = [
+  ["sk-", "[A-Za-z0-9_-]{12,}"],
+  ["sk-ant-", "[A-Za-z0-9_-]{8,}"],
+  ["gh[pousr]_", "[A-Za-z0-9._-]{20,}"],
+  ["github_pat_", "[A-Za-z0-9_]{20,}"],
+  ["xox[abprs]-", "[A-Za-z0-9-]{10,}"],
+];
 /**
  * Credential shapes that signed and presigned addresses carry by design (an AWS key id, a JWT). Read through
  * `replaceShapes`.
  */
-export const SIGNED_SHAPES = /\b(AKIA[0-9A-Z]{16}|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{8,})/g;
+export const SIGNED_SHAPES: KeyShape[] = [
+  ["AKIA", "[0-9A-Z]{16}"],
+  ["eyJ", String.raw`[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{8,}`],
+];
+const KEYS = keyShapes(...KEY_SHAPES).keys;
+const SIGNED = keyShapes(...SIGNED_SHAPES);
 const WORD_START = /\b(?=\w)/g;
 const JWT_RUN = /[\w-]*/y;
 
 /**
- * `text.replace(shapes, by)`, read in time, for key shapes that each start a word and of which only a JWT starts with
- * `eyJ` (`SIGNED_SHAPES`, it with `KEY_SHAPES`). A JWT's first part runs to the end of its run of letters, digits, `_`
- * and `-`: once one fails, every later start in that run fails too, and isn't tried. `String.replace` reads the run to
- * its end again from each, the square of its length on a long run of `eyJ-`.
+ * `text.replace(shapes.keys, by)`, read in time, for key shapes that each start a word and of which only a JWT starts
+ * with `eyJ` (`SIGNED_SHAPES`, it with `KEY_SHAPES`). A JWT's first part runs to the end of its run of letters, digits,
+ * `_` and `-`: once one fails, every later start in that run fails too, and isn't tried. `String.replace` reads the run
+ * to its end again from each, the square of its length on a long run of `eyJ-`.
  */
-export function replaceShapes(text: string, shapes: RegExp, by: string | ((found: string) => string)): string {
-  const at = new RegExp(shapes.source, "y");
+export function replaceShapes(text: string, shapes: KeyShapes, by: string | ((found: string) => string)): string {
+  if (!shapes.starts.test(text)) return text;
+  const at = new RegExp(shapes.keys.source, "y");
   let out = "";
   let done = 0;
   let failed = 0;
@@ -38,8 +64,7 @@ export function replaceShapes(text: string, shapes: RegExp, by: string | ((found
 }
 
 /** `text` with every key shape (`KEY_SHAPES`, `SIGNED_SHAPES`) replaced by `[REDACTED]`. */
-export const maskKeyShapes = (text: string) =>
-  replaceShapes(text.replace(KEY_SHAPES, "[REDACTED]"), SIGNED_SHAPES, "[REDACTED]");
+export const maskKeyShapes = (text: string) => replaceShapes(text.replace(KEYS, "[REDACTED]"), SIGNED, "[REDACTED]");
 /** A private key, by its first line. */
 export const PRIVATE_KEY = /-----BEGIN[A-Z0-9\s]*?\sPRIVATE\s+KEY/;
 
@@ -73,7 +98,7 @@ export function normalizeUrl(raw: string): string | null {
   return u.toString().replace(/(?<!\/)\/+$/, "");
 }
 
-const URLS_IN_TEXT = /https?:\/\/[^\s<>"'`]+/gi;
+const URLS_IN_TEXT = new RegExp(`https?:\\/\\/[^\\s<>"'\`${LINK_END}]+`, "gi");
 const TRAILING_PUNCTUATION = ".,;:!?)]}*";
 
 /** Every address written in a text, as written (trailing punctuation dropped). */
@@ -110,7 +135,7 @@ const decode = (s: string) => {
  */
 export function outboundUrlProblem(
   url: string,
-  opts: { seen?: (normalized: string) => boolean; privateText?: TextPrints } = {},
+  opts: { seen?: (normalized: string) => boolean; privateText?: ReadText } = {},
 ): { code: OutboundCode; message: string } | null {
   let u: URL;
   try {
@@ -123,8 +148,8 @@ export function outboundUrlProblem(
   const problem = (code: OutboundCode) => ({ code, message: OUTBOUND_MESSAGES[code] });
   const decoded = carried(u);
   const whole = `${decode(u.href)} ${decoded}`;
-  if (new RegExp(KEY_SHAPES.source).test(whole) || PRIVATE_KEY.test(whole)) return problem("outbound.credential");
-  if (opts.privateText && replaceShapes(whole, SIGNED_SHAPES, "") !== whole) return problem("outbound.credential");
+  if (whole.search(KEYS) >= 0 || PRIVATE_KEY.test(whole)) return problem("outbound.credential");
+  if (opts.privateText && replaceShapes(whole, SIGNED, "") !== whole) return problem("outbound.credential");
   if (decoded.length > MAX_QUERY || u.pathname.split("/").some((s) => s.length > MAX_SEGMENT)) {
     return problem("outbound.long");
   }
@@ -139,10 +164,37 @@ function carried(u: URL) {
   return [...u.searchParams.values(), decode(u.hash.slice(1))].filter(Boolean).join(" ");
 }
 
-/** Whether an address's query or fragment copies a private text (`outboundUrlProblem`'s private-text rule alone). */
-export function urlCopiesPrivateText(url: string, privateText: TextPrints): boolean {
+/** Stands for what a mailed link may repeat: no text holds it, so no copy runs across it. */
+const REPEATED = "\0";
+/** The scheme and site of a page address, as written or encoded once. Never one with a user's name before the site. */
+const SITE = /https?(?::|%3a)(?:\/|%2f){2}([^\s/?#\\@:%]+)(?::\d{1,5})?(?=[\s/?#\\%]|$)/g;
+
+/**
+ * `carried`, of a link that came by email, without what it may repeat: the addresses its mailbox reads, and the site of
+ * a page address it carries, as a confirmation link does with the page to go back to. Only those are cut out of the text
+ * as written: that is what leaves, and what a parser drops or rewrites would go unseen. Then of the text decoded once
+ * and twice more, as the pages it carries read it. A long name in a site stays, by itself: it may be a key.
+ */
+function carriedByMail(u: URL, sentTo: string[]): string {
+  const own = sentTo.filter(Boolean).map((address) => address.toLowerCase());
+  const cut = (text: string) =>
+    own
+      .flatMap((address) => [address, encodeURIComponent(address).toLowerCase()])
+      .reduce((rest, address) => rest.replaceAll(address, REPEATED), text.toLowerCase())
+      .replace(SITE, (_, site: string) => ["", ...site.split("."), ""].join(REPEATED));
+  const text = carried(u);
+  const once = decode(text);
+  return [...new Set([text, once, decode(once)])].map(cut).join(REPEATED);
+}
+
+/**
+ * Whether an address's query or fragment copies a private text (`outboundUrlProblem`'s private-text rule alone).
+ * `sentTo`: for a link that came by email, the addresses its mailbox reads (`carriedByMail`).
+ */
+export function urlCopiesPrivateText(url: string, privateText: ReadText, sentTo?: string[]): boolean {
   try {
-    return privateText.copiedIn(carried(new URL(url)));
+    const u = new URL(url);
+    return privateText.copiedIn(sentTo ? carriedByMail(u, sentTo) : carried(u));
   } catch {
     return false;
   }
@@ -251,6 +303,14 @@ export class TextPrints {
     return hit;
   }
 
+  copy() {
+    const copy = new TextPrints(this.maxBytes);
+    copy.filters = this.filters.map((filter) => filter.slice());
+    copy.room = this.room;
+    copy.bytes = this.bytes;
+    return copy;
+  }
+
   private has(a: number, b: number) {
     return this.filters.some((filter) => {
       const mask = filter.length * 32 - 1;
@@ -273,6 +333,12 @@ export class TextPrints {
     this.room = Math.floor((words * 32) / BITS_PER_PRINT);
   }
 }
+
+/** What an address's text is compared with: what was read, or `UNKNOWN_TEXT`. */
+export type ReadText = Pick<TextPrints, "copiedIn">;
+
+/** For whoever can't say what it read: any text long enough to be a copy counts as one. */
+export const UNKNOWN_TEXT: ReadText = { copiedIn: (text) => foldText(text).length >= WINDOW };
 
 /**
  * What a guarded `fetch` throws for an address it won't connect to (the server's `publicHttpsFetch`, for hosts people

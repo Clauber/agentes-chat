@@ -809,12 +809,20 @@ export type SvgRasterizer = (
   opts?: { fonts?: readonly Uint8Array[]; width?: number },
 ) => Promise<Uint8Array | null>;
 
-let rasterizer: SvgRasterizer | null = null;
+/** How far right what an SVG draws reaches, in its own units, with these fonts besides the brand's. */
+export type SvgMeasurer = (svg: string, fonts?: readonly Uint8Array[]) => number;
 
-/** Sets (or, with null, unsets) how this process draws SVGs as PNGs. */
-export function setSvgRasterizer(fn: SvgRasterizer | null) {
+let rasterizer: SvgRasterizer | null = null;
+let measurer: SvgMeasurer | null = null;
+
+/** Sets (or, with null, unsets) how this process draws SVGs as PNGs, and measures what they draw. */
+export function setSvgRasterizer(fn: SvgRasterizer | null, measure: SvgMeasurer | null = null) {
   rasterizer = fn;
+  measurer = measure;
 }
+
+/** How far right an SVG this server built reaches: text as it is really shaped, as no sum of letters is. 0 without a rasterizer. */
+export const ownSvgEnd: SvgMeasurer = (svg, fonts) => measurer?.(svg, fonts) ?? 0;
 
 /**
  * An SVG this server built (never one an agent or a page wrote: those go through `sanitizeSvg` first) drawn as a PNG

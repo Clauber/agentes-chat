@@ -83,6 +83,19 @@ export const words: EmailWords = {
     next: "아는 사람이라면 새 초대를 보내세요.",
     button: "새 초대 보내기",
     why: (org) => `이 초대를 만들었거나 ${org}의 멤버를 관리하고 있어서 이 메일을 보내 드렸어요.`,
+    full: {
+      seats: {
+        headline: "자리를 기다리는 사람이 있어요",
+        body: (email) => [{ b: email }, " 님이 워크스페이스 초대를 열었지만 남은 자리가 없어요."],
+        next: "워크스페이스 관리자가 자리를 추가하면 같은 링크로 참여할 수 있어요.",
+      },
+      link: {
+        headline: "초대 링크가 한도에 도달했어요",
+        body: () => "누군가 워크스페이스 초대 링크를 열었지만, 이미 허용된 인원이 모두 들어왔어요.",
+        next: "한도를 늘리면 같은 링크를 다시 쓸 수 있어요.",
+      },
+      button: "초대 열기",
+    },
     personal: {
       body: (email) =>
         email
@@ -333,6 +346,71 @@ export const words: EmailWords = {
       "10분 동안 유효합니다. 본인이 요청하지 않았다면 아무에게도 알려주지 말고 이 서버 관리자에게 알려 주세요.",
     why: "누군가 agentes.chat 계정에 로그인하기 위한 코드를 요청해서 이 메일을 보냈습니다.",
   },
+  twoStep: {
+    preheader: "본인이 아니라면 지금 계정을 확인하세요.",
+    on: {
+      subject: "2단계 로그인이 켜졌어요",
+      body: (email) => ["이제 ", { b: email }, " 계정에 로그인할 때 인증 앱의 코드가 필요해요."],
+    },
+    off: {
+      subject: "2단계 로그인이 꺼졌어요",
+      body: (email) => ["이제 ", { b: email }, " 계정에 로그인할 때 두 번째 코드가 필요하지 않아요."],
+    },
+    codes: {
+      subject: "새 복구 코드가 만들어졌어요",
+      body: (email) => [{ b: email }, " 계정의 새 복구 코드가 만들어졌어요. 이전 코드는 더 이상 쓸 수 없어요."],
+    },
+    recovery: {
+      subject: "복구 코드로 로그인했어요",
+      body: (email, left) => ["누군가 복구 코드로 ", { b: email }, ` 계정에 로그인했어요. 남은 코드: ${left}개.`],
+    },
+    ending: {
+      subject: "2단계 로그인이 꺼질 예정이에요",
+      body: (email, day) => [
+        "이 메일함을 열 수 있는 사람이 ",
+        { b: email },
+        ` 계정의 인증 앱과 복구 코드를 잃어버렸다고 알렸어요. 2단계 로그인은 ${day}에 꺼져요.`,
+      ],
+      keep: "본인이 아니거나 앱을 찾았나요? 그 전에 내 계정을 열고 계속 켜 두기를 누르세요. 본인이 아니라면 비밀번호도 바꾸세요.",
+    },
+    locked: {
+      subject: "잘못된 코드로 2단계가 잠겼어요",
+      body: (email) => [
+        "누군가 ",
+        { b: email },
+        " 계정 로그인의 첫 단계를 통과한 뒤 잘못된 코드를 10번 입력했어요. 로그인은 되지 않았어요. 15분 동안은 올바른 코드도 쓸 수 없어요.",
+      ],
+      notYou:
+        "본인이 아닌가요? 누군가 비밀번호를 알고 있을 수 있어요. 새 비밀번호를 만드세요. 로그아웃된 상태라면 로그인 페이지에서 비밀번호를 잊었어요를 누르세요.",
+      why: "agentes.chat 계정의 2단계에서 잘못된 코드가 입력되어 이 메일을 보냈어요.",
+    },
+    provider: {
+      subject: (provider) => `이제 ${provider}로 내 계정에 로그인할 수 있어요`,
+      body: (email, provider) => [
+        "이제 ",
+        { b: email },
+        ` 계정에 ${provider}로 로그인할 수 있어요. ${provider}에는 자체 2단계가 있어서 앱의 코드를 묻지 않아요.`,
+      ],
+      notYou: (provider) => `본인이 아닌가요? 내 계정에서 ${provider} 연결을 해제하고 비밀번호를 바꾸세요.`,
+    },
+    code: {
+      subject: (code) => `${code}: 2단계 로그인을 끄는 코드예요`,
+      preheader: "로그인 페이지에 입력하세요. 10분 동안 쓸 수 있어요.",
+      headline: "앱과 복구 코드를 잃어버렸나요?",
+      body: (email) => ["로그인 페이지에 이 코드를 입력하면 ", { b: email }, " 계정의 2단계 로그인이 7일 후에 꺼져요."],
+      why: "agentes.chat 계정에 로그인하던 사람이 인증 앱을 잃어버렸다고 알려서 이 메일을 보냈어요.",
+    },
+    codeOn: {
+      subject: (code) => `${code}: 2단계 로그인을 설정하는 코드예요`,
+      preheader: "agentes.chat에 입력하세요. 10분 동안 쓸 수 있어요.",
+      headline: "2단계 로그인 설정",
+      body: (email) => ["이 코드를 입력하면 ", { b: email }, " 계정의 2단계 로그인을 설정할 수 있어요."],
+      why: "계정에서 agentes.chat의 2단계 로그인 설정을 요청해서 이 메일을 보냈어요.",
+    },
+    notYou: "본인이 아닌가요? 비밀번호를 바꾸고 내 계정에서 2단계 로그인을 확인하세요.",
+    button: "내 계정 열기",
+    why: "agentes.chat 계정의 2단계 로그인이 변경되어 이 메일을 보냈어요.",
+  },
   emailChange: {
     code: {
       subject: (code) => `이메일 변경 코드: ${code}`,
@@ -577,6 +655,19 @@ export const words: EmailWords = {
         },
       },
     },
+  },
+  /** A sign-in from a browser or app new to the account (ADR 0353). */
+  newSignIn: {
+    subject: "agentes.chat 계정에 새로운 로그인",
+    preheader: "이 계정에서 처음 사용된 브라우저나 앱입니다.",
+    headline: "계정에 새로운 로그인",
+    body: "이 계정에서 처음 사용된 브라우저나 앱으로 로그인했습니다.",
+    facts: { when: "시간", using: "사용한 앱", place: "위치" },
+    notYou: "본인이 아닌가요? 다른 기기를 로그아웃한 다음 새 비밀번호를 만드세요. 둘 다 이 버튼에서 할 수 있습니다.",
+    button: "최근 로그인 보기",
+    why: "agentes.chat 계정에 새로운 브라우저나 앱으로 로그인하여 이 이메일을 보내드립니다.",
+    phoneApp: "휴대폰 앱",
+    desktopApp: "데스크톱 앱",
   },
   githubLinked: {
     subject: "agentes.chat 계정에 GitHub 계정이 연결됐어요",

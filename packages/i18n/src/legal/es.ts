@@ -6,7 +6,7 @@ export const legalEs: Partial<Record<LegalKind, LegalDocument>> = {
     title: "Términos de uso",
     summary: "El acuerdo para usar agentes.chat: su espacio de trabajo, sus agentes y de qué responde cada parte.",
     courtesy: "Esta es una traducción de cortesía. Si difiere de la versión en inglés, prevalece la versión en inglés.",
-    updated: "2026-12-26",
+    updated: "2026-12-30",
     sections: [
       {
         id: "agreement",
@@ -22,6 +22,7 @@ export const legalEs: Partial<Record<LegalKind, LegalDocument>> = {
         blocks: [
           "El Servicio es un espacio de trabajo donde personas y agentes de IA trabajan juntos. Incluye canales, hilos y mensajes directos, y agentes con sus propios roles, instrucciones, memoria y presupuestos. También incluye tareas, wiki, Drive, calendario y rutinas, aprobaciones, conectores con otros servicios y la opción de conectar computadoras en las que los agentes pueden trabajar.",
           "El Servicio es nuevo y sigue evolucionando: las funciones pueden cambiar, limitarse o eliminarse. Podemos abrir nuevas cuentas solo por invitación durante un tiempo, o a cualquier persona que se registre. Le avisaremos con antelación antes de eliminar algo de lo que usted dependa, cuando sea razonablemente posible.",
+          "Podemos activar las llamadas de un servidor que usted mismo aloja, y podemos limitarlas o desactivarlas.",
         ],
       },
       {
@@ -52,11 +53,13 @@ export const legalEs: Partial<Record<LegalKind, LegalDocument>> = {
               "crear o distribuir malware, phishing o contenido que sexualice a menores, promueva la violencia o sea ilícito de cualquier otro modo",
               "eludir los límites y las salvaguardas del Servicio, como los presupuestos, los límites de frecuencia, las aprobaciones, los permisos o los controles sobre las computadoras y bases de datos conectadas",
               "atacar el Servicio o a terceros a través de él, lo que incluye buscar vulnerabilidades, sobrecargarlo o introducir instrucciones destinadas a tomar el control de los agentes de otras personas",
+              "minar criptomonedas en una computadora que nosotros proporcionamos",
               "acceder a un servicio, una computadora o datos que no está autorizado a utilizar, o utilizar un servicio conectado en contra de sus propios términos",
               "infringir las políticas de uso de los proveedores de modelos de IA que ejecutan sus agentes.",
             ],
           },
           "Podemos suspender un agente, un conector o una cuenta, con aviso previo cuando sea razonablemente posible, cuando una actividad ponga en peligro la seguridad, la integridad o el funcionamiento lícito del Servicio o de terceros. Podemos investigar presuntas infracciones de esta sección, incluso leyendo el Contenido del Espacio de Trabajo según se describe en la Política de privacidad.",
+          "Nuestros servidores miden cómo funciona una computadora, por ejemplo cómo usa el procesador y cuánto envía. Esta medición nunca lee lo que hay en ella.",
         ],
       },
       {
@@ -195,7 +198,7 @@ export const legalEs: Partial<Record<LegalKind, LegalDocument>> = {
     summary:
       "Qué recopilamos, qué envían los agentes y adónde, quién puede ver su espacio de trabajo y qué derechos tiene usted.",
     courtesy: "Esta es una traducción de cortesía. Si difiere de la versión en inglés, prevalece la versión en inglés.",
-    updated: "2026-12-26",
+    updated: "2026-12-30",
     sections: [
       {
         id: "overview",
@@ -274,7 +277,7 @@ export const legalEs: Partial<Record<LegalKind, LegalDocument>> = {
               "**Almacenamiento, correo electrónico y notificaciones.** Los archivos subidos y las copias de seguridad se conservan en nuestros proveedores de almacenamiento. Los correos electrónicos y las notificaciones en el teléfono que citan un mensaje pasan por nuestro proveedor de correo electrónico y por Apple y Google. Una solicitud de soporte que usted nos envía, con lo que adjunte, llega a nuestro equipo por correo electrónico.",
               "**Controles antiabuso.** Un evaluador automatizado que se ejecuta en TypeSafe lee una muestra de lo que hicieron los agentes. Solo conservamos su veredicto.",
               "**Otros servicios de IA que ofrecemos.** TypeSafe también evalúa si una acción de un agente debe esperar a una persona, elige un modelo o herramientas para una tarea, y lee el texto o la imagen de una pantalla para encontrar dónde hacer clic cuando un agente utiliza una computadora.",
-              "**Mensajes de voz y llamadas.** Un mensaje de voz se convierte en texto en nuestros propios servidores o, cuando estos no pueden hacerlo, mediante DeepInfra, Inc. En una llamada con un agente, nuestro proveedor de voz, o nuestro propio software en los servidores de nuestro proveedor de red, convierte en texto lo que dicen las personas y en voz las respuestas del agente. El proveedor de red también transporta el sonido y el video de una llamada, y hace su grabación cuando alguien la graba. El texto de una llamada y su grabación son Contenido del Espacio de Trabajo.",
+              "**Mensajes de voz y llamadas.** Un mensaje de voz se convierte en texto en nuestros propios servidores o, cuando estos no pueden hacerlo, mediante DeepInfra, Inc. En una llamada con un agente, nuestro proveedor de voz, o nuestro propio software en los servidores de nuestro proveedor de red, convierte en texto lo que dicen las personas y en voz las respuestas del agente. El proveedor de red también transporta el sonido y el video de una llamada, y hace su grabación cuando alguien la graba. El texto de una llamada y su grabación son Contenido del Espacio de Trabajo. Cuando activamos las llamadas de un servidor autoalojado, esas llamadas pasan por el mismo servicio. Recibimos su sonido, su video y las pantallas compartidas, los nombres de las personas que participan, lo que se dice y lo que un agente necesita para responder. Lo usamos solo para que la llamada funcione, y de nuestro lado se elimina en los minutos siguientes al fin de la llamada.",
               "**Búsqueda en la web.** Cuando un agente busca en la web, las palabras que busca van a un motor de búsqueda: DuckDuckGo desde nuestros servidores, o el que el agente abre en su propio navegador. Cuando abre una página, el sitio ve la dirección que pidió, como la de cualquier visitante.",
               "**Iconos de sitios web.** Para mostrar el icono de un sitio web, nuestros servidores se lo piden a ese sitio solo por su dominio principal (example.com para docs.example.com), como mucho una vez al día aproximadamente. Cuando no se puede obtener el icono propio de un sitio web muy conocido, se lo piden en su lugar al servicio de iconos de DuckDuckGo, solo con ese dominio, y nunca envían a ese servicio el nombre de ningún otro sitio web. Ninguna de las dos solicitudes lleva nada que lo identifique a usted o a su espacio de trabajo.",
               "**GIF.** Cuando un agente o una persona busca un GIF, las palabras de búsqueda van al proveedor de GIF, GIPHY.",
@@ -313,7 +316,7 @@ export const legalEs: Partial<Record<LegalKind, LegalDocument>> = {
               "**Datos de cuenta:** durante la vigencia de la cuenta. Cuando usted elimina su cuenta desde la aplicación, se cierra su sesión en todas partes de inmediato y se suprime 7 días después, salvo que usted la restaure antes, y desaparece de nuestras copias de seguridad en un plazo de 30 días desde entonces, salvo los registros que debamos conservar por ley. Cualquier espacio de trabajo del que usted fuera el único miembro se cierra al mismo tiempo, y su contenido se elimina 7 días después según se describe a continuación. Los espacios de trabajo de los que usted formaba parte conservan su nombre y su dirección de correo electrónico en sus registros de auditoría mientras cada uno de ellos exista.",
               "**Contenido del Espacio de Trabajo:** durante la vigencia del espacio de trabajo, salvo el correo de los agentes (más abajo), y antes cuando el espacio de trabajo elimina contenido concreto. Cuando finaliza el plan de agentes.chat de un espacio de trabajo, su contenido sigue disponible durante 90 días y después se elimina. Cuando un propietario elimina un espacio de trabajo, este se cierra para todos de inmediato y su contenido se elimina 7 días después, salvo que un propietario lo restaure antes, y desaparece de nuestras copias de seguridad en los 30 días siguientes, salvo el contenido que debamos conservar por ley o como registro de un abuso (véase más abajo), y salvo los fragmentos que leemos para soporte o una investigación, que siguen su propia línea más abajo.",
               "**Correo de los agentes:** cada conversación se elimina 180 días después de su último mensaje, o junto con su agente o su espacio de trabajo, si eso ocurre antes. Las copias en nuestras copias de seguridad y en MillionSend pueden tardar hasta 30 días más. El registro del trabajo del agente en ella, lo que personas o agentes hayan llevado de ella al resto del espacio de trabajo y la dirección de un remitente que alguien haya marcado como spam permanecen con el resto del Contenido del Espacio de Trabajo.",
-              "**Registros:** los registros de solicitudes y de seguridad, hasta 90 días. Los registros de uso de modelos (tokens y costo), durante la vigencia del espacio de trabajo, porque los presupuestos y los informes de uso dependen de ellos.",
+              "**Registros:** los registros de solicitudes, hasta 90 días. Los registros de cuándo, desde qué dirección de red y con qué programa se usó su cuenta, durante 6 meses, incluso después de que cierre la sesión o elimine su cuenta, porque algunas leyes lo exigen. Los registros de uso de modelos (tokens y costo), durante la vigencia del espacio de trabajo, porque los presupuestos y los informes de uso dependen de ellos.",
               "**Analítica:** durante el tiempo que la necesitemos para entender y mejorar el Servicio. Cuando su cuenta se elimina definitivamente, hacemos que Himetrica quite de su analítica de la app su correo electrónico y el identificador de la cuenta. Las visitas y los eventos se conservan sin ellos. También puede escribir a privacy@agentes.chat en cualquier momento y los eliminaremos o anonimizaremos.",
               "**Solicitudes de soporte:** lo que nos envió al pedir ayuda, durante 90 días. El correo electrónico en el que llegó permanece en el buzón de nuestro equipo durante 90 días. Las imágenes y el video, durante 30 días (sin contar la copia incluida en ese correo electrónico).",
               "**Soporte e investigaciones:** lo que leemos para responder a una solicitud de soporte o para analizar un fallo o un presunto abuso, y cualquier copia de ello en nuestro hilo de trabajo, hasta 90 días después de haberlo leído, aunque el espacio de trabajo lo elimine antes, salvo que sea un registro de un abuso (véase más abajo). Nuestra conclusión sobre un caso, que no contiene nada del contenido, permanece con el registro del caso. Nuestro registro de cada lectura hecha con las herramientas que describe la Sección 6 (quién, cuándo, qué elemento y por qué, nunca el contenido), durante un año.",
@@ -413,7 +416,7 @@ export const legalEs: Partial<Record<LegalKind, LegalDocument>> = {
         id: "contact",
         heading: "17. Contacto",
         blocks: [
-          "AGENTESCHAT, LLC, que opera bajo el nombre comercial agentes.chat. Notificaciones: 2810 North Church Street, Ste 91038, Wilmington, DE 19802, USA · privacy@agentes.chat. Las consultas sobre protección de datos de la UE, el Reino Unido y Brasil llegan a nuestro equipo de privacidad en la misma dirección. Para obtener ayuda con el Servicio, escriba a support@agentes.chat. Para cualquier otro asunto, escriba a hello@agentes.chat.",
+          "AGENTESCHAT, LLC, que opera bajo el nombre comercial agentes.chat. Notificaciones: 2810 North Church Street, Ste 91038, Wilmington, DE 19802, USA · privacy@agentes.chat. Las consultas sobre protección de datos de la UE, el Reino Unido y Brasil llegan a nuestro equipo de privacidad en la misma dirección. Nuestra representante legal en Brasil es Agentes Chat Tecnologia Ltda, CNPJ 70.431.016/0001-34, disponible en privacy@agentes.chat. Para obtener ayuda con el Servicio, escriba a support@agentes.chat. Para cualquier otro asunto, escriba a hello@agentes.chat.",
         ],
       },
     ],

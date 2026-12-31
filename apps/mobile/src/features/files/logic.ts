@@ -12,6 +12,7 @@ import {
 } from "@agenteschat/client/lib/files";
 import { filePath } from "@agenteschat/client/lib/message-links";
 import { cutRoom, type NameShape } from "@agenteschat/ui/file-name";
+import type { IconName } from "@/ui";
 import { type LiveScreen, liveRoute, opensLive, type PhoneLiveKind } from "../live-files/routes";
 import { albumHeight } from "./mosaic";
 
@@ -21,9 +22,9 @@ import { albumHeight } from "./mosaic";
  */
 
 /**
- * How the app shows a file: inline picture or video, the document screen (Markdown, text, PDF, an audio file's
- * player), a live file's own screen (ADR 0196), an Office file as the server read it (ADR 0198: a workbook's grid, a
- * deck's slides, a Word document's page; an old table in the same grid), or only its card.
+ * How the app shows a file: inline picture or video, a file's page (Markdown, text and a diagram's source, a diff, a
+ * PDF, an audio file's player), a live file's own screen (ADR 0196), an Office file as the server read it (ADR 0198: a
+ * workbook's grid, a deck's slides, a Word document's page; an old table in the same grid), or only its card.
  */
 export type FileView =
   | "image"
@@ -31,6 +32,7 @@ export type FileView =
   | "audio"
   | "markdown"
   | "text"
+  | "diff"
   | "pdf"
   | "html"
   | "live"
@@ -136,6 +138,14 @@ const KIND_EXT: Record<Exclude<ArtifactKind, "file">, string> = {
   spreadsheet: "xlsx",
   slides: "pptx",
   canvas: "json",
+};
+
+/** How each that isn't a live file opens. A diagram reads as its source, which is what is kept of it. */
+const KIND_VIEW: Partial<Record<ArtifactKind, FileView>> = {
+  html: "html",
+  table: "sheet",
+  diff: "diff",
+  diagram: "text",
 };
 
 const KIND_TYPE: Record<Exclude<ArtifactKind, "file">, FileTypeKey> = {
@@ -244,13 +254,7 @@ export function fileInfo(a: Pick<ArtifactDetail, "kind" | "title" | "content">):
   const ext = KIND_EXT[c.kind];
   const name = withExtension(a.title, ext);
   // A document is a live file (ADR 0200): it opens on its own screen as every live kind.
-  const view: FileView = opensLive(c.kind)
-    ? "live"
-    : c.kind === "html"
-      ? "html"
-      : c.kind === "table"
-        ? "sheet"
-        : "other";
+  const view: FileView = opensLive(c.kind) ? "live" : (KIND_VIEW[c.kind] ?? "other");
   const size = c.kind === "document" ? utf8Bytes(c.markdown) : null;
   return { name, view, type: KIND_TYPE[c.kind], ext: extLabel(ext), size, mime: "" };
 }
@@ -368,18 +372,15 @@ export function safeFileName(name: string, fallback = "file"): string {
     .replace(/^[.\s]+/, "")
     .replace(/[.\s]+$/, "");
   const base = cleaned || fallback;
-  const MAX = 120;
-  if (base.length <= MAX) return base;
+  // A phone's file system holds 255 bytes of a name, which 86 characters of some scripts already pass.
+  const fits = (text: string) => text.length <= 120 && new TextEncoder().encode(text).length <= 255;
+  if (fits(base)) return base;
   const ext = extensionOf(base);
+  const tail = ext ? `.${ext}` : "";
   // Never half of an emoji, which no path can hold.
-  const cut = (text: string, max: number) =>
-    text
-      .slice(0, max)
-      .replace(/[\uD800-\uDBFF]$/, "")
-      .trim();
-  if (!ext) return cut(base, MAX);
-  const stem = base.slice(0, base.length - ext.length - 1);
-  return `${cut(stem, MAX - ext.length - 1)}.${ext}`;
+  const stem = Array.from(base.slice(0, base.length - tail.length)).slice(0, 120);
+  while (stem.length > 0 && !fits(stem.join("") + tail)) stem.pop();
+  return stem.join("").trim() + tail;
 }
 
 /** The web Drive opened at this file (`filePath`), the address a file's link carries. */
@@ -464,12 +465,6 @@ export function shareSource(a: Pick<ArtifactDetail, "kind" | "title" | "content"
   }
 }
 
-/** The picture `by` away in the viewer, which doesn't wrap round: its index, or null past the first or the last. */
-export function pageStep(index: number, by: -1 | 1, count: number): number | null {
-  const to = index + by;
-  return to >= 0 && to < count ? to : null;
-}
-
 interface ViewerControls {
   zoomed: boolean;
   chrome: boolean;
@@ -505,17 +500,6 @@ export const BAR_TAP_MS = 600;
  */
 export const barsTookTap = (now: number, barsTouchedAt: number | null) =>
   barsTouchedAt !== null && now - barsTouchedAt <= BAR_TAP_MS;
-
-/** Keep the arrow positions stable across digit changes. Leave 72 points for a conversation with an unread
- * badge when possible. The PDF reader already has Send a copy in its native header. */
-export function viewerToolbar(width: number, touch: number, position: string, scale: number, sendCopy = true) {
-  const room = width - (sendCopy ? touch + 8 : 0) - (position ? 2 * touch + 8 : 0);
-  const minTalk = Math.max(touch, Math.min(72, room - 32));
-  const counter = position ? Math.max(0, Math.min(room - minTalk, Math.ceil(position.length * 8 * scale))) : 0;
-  const talkWidth = room - counter;
-  const talk = talkWidth >= 224 * scale ? "preview" : talkWidth >= 120 * scale ? "label" : "icon";
-  return { counter, talk } as const;
-}
 
 /** The sender identifies a picture or video. Keep filenames (including generated ones) whole in More. */
 export function viewerHeading(author: string, name: string, date: string, audience: string | null) {
@@ -718,18 +702,6 @@ export function albumCounts(views: readonly (MediaView | undefined)[]) {
   return { photos: views.length - videos, videos };
 }
 
-/**
- * The soft edge under an album's clear bar (iOS): from the screen's top down to where its first item rests, `gap` under
- * the bar (`bar`, the status bar's height included), the page's color held strong under the status bar (`hold`, a share
- * of the band). Nothing at rest lies under it; an item scrolled up blurs and fades under the bar's title and buttons, as
- * under the system's own edge. None before the bar is measured.
- */
-export function albumEdge(bar: number, statusBar: number, gap: number) {
-  if (bar <= 0) return null;
-  const band = bar + gap;
-  return { band, hold: Math.min(1, Math.max(0, statusBar / band)) };
-}
-
 /** Names that are never a picture or a video: they open the file screen without asking for the details first. */
 const DOCUMENT_EXT = new Set([
   ...["md", "markdown", "mdx", "txt", "log", "csv", "tsv", "json", "yml", "yaml", "toml", "xml", "ini", "env"],
@@ -823,51 +795,50 @@ export function localPdfPath(uri: string): string {
   }
 }
 
-/** What holding a file offers, in order. */
-export type FileHoldKey = "open" | "download" | "copy" | "photos" | "share" | "drive";
+/**
+ * What a file's menu may hold, in the one order, with the one name and icon, every place gives it (the Drive's cards,
+ * a file held in a sheet, the ⋯ of its screen and of the picture viewer): keeping it, where it lives, who sees it, then
+ * changing it. `section`: the system's line between groups.
+ */
+const FILE_ACTIONS = {
+  open: { label: "contextMenu.open", icon: "eye", section: "open" },
+  photos: { label: "mobile.files.savePhotos", icon: "photos", section: "keep" },
+  copyImage: { label: "contextMenu.copyImage", icon: "copy", section: "keep" },
+  copyText: { label: "contextMenu.copyText", icon: "copy", section: "keep" },
+  download: { label: "artifacts.download", icon: "download", section: "keep" },
+  sendCopy: { label: "mobile.files.sendCopy", icon: "share", section: "keep" },
+  show: { label: "mobile.files.showInChat", icon: "message", section: "where" },
+  drive: { label: "mobile.files.drive", icon: "drive", section: "where" },
+  share: { label: "share.button", icon: "personAdd", section: "who" },
+  rename: { label: "drive.rename", icon: "pen", section: "change" },
+  move: { label: "drive.moveToMenu", icon: "drive", section: "change" },
+  delete: { label: "artifacts.delete", icon: "trash", section: "change" },
+} as const satisfies Record<string, { label: string; icon: IconName; section: string }>;
+
+export type FileActionKey = keyof typeof FILE_ACTIONS;
+export type FileRuns = Partial<Record<FileActionKey, (() => void) | undefined>>;
+
+/** What only a file that lives in the Drive has (a block or a vote lives in its conversation, ADR 0113). */
+const IN_DRIVE: readonly FileActionKey[] = ["drive", "share", "rename", "move"];
 
 /**
- * Open and Download can start from a message's file reference while its details load. The other actions depend on
- * the file's type and whether it lives in the Drive (ADR 0113).
+ * A file's menu: of `runs`, what the place can do with it, only what fits what it is. `view` null: its details haven't
+ * come, so only what works from its reference.
  */
-export function fileHoldKeys(view: string | null, inDrive: boolean): FileHoldKey[] {
-  if (view === null) return ["open", "download"];
-  return [
-    "open",
-    "download",
-    ...(view === "image" || view === "video" ? (["photos"] as const) : []),
-    "copy",
-    ...(inDrive ? (["share", "drive"] as const) : []),
-  ];
-}
-
-/** A choice of the picture viewer's ⋯ (`viewerMenu`). */
-export type ViewerMenuKey = "photos" | "copyImage" | "download" | "show" | "drive" | "share";
-
-/**
- * The picture viewer's ⋯, in three groups, as its bars show them: keeping it (Save to Photos, Copy image for a picture,
- * Download), where it lives (Show in conversation, when the viewer opened away from its message, and See in the Drive),
- * then who sees it (Share). Send a copy is the bar's own button. A file whose details haven't come: Download alone.
- */
-export function viewerMenu(
-  view: FileView | null,
-  inDrive: boolean,
-  canShow: boolean,
-): { key: ViewerMenuKey; section: "keep" | "where" | "who" }[] {
-  if (view === null) return [{ key: "download", section: "keep" }];
+export function fileMenuOf(view: FileView | null, inDrive: boolean, runs: FileRuns) {
   const media = view === "image" || view === "video";
-  return [
-    ...(media ? [{ key: "photos" as const, section: "keep" as const }] : []),
-    ...(view === "image" ? [{ key: "copyImage" as const, section: "keep" as const }] : []),
-    { key: "download", section: "keep" },
-    ...(canShow ? [{ key: "show" as const, section: "where" as const }] : []),
-    ...(inDrive
-      ? [
-          { key: "drive" as const, section: "where" as const },
-          { key: "share" as const, section: "who" as const },
-        ]
-      : []),
-  ];
+  const fits = (key: FileActionKey) =>
+    view === null
+      ? key === "open" || key === "download"
+      : key === "photos"
+        ? media
+        : key === "copyImage"
+          ? view === "image"
+          : inDrive || !IN_DRIVE.includes(key);
+  return (Object.keys(FILE_ACTIONS) as FileActionKey[]).flatMap((key) => {
+    const onPress = runs[key];
+    return onPress && fits(key) ? [{ key, ...FILE_ACTIONS[key], destructive: key === "delete", onPress }] : [];
+  });
 }
 
 /**

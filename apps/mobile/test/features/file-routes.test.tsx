@@ -16,7 +16,7 @@ const kinds = Object.values(LIVE_SCREENS).map((path) => path.slice(1));
 const route = async (name: string) =>
   (await import(join(import.meta.dir, "../../app/(app)/(main)", `${name}.tsx`))).default;
 
-test.each([...kinds, "slides-show/[id]", "slide-text/[id]", "slide-layout/[id]", "here/[id]"])(
+test.each([...kinds, "slides-show/[id]"])(
   "%s opened by a link whose id isn't one lands on the Drive: the id names a file on the phone and an address",
   async (name) => {
     const Screen = await route(name);
@@ -42,7 +42,7 @@ test.each(kinds)("%s opened by a link to a message of its conversation opens it 
   expect(phone.opened).toEqual([`/chat/${kind}-talk?thread=root&m=comment`]);
 });
 
-test("what lays out below its bar never starts behind it, and a swipe at a slide's edge never leaves the show", async () => {
+test("a page starts where it stays, under its bar or below it, and a swipe at a slide's edge never leaves the show", async () => {
   const Screens = await route("_layout");
   await show(<Screens />);
   // Said to be opaque: with nothing said, iOS draws its own glass over the screen.
@@ -50,9 +50,12 @@ test("what lays out below its bar never starts behind it, and a swipe at a slide
     const { headerShown, headerTransparent } = optionsOf({ route: { name } });
     return headerShown ? (headerTransparent === false ? "above it" : "over the screen") : "none";
   };
-  expect(bar("folder/[id]")).toBe("over the screen");
-  for (const name of ["file/[id]", ...kinds, "slide-text/[id]", "slide-layout/[id]"])
-    expect({ name, bar: bar(name) }).toEqual({ name, bar: "above it" });
+  // These keep room for the bar by themselves.
+  for (const name of ["folder/[id]", "file/[id]", ...kinds])
+    expect({ name, bar: bar(name) }).toEqual({ name, bar: "over the screen" });
   expect(bar("slides-show/[id]")).toBe("none");
   expect(optionsOf({ route: { name: "slides-show/[id]" } })).toMatchObject({ gestureEnabled: false });
+  // A finger that goes across a sheet's cells or a canvas takes them along, wherever it began but at the screen's edge.
+  for (const name of ["spreadsheet/[id]", "canvas/[id]"])
+    expect(optionsOf({ route: { name } })).toMatchObject({ fullScreenGestureEnabled: false });
 });

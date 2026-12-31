@@ -573,18 +573,28 @@ function FirstTaskCard({
   const navigate = useNavigate();
   const invite = useInviteDialog();
   const thinks = useAiStatus(org.id).data?.any === true;
+  const toast = useToast();
+  const team = useTeamCard(org.id, { channelId: message.channelId, messageId: message.id });
   const [later, setLater] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const tasks = firstTasks(card).filter((f) => dir.agentById.has(f.agentId));
   // No "Invite …" in a personal workspace (ADR 0159): it is for one person, inviting stays in Settings.
   const people = isPersonal(org) ? [] : card.params.invite;
-  if (later || !thinks || (tasks.length === 0 && people.length === 0)) return null;
+  if (later || (card.tasksLaterAt && !leaving) || !thinks || (tasks.length === 0 && people.length === 0)) return null;
   const agent = message.author.id ? dir.anyAgent(message.author.id) : undefined;
   const label = t("ask.kind.firstTask");
   // "Depois": it fades where it is, then its room closes.
   const putOff = () => {
     setLeaving(true);
-    setTimeout(() => setLater(true), LEAVE_MS);
+    const faded = setTimeout(() => setLater(true), LEAVE_MS);
+    team.later.mutate(undefined, {
+      onError: (e) => {
+        clearTimeout(faded);
+        setLater(false);
+        setLeaving(false);
+        toast.show(errorText(t, e), "error");
+      },
+    });
   };
   return (
     <div

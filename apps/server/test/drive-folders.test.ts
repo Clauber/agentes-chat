@@ -37,6 +37,14 @@ test("Drive folders over the API: create, nest, upload into, list, move, rename,
   expect((await list(year.id)).map((a) => a.id)).toEqual([file.id]);
   expect(await list("root")).toEqual([]);
 
+  // A file made there (ADR 0196 §9) stays there, as one sent there does.
+  const budget = { kind: "spreadsheet", title: "Budget", folderId: year.id };
+  const sheet = (await (await api("/live-files", { json: budget })).json()) as { id: string; folderId: string };
+  expect(sheet.folderId).toBe(year.id);
+  expect((await list(year.id)).map((a) => a.title).sort()).toEqual(["Budget", "notes.txt"]);
+  expect(await list("root")).toEqual([]);
+  await api(`/artifacts/${sheet.id}`, { method: "DELETE" });
+
   const moved = await api("/artifacts/move", { json: { ids: [file.id], folderId: null } });
   expect(await moved.json()).toEqual({ moved: 1 });
   expect((await list("root")).map((a) => a.id)).toEqual([file.id]);

@@ -1,3 +1,4 @@
+import { HOME_TILE_KEYS } from "@agenteschat/engine";
 import { CUSTOM_LIMITS } from "@agenteschat/ui/widgets/custom";
 import { WIDGET_GROUNDS, WIDGET_READING_LAYOUTS, WIDGET_TEXTURES, WIDGET_VOICES } from "@agenteschat/ui/widgets/look";
 import {
@@ -37,7 +38,7 @@ export const DashboardEditPolicy = z.enum(["viewers", "owner", "roles"]).openapi
     "Whoever sees it; only its owner and admins; or, besides them, whoever sees it and holds one of `editRoleIds`.",
 });
 
-/** A widget's or tile's width in the board's cells and its height in rows (ADR 0135 §23). */
+/** A widget's width in the board's cells and its height in rows (ADR 0135 §23). */
 const Width = z.union([z.literal(2), z.literal(4), z.literal(8)]);
 const Height = z.union([z.literal(2), z.literal(3), z.literal(4)]);
 const Delta = z.object({ text: z.string(), up: z.boolean().openapi({ description: "The good direction, any sign." }) });
@@ -257,8 +258,15 @@ const WidgetStep = z
   });
 
 export const HomeTile = z
-  .object({ key: z.enum(["waiting", "working"]), position: z.number(), w: Width, h: Height })
-  .openapi("HomeTile", { description: "A home board's fixed tile (Waiting on you, Working now) among its widgets." });
+  .object({
+    key: z.enum(HOME_TILE_KEYS),
+    position: z.number(),
+    hidden: z.boolean().optional().openapi({ description: "Put away: Home doesn't show it." }),
+  })
+  .openapi("HomeTile", {
+    description:
+      "A part of a person's Home (ADR 0135): recent conversations, what waits on them, who works now, the board's widgets, what got done and the next routines.",
+  });
 
 const DashboardOwner = z.object({ kind: z.enum(["person", "agent"]), id: z.string(), name: z.string() });
 
@@ -439,7 +447,9 @@ export const Widget = z
 
 export const Dashboard = DashboardSummary.extend({
   widgets: z.array(Widget),
-  tiles: z.array(HomeTile),
+  tiles: z.array(HomeTile).openapi({
+    description: "A home board's parts, in its person's order; empty while they follow the usual one, and for a board.",
+  }),
 }).openapi("Dashboard");
 
 /** Who pressed: null once they left the workspace's people. */
@@ -544,7 +554,11 @@ export const ShareDashboardBody = z
 export const DashboardLayoutBody = z
   .object({
     widgets: z.array(z.object({ id: z.uuid(), position: z.number(), w: Width, h: Height })).max(100),
-    tiles: z.array(HomeTile).max(2).optional(),
+    tiles: z
+      .array(HomeTile)
+      .max(HOME_TILE_KEYS.length)
+      .optional()
+      .openapi({ description: "Every part of the caller's Home, in order (their home board only)." }),
   })
   .openapi("DashboardLayout");
 

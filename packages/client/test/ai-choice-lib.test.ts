@@ -15,6 +15,7 @@ import {
   aiChoiceOf,
   aiChoiceRows,
   aiChoiceSetup,
+  reasonText,
 } from "../src/lib/ai-choice";
 
 const t = ((key: string) => key) as TFunction;
@@ -72,6 +73,39 @@ const ctx = (over: Partial<AiChoiceContext> = {}): AiChoiceContext => ({
 });
 
 describe("aiChoiceRows: one list for every picker", () => {
+  test("an agent without a computer: every plan says it needs one, not that it isn't open to the agent", () => {
+    const h = hub(
+      [
+        account("w1"),
+        // The account's own state is the truer reason: signed out and on hold read as before.
+        account("gone", { status: "signed_out" }),
+        account("held", { hold: { at: "2026-12-16T00:00:00Z", appealUrl: null } }),
+        // The viewer's own account: still no computer for it to run on.
+        account("mine", { ownerId: "u_ana", ownerName: "Ana", mine: true }),
+      ],
+      [key("k1", { isDefault: true })],
+    );
+    // As the agent's brain view sends it without a computer: `usable` is empty, and `noComputer` says why.
+    const rows = aiChoiceRows(h, ctx({ usable: new Set(), noComputer: true }));
+    const reasons = Object.fromEntries(rows.map((r) => [r.key, r.reason]));
+    expect(reasons).toEqual({
+      mine: "no_computer",
+      w1: "no_computer",
+      gone: "signed_out",
+      held: "held",
+      "key:k1": undefined,
+    });
+    expect(rows.filter((r) => r.type === "plan" && r.usable)).toEqual([]);
+    // A key doesn't think on a computer: it stays pickable.
+    expect(rows.find((r) => r.key === "key:k1")?.usable).toBe(true);
+    const row = rows.find((r) => r.key === "w1");
+    if (!row) throw new Error("row");
+    expect(reasonText(t, row)).toBe("aiAccounts.useReason.no_computer");
+    // With a computer, the same empty `usable` is the server saying no account may: unchanged.
+    const withComputer = aiChoiceRows(h, ctx({ usable: new Set() }));
+    expect(withComputer.find((r) => r.key === "w1")?.reason).toBe("not_allowed");
+  });
+
   test("the viewer's own first, then others', then keys; by maker, then the order of use", () => {
     const h = hub(
       [
@@ -176,8 +210,11 @@ describe("an account's two lines", () => {
     const theirs = account("w1", { label: "Trabalho", named: true, ownerName: "Walter Silva" });
     expect(lines(theirs)).toEqual(["Trabalho", "Max · de Walter"]);
     expect(lines(theirs, true)).toEqual(["Trabalho", "Claude · Max · de Walter"]);
+    // The computer it signed in on goes last: an account thinks only there.
+    expect(accountFacts(pt, theirs, true, "Notebook")).toBe("Claude · Max · de Walter · Notebook");
     const mine = account("a1", { label: "Claude 2", named: false, mine: true, email: "ana@example.com" });
     expect(lines(mine)).toEqual(["ana@example.com", "Max"]);
+    expect(accountFacts(pt, mine, undefined, "Notebook")).toBe("Max · Notebook");
     // ChatGPT's sign-in never says an email: two unnamed accounts are told apart by their maker, in words.
     const unnamed = account("a2", { label: "ChatGPT", named: false, mine: true, kind: "codex", plan: "plus" });
     expect(lines(unnamed)).toEqual(["Conta sem nome", "ChatGPT · Plus"]);
@@ -249,6 +286,49 @@ describe("what a row chooses and saves", () => {
     ).toEqual(["low", "high", "max"]);
     expect(aiChoiceEfforts(k, custom, [], [{ id: custom, efforts: [] }])).toEqual([]);
     expect(aiChoiceEfforts(k, custom, [], [{ id: custom }])).toEqual(["low", "medium", "high"]);
+  });
+
+  test("an OpenRouter key offers its whole list, picks first, so a :free model can be chosen", () => {
+    const [k] = aiChoiceRows(hub([], [key("or", { provider: "openrouter" })]), ctx());
+    if (!k) throw new Error("row");
+    const priced = { inputUsdPerMTok: 1, outputUsdPerMTok: 1 };
+    const listed = (id: string, label: string, pick: boolean): Model => ({
+      id,
+      label,
+      provider: "openrouter",
+      pick,
+      ...priced,
+    });
+    // As GET …/models sends them: the picks (`pick: true`), then the rest of OpenRouter's list (`pick: false`).
+    const models: Model[] = [
+      listed("~z-ai/glm-latest", "Z.ai: GLM Latest", true),
+      listed("z-ai/glm-5.3:free", "Z.ai: GLM 5.3 (free)", false),
+      listed("qwen/qwen3.7-flash", "Qwen: Qwen3.7 Flash", false),
+      listed("google/gemma-4-31b-it:free", "Google: Gemma 4 31B (free)", false),
+      // Another provider's models stay out of this key's list, whatever their `pick`.
+      { id: "claude-a", label: "Claude A", provider: "anthropic", ...priced },
+      { id: "gpt-b", label: "GPT B (free)", provider: "openai", pick: false, ...priced },
+    ];
+    const rows = aiChoiceModels(t, k, { current: null, options: [], models });
+    expect(rows.map((r) => r.value)).toEqual([
+      "auto",
+      "~z-ai/glm-latest",
+      "z-ai/glm-5.3:free",
+      "qwen/qwen3.7-flash",
+      "google/gemma-4-31b-it:free",
+    ]);
+    // What typing "fre" in the select's search finds.
+    expect(rows.filter((r) => r.label.toLowerCase().includes("fre")).map((r) => r.value)).toEqual([
+      "z-ai/glm-5.3:free",
+      "google/gemma-4-31b-it:free",
+    ]);
+    // A model off the picks can be the one chosen.
+    const chosen = aiChoiceModels(t, k, {
+      current: { brain: "model", model: "z-ai/glm-5.3:free" },
+      options: [],
+      models,
+    });
+    expect(chosen.filter((r) => r.checked).map((r) => r.value)).toEqual(["z-ai/glm-5.3:free"]);
   });
 
   test("the current choice as each target's own view says it", () => {

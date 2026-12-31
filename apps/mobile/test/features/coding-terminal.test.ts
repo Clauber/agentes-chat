@@ -68,7 +68,7 @@ describe("a code session's terminal on the phone (ADR 0215)", () => {
     const words = (s: (typeof caps)[number]) => en(TERMINAL_END_WORDS[s], terminalEndParams(s));
     expect(words("sessionFull")).toBe("This session already has 3 terminals open. Close one to open another.");
     expect(words("ownFull")).toBe(
-      "This agent already has 3 terminals open in its own folder. Close one to open another.",
+      "This agent already has 3 terminals open in their own folder. Close one to open another.",
     );
     expect(words("machineFull")).toBe(
       "This computer already has 10 terminals open across all its agents and sessions. Close one to open another.",

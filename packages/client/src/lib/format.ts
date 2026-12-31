@@ -49,7 +49,7 @@ export const formatBudgetUsd = (locale: string, n: number) =>
   numberFormat(locale, {
     style: "currency",
     currency: "USD",
-    minimumFractionDigits: 0,
+    minimumFractionDigits: Math.round(n * 100) % 100 === 0 ? 0 : 2,
     maximumFractionDigits: 2,
   }).format(n);
 
@@ -154,6 +154,12 @@ function startOfDay(d: Date, timeZone?: string) {
 export const daysBetween = (iso: string, now: Date, timeZone?: string) =>
   Math.round((startOfDay(now, timeZone) - startOfDay(new Date(iso), timeZone)) / 86_400_000);
 
+/**
+ * Two of the server's times (ISO, all written the same way), the later first: compared as plain text, which orders
+ * them as a language's collation does at a fraction of its cost (the phone's home sorts every row on each change).
+ */
+export const latestFirst = (a: string, b: string) => (a < b ? 1 : a > b ? -1 : 0);
+
 /** A line's first letter in upper case, by the language's rules (Turkish "i" → "İ"). */
 export const capitalize = (s: string, locale?: string) => s.charAt(0).toLocaleUpperCase(locale) + s.slice(1);
 
@@ -162,6 +168,9 @@ export const capitalize = (s: string, locale?: string) => s.charAt(0).toLocaleUp
  * breaks between facts, never inside one.
  */
 export const keepWhole = (fact: string) => fact.replace(/ /g, "\u00a0");
+
+/** A sentence whose figures stay on the line of what they count ("trabalhando há 6 min" never ends a line at the 6). */
+export const keepUnits = (text: string) => text.replace(/(\d) /g, "$1\u00a0");
 
 /** A row's id as the server writes it (a UUID): a value that means nothing to a person. */
 export const isUuid = (value: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
@@ -439,11 +448,18 @@ export const endOfDay = (ymd: string) => {
 export const toYmd = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
-/** Due date: "hoje", "amanhã", "24 out". */
+/** A `YYYY-MM-DD` day: "24 out", with the year when it isn't this one; what isn't a real day comes back as it is. */
+export function formatYmd(locale: string, ymd: string, now = new Date()) {
+  const day = dateOnly(ymd);
+  if (toYmd(day) !== ymd) return ymd;
+  return formatShortDate(locale, day.toISOString(), day.getFullYear() !== now.getFullYear());
+}
+
+/** Due date: "hoje", "amanhã", else as `formatYmd`. */
 export function dueLabel(_t: TFunction, locale: string, ymd: string, now = new Date()) {
-  const iso = dateOnly(ymd).toISOString();
-  const days = daysBetween(iso, now);
-  return days === 0 || days === -1 ? relativeDay(locale, days === 0 ? 0 : 1) : formatShortDate(locale, iso);
+  if (ymd === toYmd(now)) return relativeDay(locale, 0);
+  const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  return ymd === toYmd(tomorrow) ? relativeDay(locale, 1) : formatYmd(locale, ymd, now);
 }
 
 /** How close a due date is: past (`late`), today or tomorrow (`soon`), else null (an open task's date in its tone). */

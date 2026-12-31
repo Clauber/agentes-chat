@@ -25,6 +25,7 @@ import {
   parseServerFrame,
   type RunnerFrame,
 } from "@agenteschat/adapters/machine-protocol";
+import { AGY_UP_FRONT_BYTES, agyUpFront } from "../../runner/agy-tools";
 import {
   ALWAYS_LOADED,
   CLAUDE_TOOL_TIMEOUT_ENV,
@@ -78,6 +79,20 @@ test("protocol 5: mcp.call and mcp.result parse; a whole source file fits, overs
   expect(file.length).toBeGreaterThan(150_000);
   expect(call({ content: file })).toMatchObject({ type: "mcp.call", args: { content: file } });
   expect(call({ s: "x".repeat(MCP_ARGS_MAX_CHARS) })).toBeNull();
+  const more = (frame: object) => parseRunnerFrame(JSON.stringify({ type: "mcp.more", callId: "c1", ...frame }));
+  expect(more({ args: { do: "a\n" }, open: true })).toEqual({
+    type: "mcp.more",
+    callId: "c1",
+    args: { do: "a\n" },
+    open: true,
+  });
+  expect(more({ args: { do: "a\nb" } })).toEqual({ type: "mcp.more", callId: "c1", args: { do: "a\nb" } });
+  const cut = { args: { do: "a\n" }, cut: true as const };
+  expect(more(cut)).toEqual({ type: "mcp.more", callId: "c1", ...cut });
+  expect(parseRunnerFrame(JSON.stringify({ type: "mcp.call", callId: "c1", taskId: TASK, tool: "t", ...cut }))).toEqual(
+    { type: "mcp.call", callId: "c1", taskId: TASK, tool: "t", ...cut },
+  );
+  expect(more({ args: { s: "x".repeat(MCP_ARGS_MAX_CHARS) } })).toBeNull();
   expect(parseServerFrame(JSON.stringify({ type: "mcp.result", callId: "c1", ok: true, text: "done" }))).toMatchObject({
     type: "mcp.result",
     ok: true,
@@ -1218,8 +1233,19 @@ test("MCP JSON-RPC with the bridge's list: tools/list is the run's; a name it la
   expect(listed.result.tools.map((t) => t.name)).toEqual(["github_get_pr", "get_context", "react"]);
   expect(listed.result.tools[1]?.annotations).toEqual({ readOnlyHint: true });
   // Claude Code lists what agents reach for on their own; the rest wait behind its ToolSearch (token-trim B6).
-  const meta = listed.result.tools.map((t) => (t as { _meta?: unknown })._meta);
-  expect(meta).toEqual([undefined, undefined, { "anthropic/alwaysLoad": true }]);
+  const meta = listed.result.tools.map((t) => (t as { _meta?: Record<string, unknown> })._meta);
+  expect(meta.map((m) => m?.["anthropic/alwaysLoad"])).toEqual([undefined, undefined, true]);
+  // Antigravity hands the model every one of them whole: it reads a tool's file, a step each, when it doesn't.
+  expect(meta.map((m) => m?.["antigravity/alwaysLoad"])).toEqual([true, true, true]);
+  // What the server marks for one kind of run stays marked.
+  const marked = [{ name: "call_person", description: "", inputSchema: {}, _meta: { "anthropic/alwaysLoad": true } }];
+  const again = await handleMcpMessage(
+    { jsonrpc: "2.0", id: 3, method: "tools/list" },
+    call,
+    undefined,
+    async () => marked,
+  );
+  expect(again).toMatchObject({ result: { tools: [{ _meta: { "anthropic/alwaysLoad": true } }] } });
   // What an API brain never loads on demand either (token-trim B3): learning, skills, the wiki, teammates.
   for (const name of [
     "react",
@@ -1550,4 +1576,30 @@ test("200 KB of rules: a task's command line keeps only the 4,000 characters it 
     expect(args.join(" ")).toContain("Rule 0: every order");
     expect(longestArgument(args)).toBeLessThan(5_000);
   }
+});
+
+test("Gemini's CLI is given up front only what fits: over its limit it drops the largest tools, silently", () => {
+  const tool = (name: string, size: number) => ({
+    name,
+    description: "d".repeat(size),
+    inputSchema: { type: "object", properties: {} },
+  });
+  const many = [
+    // An app this message brought, larger than its share.
+    ...Array.from({ length: 30 }, (_, i) => tool(`crm_${i}`, 1500)),
+    tool("create_issue", 2600),
+    tool("create_routine", 7000),
+    tool("run_code", 3700),
+    tool("update_routine", 6200),
+    tool("cancel_reminder", 200),
+    tool("find_tools", 1400),
+  ];
+  const upFront = agyUpFront(many);
+  const size = many.filter((t) => upFront.has(t.name)).reduce((n, t) => n + JSON.stringify(t).length, 0);
+  expect(size).toBeLessThanOrEqual(AGY_UP_FRONT_BYTES * 1.05);
+  for (const name of ["crm_0", "create_issue", "create_routine", "run_code", "find_tools"])
+    expect(upFront.has(name)).toBe(true);
+  // Named to the model, read when it wants them.
+  expect(upFront.has("crm_29")).toBe(false);
+  expect(upFront.has("update_routine")).toBe(false);
 });

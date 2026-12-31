@@ -65,8 +65,9 @@ export const authClient = (place = "") => (serverOf(place) === place ? walter : 
 export const forgetSession = async (_place?: string) => {};
 export const signInOneTime = async (_token: string, _place?: string) => false;
 export const signInWithBrowser = async (..._args: unknown[]) => refused;
-export const refreshCookie = async (_place?: string) => "pictures";
+export const refreshCookie = async (_place?: string) => {};
 export const readCookie = async (_place?: string) => "pictures";
+export const cookieReady = async (_place?: string) => {};
 export const cookieNow = (_place?: string): string | undefined => "pictures";
 export const lastCookie = (_place?: string) => "pictures";
 export const useSessionCookie = (_place?: string): string | undefined => "pictures";

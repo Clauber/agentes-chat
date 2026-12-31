@@ -77,6 +77,7 @@ export const CODE_EMAILS: Readonly<Record<string, string>> = {
   email_change_code: "email-code",
   surface_code: "surface-code",
   sign_in_code: "sign-in-code",
+  two_step_code: "two-step-code",
 };
 
 /** A code's email holds the code and the address: its job's row goes once it can't be sent again. */
@@ -91,10 +92,18 @@ const DAY_MS = 86_400_000;
 
 /**
  * What a code emailed to a person's own address proves (ADR 0088 §2): deleting a workspace (`workspace:<id>`) or the
- * account, resetting a workspace (`reset:<id>`), a new address for it, or a sign-in with no password. One waits per person and purpose, in Better Auth's `verifications`, so a code proves
- * only its own purpose.
+ * account, resetting a workspace (`reset:<id>`), a new address for it, a sign-in with no password, or for its second
+ * step (ADR 0352) that the app and the recovery codes are lost, at a sign-in, or that it may be set up (`two-step-on`).
+ * One waits per person and purpose, in Better Auth's `verifications`, so a code proves only its own purpose.
  */
-export type ProofPurpose = `workspace:${string}` | `reset:${string}` | "account" | "email" | "sign-in";
+export type ProofPurpose =
+  | `workspace:${string}`
+  | `reset:${string}`
+  | "account"
+  | "email"
+  | "sign-in"
+  | "two-step"
+  | "two-step-on";
 
 /** Every purpose's rows start with `deletion-code:`, the first purpose's (`pruneDeletionCodes` clears them all). */
 const proofCodeId = (userId: string, purpose: ProofPurpose) => `deletion-code:${userId}:${purpose}`;
@@ -110,11 +119,11 @@ const proofCodeHash = (id: string, code: string, bound: string) =>
 const proofCodeMatches = (hash: string, id: string, code: string, bound: string) =>
   Bun.password.verify(proofCodeInput(id, code, bound), hash);
 /**
- * A sign-in code is asked for by whoever types the address, so its caps are its own and its wrong tries aren't counted
- * by the day: a stranger can't lock the account out of its only way in, nor use up the codes a signed-in person asks
- * for. Its guesses stay bounded by its codes a day times `CODE_TRIES`.
+ * A sign-in code is asked for by whoever types the address (the second step's, by whoever has the password), so its
+ * caps are its own and its wrong tries aren't counted by the day: a stranger can't lock the account out of its only way
+ * in, nor use up the codes a signed-in person asks for. Its guesses stay bounded by its codes a day times `CODE_TRIES`.
  */
-const signedOut = (purpose: ProofPurpose) => purpose === "sign-in";
+const signedOut = (purpose: ProofPurpose) => purpose === "sign-in" || purpose === "two-step";
 /** A person's codes are sent and checked one at a time, whatever they prove: their wrong tries are counted together. */
 const lockProofCodes = (tx: Executor, userId: string) => lockCodeOrBusy(tx, `deletion-code:${userId}`);
 /** The account's wrong tries in its day (`CODE_LIMITS.wrongDay`): one `verifications` row, the count till the day ends. */

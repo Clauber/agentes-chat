@@ -14,7 +14,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { WebView } from "react-native-webview";
 import { readValue, STORED, writeValue } from "@/lib/storage";
 import { useOrgMaybe } from "@/providers/org";
-import { SCREEN_X, SheetBar, SheetSurface, useTheme } from "@/ui";
+import { SCREEN_X, SheetSurface, SheetTitle, useTheme } from "@/ui";
 import { openPage } from "../ai/parts";
 import { LoadFailed } from "../shared/FirstUse";
 import { useColors, useMeId } from "../shared/hooks";
@@ -29,15 +29,12 @@ import { FORWARD_TOKENS, pageSays, postToPage, staysInChat } from "./support-cha
  */
 export function SupportChatSheet() {
   const { t } = useTranslation();
-  const c = useColors();
   const chat = useAuthConfig().data?.supportChat;
   const meId = useMeId();
   return (
     <SheetSurface>
-      <View style={[styles.fill, { backgroundColor: c.grouped }]}>
-        <SheetBar title={t("supportChat.open")} onClose={() => goBack()} />
-        {chat && meId ? <ChatView chat={chat} meId={meId} /> : null}
-      </View>
+      <SheetTitle title={t("supportChat.open")} />
+      {chat && meId ? <ChatView chat={chat} meId={meId} /> : null}
     </SheetSurface>
   );
 }

@@ -2,13 +2,14 @@ import type { PeopleUsage, PersonUsage, UsageOutlook, UsageOverview } from "@age
 import { keys } from "@agenteschat/client";
 import {
   capitalize,
+  formatDecimal,
   formatMonth,
   formatPercent,
   formatShortDate,
   formatTime,
   formatUsd,
 } from "@agenteschat/client/lib/format";
-import { personAmount } from "@agenteschat/client/lib/person-usage";
+import { monthPart, type PersonRow, paidText, personShare } from "@agenteschat/client/lib/person-usage";
 import { burnValue } from "@agenteschat/client/lib/usage-overview";
 import { colorTones } from "@agenteschat/ui/sky/chart";
 import { type DayPlan, dayAt as dayOf, WEEK_ROWS } from "@agenteschat/ui/usage/days";
@@ -36,7 +37,13 @@ export function tabKeys(tab: AiUsageTab, orgId: string, meId: string) {
     case "agents":
       return [keys.agents(orgId), keys.aiAccounts(orgId), keys.credentials(orgId)];
     case "usage":
-      return [keys.planUsage(orgId), keys.composioUsage(orgId), keys.usageReport(orgId)];
+      return [
+        keys.planUsage(orgId),
+        keys.composioUsage(orgId),
+        keys.usageReport(orgId),
+        // What each department used of its budget.
+        keys.agentGroups(orgId),
+      ];
     case "people":
       return [keys.peopleUsage(orgId), keys.personUsage(orgId, meId)];
   }
@@ -99,36 +106,48 @@ export function shareColumns(values: readonly number[], columns: number) {
 /** "Todas as contas" in the account picker: a key no source has (the web's select says it with "" too). */
 export const ALL_ACCOUNTS = "";
 
-/**
- * Where a pushed page rests at its top, so a pick down the page brings the account's view from its start: iOS insets
- * the page by its bar (it rests at minus the bar's height); Android, and a pane's own bar (ADR 0212), lay it out below.
- */
-export const restOffset = (ios: boolean, pane: boolean, bar: number) => (ios && !pane ? -bar : 0);
-
 /** Before the first request, keep a month's live work, spend or configured limits visible. */
 export const hasPeopleUsage = (
   rows: readonly Pick<PeopleUsage["people"][number], "runs" | "monthUsd" | "limitUsd" | "now">[],
 ) => rows.some((p) => p.runs > 0 || p.monthUsd > 0 || p.limitUsd !== null || p.now !== null);
 
 /**
- * Uso por pessoa's month, as the web's line under its title: on plans only every amount is what the same use would
- * cost at the API's list price, said once on this line ("≈ US$ 12,51 pelo preço da API", why behind its ⓘ), so a
- * person's row reads "≈ US$ 3,10".
+ * A person's month in a row: their part of their limit, or of everyone's use without one, when a plan was in it, with
+ * what the API keys charged beside it ("63% of the total · $4.00 paid"). Else what it cost, against their limit.
  */
-export function peopleMonthLine(
+export function personUse(
   t: TFunction,
   locale: string,
-  data: Pick<PeopleUsage, "month" | "totalUsd" | "plansOnly"> & { people: readonly unknown[] },
-) {
-  const month = capitalize(formatMonth(locale, new Date(`${data.month}-15T12:00:00`)), locale);
-  const total = formatUsd(locale, data.totalUsd);
-  return data.plansOnly
-    ? t("peopleUsage.subPlans", {
-        month,
-        count: data.people.length,
-        amount: t("peopleUsage.meter.estimate", { amount: total }),
-      })
-    : t("peopleUsage.sub", { month, count: data.people.length, amount: total });
+  p: Pick<PersonRow, "estimated" | "percent" | "costUsd" | "paidUsd" | "monthUsd" | "limitUsd">,
+  data: Pick<PeopleUsage, "plansOnly" | "totalUsd">,
+): string {
+  if (p.estimated || data.plansOnly)
+    return [shareText(t, locale, personShare(p, data.totalUsd)), paidText(t, locale, p.paidUsd)]
+      .filter(Boolean)
+      .join(" · ");
+  const limit =
+    p.limitUsd === null
+      ? t("peopleUsage.meter.noLimit")
+      : t("peopleUsage.meter.of", { limit: formatDecimal(locale, p.limitUsd) });
+  return `${formatUsd(locale, p.monthUsd)} ${limit}`;
+}
+
+/** "87% of the limit". The string's own tags say what the web draws bold. */
+const shareText = (t: TFunction, locale: string, { of, percent }: ReturnType<typeof personShare>) =>
+  t(of === "limit" ? "peopleUsage.meter.ofLimit" : "peopleUsage.meter.ofTotal", {
+    percent: formatPercent(locale, percent),
+  }).replace(/<\/?b>/g, "");
+
+/** One person's month under their name: the month, their part of their limit or what it cost, and what was charged. */
+export function personMonthLine(t: TFunction, locale: string, data: PersonUsage) {
+  const month = capitalize(formatMonth(locale, new Date(`${data.since.slice(0, 7)}-15T12:00:00`)), locale);
+  const { percent } = data.limit;
+  const use = !data.estimated
+    ? monthPart(locale, data, data.total)
+    : percent === null
+      ? null
+      : shareText(t, locale, { of: "limit", percent });
+  return [month, use, data.estimated && paidText(t, locale, data.paidUsd)].filter(Boolean).join(" · ");
 }
 
 /** A member can open their own chart. Only a usage viewer may request someone else's. */
@@ -157,16 +176,6 @@ export function monthDays(month: string, through: string, amounts: Map<string, R
     const parts = ahead ? {} : (amounts.get(date) ?? {});
     return { date, parts, total: Object.values(parts).reduce((a, b) => a + b, 0), ahead, today: date === through };
   });
-}
-
-/** The server sends either dollars or percentages (of the person's own month when there is no limit). */
-export function personValue(
-  t: TFunction,
-  locale: string,
-  data: Pick<PersonUsage, "money" | "estimated">,
-  amount: number,
-) {
-  return data.money ? personAmount(t, locale, data.estimated, amount) : formatPercent(locale, amount);
 }
 
 /** The plot and its touch targets use the same step. Half a gap on either side belongs to the nearer day. */

@@ -243,7 +243,7 @@ html:not([data-pointer]) .vault-drop__area:focus-visible {
   font-size: var(--text-sm);
 }
 .wiki-dropzone {
-  position: fixed;
+  position: absolute;
   inset: 0;
   z-index: var(--z-dialog);
   display: flex;

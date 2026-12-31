@@ -348,15 +348,18 @@ export function WorkbookView({ workbook, locale: tag, notice, className }: Workb
         onFill={() => {}}
         onResize={() => {}}
         onAutoFit={() => {}}
-        onMenu={(x, y, at, area) => {
+        onMenu={(x, y, at, area, target) => {
           if (!(area === "cell" && at.r >= range.r1 && at.r <= range.r2 && at.c >= range.c1 && at.c <= range.c2)) {
             press(at, area, false);
           }
           focusGrid();
           requestAnimationFrame(() =>
-            openContextMenu(x, y, [
-              { kind: "item", id: "copy", label: t("live.sheet.menu.copy"), run: () => void copyFromMenu() },
-            ]),
+            openContextMenu(
+              x,
+              y,
+              [{ kind: "item", id: "copy", label: t("live.sheet.menu.copy"), run: () => void copyFromMenu() }],
+              target,
+            ),
           );
         }}
         onUserScroll={() => {}}

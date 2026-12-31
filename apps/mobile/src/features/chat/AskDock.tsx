@@ -483,7 +483,7 @@ function DockedElsewhere({ item, onSee }: { item: ConversationApproval; onSee: (
 function ApprovalOrigin({ item, onSee }: { item: ConversationApproval; onSee: (item: ConversationApproval) => void }) {
   const { t } = useTranslation();
   const { colors } = useTheme();
-  const origin = useWaitOrigin(useOrgId(), item, t("threads.dm"));
+  const origin = useWaitOrigin(useOrgId(), item, t("threads.dm"), t("channel.deleted"));
   const label = item.fromThread ? t("threads.open") : t("ask.bar.see");
   return (
     <PressScale
@@ -523,11 +523,7 @@ function DockedAsks({ message: m }: { message: Message }) {
       {question?.kind === "location" ? (
         <LocationCard key={`${question.id}:${question.status}`} question={question} />
       ) : question ? (
-        <QuestionCard
-          key={`${question.id}:${question.status}`}
-          question={question}
-          why={typeof meta?.why === "string" ? meta.why : undefined}
-        />
+        <QuestionCard key={`${question.id}:${question.status}`} question={question} meta={meta} />
       ) : null}
       {secret?.items ? (
         <SecretItemsCard key={`${secret.id}:${secret.status}`} request={secret} />

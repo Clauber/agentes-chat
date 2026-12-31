@@ -72,7 +72,7 @@ const PAGES: Record<string, Titled | Keeps | Elsewhere> = {
     title: "#126 Organizar o roadmap do trimestre · Tarefas · Acme",
   },
   "/org/$orgId/wiki": { path: at("wiki"), title: "Wiki · Acme" },
-  "/org/$orgId/wiki_/$slug": { path: at("wiki/onboarding"), title: "Onboarding · Wiki · Acme" },
+  "/org/$orgId/wiki/$slug": { path: at("wiki/onboarding"), title: "Onboarding · Wiki · Acme" },
   "/org/$orgId/drive": { path: at("drive"), title: "Drive · Acme" },
   // Its editors are stand-ins there, mocked for the whole file.
   "/org/$orgId/drive_/$fileId": { elsewhere: "live-page.test.tsx" },

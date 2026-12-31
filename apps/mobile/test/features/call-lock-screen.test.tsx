@@ -86,6 +86,15 @@ class Socket {
 }
 Object.assign(globalThis, { WebSocket: Socket });
 
+// The locked page is a root of its own, with none of the app's routes over it: expo-router throws there.
+const routes = await import("expo-router");
+mock.module("expo-router", () => ({
+  ...routes,
+  useNavigation: () => {
+    throw new Error("Couldn't find a navigation object.");
+  },
+}));
+
 // Each place's own sign-in, told apart by where the phone keeps it.
 const { createAuthClient } = await import("better-auth/react");
 mock.module("@better-auth/expo/client", () => ({ expoClient: (o: { storagePrefix: string }) => o }));
@@ -354,12 +363,29 @@ test("an Answer whose answer never came gives back the seat the server may have 
   await expect(answer).rejects.toThrow();
   Date.now = now;
   await settle();
-  expect(to()).toEqual([...JOIN, `GET /api/app/organizations/${ORG_ID}/calls/live`, LEAVE]);
+  // Not as a hang-up: whoever called stays in it.
+  expect(to()).toEqual([...JOIN, `GET /api/app/organizations/${ORG_ID}/calls/live`, `${LEAVE}?failed=true`]);
   expect(lists).toEqual([]);
   expect(callsWithoutMySeat([seated])).toEqual([seated]);
   // The person puts the failed Answer away.
   await declineRing(push(), wait);
 });
+
+test("an Answer that failed on its page gives the seat back as it goes too, never as a hang-up", async () => {
+  answers = [() => Response.json(call), offline, () => Response.json([]), () => Response.json(call), ok];
+  await show(
+    <LockedCall push={push({ endsAt: new Date(Date.now() + 1_000).toISOString() })} name="Ada" caller="ada" agent />,
+  );
+  await until(() => expect(controls()).toEqual([]));
+  leave();
+  await settle();
+  expect(to()).toEqual([
+    ...JOIN,
+    `GET /api/app/organizations/${ORG_ID}/calls/live`,
+    JOIN[0],
+    `${LEAVE}?failed=true`,
+  ] as string[]);
+}, 10_000);
 
 /** The locked page of an Answer whose requests wait for the test: each call of the array answers the next one asked. */
 async function answering() {

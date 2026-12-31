@@ -1,4 +1,5 @@
 import {
+  useAuthConfig,
   useCreateVaultItem,
   useVault,
   type VaultAccess,
@@ -6,6 +7,7 @@ import {
   type VaultScope,
 } from "@agenteschat/client";
 import { errorText } from "@agenteschat/client/lib/errors";
+import { CERTIFICATE_NAME_MAX, certificateKeyName, defaultAccess } from "@agenteschat/client/lib/vault";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { GroupedFooter, GroupedHeader, GroupedList, GroupedRow, useToast } from "@/ui";
@@ -16,7 +18,6 @@ import { useOrgId } from "../shared/hooks";
 import { successHaptic } from "../shared/parts";
 import {
   CONTACT_FIELDS,
-  defaultAccess,
   emptyForm,
   formProblem,
   hostOf,
@@ -32,13 +33,21 @@ import {
   vaultHref,
   websiteOrigin,
 } from "./logic";
-import { AgentRows, InputField, ScopeRows } from "./parts";
+import { AccessRows, CertificateFields, DescriptionField, InputField, ScopeRows } from "./parts";
+import { openDraftAccess } from "./VaultAccessScreen";
 import { contactKeyboard, MatchRows } from "./VaultItemScreen";
 
+const KIND_TEXT = {
+  login: "mobile.vault.kindText.login",
+  key: "mobile.vault.kindText.key",
+  certificate: "vault.kind.certificateText",
+  contact: "mobile.vault.kindText.contact",
+} as const;
+
 /**
- * A new Vault item (ADR 0144), the web's dialog as a pushed screen: what it is (a login, a key or contact details),
- * its fields, personal or the team's (the team's only for who manages the workspace's keys), and the agents that may
- * use it. Saved, it opens its own page, where who sees it can be narrowed.
+ * A new Vault item (ADR 0144), the web's dialog as a pushed screen: what it is (a login, a key, a certificate or
+ * contact details), its fields, personal or the team's (the team's only for who manages the workspace's keys), and who
+ * has access to it. Saved, it opens its own page.
  */
 export function VaultNewScreen({ scope: asked }: { scope: VaultScope }) {
   const { t, i18n } = useTranslation();
@@ -47,6 +56,8 @@ export function VaultNewScreen({ scope: asked }: { scope: VaultScope }) {
   const vault = useVault(orgId);
   const create = useCreateVaultItem(orgId);
   const canTeam = vault.data?.canManageTeam ?? false;
+  // An older server refuses a certificate. Every server that sends this field at all, on or off, takes one.
+  const certificates = useAuthConfig().data?.askedMeansApproved !== undefined;
   // A key the chat caught on its way out (`key-guard.ts`): the form opens on it, and saving goes back to the chat.
   const [handed] = useState(takeKeyForVault);
   const [form, setForm] = useState<VaultForm>(() =>
@@ -71,6 +82,7 @@ export function VaultNewScreen({ scope: asked }: { scope: VaultScope }) {
     form.website,
     form.username,
     form.secret,
+    form.certificate.fileName,
     form.keyName,
     form.description,
     ...Object.values(form.contact),
@@ -106,7 +118,7 @@ export function VaultNewScreen({ scope: asked }: { scope: VaultScope }) {
       ? t(PROBLEM_KEY.keyName)
       : keyName && reservedKeyName(keyName)
         ? t(PROBLEM_KEY.keyReserved)
-        : t("mobile.vault.field.keyNameHelp");
+        : t(form.kind === "certificate" ? "vault.field.certificateNameHelp" : "mobile.vault.field.keyNameHelp");
 
   return (
     <SettingsPage
@@ -117,12 +129,12 @@ export function VaultNewScreen({ scope: asked }: { scope: VaultScope }) {
     >
       <GroupedHeader>{t("mobile.vault.kindTitle")}</GroupedHeader>
       <GroupedList>
-        {VAULT_KINDS.map((kind) => (
+        {VAULT_KINDS.filter((kind) => kind !== "certificate" || certificates).map((kind) => (
           <GroupedRow
             key={kind}
             icon={KIND_ICON[kind]}
-            label={t(`mobile.vault.kind.${kind}`)}
-            sub={t(`mobile.vault.kindText.${kind}`)}
+            label={t(`vault.kind.${kind}`)}
+            sub={t(KIND_TEXT[kind])}
             // Whole: a kind's line says what agents can't see, the part a cut lost.
             subLines={0}
             checked={form.kind === kind}
@@ -209,15 +221,39 @@ export function VaultNewScreen({ scope: asked }: { scope: VaultScope }) {
               autoCapitalize="none"
               {...NEXT_FIELD}
             />
+            <DescriptionField value={form.description} onChange={(description) => set({ description })} />
+          </GroupedList>
+          <GroupedFooter>{keyHint}</GroupedFooter>
+        </>
+      ) : null}
+
+      {form.kind === "certificate" ? (
+        <>
+          {/* Its file first: the file's name fills the variable's. */}
+          <CertificateFields
+            value={form.certificate}
+            onChange={(certificate) =>
+              setForm((f) => ({
+                ...f,
+                certificate,
+                keyName: certificate.fileName
+                  ? certificateKeyName(f.keyName, f.certificate.fileName, certificate.fileName)
+                  : f.keyName,
+              }))
+            }
+          />
+          <Gap />
+          <GroupedList>
             <InputField
-              label={t("mobile.vault.field.description")}
-              value={form.description}
-              onChange={(description) => set({ description })}
-              maxLength={LIMITS.description}
-              autoCapitalize="sentences"
-              placeholder={t("mobile.vault.field.descriptionPlaceholder")}
-              returnKeyType="done"
+              label={t("mobile.vault.field.keyName")}
+              value={form.keyName}
+              onChange={(v) => set({ keyName: keyNameFrom(v) })}
+              mono
+              maxLength={CERTIFICATE_NAME_MAX}
+              autoCapitalize="characters"
+              {...NEXT_FIELD}
             />
+            <DescriptionField value={form.description} onChange={(description) => set({ description })} />
           </GroupedList>
           <GroupedFooter>{keyHint}</GroupedFooter>
         </>
@@ -243,7 +279,7 @@ export function VaultNewScreen({ scope: asked }: { scope: VaultScope }) {
       ) : null}
 
       <ScopeRows scope={scope} onChange={pickScope} canTeam={canTeam} />
-      <AgentRows scope={scope} access={access} onChange={setTouched} />
+      <AccessRows scope={scope} access={access} onPress={() => openDraftAccess({ scope, access, apply: setTouched })} />
     </SettingsPage>
   );
 }

@@ -29,7 +29,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
-import { setIslandLive } from "@/lib/push";
+import { setIslandOrg } from "@/lib/push";
 import { useAppActive } from "@/lib/useAppActive";
 import { useOrg } from "@/providers/org";
 import { useRealtime } from "@/providers/realtime";
@@ -53,6 +53,7 @@ import {
 import { router } from "@/ui/navigation";
 import { withAlpha } from "@/ui/palette";
 import { os } from "@/ui/Text";
+import { noticeIcon } from "../activity/logic";
 import { useNoticeTitle } from "../activity/noticeTitle";
 import { useCallBarRoom } from "../calls/bar";
 import { useRowDirectory } from "../chat/row-data";
@@ -101,6 +102,7 @@ export function NoticeIsland() {
   const { width: windowWidth, height: screenHeight } = useWindowDimensions();
   const foldRoom = useFoldRoom();
   const { status } = useRealtime();
+  const orgId = useOrgId();
   const snap = useSyncExternalStore(island.subscribe, island.get, island.get);
   const [open, setOpen] = useState(false);
   const [openHeight, setOpenHeight] = useState(OPEN_GUESS);
@@ -112,9 +114,9 @@ export function NoticeIsland() {
 
   // Up with the socket live: the system's banner stays away (nothing shows twice).
   useEffect(() => {
-    setIslandLive(status === "open");
-    return () => setIslandLive(false);
-  }, [status]);
+    setIslandOrg(status === "open" ? orgId : null);
+    return () => setIslandOrg(null);
+  }, [status, orgId]);
 
   // Time runs out only for a notice still in its time (a shrunk one waits without it), and only with the app in front.
   const counting = snap.items.some((i) => !i.small);
@@ -357,7 +359,9 @@ function Title({ n }: { n: AppNotification }) {
 const useLine = (n: AppNotification) => {
   const { t } = useTranslation();
   // What the right hand found is its headline: nothing under it says it again.
-  return n.kind === "team_watch" || n.kind === "budget_paused" ? "" : noticeLine(n, (kind) => mediaWord(t, kind));
+  return n.kind === "team_watch" || n.kind === "budget_paused" || n.kind === "department_budget"
+    ? ""
+    : noticeLine(n, (kind) => mediaWord(t, kind));
 };
 
 /** Closed: the face, who did what and the line; how many more; "Ver" (where it happened) at its end. */
@@ -709,7 +713,7 @@ const faceOf = (n: AppNotification) => {
   return a ? { type: a.type === "agent" ? "agent" : "person", id: a.id } : null;
 };
 
-/** A workspace notice without an actor uses a bell. Only the small reminder needs a round face. */
+/** A workspace notice without an actor shows what it is about. Only the small reminder needs a round face. */
 function IslandFace({ n, size, round = false }: { n: AppNotification; size: number; round?: boolean }) {
   const { colors } = useTheme();
   const who = faceOf(n);
@@ -722,7 +726,7 @@ function IslandFace({ n, size, round = false }: { n: AppNotification; size: numb
         { backgroundColor: colors.chip, width: size, height: size, borderRadius: radius ?? size * 0.3 },
       ]}
     >
-      <Icon name="bell" size={Math.round(size * 0.48)} color={colors.ink2} />
+      <Icon name={noticeIcon(n)} size={Math.round(size * 0.48)} color={colors.ink2} />
     </View>
   );
 }

@@ -33,6 +33,8 @@ import type {
   ChannelOverride,
   ComposioUsage,
   Connection,
+  ConnectionAudience,
+  ConnectionResources,
   ConnectorCatalog,
   ConnectorDef,
   ConsultationConversation,
@@ -98,6 +100,7 @@ import type {
   Proposal,
   ReactionCount,
   RecentPlace,
+  RecentSignIn,
   RightHandApprovals,
   Role,
   RoleMailLoss,
@@ -107,6 +110,7 @@ import type {
   ScopeGrant,
   SearchHit,
   SecretRequest,
+  ServerId,
   ServerTelemetry,
   SidebarItem,
   SidebarItems,
@@ -125,6 +129,8 @@ import type {
   TeamProposalCard,
   TeamTemplate,
   ThreadAfterReturn,
+  TwoStep,
+  TwoStepPolicy,
   UnreadTask,
   UsageOutlook,
   UsageOverview,
@@ -139,6 +145,7 @@ import { ApiError, BRAKES_DEFAULTS, codeSuggestionOf } from "@agenteschat/client
 import { moveInGroups } from "@agenteschat/client/lib/agent-groups";
 import { answersOthers, audienceOf, listsAllAgents, PRIVATE_AUDIENCE } from "@agenteschat/client/lib/audience";
 import type { ChatPrefs } from "@agenteschat/client/lib/chat-look";
+import { mediaKindOfArtifact } from "@agenteschat/client/lib/files";
 import { forwardedOf } from "@agenteschat/client/lib/forward";
 import { ISSUES_VIEW_DEFAULT } from "@agenteschat/client/lib/issues-view";
 import { freeHandle, takenHandles } from "@agenteschat/client/lib/new-agent";
@@ -181,6 +188,7 @@ import { createFakeMissions } from "./fakes/missions";
 import { createFakeNotifications } from "./fakes/notifications";
 import { createMockPlanning } from "./fakes/planning";
 import { createFakeSandbox } from "./fakes/sandbox";
+import type { FakeSkillChanges } from "./fakes/skill-changes";
 import { createFakeSkills } from "./fakes/skills";
 import { createMockStorage } from "./fakes/storage";
 import { createFakeThreads } from "./fakes/threads";
@@ -189,6 +197,20 @@ import { createFakeWiki } from "./fakes/wiki";
 
 export const NOW = new Date("2026-10-14T13:44:00.000Z");
 /** The session the fake server answers a view link's token with (`views.open`). */
+/** What `account.confirmTwoStep` and `newRecoveryCodes` answer. */
+export const RECOVERY_CODES = [
+  "K7Q4-ZP2M",
+  "B9XW-3HTD",
+  "M4RC-8YFE",
+  "Q2VN-6JAS",
+  "T5GK-9WPB",
+  "X8DH-2CMR",
+  "F3YE-7QZV",
+  "N6SA-4KTG",
+  "W9PB-5XHD",
+  "C2MR-8FYQ",
+];
+
 export const FAKE_VIEW_SESSION = "view-session-0000000000000000";
 export const ORG_ID = "00000000-0000-4000-8000-000000000001";
 export const GENERAL_ID = "00000000-0000-4000-8000-0000000000c1";
@@ -580,8 +602,12 @@ const NO_NOTEBOOK = { shared: EMPTY_PAGE, mine: EMPTY_PAGE };
 
 export interface FakeState {
   me: Me | null;
-  gitSync?: WikiGitSync | null;
+  gitSyncs?: WikiGitSync[];
   gitConflict?: WikiGitConflictDetail;
+  gitPreview?: MockContext["gitPreview"];
+  gitRuns?: MockContext["gitRuns"];
+  gitBranches?: MockContext["gitBranches"];
+  wikiFolders?: MockContext["wikiFolders"];
   /** "Ver modelos de time" (`agents.teamTemplates`; default none). */
   teamTemplates?: TeamTemplate[];
   /** What a one-click proposed agent thinks with (default: what its draft suggested). */
@@ -720,6 +746,10 @@ export interface FakeState {
   /** What each agent runs without asking ("Aprovar sempre"), by agent id; unset = none. */
   approvalRules?: Record<string, ApprovalRule[]>;
   connections: Connection[];
+  /** Who each team connection is for, by its id (`connectors.setAudience`); one that isn't here is everyone's. */
+  audiences: Record<string, ConnectionAudience>;
+  /** What a Meta Ads connection shares, by its id. */
+  connectionResources?: Record<string, ConnectionResources>;
   /**
    * GitHub App installations bound to the org and the server's app (`githubApp.info`); undefined = none, app not
    * installable. `uninstallRefused`: GitHub doesn't confirm a removal's uninstall. `callbackMissing`: this server's
@@ -728,6 +758,10 @@ export interface FakeState {
   githubApp?: GitHubAppInfo & { uninstallRefused?: boolean; callbackMissing?: string };
   /** Sua conta › Formas de entrar (`GET /me/sign-ins`), and the server's refusal to unlink one. */
   signIns?: SignInMethod[];
+  /** Absent: a server from before the records. */
+  recentSignIns?: RecentSignIn[];
+  refusedSignIns?: number;
+  othersSignedOut?: boolean;
   signInRefusal?: Error;
   githubAccess?: { orgs: string[] | null; manageUrl: string | null };
   /** The workspace's Composio calls this month (default: none counted, no cap). */
@@ -762,6 +796,8 @@ export interface FakeState {
   githubFiles?: Record<string, { path: string; text: string }[]>;
   /** Each item an applied import brought, as the server keeps them (`imports.sources`). */
   imported?: { app: string; ref: string; kind: ImportItemKind }[];
+  /** Agents an earlier import brought, by key, and who uses each now: another import updates them. */
+  importedAgents?: Record<string, NonNullable<ImportItemResult["access"]>>;
   /** My newest first-agent proposal (`firstAgents.latest`, ADR 0264): none until a test seeds one or pastes one. */
   firstAgents?: FirstAgents | null;
   /**
@@ -801,6 +837,10 @@ export interface FakeState {
    * `unread`: its count (0 when unset); the last message is the channel's latest in `messages`. `everRead: false`:
    * never read by me yet (`dms.markRead` sets it).
    */
+  /** Whom I blocked here (ADR 0347), the latest first. */
+  personBlocks?: string[];
+  /** What reporting a message answers with, in place of taking it. */
+  reportError?: ApiError;
   dms: {
     channelId: string;
     with: { type: "person" | "agent"; id: string; name: string; handle: string | null };
@@ -876,6 +916,8 @@ export interface FakeState {
   messageVersions?: Record<string, MessageVersion[]>;
   /** What `chat.deleteMessage` took, for `chat.restoreMessage`. */
   deletedMessages?: Message[];
+  /** What `chat.summary` answers, or its refusal. */
+  summary?: { text: string; agentId: string | null } | Error;
   /** Make `chat.answerNow` fail with this error (`ai.still_missing`…). */
   answerNowError?: ApiError;
   /** What `chat.answerNow` says answers the message (default none). */
@@ -901,6 +943,8 @@ export interface FakeState {
   setupResults?: Record<string, Omit<AgentSetupResult, "agentId">>;
   /** `system.telemetry`: the usage report's switch; unset = I'm not the installation's owner (null). */
   telemetry?: ServerTelemetry;
+  /** The server's id (`system.serverId`): unset for everyone but the installation's owner, and where the feature is off. */
+  serverId?: ServerId;
   /** `system.previewProblemReport`: the report shown; unset = a small one with sending on. A function may wait or throw. */
   problemReport?: ProblemReportPreview | (() => Promise<ProblemReportPreview>);
   /** `system.sendProblemReport`: its code, or what it throws; unset = `R-7K3QXM`. */
@@ -975,6 +1019,13 @@ export interface FakeState {
   exportError?: ApiError;
   /** Make `orgs.deletionCode` and `account.deletionCode` fail with this error (`reauth.code_wait`…). */
   codeError?: ApiError;
+  /** `account.twoStep` (ADR 0352); unset: off. */
+  twoStep?: TwoStep;
+  /** What `account.startTwoStep` refuses until it gets a proof (`reauth.password`, `reauth.code`, `reauth.sign_in`). */
+  twoStepAsks?: string;
+  /** Make a two-step code wrong (`confirmTwoStep`, `newRecoveryCodes`, `turnTwoStepOff`). */
+  twoStepError?: ApiError;
+  twoStepPolicy?: TwoStepPolicy;
   /** Make `account.addPassword` fail with this error (`reauth.sign_in`…). */
   addPasswordError?: ApiError;
   /** What `account.changeEmail` answers without a code; unset: a code goes to my address first (`code`). */
@@ -1447,6 +1498,7 @@ export function seedState(overrides: Partial<FakeState> = {}): FakeState {
         canDecide: false,
       },
     ],
+    audiences: {},
     connections: [
       {
         id: "conn-gh",
@@ -1851,6 +1903,7 @@ function presenceOf(state: FakeState, userId: string): Pick<Person, "online" | "
 }
 
 export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
+  const removedRules = new Map<string, ApprovalRule>();
   const log = (method: string, ...args: unknown[]): void => {
     state.calls.push({ method, args });
   };
@@ -1943,8 +1996,11 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
   });
   /** A DM as the list has it: its last message and unread count. */
   const dmRow = (d: FakeState["dms"][number]) => {
+    // Agents' talk is never its last line (`isAgentsTalk` in the engine).
+    const talk = (m: Message) =>
+      m.meta?.toAgent != null || (m.meta?.notice as { kind?: string } | undefined)?.kind === "consult_reply";
     const last = state.messages
-      .filter((m) => m.channelId === d.channelId && !m.threadId)
+      .filter((m) => m.channelId === d.channelId && !m.threadId && !talk(m))
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
     return {
       ...d,
@@ -1954,6 +2010,7 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
             body: last.body,
             createdAt: last.createdAt,
             authorType: last.author.type,
+            authorId: last.author.id,
             mine: last.author.type === "person" && last.author.id === state.me?.user.id,
           }
         : null,
@@ -2032,7 +2089,11 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
     const canManageRoutines = a.canManageRoutines ?? (canEdit || (holds("manage_routines") && reach));
     return { canManage, canEdit, canManageRoutines };
   };
-  const agentEmail = createFakeAgentEmail(log, () => state.agents.map((a) => ({ ...a, ...rightsOf(a) })));
+  const agentEmail = createFakeAgentEmail(
+    log,
+    () => state.agents.map((a) => ({ ...a, ...rightsOf(a) })),
+    () => state.me?.organizations[0],
+  );
   state.agentEmail = agentEmail;
   /** Its address, to whoever sees it listed; absent while agents have no email. */
   const emailLine = (a: Agent) => {
@@ -2092,6 +2153,19 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         if (!state.telemetry) throw new ApiError(404, "not_found", "Not found");
         state.telemetry = { ...state.telemetry, enabled };
         return state.telemetry;
+      },
+      serverId: async () => state.serverId ?? null,
+      copiedServerId: async () => {
+        log("system.copiedServerId");
+        if (!state.serverId) throw new ApiError(404, "not_found", "Not found");
+        state.serverId = { ...state.serverId, waiting: !state.voiceCalls?.available };
+        return state.serverId;
+      },
+      checkServerId: async () => {
+        log("system.checkServerId");
+        if (!state.serverId) throw new ApiError(404, "not_found", "Not found");
+        state.serverId = { ...state.serverId, waiting: state.serverId.waiting && !state.voiceCalls?.available };
+        return state.serverId;
       },
       previewProblemReport: async (input) => {
         log("system.previewProblemReport", input);
@@ -2233,6 +2307,7 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         socialProviders: { google: false, github: true },
         signupOpen: true,
         firstRun: false,
+        askedMeansApproved: false,
         ...(state.surface ? { surface: true } : {}),
         ...state.authConfig,
       }),
@@ -2270,6 +2345,10 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         log("account.setProductAnalytics", on);
         if (state.me) Object.assign(state.me.user, { productAnalytics: on, productAnalyticsAsk: false });
       },
+      setAiSharing: async (on) => {
+        log("account.setAiSharing", on);
+        if (state.me) state.me.user.aiSharing = on;
+      },
       track: async (call, body) => {
         log("account.track", { call, body });
         return null;
@@ -2279,7 +2358,54 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         if (state.addPasswordError) throw state.addPasswordError;
         if (state.me) state.me.user.hasPassword = true;
       },
-      signIns: async () => ({ providers: state.signIns ?? [] }),
+      twoStep: async () => state.twoStep ?? { on: false, codesLeft: 0, offAt: null },
+      startTwoStep: async (proof = {}) => {
+        log("account.startTwoStep", proof);
+        if (state.twoStepAsks && !proof.password && !proof.code) throw new ApiError(403, state.twoStepAsks, "Prove it");
+        const secret = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP";
+        return { secret, uri: `otpauth://totp/agentes.chat:walter%40example.com?secret=${secret}&issuer=agentes.chat` };
+      },
+      sendTwoStepCode: async () => {
+        log("account.sendTwoStepCode", {});
+        return { email: state.me?.user.email ?? "", resendIn: 60 };
+      },
+      confirmTwoStep: async (code) => {
+        log("account.confirmTwoStep", code);
+        if (state.twoStepError) throw state.twoStepError;
+        state.twoStep = { on: true, codesLeft: 10, offAt: null };
+        if (state.me) state.me = { ...state.me, user: { ...state.me.user, twoStep: true } };
+        return { codes: RECOVERY_CODES };
+      },
+      newRecoveryCodes: async (code) => {
+        log("account.newRecoveryCodes", code);
+        if (state.twoStepError) throw state.twoStepError;
+        return { codes: RECOVERY_CODES };
+      },
+      turnTwoStepOff: async (code) => {
+        log("account.turnTwoStepOff", code);
+        if (state.twoStepError) throw state.twoStepError;
+        state.twoStep = { on: false, codesLeft: 0, offAt: null };
+        if (state.me) state.me = { ...state.me, user: { ...state.me.user, twoStep: false } };
+      },
+      keepTwoStep: async () => {
+        log("account.keepTwoStep", {});
+        if (state.twoStep) state.twoStep = { ...state.twoStep, offAt: null };
+        if (state.me) state.me = { ...state.me, user: { ...state.me.user, twoStepOffAt: undefined } };
+      },
+      twoStepPolicy: async () => state.twoStepPolicy ?? { required: false, missing: 0 },
+      requireTwoStep: async (_orgId, required) => {
+        log("account.requireTwoStep", required);
+        state.twoStepPolicy = { missing: 0, ...state.twoStepPolicy, required };
+        return state.twoStepPolicy;
+      },
+      signIns: async () => ({
+        providers: state.signIns ?? [],
+        recent: state.recentSignIns,
+        refused: state.refusedSignIns,
+      }),
+      signOutOthers: async () => {
+        state.othersSignedOut = true;
+      },
       unlinkSignIn: async (provider) => {
         log("account.unlinkSignIn", provider);
         if (state.signInRefusal) throw state.signInRefusal;
@@ -2694,6 +2820,7 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
       liveActivityOff: async (installId) => {
         log("push.liveActivityOff", installId);
       },
+      homeWidgetKey: async () => "ahw_session.proof",
       stale: async (ids) => {
         log("push.stale", ids);
         return ids.filter((id) => state.stalePushIds?.includes(id));
@@ -3339,7 +3466,14 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
             .filter(
               (g) => g.agentIds.length > 0 || state.channels.some((c) => c.groupId === g.id) || (all && g.was === 0),
             )
-            .map(({ was: _was, ...g }) => g)
+            .map(({ was: _was, monthlyBudgetUsd, spentUsd, ...g }) => ({
+              ...g,
+              ...(seesCost()
+                ? monthlyBudgetUsd == null
+                  ? { monthlyBudgetUsd: null }
+                  : { monthlyBudgetUsd, spentUsd: spentUsd ?? 0 }
+                : {}),
+            }))
         );
       },
       create: async (orgId, input) => {
@@ -3357,7 +3491,7 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         state.calls.push({ method: "agentGroups.update", args: [orgId, groupId, patch] });
         const { index: _, ...look } = patch;
         const groups = (state.agentGroups ?? []).map((g) =>
-          g.id === groupId ? { ...g, ...look, name: patch.name || g.name } : g,
+          g.id === groupId ? withBudget({ ...g, ...look, name: patch.name || g.name }) : g,
         );
         const group = groups.find((g) => g.id === groupId);
         const others = groups.filter((g) => g.id !== groupId);
@@ -3611,6 +3745,13 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         if (m) m.meta = { ...m.meta, actionCard: next };
         return { card: next };
       },
+      putOffTeamTasks: async (orgId, messageId) => {
+        log("agents.putOffTeamTasks", orgId, messageId);
+        const m = state.messages.find((x) => x.id === messageId);
+        const next = { ...(m?.meta?.actionCard as TeamProposalCard), tasksLaterAt: new Date().toISOString() };
+        if (m) m.meta = { ...m.meta, actionCard: next };
+        return { card: next };
+      },
       adjustTeamAgent: async (orgId, messageId, handle, patch) => {
         log("agents.adjustTeamAgent", orgId, messageId, handle, patch);
         const m = state.messages.find((x) => x.id === messageId);
@@ -3771,7 +3912,7 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
             approvalsLevelOwn: approvalsLevel !== null,
           });
         if (mailLossSeen && (state.mailLoss?.[agentId] ?? []).some((m) => !mailLossSeen.includes(m.accountId))) {
-          throw new ApiError(409, "agent.mail_loss_changed", "It holds a mailbox you weren't asked about");
+          throw new ApiError(409, "agent.mail_loss_changed", "The agent holds a mailbox you weren't asked about");
         }
         Object.assign(agent, fields);
         // "Who can edit" (ADR 0085 addendum of 2026-11-17): the whole lists, after the owner it has now.
@@ -4298,6 +4439,14 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         };
         for (const s of bundle.skills) add("skill", s.key, /^name:\s*(.+)$/m.exec(s.markdown)?.[1]?.trim() ?? s.key);
         const taken = new Set(state.agents.map((a) => a.handle));
+        const importAccess = (said: (typeof bundle.agents)[number]["access"]): ImportItemResult["access"] => {
+          if (said === "everyone") return { mode: "everyone", people: [], missing: [] };
+          const emails = Array.isArray(said) ? said : [];
+          const here = state.members.filter((m) => emails.includes(m.email));
+          const people = here.filter((m) => m.userId !== state.me?.user.id).map((m) => m.name);
+          const missing = emails.filter((e) => !here.some((m) => m.email === e));
+          return { mode: people.length > 0 ? "people" : "owner", people, missing };
+        };
         for (const a of bundle.agents) {
           let handle = a.handle;
           for (let i = 2; taken.has(handle); i++) handle = `${a.handle}${i}`;
@@ -4305,9 +4454,20 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
           const wanted = a.department?.toLowerCase();
           const department =
             (state.agentGroups ?? []).find((g) => g.name.toLowerCase() === wanted)?.name ?? a.department;
+          const now = state.importedAgents?.[a.key];
+          if (now) {
+            const wider = !!a.access && a.access !== "everyone" && now.mode !== "owner";
+            const kept = input.dryRun || !wider || input.acceptWider?.includes(`agent:${a.key}`);
+            const step = kept
+              ? { action: "update" as const }
+              : { action: "skip" as const, reason: "wider_here" as const };
+            add("agent", a.key, a.name, { ...step, access: now, ...(wider ? { wider } : {}) });
+            continue;
+          }
           add("agent", a.key, a.name, {
             ...(handle === a.handle ? {} : { renamedTo: handle }),
             ...(department ? { department } : {}),
+            ...(input.keepAccess ? { access: importAccess(a.access) } : {}),
           });
           const created = items.at(-1);
           if (input.dryRun || created?.kind !== "agent" || created.key !== a.key) continue;
@@ -4792,7 +4952,8 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
       },
       summary: async (orgId, channelId, threadId) => {
         log("chat.summary", orgId, channelId, threadId);
-        return { text: "", agentId: null };
+        if (state.summary instanceof Error) throw state.summary;
+        return state.summary ?? { text: "", agentId: null };
       },
       answerNow: async (orgId, messageId) => {
         log("chat.answerNow", orgId, messageId);
@@ -4960,6 +5121,15 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
           if (passed.meta?.media) meta.media = structuredClone(passed.meta.media);
         }
         if (input.attachments?.length) meta.artifacts = input.attachments.map((a) => ({ id: a, version: 1 }));
+        // Like the server (ADR 0199, ADR 0208): the part of the file it is about, with the file's kind and title.
+        if (input.liveRef) {
+          const { artifactId, selection } = input.liveRef;
+          const file = await state.drive?.get(orgId, artifactId).catch(() => null);
+          if (file) {
+            const kind = mediaKindOfArtifact(file) ?? file.kind;
+            meta.liveRef = { artifactId, kind, title: file.title, ...(selection ? { selection } : {}) };
+          }
+        }
         if (input.untyped) meta.untyped = true;
         // Like the server (ADR 0091): a GIF looked up again (its size and title are the provider's), a sticker as sent.
         const media = input.media;
@@ -5141,6 +5311,17 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         const list = state.approvalRules?.[agentId] ?? [];
         if (!list.some((r) => r.id === ruleId)) throw new ApiError(404, "not_found", "Rule not found");
         if (state.approvalRules) state.approvalRules[agentId] = list.filter((r) => r.id !== ruleId);
+        const gone = list.find((r) => r.id === ruleId);
+        if (gone) removedRules.set(ruleId, gone);
+      },
+      restoreRule: async (orgId, agentId, ruleId) => {
+        log("approvals.restoreRule", orgId, agentId, ruleId);
+        const gone = removedRules.get(ruleId);
+        if (!gone) throw new ApiError(404, "not_found", "Rule not found");
+        state.approvalRules = {
+          ...state.approvalRules,
+          [agentId]: [...(state.approvalRules?.[agentId] ?? []), { ...gone, id: id("rule") }],
+        };
       },
       covers: async (orgId) => {
         log("approvals.covers", orgId);
@@ -5210,6 +5391,24 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
           authorizeUrl: `https://github.com/login/oauth/authorize?state=s&return=${encodeURIComponent(input.returnTo)}`,
         };
       },
+      // The team's own connections, each for everyone until its audience is set.
+      audiences: async () =>
+        state.connections
+          .filter((c) => !c.ownerUserId && !c.revokedAt)
+          .map((c) => ({
+            id: c.id,
+            connector: c.connector,
+            label: c.label,
+            accountLabel: c.accountLabel,
+            serverUrl: c.serverUrl,
+            icon: null,
+            audience: state.audiences[c.id] ?? { everyone: true, roleIds: [], userIds: [] },
+          })),
+      setAudience: async (orgId, connectionId, audience) => {
+        log("connectors.setAudience", orgId, connectionId, audience);
+        state.audiences[connectionId] = audience;
+        return audience;
+      },
       relayReady: async (input) => {
         log("connectors.relayReady", input);
       },
@@ -5230,6 +5429,19 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         if (!conn) throw new ApiError(404, "not_found", "Connection not found");
         conn.label = label;
         return structuredClone(conn);
+      },
+      resources: async (_orgId, connectionId) => {
+        const shared = state.connectionResources?.[connectionId];
+        if (!shared) throw new ApiError(404, "not_found", "This connection has nothing to choose");
+        return structuredClone(shared);
+      },
+      setResources: async (orgId, connectionId, choice) => {
+        log("connectors.setResources", orgId, connectionId, choice);
+        const shared = state.connectionResources?.[connectionId];
+        if (!shared) throw new ApiError(404, "not_found", "This connection has nothing to choose");
+        if (choice.adAccounts !== undefined) shared.adAccounts.chosen = choice.adAccounts;
+        if (choice.pages !== undefined) shared.pages.chosen = choice.pages;
+        return { adAccounts: shared.adAccounts.chosen, pages: shared.pages.chosen };
       },
       takeOffAgent: async (orgId, connectionId, agentId) => {
         log("connectors.takeOffAgent", orgId, connectionId, agentId);
@@ -5361,7 +5573,9 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
     },
     memory: {
       list: async (_orgId, agentId) => structuredClone(state.memories.filter((m) => m.agentId === agentId)),
-      listAll: async () => structuredClone(state.memories),
+      // As the server: what stands now, no archived one, and nothing on who may take a rule back.
+      listAll: async () =>
+        structuredClone(state.memories.filter((m) => !m.archived).map(({ removable: _, ...m }) => m)),
       edit: async (orgId, id, to) => patchMemory(orgId, id, to),
       setPinned: async (orgId, id, pinned) => patchMemory(orgId, id, { pinned }),
       setArchived: async (orgId, id, archived) => patchMemory(orgId, id, { archived }),
@@ -5397,6 +5611,21 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
           [agentId]: { ...(state.notebooks?.[agentId] ?? NO_NOTEBOOK), [page]: saved },
         };
         return saved;
+      },
+    },
+    moderation: {
+      report: async (orgId, messageId, reason) => {
+        log("moderation.report", orgId, messageId, reason);
+        if (state.reportError) throw state.reportError;
+      },
+      blocks: async () => ({ userIds: [...(state.personBlocks ?? [])] }),
+      block: async (orgId, userId) => {
+        log("moderation.block", orgId, userId);
+        state.personBlocks = [userId, ...(state.personBlocks ?? []).filter((id) => id !== userId)];
+      },
+      unblock: async (orgId, userId) => {
+        log("moderation.unblock", orgId, userId);
+        state.personBlocks = (state.personBlocks ?? []).filter((id) => id !== userId);
       },
     },
     dms: {
@@ -5833,6 +6062,9 @@ export const fakeAppsOf = new WeakMap<ApiClient, FakeApps>();
 /** The boards and widgets fake behind each `createFakeApi` client (tests add boards and finish widgets with it). */
 export const fakeDashboardsOf = new WeakMap<ApiClient, FakeDashboards>();
 
+/** The skills' changes fake behind each `createFakeApi` client (tests send a change, or say how one is evaluated). */
+export const fakeSkillChangesOf = new WeakMap<ApiClient, FakeSkillChanges>();
+
 /**
  * The live files fake behind each `createFakeApi` client (ADR 0196): its in-memory live server, the files' pictures,
  * image requests (`finishImages`) and Office previews. `render.tsx` routes the app's live sockets to its server.
@@ -5840,12 +6072,23 @@ export const fakeDashboardsOf = new WeakMap<ApiClient, FakeDashboards>();
 export const fakeLiveOf = new WeakMap<ApiClient, FakeLive>();
 
 /** Full client: fake HTTP + the real in-memory mocks (seeded like development). */
+/** A department as the server answers it after a change: its share follows its budget, and none leaves no share. */
+function withBudget({ monthlyBudgetUsd, budgetUsedPercent: _, ...g }: AgentGroup): AgentGroup {
+  if (monthlyBudgetUsd == null) return { ...g, monthlyBudgetUsd: null };
+  const spentUsd = g.spentUsd ?? 0;
+  return { ...g, monthlyBudgetUsd, spentUsd, budgetUsedPercent: Math.round((spentUsd / monthlyBudgetUsd) * 1000) / 10 };
+}
+
 export function createFakeApi(state: FakeState = seedState(), options: { seed?: boolean } = {}): ApiClient {
   const http = createFakeHttpApi(state);
   const ctx: MockContext = {
     seed: options.seed ?? true,
-    gitSync: state.gitSync,
+    gitSyncs: state.gitSyncs,
     gitConflict: state.gitConflict,
+    gitPreview: state.gitPreview,
+    gitRuns: state.gitRuns,
+    gitBranches: state.gitBranches,
+    wikiFolders: state.wikiFolders,
     now: () => new Date(),
     lookup: {
       me: () => http.account.me(),
@@ -5857,6 +6100,14 @@ export function createFakeApi(state: FakeState = seedState(), options: { seed?: 
     },
   };
   const threads = createFakeThreads(ctx, (method, ...args) => state.calls.push({ method, args }));
+  const skills = createFakeSkills(
+    ctx,
+    (method, ...args) => state.calls.push({ method, args }),
+    () => {
+      const github = state.connections.find((c) => c.connector === "github" && !c.revokedAt);
+      return !github ? "none" : github.id === state.refusedGithub ? "refused" : "ok";
+    },
+  );
   const missions = createFakeMissions(ctx, (method, ...args) => state.calls.push({ method, args }));
   state.openThread = threads.openByReply;
   state.syncWorkThread = threads.syncWorkThread;
@@ -5959,14 +6210,7 @@ export function createFakeApi(state: FakeState = seedState(), options: { seed?: 
       follow: (orgId, threadId) => threads.setFollowing(orgId, threadId, true),
       unfollow: (orgId, threadId) => threads.setFollowing(orgId, threadId, false),
     },
-    skills: createFakeSkills(
-      ctx,
-      (method, ...args) => state.calls.push({ method, args }),
-      () => {
-        const github = state.connections.find((c) => c.connector === "github" && !c.revokedAt);
-        return !github ? "none" : github.id === state.refusedGithub ? "refused" : "ok";
-      },
-    ),
+    skills: skills.client,
     access,
     // Someone else's personal server comes with the agents that hold it, as the backend lists it with `others`.
     customConnectors: {
@@ -5978,6 +6222,21 @@ export function createFakeApi(state: FakeState = seedState(), options: { seed?: 
     },
     connectors: {
       ...http.connectors,
+      // The team's servers too, beside the catalog's connections.
+      audiences: async (orgId) => [
+        ...((await http.connectors.audiences?.(orgId)) ?? []),
+        ...(await customConnectors.list(orgId))
+          .filter((x) => !x.ownerUserId)
+          .map((x) => ({
+            id: x.id,
+            connector: `custom:${x.id}`,
+            label: x.label,
+            accountLabel: x.accountLabel ?? null,
+            serverUrl: x.serverUrl,
+            icon: null,
+            audience: state.audiences[x.id] ?? { everyone: true, roleIds: [], userIds: [] },
+          })),
+      ],
       takeOffAgent: async (orgId, connectionId, agentId) => {
         await http.connectors.takeOffAgent(orgId, connectionId, agentId);
         access.takeOff(connectionId, agentId);
@@ -6549,6 +6808,7 @@ export function createFakeApi(state: FakeState = seedState(), options: { seed?: 
   if (state.agentEmail) fakeAgentEmailOf.set(client, state.agentEmail);
   fakeDatabasesOf.set(client, databases);
   fakeDashboardsOf.set(client, dashboards);
+  fakeSkillChangesOf.set(client, skills.changes);
   fakeLiveOf.set(client, live);
   fakeBrowserOf.set(client, browser);
   fakeAppsOf.set(client, apps);

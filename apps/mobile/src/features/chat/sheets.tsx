@@ -23,22 +23,24 @@ import {
   useSidebarView,
   useThreadInfo,
   useThreadMutation,
-  type useToggleReaction,
 } from "@agenteschat/client";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { formatInt } from "@agenteschat/client/lib/format";
 import { canForward } from "@agenteschat/client/lib/forward";
 import { type WorkMove, workThreadAction } from "@agenteschat/client/lib/long-work";
+import { mayDelete, mayEdit } from "@agenteschat/client/lib/message-changes";
 import { messagePath } from "@agenteschat/client/lib/message-links";
 import { summaryParts } from "@agenteschat/client/lib/missions";
-import { sectionOfChannel } from "@agenteschat/client/lib/sidebar-view";
+import { isRightHand } from "@agenteschat/client/lib/right-hand";
+import { favoriteKey, sectionOfChannel } from "@agenteschat/client/lib/sidebar-view";
 import { stopThreadWork } from "@agenteschat/client/lib/threads";
 import { listedText } from "@agenteschat/client/lib/voice";
 import { conversationWallpaperOf } from "@agenteschat/client/lib/wallpaper";
+import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
 import { chartBlocksOf } from "@agenteschat/ui/widgets/spec";
 import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
-import { type ReactNode, useCallback } from "react";
+import { type ReactNode, type RefObject, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { serverUrl } from "@/lib/server";
@@ -53,6 +55,7 @@ import {
   type IconName,
   PressScale,
   type SFSymbolName,
+  SheetTitle,
   SkeletonList,
   Text,
   useToast,
@@ -61,26 +64,43 @@ import { router } from "@/ui/navigation";
 import type { MenuSymbol } from "@/ui/SystemMenu";
 import { sectorHref } from "../channel-sectors/logic";
 import { useMovesChannel } from "../channel-sectors/menus";
+import { threadTitle } from "../chats/logic";
 import { askThreadWork } from "../chats/thread-work";
+import { useMyList } from "../chats/useMyList";
 import { type CodingRoot, codingSessionHref } from "../coding/logic";
 import { setPinDraft } from "../dashboards/logic";
 import { setForwarding } from "../forward/draft";
 import { chatHref } from "../links/logic";
 import { messageTalkFile } from "../live-files/talk/hooks";
+import { useBlockRow } from "../moderation/BlockedHere";
+import { reportable, setReporting } from "../moderation/draft";
 import { AgentFace } from "../shared/Face";
 import { LoadFailed } from "../shared/FirstUse";
-import { type Directory, useColors, useDirectory, useOrgId } from "../shared/hooks";
+import { type Directory, useColors, useDirectory, useErrorToast, useOrgId } from "../shared/hooks";
 import { genderOf, previewOf } from "../shared/logic";
-import { SheetTitle } from "../shared/PromptForm";
-import { type ActionItem, ActionList, copyText, successHaptic, Tile, tapHaptic } from "../shared/parts";
+import { type ActionItem, ActionList, copyText, successHaptic, tapHaptic } from "../shared/parts";
 import { useSheet } from "../shared/SheetHost";
 import { useWallpaperName } from "./ChatWallpaper";
 import { reactionName, reactionPills, threadMenuSubtitle } from "./logic";
 import { OpenThreadsSheet } from "./OpenThreadsSheet";
 import { answeredReport } from "./routine-report";
+import type { useReact } from "./row-reactions";
 import { wallpaperHrefs } from "./wallpaper-logic";
 
 // ── Long press on a message ──────────────────────────────────────────────────
+
+/** Editing and deleting messages where the menu opened: what the place allows, and what decides for each message. */
+export interface MessageChanges {
+  /** Absent where I can't write. */
+  onEdit?: (m: Message) => void;
+  /** A voice message is being recorded in the field, which an edit would cover. */
+  taking?: RefObject<boolean>;
+  /** Absent where the place takes no change. */
+  onDelete?: (m: Message) => void;
+  administrator: boolean;
+  /** The conversation's: an administrator deletes others' messages in a channel and its threads alone. */
+  kind: ThreadInfo["channelKind"];
+}
 
 /** What a message's menu is about, beyond the message: what the screen can do with it. */
 export interface MessageActionsContext {
@@ -104,6 +124,7 @@ export interface MessageActionsContext {
   onMoreReactions?: ((m: Message) => void) | undefined;
   /** Where the message's work posts its updates, changed: in a thread of its own or back here. Absent with `onReply`. */
   onMoveWork?: ((change: WorkMove) => void) | undefined;
+  changes?: MessageChanges | undefined;
   /** On a page, what a routine's message answers: its row shows it over the words. The other looks say it by the name. */
   onReport?: (() => void) | undefined;
 }
@@ -121,12 +142,14 @@ export interface MessageActionHands {
   dir: Pick<Directory, "nameOf">;
   toast: ReturnType<typeof useToast>;
   qc: QueryClient;
-  /** Adds or takes back a reaction of mine (`useToggleReaction`). */
-  toggle: ReturnType<typeof useToggleReaction>["mutate"];
+  /** Adds or takes back a reaction of mine (`useReact`). */
+  toggle: ReturnType<typeof useReact>;
   /** Pins or unpins (`usePinMessage`). */
   pin: ReturnType<typeof usePinMessage>["mutateAsync"];
   /** Resolves a comment on a picture, a video or a PDF, or opens it again (`useResolveComment`, ADR 0208). */
   resolve: ReturnType<typeof useResolveComment>["mutateAsync"];
+  /** Somebody reads the reports made on this server (`useTakesReports`, ADR 0347). */
+  reports?: boolean;
 }
 
 /**
@@ -151,9 +174,10 @@ export function messageActionsOf(
     onReply,
     onSelectText,
     onMoveWork,
+    changes,
     onReport,
   } = context;
-  const { t, orgId, meId, dir, toast, qc, toggle, pin, resolve } = hands;
+  const { t, orgId, meId, dir, toast, qc, toggle, pin, resolve, reports = false } = hands;
   const pinned = Boolean(m.pinned);
   const togglePin = () => {
     close();
@@ -161,9 +185,9 @@ export function messageActionsOf(
     // The mark shows at once, and goes if the server refuses it (`usePinMessage`).
     pin({ channelId: m.channelId, messageId: m.id, pinned: next }).then(
       () => toast({ title: t(next ? "mobile.pins.pinned" : "mobile.pins.unpinned"), icon: "pin" }),
-      (e) => {
+      (e: unknown) => {
         const full = e instanceof ApiError && e.code === "pins.limit";
-        toast({ title: t(full ? "mobile.pins.full" : "mobile.app.failed"), icon: "x" });
+        toast({ title: full ? t("mobile.pins.full") : errorText(t, e), icon: "x" });
       },
     );
   };
@@ -178,7 +202,7 @@ export function messageActionsOf(
       messageId: m.id,
       resolved: !resolved,
       by: { type: "person", id: meId ?? "" },
-    }).catch(() => toast({ title: t("mobile.app.failed"), icon: "x" }));
+    }).catch((err: unknown) => toast({ title: errorText(t, err), icon: "x" }));
   };
   const agentName = m.author.type === "agent" ? dir.nameOf(m.author) : "";
   const rootId = m.threadId ?? m.id;
@@ -212,6 +236,20 @@ export function messageActionsOf(
             onPress: () => {
               close();
               onReply(m);
+            },
+          },
+        ]
+      : []),
+    ...(changes?.onEdit && !changes.taking?.current && meId && mayEdit(m, meId)
+      ? [
+          {
+            key: "edit",
+            icon: "pen" as const,
+            symbol: "pencil" as const,
+            label: t("contextMenu.edit"),
+            onPress: () => {
+              close();
+              changes.onEdit?.(m);
             },
           },
         ]
@@ -269,8 +307,8 @@ export function messageActionsOf(
       ? [
           {
             key: "select",
-            icon: "quote" as const,
-            symbol: "text.quote" as const,
+            icon: "choose" as const,
+            symbol: "selection.pin.in.out" as const,
             label: t("channel.selectText"),
             // Its sheet opens once the menu is gone.
             onPress: () => close(() => onSelectText(m)),
@@ -388,6 +426,40 @@ export function messageActionsOf(
           },
         ]
       : []),
+    // The toast that says so has the way back.
+    ...(changes?.onDelete &&
+    meId &&
+    mayDelete(m, { userId: meId, administrator: changes.administrator, kind: changes.kind })
+      ? [
+          {
+            key: "delete",
+            icon: "trash" as const,
+            symbol: "trash" as const,
+            label: t("contextMenu.delete"),
+            danger: true,
+            // The row goes: once its words are back in it.
+            onPress: () => close(() => changes.onDelete?.(m)),
+          },
+        ]
+      : []),
+    // Somebody else's, red and last (ADR 0347). `report` above is a routine's own.
+    ...(reports && !m.local && reportable(m, meId)
+      ? [
+          {
+            key: "denounce",
+            icon: "flag" as const,
+            symbol: "flag" as const,
+            label: t("moderation.report.action"),
+            danger: true,
+            // Its sheet opens once the menu is gone.
+            onPress: () =>
+              close(() => {
+                setReporting(m);
+                router.push("/report-message");
+              }),
+          },
+        ]
+      : []),
   ];
   const groups = [answer, keep, rest].filter((g) => g.length > 0);
   return { text, react, groups };
@@ -442,7 +514,13 @@ export function PlusActions({
             contentStyle={[styles.tileIn, { backgroundColor: c.raised }]}
           >
             <Icon name={x.icon} size={24} />
-            <Text variant="caption" tone="ink2" numberOfLines={1} maxFontSizeMultiplier={CHROME_MAX_SCALE}>
+            <Text
+              variant="caption"
+              tone="ink2"
+              numberOfLines={2}
+              maxFontSizeMultiplier={CHROME_MAX_SCALE}
+              style={styles.tileWords}
+            >
               {x.label}
             </Text>
           </PressScale>
@@ -494,6 +572,8 @@ export interface OptionRow {
   /** A switch in the sheet, the system's checkmark in the menu. */
   checked?: boolean | undefined;
   disabled?: boolean | undefined;
+  /** In the danger color, as the systems' own: blocking a person. */
+  danger?: boolean | undefined;
   onPress: () => void;
 }
 
@@ -506,6 +586,7 @@ const sheetItem = (row: OptionRow): ActionItem => ({
   ...(row.trailing ? { trailing: row.trailing } : {}),
   ...(row.checked !== undefined ? { checked: row.checked } : {}),
   ...(row.disabled !== undefined ? { disabled: row.disabled } : {}),
+  ...(row.danger ? { danger: true } : {}),
   onPress: row.onPress,
 });
 
@@ -520,6 +601,7 @@ export const optionMenuItem = (row: OptionRow, section: string): HeaderMenuItem 
   ...(row.sub ? { sub: row.sub } : {}),
   ...(row.checked !== undefined ? { checked: row.checked } : {}),
   ...(row.disabled ? { disabled: true } : {}),
+  ...(row.danger ? { destructive: true } : {}),
   section,
   onPress: row.onPress,
 });
@@ -548,6 +630,7 @@ export function useThreadOptionRows(of: ThreadOptionsOf | null): [OptionRow[], O
   const orgId = useOrgId();
   const dir = useDirectory();
   const toast = useToast();
+  const fail = useErrorToast();
   const sheet = useSheet();
   const qc = useQueryClient();
   const api = useApi();
@@ -569,16 +652,15 @@ export function useThreadOptionRows(of: ThreadOptionsOf | null): [OptionRow[], O
     follow.mutate(
       { threadId: thread.id, following: next },
       {
-        onError: () => {
+        onError: (err) => {
           put(!next);
-          fail();
+          fail(err);
         },
       },
     );
   };
   const name = mission ? (dir.agentById.get(mission.agentId)?.name ?? "") : "";
   const g = genderOf(name);
-  const fail = () => toast({ title: t("mobile.app.failed"), icon: "x" });
   const run = (action: "close" | "reopen" | "archive") =>
     mutate.mutate(
       { type: "action", thread, action },
@@ -773,15 +855,11 @@ export function ThreadOptions(of: ThreadOptionsOf) {
   const { thread, mission } = of;
   const [first, second] = useThreadOptionRows(of);
   // A thread on a GIF or a sticker has no words of its own to title it (ADR 0091).
-  const title = thread.title?.trim() || previewOf(thread.rootText) || t("mobile.chat.thread");
+  const title = threadTitle(thread, t("channel.deleted")) || t("mobile.chat.thread");
   const subtitle = threadMenuSubtitle(t, thread, Boolean(mission));
   return (
     <>
-      <SheetTitle
-        leading={<Tile icon={mission ? "target" : "reply"} />}
-        title={title}
-        {...(subtitle ? { subtitle } : {})}
-      />
+      <SheetTitle title={title} {...(subtitle ? { subtitle } : {})} />
       <ActionList items={first.map(sheetItem)} />
       <ActionList items={second.map(sheetItem)} />
     </>
@@ -795,6 +873,8 @@ export interface ChannelOptionsOf {
   channelId: string;
   /** An agent's DM: "Profile". */
   agentId?: string | null | undefined;
+  /** A person's DM: blocking them, or undoing it (ADR 0347). */
+  personId?: string | null | undefined;
   onPins: () => void;
   /** A channel: who is in it (and, for admins, adding and removing). */
   onMembers?: (() => void) | undefined;
@@ -803,11 +883,11 @@ export interface ChannelOptionsOf {
 }
 
 /**
- * A channel's or a DM's options: searching it (a DM), who is in it, its pins, its section, whether agents reply in
- * threads, its wallpaper and the agent's profile, each where it applies. None for `of` null (a bar that lists no
- * options, which reads its hooks all the same): its pins, the person's sections and its picks of the lists are not
- * asked for then (who may change it reads the channel list the conversation holds anyway), and the person's sections
- * only for a channel, the one whose row says its section.
+ * A channel's or a DM's options: searching it (a DM), who is in it, its pins, its section (a channel's or an agent's),
+ * a hidden agent back on the person's list, whether agents reply in threads, its wallpaper and the agent's profile, each
+ * where it applies. None for `of` null (a bar that lists no options, which reads its hooks all the same): its pins, the
+ * person's sections and its picks of the lists are not asked for then (who may change it reads the channel list the
+ * conversation holds anyway).
  */
 export function useChannelOptionRows(of: ChannelOptionsOf | null): OptionRow[] {
   const { t, i18n } = useTranslation();
@@ -843,14 +923,22 @@ export function useChannelOptionRows(of: ChannelOptionsOf | null): OptionRow[] {
     onSettled: () => qc.invalidateQueries({ queryKey: keys.channels(orgId) }),
     onError: (e) => toast({ title: errorText(t, e, i18n.language), icon: "x" }),
   });
-  // The person's own section it sits in (ADR 0260).
-  const ownSections = useSidebarView(orgId, channelRows).sections ?? [];
-  const sectionName = ownSections.find((s) => s.id === sectionOfChannel(ownSections, channelId))?.name;
-  // This conversation's own background, mine alone; none of its own: it follows the others.
   const { org } = useOrg();
+  // The agent of a DM, never the right hand: its place on the person's own list is theirs to change, as a channel's.
+  const { agentById } = useDirectory();
+  const agent = of?.agentId ? agentById.get(of.agentId) : undefined;
+  const mate = isRightHand(agent) ? undefined : agent;
+  // The person's own section it sits in (ADR 0260); a personal workspace has none for its agents.
+  const entry = channelRows ? { channelId } : mate && !isPersonal(org) ? { agentId: mate.id } : null;
+  const ownSections = useSidebarView(orgId, entry !== null).sections ?? [];
+  const inSection = sectionOfChannel(ownSections, mate ? favoriteKey("agent", mate.id) : channelId);
+  const sectionName = ownSections.find((s) => s.id === inSection)?.name;
+  const myList = useMyList(mate !== undefined);
+  // This conversation's own background, mine alone; none of its own: it follows the others.
   const dm = useQuery({ ...dmsQuery(api, orgId), select: isDm, enabled: of !== null }).data === true;
   const ownWallpaper = conversationWallpaperOf(org?.chatPrefs, channelId);
   const nameOf = useWallpaperName();
+  const block = useBlockRow(of?.personId ?? null);
   if (!of) return [];
   const { agentId, onPins, onMembers, onSearch } = of;
   const section = sectionName ?? t("mobile.sections.none");
@@ -910,7 +998,7 @@ export function useChannelOptionRows(of: ChannelOptionsOf | null): OptionRow[] {
             : undefined,
       onPress: onPins,
     },
-    ...(onMembers
+    ...(entry
       ? [
           {
             key: "sector",
@@ -921,7 +1009,21 @@ export function useChannelOptionRows(of: ChannelOptionsOf | null): OptionRow[] {
             sub: section,
             onPress: () => {
               sheet.close();
-              router.push(sectorHref(channelId));
+              router.push(sectorHref(entry));
+            },
+          },
+        ]
+      : []),
+    ...(mate && myList.hidden.has(mate.id)
+      ? [
+          {
+            key: "showInList",
+            icon: "eye" as const,
+            sf: "eye" as const,
+            label: t("contextMenu.showInList"),
+            onPress: () => {
+              sheet.close();
+              myList.show(mate.id);
             },
           },
         ]
@@ -964,6 +1066,17 @@ export function useChannelOptionRows(of: ChannelOptionsOf | null): OptionRow[] {
             onPress: () => {
               sheet.close();
               router.push(`/agent/${agentId}`);
+            },
+          },
+        ]
+      : []),
+    ...(block
+      ? [
+          {
+            ...block,
+            onPress: () => {
+              sheet.close();
+              block.onPress();
             },
           },
         ]
@@ -1011,9 +1124,9 @@ export function MissionSummaryView({ missionId }: { missionId: string }) {
   });
   return (
     <>
-      <SheetTitle leading={<Tile icon="sparkle" />} title={t("mobile.plus.summary")} />
+      <SheetTitle title={t("mobile.plus.summary")} />
       {summary.isError ? (
-        <LoadFailed onRetry={() => void summary.refetch()} />
+        <LoadFailed error={summary.error} onRetry={() => void summary.refetch()} />
       ) : !summary.data ? (
         <SkeletonList rows={2} />
       ) : (
@@ -1034,13 +1147,16 @@ export function MissionSummaryView({ missionId }: { missionId: string }) {
 const styles = StyleSheet.create({
   tiles: { flexDirection: "row", gap: 8 },
   tileBtn: { flex: 1 },
+  tileWords: { textAlign: "center" },
   // The four share the list's width and edges (its sides are theirs), each a flat raised square as the list is.
   tileIn: {
     alignItems: "center",
     justifyContent: "center",
     gap: 6,
-    height: 76,
+    minHeight: 76,
+    flexGrow: 1,
     paddingHorizontal: 4,
+    paddingVertical: 8,
     borderRadius: 18,
     borderCurve: "continuous",
   },

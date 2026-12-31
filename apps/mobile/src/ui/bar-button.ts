@@ -30,10 +30,6 @@ export const BAR_BEFORE_26 = {
   symbol: { size: 17, scale: "large", weight: "regular" },
 } as const;
 
-/** Whether this system draws its bars' buttons on glass (iOS 26 and later): `BAR_BUTTON`, else `BAR_BEFORE_26`. */
-export const glassBars = (os: string, version: string | number | undefined): boolean =>
-  os === "ios" && Number.parseInt(String(version), 10) >= 26;
-
 /**
  * The configuration a bar draws `icon`'s symbol at: the back's chevron, or any other bar button's, on a bar of glass
  * (iOS 26) or before it.

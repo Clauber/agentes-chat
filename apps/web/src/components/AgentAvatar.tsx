@@ -1,5 +1,6 @@
 import type { Actor } from "@agenteschat/client";
 import { agentStateIn } from "@agenteschat/client";
+import { type Stopper, type StopperNames, stopperName } from "@agenteschat/client/lib/notices";
 import { type AgentFace, agentFaceWord, isOutOfOffice } from "@agenteschat/client/lib/presence";
 import { splitAtNames } from "@agenteschat/client/lib/text";
 import { type AgentAppearance, type AgentState, Avatar, type AvatarProps, PixelSpinner } from "@agenteschat/ui";
@@ -55,21 +56,33 @@ export function AgentAvatar(props: AgentAvatarProps) {
   );
 }
 
-/** An agent named in a line of text: its face at the text's size, then its name (`.ac-who`). */
+/**
+ * An agent named in a line of text: its face at the text's size, then its name (`.ac-who`). `working`: the line says
+ * it works now, so the face stands in its tile, in its aura, as every agent at work does (ADR 0084 §26).
+ */
 export function AgentWho({
   agentId,
   name,
   appearance,
   state,
+  working = false,
 }: {
   agentId?: string;
   name: string;
   appearance?: AgentAppearance;
   state?: AgentState;
+  working?: boolean;
 }) {
   return (
     <span className="ac-who" ref={markLead}>
-      <AgentAvatar agentId={agentId} size="xs" name={name} appearance={appearance} state={state} />
+      <AgentAvatar
+        agentId={agentId}
+        size="xs"
+        name={name}
+        appearance={appearance}
+        state={working ? "thinking" : state}
+        framed={working || undefined}
+      />
       <b>{name}</b>
     </span>
   );
@@ -123,16 +136,50 @@ export function ActorWho({
 }
 
 const markLead = (el: HTMLElement | null) => {
-  el?.toggleAttribute("data-lead", opensItsBlock(el));
+  // The box a sentence's last name shares with its "…" is part of the line: what is before that box counts.
+  el?.toggleAttribute("data-lead", opensItsBlock(el.closest(".ac-typing__last") ?? el));
 };
 
 /** `text` with the agent's name, where it first stands as a word, drawn as `AgentWho`. */
 export function withAgentFace(text: string, name: string, agentId?: string): ReactNode {
-  return withAgentFaces(text, [{ name, agentId }]);
+  return withFaces(text, [{ name, agentId }]);
 }
 
-/** `text` with each agent's name, where it first stands as a word, drawn as `AgentWho` ("Atlas respondeu à Ada"). */
-export function withAgentFaces(text: string, who: { name: string; agentId?: string }[]): ReactNode {
+/** Someone a sentence names: an agent (`agentId`, `working` while the sentence says it works) or a person. */
+export interface Named {
+  name: string;
+  agentId?: string | null;
+  personId?: string | null;
+  working?: boolean;
+}
+
+/** Whoever did something (a message's author, a member), as a sentence names them. */
+export const namedActor = (actor: { type: string; id: string | null }, name: string): Named =>
+  actor.type === "agent"
+    ? { name, agentId: actor.id }
+    : actor.type === "person"
+      ? { name, personId: actor.id }
+      : { name };
+
+/** Whoever stopped an agent (`stopperOf`), as `stopLine` names them: none for the viewer ("You") or nobody. */
+export function namedStopper(stopper: Stopper, names: StopperNames): Named[] {
+  const name = stopperName(stopper, names);
+  if (!name || !stopper || stopper.kind === "you") return [];
+  return [stopper.kind === "agent" ? { name, agentId: stopper.agentId } : { name, personId: stopper.userId }];
+}
+
+/**
+ * `text` with the face of each one it names before their name, where it first stands as a word ("[face] Atlas respondeu
+ * à [face] Ada"). Someone with no id here (they left, an app) stays as words.
+ */
+export function withAgentFaces(text: string, named: readonly Named[]): ReactNode {
+  return withFaces(
+    text,
+    named.filter((w) => w.name && (w.agentId || w.personId)),
+  );
+}
+
+function withFaces(text: string, who: readonly Named[]): ReactNode {
   const parts = splitAtNames(
     text,
     who.map((w) => w.name),
@@ -143,8 +190,13 @@ export function withAgentFaces(text: string, who: { name: string; agentId?: stri
       {parts.map((p, i) => {
         if (typeof p === "string") return p;
         const w = who[p];
-        // biome-ignore lint/suspicious/noArrayIndexKey: the pieces of one sentence, in order
-        return <AgentWho key={i} agentId={w?.agentId} name={w?.name ?? ""} />;
+        return w?.personId ? (
+          // biome-ignore lint/suspicious/noArrayIndexKey: the pieces of one sentence, in order
+          <ActorWho key={i} actor={{ type: "person", id: w.personId }} name={w.name} />
+        ) : (
+          // biome-ignore lint/suspicious/noArrayIndexKey: same
+          <AgentWho key={i} agentId={w?.agentId ?? undefined} name={w?.name ?? ""} working={w?.working} />
+        );
       })}
     </>
   );
@@ -208,7 +260,8 @@ function StaticAgentAvatar({
       state={resolvedState}
       appearance={appearance ?? lookOf(known ?? agent)}
       initials={dir.agentInitials(agentId)}
-      presence={presence}
+      // Out of the team it is nowhere to be found: no badge, where "free" would say it answers.
+      presence={known?.former ? null : presence}
       {...rest}
     />
   );

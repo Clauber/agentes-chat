@@ -1,4 +1,15 @@
-import { boolean, foreignKey, index, pgTable, primaryKey, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import {
+  boolean,
+  foreignKey,
+  index,
+  pgTable,
+  primaryKey,
+  smallint,
+  text,
+  timestamp,
+  unique,
+  uuid,
+} from "drizzle-orm/pg-core";
 import { agents } from "./agents";
 import { machines } from "./machines";
 import { agentRuns } from "./runtime";
@@ -23,6 +34,8 @@ export const browserDevices = pgTable(
     machineId: uuid().references(() => machines.id, { onDelete: "set null" }),
     /** Its code was made in the desktop app: that is where the owner is signed in, so the extension opens that app. */
     desktopApp: boolean().notNull().default(false),
+    /** How its extension takes work (`BROWSER_PROTOCOL`), as it last said. */
+    protocol: smallint().notNull().default(1),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
@@ -56,7 +69,7 @@ export const browserDeviceGrants = pgTable(
   ],
 );
 
-// A short-lived mailbox between replicas. One command per browser, deleted with its grant and after the call.
+// A short-lived mailbox between replicas. Several per browser, one for each agent at work, deleted with its grant and after the call.
 // UNLOGGED in the migration, as a browser picture is. A crash must never play back a click.
 export const browserDeviceCalls = pgTable(
   "browser_device_calls",
@@ -65,13 +78,14 @@ export const browserDeviceCalls = pgTable(
       .primaryKey()
       .$defaultFn(() => Bun.randomUUIDv7()),
     orgId: uuid().notNull(),
-    deviceId: uuid().notNull().unique(),
+    deviceId: uuid().notNull(),
     agentId: uuid().notNull(),
     runId: uuid()
       .notNull()
       .references(() => agentRuns.id, { onDelete: "cascade" }),
     command: text().notNull(),
-    state: text().$type<"pending" | "offered" | "started" | "done">().notNull().default("pending"),
+    /** `going`: answered with steps of it still being done, until it is `over`. */
+    state: text().$type<"pending" | "offered" | "started" | "going" | "done" | "over">().notNull().default("pending"),
     reply: text(),
     expiresAt: timestamp({ withTimezone: true }).notNull(),
   },
@@ -81,6 +95,7 @@ export const browserDeviceCalls = pgTable(
       columns: [t.orgId, t.deviceId, t.agentId],
       foreignColumns: [browserDeviceGrants.orgId, browserDeviceGrants.deviceId, browserDeviceGrants.agentId],
     }).onDelete("cascade"),
+    index().on(t.deviceId),
     index().on(t.expiresAt),
     index().on(t.runId),
   ],

@@ -9,6 +9,7 @@ import { applyStyles, kitCss, styleOf } from "@agenteschat/ui/testing";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { channelNameError, typedName } from "@/components/NewChannelDialog";
 import { ADA_ID, ATLAS_ID, comfortable, createFakeApi, ENG_ID, ORG_ID, seedDm, seedState } from "./fake-api";
+import { emailQuestion } from "./fakes/email-question";
 import { proceed, startAs } from "./new-agent-flow";
 import { endExit, exitsLast, openChannelSettings, renderApp, screen, settle } from "./render";
 
@@ -503,33 +504,26 @@ describe("agent questions (ask_user)", () => {
     expect(document.activeElement === within(card).getByRole("textbox", { name: "Sua resposta" })).toBe(true);
     await click(within(card).getByRole("button", { name: "Depois das 18h" }));
     await settle(4);
-    // Answered: folded to one line, what was picked and when, all of it the button that opens the card again.
-    const folded = screen().getByRole("group", { name: "Pergunta de Ada" });
-    expect(folded.classList.contains("rq--receipt")).toBe(true);
-    expect(folded.querySelector(".rq__receipt-words")?.textContent).toStartWith("Você respondeu: Depois das 18h");
-    await click(within(folded).getByRole("button", { expanded: false }));
-    // Opened: the same card, the question still its title, the answer bold where the choices were.
+    // Answered: the same card, its choices in their place with the chosen one marked, and who answered under them.
     const done = screen().getByRole("group", { name: "Pergunta de Ada" });
     expect(done.classList.contains("rq--ended")).toBe(true);
     expect(done.querySelector(".rq__top-words")?.textContent).toBe("Faço o deploy agora ou depois das 18h?");
-    expect(done.querySelector(".rq__result-text")?.textContent).toBe("Você respondeu: Depois das 18h");
-    // No request actions remain, only the chevron that folds it back (the name over the bubble is the row's).
-    expect(
-      within(done)
-        .queryAllByRole("button")
-        .map((button) => button.getAttribute("aria-label")),
-    ).toEqual(["Recolher"]);
+    expect([...done.querySelectorAll(".rq__choice")].map((c) => [c.textContent, c.matches("[data-chosen]")])).toEqual([
+      ["1Agora", false],
+      ["Depois das 18h", true],
+      ["Outra resposta", false],
+    ]);
+    expect(done.querySelector(".rq__foot .rq__result-text")?.textContent).toBe("Você respondeu");
+    // Nothing left to press (the name over the bubble is the row's).
+    expect(done.querySelector("button:enabled")).toBeNull();
     expect(done.querySelector(".rq__result")?.getAttribute("data-tone")).toBe("ok");
     expect(done.querySelector(".rq__result-mark")).toBeNull();
-    expect(done.querySelector("b")?.textContent).toBe("Depois das 18h");
     expect(done.closest("article")?.textContent).toContain("Faço o deploy agora ou depois das 18h?");
     expect(state.calls.find((c) => c.method === "questions.answer")?.args).toEqual([
       ORG_ID,
       "q1",
       { choice: "Depois das 18h" },
     ]);
-    await click(within(done).getByRole("button", { name: "Recolher" }));
-    expect(screen().getByRole("group", { name: "Pergunta de Ada" }).classList.contains("rq--receipt")).toBe(true);
   });
 
   test("the choices are a list, one a line with its number key; with the focus in it, a number answers", async () => {
@@ -628,7 +622,8 @@ describe("agent questions (ask_user)", () => {
       { text: "https://api.example.test/v1" },
     ]);
     const done = screen().getByRole("group", { name: "Pergunta de Ada" });
-    expect(done.textContent).toContain("Você respondeu: https://api.example.test/v1");
+    expect(done.querySelector(".rq__choice[data-chosen]")?.textContent).toBe("https://api.example.test/v1");
+    expect(done.querySelector(".rq__result-text")?.textContent).toBe("Você respondeu");
   });
 
   test("Cancelar leaves the answer field for the card; Pular closes the question without an answer", async () => {
@@ -698,8 +693,6 @@ describe("agent questions (ask_user)", () => {
       createdAt: new Date().toISOString(),
     });
     await go(`c/${ENG_ID}`, state);
-    // Answered, it folds to its one line: opened, the question is its card's alone.
-    await click(within(screen().getByRole("group", { name: "Pergunta de Ada" })).getByRole("button"));
     const card = screen().getByRole("group", { name: "Pergunta de Ada" });
     const message = card.closest("article") as HTMLElement;
     expect(message.textContent?.split(text).length).toBe(2);
@@ -737,6 +730,45 @@ describe("agent questions (ask_user)", () => {
     expect(line?.textContent).toContain("Hoje às 15h a gente revisa o roteiro da feira.");
   });
 
+  test("asked for an email, it says who wrote it; its subject and the agent's reason are behind Details", async () => {
+    const state = seedState();
+    const at = { agentId: ADA_ID, channelId: ENG_ID, createdAt: new Date().toISOString() };
+    state.messages.push(emailQuestion(at).message);
+    await go(`c/${ENG_ID}`, state);
+    const card = screen().getByRole("group", { name: "Pergunta de Ada" });
+    expect(card.textContent).toContain("Rui Prado <rui.prado@example.net>");
+    expect(card.textContent).not.toMatch(/Shipping to Portugal|The wiki has the prices/);
+    const details = within(card).getByRole("button", { name: "Detalhes do pedido" });
+    await click(details);
+    expect(details.getAttribute("aria-expanded")).toBe("true");
+    expect(card.textContent).toContain("Assunto: Shipping to Portugal");
+    expect(card.textContent).toContain("The wiki has the prices, but not where we deliver.");
+    // Nothing on it is said twice.
+    expect(card.textContent?.split("rui.prado@example.net")).toHaveLength(2);
+  });
+
+  test("an email's question from before its line came in parts says that line whole, once", async () => {
+    const state = seedState();
+    const at = { agentId: ADA_ID, channelId: ENG_ID, createdAt: new Date().toISOString() };
+    state.messages.push(emailQuestion({ ...at, parted: false }).message);
+    await go(`c/${ENG_ID}`, state);
+    const card = screen().getByRole("group", { name: "Pergunta de Ada" });
+    expect(card.textContent).toContain('"Rui Prado <rui.prado@example.net>": "Shipping to Portugal"');
+    await click(within(card).getByRole("button", { name: "Detalhes do pedido" }));
+    expect(card.textContent).toContain("The wiki has the prices, but not where we deliver.");
+    expect(card.textContent?.split("rui.prado@example.net")).toHaveLength(2);
+  });
+
+  test("with no subject and no reason, an email's question has no Details", async () => {
+    const state = seedState();
+    const at = { agentId: ADA_ID, channelId: ENG_ID, createdAt: new Date().toISOString() };
+    state.messages.push(emailQuestion({ ...at, subject: "", why: "" }).message);
+    await go(`c/${ENG_ID}`, state);
+    const card = screen().getByRole("group", { name: "Pergunta de Ada" });
+    expect(card.textContent).toContain("Rui Prado <rui.prado@example.net>");
+    expect(within(card).queryByRole("button", { name: "Detalhes do pedido" })).toBeNull();
+  });
+
   test("a question someone already answered (409) is explained on the card", async () => {
     const state = seedState();
     const question = {
@@ -772,7 +804,7 @@ describe("agent questions (ask_user)", () => {
     // The card ends where it stands: no choice left to press.
     const after = screen().getByRole("group", { name: "Pergunta de Ada" });
     expect(after.textContent).toContain("Esta pergunta já foi respondida ou encerrada.");
-    expect(within(after).queryByRole("button", { name: "staging" })).toBeNull();
+    expect(after.querySelector("button:enabled, [data-chosen]")).toBeNull();
   });
 
   test("a question closed without an answer (its run stopped) says so, not who answered", async () => {

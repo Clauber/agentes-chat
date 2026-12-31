@@ -7,19 +7,20 @@ import { InvitesScreen } from "../members/InvitesScreen";
 import { MembersPage } from "../members/MembersPage";
 import { RolesScreen } from "../roles/RolesScreen";
 import { PageSplitScreen, type SplitPages } from "../shared/SplitPanes";
+import { SkillsScreen } from "../skills/SkillsScreen";
 import { UsageScreen } from "../usage/UsageScreen";
 import { VaultScreen } from "../vault/VaultScreen";
 import { AccessScreen } from "./AccessScreen";
 import { AdvancedScreen } from "./AdvancedScreen";
 import { AppsScreen } from "./AppsScreen";
 import { AuditScreen } from "./AuditScreen";
+import { BillingScreen } from "./BillingScreen";
 import { EmailSettingsScreen } from "./EmailSettingsScreen";
 import { GeneralScreen } from "./GeneralScreen";
 import { usePersonalView } from "./hooks";
 import { ImportScreen } from "./ImportScreen";
 import { IntegrationsScreen } from "./IntegrationsScreen";
 import { MediaSettingsScreen } from "./MediaSettingsScreen";
-import { SkillsScreen } from "./SkillsScreen";
 import { StorageScreen } from "./StorageScreen";
 import { settingsFallback, settingsSplit } from "./split";
 import { WorkspaceScreen } from "./WorkspaceScreen";
@@ -35,6 +36,7 @@ const SETTINGS_PAGE_VIEWS = {
   "/me/members": () => <MembersPage />,
   "/settings/invites": () => <InvitesScreen />,
   "/settings/roles": () => <RolesScreen />,
+  "/settings/billing": () => <BillingScreen />,
   "/ai-accounts": () => <UsageScreen opens="accounts" />,
   "/connectors": () => <ConnectorsScreen />,
   "/settings/skills": () => <SkillsScreen />,

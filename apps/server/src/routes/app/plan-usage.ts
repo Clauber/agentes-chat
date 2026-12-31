@@ -183,7 +183,16 @@ const UsageOverview = z
         ...Priced,
       }),
     ),
-    agents: z.array(Named.extend({ tokens: z.number(), ...UsagePart, ...Priced })),
+    agents: z.array(
+      Named.extend({
+        tokens: z.number(),
+        ...UsagePart,
+        ...Priced,
+        departmentId: z.uuid().optional().openapi({
+          description: "The department an archived agent was in, which `agent-groups` no longer lists it under.",
+        }),
+      }),
+    ),
     outlook: z
       .object({
         kind: z.enum(["plan", "api"]),

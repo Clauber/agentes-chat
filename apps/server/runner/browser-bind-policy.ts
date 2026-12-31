@@ -3,6 +3,7 @@ import { readFileSync, statSync } from "node:fs";
 import { type AgentUser, networkPrefix, systemLauncher } from "./agent-users";
 import { bindCheckArgs, hasLoopback6, POLICY_NOT_IN_FORCE_EXIT, PolicyNotInForce } from "./browser-bind-check";
 import { browserBand, browserPortsForUid, checkEphemeralRange, EPHEMERAL_RANGE_FILE } from "./browser-ports";
+import { fullSlice, SliceFull } from "./full-slice";
 import { agentSlice, agentTmp, type RunCommand, systemdBooted } from "./service";
 
 /**
@@ -131,6 +132,7 @@ export interface BindPolicyOptions {
   decoys?: () => Decoys;
   /** `<device>:<inode>` of a folder, or null. */
   folderId?: (dir: string) => string | null;
+  fullSlice?: typeof fullSlice;
 }
 
 const folderId = (dir: string) => {
@@ -186,7 +188,8 @@ function* bindPolicySteps(user: AgentUser, opts: BindPolicyOptions): Steps<void>
 /**
  * Must run as root before this agent's worker can start or restart: the bind policy on its slice, then a probe in
  * it (`bind-check`, launched as every agent process is) that proves on this kernel what the agent may bind and
- * reach, and that its /tmp is its own. `PolicyNotInForce` when the kernel still enforces another policy there.
+ * reach, and that its /tmp is its own. `PolicyNotInForce` when the kernel still enforces another policy there,
+ * `SliceFull` when the slice has no room for the probe.
  */
 export function ensureBrowserBindPolicy(user: AgentUser, runner: string[], opts: BindPolicyOptions) {
   runSteps(bindCheckSteps(user, runner, opts), opts.run ?? runBounded);
@@ -288,6 +291,12 @@ function* bindCheckSteps(user: AgentUser, runner: string[], opts: BindPolicyOpti
     );
   }
   if (verified.code !== 0) {
+    // With no process left for it the check couldn't run: that says nothing about the isolation.
+    const full = (opts.fullSlice ?? fullSlice)(user.uid);
+    if (full) {
+      const said = verified.output.slice(0, 100);
+      throw new SliceFull(user.uid, full, `, so agent ${user.uid}'s isolation check couldn't run: ${said}`);
+    }
     throw new Error(`Agent ${user.uid}'s isolation doesn't hold in ${slice}: ${verified.output.slice(0, 300)}`);
   }
   const seen = /^tmp (\d+:\d+)$/m.exec(verified.output)?.[1];

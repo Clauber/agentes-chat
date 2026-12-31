@@ -1,0 +1,434 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8" />
+<title>Estúdio</title>
+<style>
+  body {
+    margin: 0;
+    background: #17181c;
+    color: #eceef2;
+    font: 14px system-ui;
+  }
+  main {
+    display: grid;
+    grid-template-columns: 1fr 240px;
+    gap: 16px;
+    padding: 16px;
+  }
+  #screen {
+    display: grid;
+    place-items: center;
+    height: 260px;
+    background: #2b3a55;
+    font-size: 34px;
+  }
+  #panel,
+  #effects {
+    display: grid;
+    gap: 8px;
+    align-content: start;
+  }
+  nav,
+  footer {
+    display: flex;
+    gap: 8px;
+    padding: 0 16px;
+    align-items: center;
+    position: relative;
+  }
+  #ruler {
+    height: 18px;
+    margin: 12px 16px 0;
+    background: repeating-linear-gradient(90deg, #888 0 1px, #24262c 1px 40px);
+  }
+  .track {
+    position: relative;
+    height: 44px;
+    margin: 6px 16px;
+    background: #202228;
+  }
+  .item {
+    position: absolute;
+    top: 0;
+    height: 44px;
+    box-sizing: border-box;
+    overflow: hidden;
+    padding: 12px;
+    background: #3f5b8c;
+    border: 1px solid #17181c;
+  }
+  .item[aria-pressed="true"] {
+    outline: 2px solid #ffd166;
+  }
+  .item i {
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 8px;
+    height: 100%;
+    background: #ffffff55;
+    cursor: ew-resize;
+  }
+  .join {
+    position: absolute;
+    top: 12px;
+    width: 20px;
+    height: 20px;
+    margin-left: -10px;
+    border-radius: 50%;
+    background: #ddd;
+    z-index: 1;
+  }
+  .join[data-effect] {
+    background: #ffd166;
+  }
+  #speech {
+    height: 44px;
+    margin: 0;
+    overflow: auto;
+    padding: 0 16px;
+    user-select: none;
+  }
+  #speech [data-marked] {
+    background: #3f5b8c;
+  }
+  #library p {
+    height: 24px;
+    overflow: auto;
+  }
+  #library .file {
+    display: block;
+  }
+  #library .file button {
+    opacity: 0;
+  }
+  #library .file:hover button {
+    opacity: 1;
+  }
+  [role="menu"],
+  [role="listbox"] {
+    position: absolute;
+    top: 30px;
+    display: grid;
+    background: #333;
+    z-index: 2;
+  }
+</style>
+<div id="root">
+  <main>
+    <div id="screen"></div>
+    <aside>
+      <div id="rail">
+        <button aria-pressed="true">Mídia</button>
+        <button aria-pressed="false">Modelos</button>
+      </div>
+      <div id="library">
+        <div role="tablist" aria-label="Biblioteca">
+          <button role="tab" aria-selected="true" aria-controls="shelf">Arquivos</button>
+          <button role="tab" aria-selected="false" aria-controls="shelf">Efeitos</button>
+        </div>
+        <p id="shelf"></p>
+      </div>
+      <div id="models" hidden><button>Abertura pronta</button></div>
+      <div id="tabs" role="tablist" aria-label="Ajustes">
+        <button role="tab" aria-selected="true">Valores</button>
+        <button role="tab" aria-selected="false">Arquivos</button>
+      </div>
+      <div id="panel"></div>
+    </aside>
+  </main>
+  <nav>
+    <label>Cursor <input id="time" value="0" size="5" /></label>
+    <button id="add">Adicionar título</button>
+    <button id="clip" aria-haspopup="menu" aria-expanded="false">Clipe</button>
+    <button id="split" disabled>Dividir no cursor</button>
+    <span id="effects" draggable="true">Dissolver</span>
+  </nav>
+  <p id="speech"></p>
+  <nav>
+    <button id="cut" disabled>Excluir palavra<!-- -->s marcadas</button>
+    <span id="note">Revisar: a pousada fica a dez minutos do centro.</span>
+  </nav>
+  <div id="ruler"></div>
+  <div class="track" id="titles" role="group" aria-label="Títulos"></div>
+  <div class="track" id="scenes" role="group" aria-label="Cenas"></div>
+  <div class="track" id="sounds" role="group" aria-label="Som"></div>
+  <nav id="captions"></nav>
+  <div id="script" contenteditable="true" role="textbox" aria-multiline="true" data-placeholder="Roteiro">
+    <div>Abertura: a praia de manhã.</div>
+  </div>
+  <textarea aria-label="Observações">A trilha é da casa.</textarea>
+  <p id="status" aria-live="polite">Tudo salvo.</p>
+</div>
+<script>
+  const SECOND = 40;
+  const $ = (id) => document.getElementById(id);
+  const scenes = ["praia", "ondas", "farol", "dunas"].map((name, i) => ({
+    ...{ name: `${name}.mp4`, track: "scenes", from: i * 4, to: i * 4 + 4 },
+    fields: { Saturação: "100", Temperatura: "0" },
+  }));
+  const sound = { name: "trilha.mp3", track: "sounds", from: 0, to: 16, fields: { Volume: "0", Entrada: "0" } };
+  const items = [...scenes, sound];
+  const effects = {};
+  let [picked, held, time, caption] = [undefined, undefined, 0];
+  window.studio = () => ({ items: items.map(({ el, ...item }) => item), effects, time, caption });
+
+  /** Everything is drawn again after every change, on the elements that were there. */
+  function draw() {
+    for (const item of items) {
+      if (!item.el) {
+        item.el = document.createElement("div");
+        item.el.className = "item";
+        item.el.tabIndex = 0;
+        item.el.setAttribute("role", "button");
+        item.el.onclick = () => pick(item);
+        const trim = document.createElement("i");
+        trim.onpointerdown = (e) => {
+          e.preventDefault();
+          held = { item, x: e.clientX, to: item.to };
+        };
+        item.el.append(document.createElement("span"), trim);
+        $(item.track).append(item.el);
+      }
+      const name = item.fields.Texto ?? item.name;
+      item.el.firstChild.textContent = name;
+      item.el.ariaLabel = `${item.track === "titles" ? "Selecionar título" : "Selecionar"} ${name}`;
+      item.el.ariaPressed = String(item === picked);
+      item.el.style.left = `${item.from * SECOND}px`;
+      item.el.style.width = `${(item.to - item.from) * SECOND}px`;
+    }
+    for (const [i, scene] of scenes.slice(1).entries()) {
+      const id = `join-${i}`;
+      const join = $(id) ?? document.createElement("button");
+      join.id = id;
+      join.className = "join";
+      join.ariaLabel = `Corte ${i + 1}`;
+      join.style.left = `${scene.from * SECOND}px`;
+      join.ondragover = (e) => e.preventDefault();
+      join.ondrop = (e) => {
+        e.preventDefault();
+        join.dataset.effect = effects[i + 1] = e.dataTransfer.getData("text/plain");
+      };
+      join.onclick = () => {
+        join.dataset.state = "open";
+        const then = (effect) => {
+          join.dataset.effect = effects[i + 1] = effect;
+          // The scene before the cut is what is selected then.
+          pick(undefined);
+        };
+        setTimeout(choose, 120, id, "menu", '<b id="fade">Esmaecer</b>|Cortina', then);
+      };
+      $("scenes").append(join);
+    }
+    $("split").disabled = !(picked && picked.from < time && time < picked.to);
+    const title = items.find((item) => item.track === "titles" && item.from <= time && time < item.to);
+    $("screen").textContent = title?.fields.Texto ?? "";
+  }
+  /** The panel is one for them all, and shows whatever is selected, a moment after that is marked. */
+  function pick(item) {
+    picked = item;
+    draw();
+    setTimeout(show, 70);
+  }
+  function show() {
+    const item = picked;
+    if ($("tabs").querySelector("[aria-selected=true]").textContent === "Arquivos") {
+      $("panel").textContent = item?.name ?? "";
+      return;
+    }
+    $("panel").replaceChildren(
+      ...Object.entries(item?.fields ?? {}).map(([name, value]) => {
+        if (name === "Fonte") {
+          const font = document.createElement("button");
+          Object.assign(font, { id: "font", ariaLabel: name, ariaHasPopup: "listbox", textContent: value });
+          const then = (to) => {
+            item.fields[name] = to;
+            show();
+          };
+          font.onclick = () => choose("font", "listbox", "Inter|Anton", then);
+          return font;
+        }
+        const label = document.createElement("label");
+        const field = document.createElement("input");
+        field.value = value;
+        field.onchange = () => {
+          item.fields[name] = field.value;
+          draw();
+        };
+        label.append(`${name} `, field);
+        return label;
+      }),
+    );
+  }
+  window.addEventListener("pointermove", (e) => {
+    if (!held) return;
+    held.item.to = Math.max(held.item.from + 0.5, Math.round((held.to + (e.clientX - held.x) / SECOND) * 10) / 10);
+    draw();
+  });
+  window.addEventListener("pointerup", () => {
+    held = undefined;
+  });
+  const move = (to) => {
+    time = to;
+    $("time").value = String(time);
+    draw();
+  };
+  $("time").onkeydown = (e) => e.key === "Enter" && move(Number(e.target.value));
+  $("ruler").onclick = (e) => move(Math.round(((e.clientX - $("ruler").getBoundingClientRect().left) / SECOND) * 10) / 10);
+  $("add").onclick = () => {
+    const fields = { Texto: "Novo título", Fonte: "Inter" };
+    const title = { name: "Novo título", track: "titles", from: time, to: time + 5, fields };
+    items.push(title);
+    pick(title);
+  };
+  $("split").onclick = () => {
+    const { from, to, name, track, fields } = picked;
+    items.push({ name, track, from: time, to, fields: { ...fields } });
+    picked.to = time;
+    draw();
+  };
+  /** What is said in the video, a word an element: a press marks one, another with Shift all up to there. */
+  let words =
+    "Bom dia, pessoal. Hoje a gente vai falar da praia. Bom, enfim, da praia mesmo. A pousada fica a dez minutos daqui. E era isso, muito obrigado.".split(
+      " ",
+    );
+  let marked;
+  window.speech = () => words.join(" ");
+  function speak() {
+    const [from, to] = [...(marked ?? [1, 0])].sort((a, b) => a - b);
+    const { scrollTop } = $("speech");
+    $("speech").innerHTML = words
+      .map((word, i) => `<span data-i="${i}"${marked && i >= from && i <= to ? " data-marked" : ""}>${word}</span> `)
+      .join("");
+    $("speech").scrollTop = scrollTop;
+    $("cut").disabled = !marked;
+    // A sentence a caption, called by its number, which changes with what is cut before it.
+    $("captions").replaceChildren(
+      ...words
+        .join(" ")
+        .split(/(?<=\.) /)
+        .map((said, i) => {
+          const one = document.createElement("button");
+          one.ariaLabel = `Editar legenda ${i + 1}`;
+          one.innerHTML = `<small>0:0${i}</small> <b>${said}</b>`;
+          one.onclick = () => {
+            caption = said;
+            move(i);
+          };
+          return one;
+        }),
+    );
+  }
+  $("speech").onpointerdown = (e) => {
+    const i = Number(e.target.closest("[data-i]")?.dataset.i);
+    if (Number.isNaN(i)) return;
+    const from = e.shiftKey ? marked?.[0] : undefined;
+    queueMicrotask(() => {
+      marked = [from ?? i, i];
+      if (from === undefined) move(i);
+      speak();
+    });
+  };
+  $("cut").onclick = () => {
+    const [from, to] = marked.sort((a, b) => a - b);
+    words.splice(from, to - from + 1);
+    marked = undefined;
+    move(words.length);
+    speak();
+  };
+  // What can be done to a file is drawn while the pointer is over it.
+  const shelf = $("shelf");
+  const files = ["vinheta", "aplausos"]
+    .map((name) => `<span class="file">${name}.mp3 <button aria-label="Adicionar ${name}.mp3">+</button></span>`)
+    .join("");
+  shelf.innerHTML = files;
+  for (const tab of document.querySelectorAll("[role=tab]"))
+    tab.onclick = () => {
+      for (const one of tab.parentElement.children) one.ariaSelected = String(one === tab);
+      if (tab.closest("#tabs")) return show();
+      shelf.innerHTML = tab.textContent === "Arquivos" ? files : "<button>Vinheta escura</button>";
+    };
+  // What isn't shown of the two stays in the page, tabs and all.
+  for (const button of $("rail").children)
+    button.onclick = () => {
+      for (const one of $("rail").children) one.ariaPressed = String(one === button);
+      $("library").hidden = button.textContent !== "Mídia";
+      $("models").hidden = !$("library").hidden;
+    };
+  shelf.onclick = (e) => {
+    if (!e.target.ariaLabel) return;
+    items.push({ name: e.target.ariaLabel.split(" ")[1], track: "sounds", from: 17, to: 19, fields: {} });
+    draw();
+  };
+  $("effects").ondragstart = (e) => e.dataTransfer.setData("text/plain", "Dissolver");
+  // What the page still has to say stays in use under a menu, and all that stands beside that is put aside.
+  const aside = () =>
+    [...document.body.children, ...$("status").parentElement.children].filter((el) => !el.contains($("status")));
+  const shut = () => {
+    document.querySelector("[role=menu],[role=listbox]")?.remove();
+    $("clip").ariaExpanded = "false";
+    for (const el of aside()) el.ariaHidden = null;
+    for (const join of document.querySelectorAll(".join")) delete join.dataset.state;
+  };
+  /** Until this one closes nothing else can be used, and it takes a moment to go. */
+  function choose(by, role, all, then) {
+    shut();
+    for (const el of aside()) el.ariaHidden = "true";
+    const kind = role === "menu" ? "menuitem" : "option";
+    const option = (html) => `<button role="${kind}"${html.includes("fade") ? ' aria-labelledby="fade"' : ""}>${html}</button>`;
+    const items = all.split("|").map(option).join("");
+    const box = `<div role="${role}" aria-labelledby="${by}" style="left: 40%">${items}</div>`;
+    document.body.insertAdjacentHTML("beforeend", box);
+    const layer = document.body.lastElementChild;
+    const choice = (e) => {
+      then(e.target.textContent);
+      setTimeout(() => layer.isConnected && shut(), 150);
+    };
+    layer.addEventListener("click", choice, { once: true });
+  }
+  $("clip").onclick = () => {
+    if ($("clip").ariaExpanded === "true") return shut();
+    $("clip").ariaExpanded = "true";
+    $("clip").insertAdjacentHTML(
+      "afterend",
+      '<div role="menu"><button role="menuitem">Cortar o fim no cursor</button><button role="menuitem">Duplicar</button></div>',
+    );
+    const [end, twice] = document.querySelectorAll("[role=menuitem]");
+    end.onclick = () => {
+      if (picked && picked.from < time) picked.to = Math.min(picked.to, time);
+      shut();
+      draw();
+    };
+    twice.onclick = () => {
+      const { from, to, name, track, fields } = picked;
+      items.push({ name, track, from: to, to: to + to - from, fields: { ...fields } });
+      shut();
+      draw();
+    };
+  };
+  // As the editors of a page take several lines at once, and nothing else of what is pasted.
+  $("script").onpaste = (e) => {
+    e.preventDefault();
+    for (const [i, line] of e.clipboardData.getData("text/plain").split("\n").entries()) {
+      if (i) document.execCommand("insertParagraph");
+      document.execCommand("insertText", false, line);
+    }
+  };
+  // It has a caret of its own too, which it puts back as somebody enters it, and hears of another one from the browser.
+  let caret = [$("script"), 0, $("script"), 0];
+  const hears = () => {
+    const { anchorNode, anchorOffset, focusNode, focusOffset } = getSelection();
+    const there = document.activeElement === $("script") && $("script").contains(anchorNode);
+    if (there) caret = [anchorNode, anchorOffset, focusNode, focusOffset];
+  };
+  document.addEventListener("selectionchange", hears);
+  $("script").oninput = hears;
+  $("script").onfocus = () => queueMicrotask(() => getSelection().setBaseAndExtent(...caret));
+  document.addEventListener("pointerdown", (e) => {
+    if (!e.target.closest("[role=menu],[role=listbox],#clip")) shut();
+  });
+  document.addEventListener("keydown", (e) => e.key === "Escape" && shut());
+  draw();
+  speak();
+</script>
+</html>

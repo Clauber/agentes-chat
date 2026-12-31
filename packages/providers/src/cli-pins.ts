@@ -501,6 +501,23 @@ export function pinPlatformOf(platform: string, arch: string, musl: boolean): Pi
 export const isNewerVersion = (version: string, than: string) =>
   cliVersionAtLeast(version, than) === true && cliVersionAtLeast(than, version) === false;
 
+/**
+ * From which version on this server's code isn't ready for a CLI: no agent of a system-mode computer is moved to one,
+ * whoever names it (`effectivePins`, ADR 0327 §5). The change that makes the code ready for it takes its line out, and
+ * the agents follow by themselves. Until then they run their computer's own copy, not the last release the code is ready
+ * for: a line added for a CLI whose agents already follow its releases takes them back that far.
+ */
+export const CLI_NOT_READY: Readonly<Partial<Record<PinCli, string>>> = {
+  // `brain-opencode.ts` is written for 1.x's tools and conversations.
+  opencode: "2.0.0",
+};
+
+/** Whether this server's code is ready for `cli` at `version` (`CLI_NOT_READY`). */
+export function codeReadyFor(cli: PinCli, version: string): boolean {
+  const from = CLI_NOT_READY[cli];
+  return !from || isNewerVersion(from, version);
+}
+
 /** The person's own copy runs when it is at the pinned version or newer (a line with no version never does). */
 export const ownCopyServes = (pin: CliPin, versionLine: string | null | undefined) =>
   cliVersionAtLeast(versionLine, pin.version) === true;

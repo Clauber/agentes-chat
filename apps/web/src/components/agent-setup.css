@@ -21,11 +21,15 @@
   display: flex;
   /* A title that wraps on a phone keeps the count beside its first line. */
   align-items: baseline;
-  gap: 10px;
-  padding: 16px 16px 10px;
+  /* The ×'s plate reaches 8 into it (`.ac-acts`), and stands 8 from the count. */
+  gap: var(--space-4);
+  /* The × beside the title's 22px line stands `--action-clear` from the card's top, as from its side. */
+  padding: calc(var(--action-clear) + (var(--control-h-sm) - 22px) / 2) var(--space-4) var(--space-2h);
 }
 .setup-cl__head b {
+  min-width: 0;
   font-size: var(--text-base);
+  overflow-wrap: anywhere;
 }
 .setup-cl__head small {
   flex: none;
@@ -35,13 +39,8 @@
   color: var(--ink-muted);
   font-variant-numeric: tabular-nums;
 }
-/*
- * Its × on its page, after the count: as a dialog's close, the glyph reaches out by its air (5.2 of its 20 units), so
- * its ink ends on the head's padding line and stands the head's gap from the count; on the title's first line (its
- * size), taking no more height than it.
- */
+/* Its × on its page, after the count, on the title's first line (its size), taking no more height than it. */
 .setup-cl__close {
-  --glyph-air: calc(var(--control-icon-sm) * 5.2 / 20);
   flex: none;
   align-self: flex-start;
   font-size: var(--text-base);
@@ -245,7 +244,8 @@ html:not([data-pointer]) .setup-task:focus-visible {
 }
 .setup-dlg__add {
   align-self: flex-start;
-  margin: -6px 0 0 -8px;
+  margin: 0 0 0 calc(-1 * var(--ghost-plate));
+  padding-inline: var(--ghost-plate);
 }
 .setup-dlg__list {
   display: flex;

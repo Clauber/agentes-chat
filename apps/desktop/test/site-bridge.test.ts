@@ -54,6 +54,8 @@ const EVER_ASKED = {
     "callFloat",
     // A call that rings in the page brings the window in front (ring.rs).
     "ring",
+    // One of the page's sounds, played by the Linux app (sound.rs).
+    "sound",
     // The language the site shows: the app's own windows follow it while none is picked in their settings.
     "locale",
     // The support chat's frame: the app reads where it is from the server and lets it load.

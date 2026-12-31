@@ -1,18 +1,21 @@
 import { and, type Executor, eq, isNotNull, rowsOf, type SQL, schema, sql } from "@agenteschat/db";
 import { caches } from "./cache";
-import { maySql } from "./permissions";
+import { adminReadsSql, inTheApp, ownReachOnly } from "./own-reach";
 
 const { issues, issueAssignees, channels, channelMembers, agents, artifacts } = schema;
 
 /** Who a task or a wiki page is for (ADR 0151): "only me" is a list of one. Administrators always see it. */
-export type Audience = { mode: "everyone" } | { mode: "people"; userIds: string[] };
+export type Audience =
+  | { mode: "everyone" }
+  /** `channelId`: the private channel whose people these are. */
+  | { mode: "people"; userIds: string[]; channelId?: string };
 
 /** The most people a task's audience names. */
 export const AUDIENCE_MAX = 200;
 
 /** A row of `channels` an administrator reads without being in it (ADR 0151): every channel, never a DM. */
 export const adminChannelSql = (orgId: unknown, userId: unknown) =>
-  and(eq(channels.kind, "channel"), maySql(orgId, userId, "administrator"));
+  and(eq(channels.kind, "channel"), adminReadsSql(orgId, userId));
 
 /**
  * Whether `userId` sees the `issues` row `alias` (ADR 0151): an administrator always; a limited task, who it names; else
@@ -21,7 +24,12 @@ export const adminChannelSql = (orgId: unknown, userId: unknown) =>
  */
 export function taskSeenSql(alias: string, userId: SQL): SQL {
   const t = sql.raw(alias);
-  return sql`(${maySql(sql`${t}.org_id`, userId, "administrator")}
+  // An administrator who limits a task to others isn't put on its list, since they always see it: read for by an agent
+  // (`withOwnReach`), what they made is still theirs.
+  const always = ownReachOnly()
+    ? sql`(${t}.created_by_type = 'person' and ${t}.created_by_id = ${userId})`
+    : adminReadsSql(sql`${t}.org_id`, userId);
+  return sql`(${always}
     or (${t}.restricted and ${userId} = any(${t}.audience_user_ids))
     or (not ${t}.restricted and (${t}.channel_id is null
       or exists (select 1 from ${channelMembers} tm where tm.channel_id = ${t}.channel_id and tm.user_id = ${userId})
@@ -85,7 +93,7 @@ export const channelReaderSql = (
   if (kind === "dm" || kind === "code") return member;
   return sql`(${member}
   or exists (select 1 from ${channels} rc where rc.id = ${channelId}
-    and ((rc.kind = 'channel' and ${maySql(sql`rc.org_id`, userId, "administrator")})
+    and ((rc.kind = 'channel' and ${adminReadsSql(sql`rc.org_id`, userId)})
       or (rc.kind = 'task' and ${taskReaderSql(channelId, userId)})${
         depth > 0
           ? sql`
@@ -95,22 +103,24 @@ export const channelReaderSql = (
 };
 
 /** The people of `orgId` who read the channel `channelId` (`channelReaderSql`), as a subquery of `user_id`. */
-export const channelReadersSql = (orgId: SQL, channelId: SQL) => sql`(select cr.user_id from organization_members cr
-  where cr.org_id = ${orgId} and ${channelReaderSql(channelId, sql`cr.user_id`)})`;
+export const channelReadersSql = (orgId: SQL, channelId: SQL) =>
+  inTheApp(
+    () => sql`(select cr.user_id from organization_members cr
+  where cr.org_id = ${orgId} and ${channelReaderSql(channelId, sql`cr.user_id`)})`,
+  );
 
 /**
  * Everyone of `orgId` who may read the conversation `channelId`, as a subquery of `user_id` (ADR 0017): the whole
  * workspace for a public channel, which anyone in it may open, else who reads it (`channelReadersSql`). What another
  * conversation holds is repeated in this one only when all of them read it there too.
  */
-export const everyReaderSql = (
-  orgId: SQL,
-  channelId: SQL,
-  kind?: (typeof channels.$inferSelect)["kind"],
-): SQL => sql`(select cr.user_id from organization_members cr
+export const everyReaderSql = (orgId: SQL, channelId: SQL, kind?: (typeof channels.$inferSelect)["kind"]): SQL =>
+  inTheApp(
+    () => sql`(select cr.user_id from organization_members cr
   where cr.org_id = ${orgId} and (exists (select 1 from ${channels} pc where pc.id = ${channelId}
       and pc.kind = 'channel' and pc.visibility = 'public')
-    or ${channelReaderSql(channelId, sql`cr.user_id`, undefined, kind)}))`;
+    or ${channelReaderSql(channelId, sql`cr.user_id`, undefined, kind)}))`,
+  );
 
 /**
  * The audience an agent picks for what it makes in a conversation (ADR 0151): the workspace from a public channel, and
@@ -155,7 +165,11 @@ export async function audienceOfConversation(db: Executor, channelId: string, de
     .from(channelMembers)
     .where(and(eq(channelMembers.channelId, channelId), isNotNull(channelMembers.userId)));
   return people.length
-    ? { mode: "people", userIds: people.flatMap((p) => (p.userId ? [p.userId] : [])) }
+    ? {
+        mode: "people",
+        userIds: people.flatMap((p) => (p.userId ? [p.userId] : [])),
+        ...(c.kind === "channel" ? { channelId } : {}),
+      }
     : { mode: "everyone" };
 }
 
@@ -166,7 +180,7 @@ export async function taskReadersAmong(db: Executor, issueId: string, userIds: r
   const rows = rowsOf<{ user_id: string }>(
     await db.execute(sql`select u.id as user_id from ${schema.users} u, ${issues} t
       where t.id = ${issueId}::uuid and u.id = any(${`{${ids.join(",")}}`}::text[])
-        and ${taskSeenSql("t", sql`u.id`)}`),
+        and ${inTheApp(() => taskSeenSql("t", sql`u.id`))}`),
   );
   return rows.map((r) => r.user_id);
 }
@@ -244,7 +258,7 @@ export const artifactCol = (name: string) => sql.raw(`"artifacts"."${name}"`);
 export function driveKeeperSql(userId: SQL) {
   const c = artifactCol;
   return sql<boolean>`((${c("created_by_type")} = 'person' and ${c("created_by_id")} = ${userId})
-    or ${maySql(c("org_id"), userId, "administrator")})`;
+    or ${adminReadsSql(c("org_id"), userId)})`;
 }
 
 /**
@@ -255,7 +269,7 @@ export function driveKeeperSql(userId: SQL) {
 export function fileSharedSql(userId: SQL) {
   const c = artifactCol;
   return sql<boolean>`(${c("share")} = 'everyone' or (${c("share")} = 'people' and (${userId} = any(${c("share_user_ids")})
-    or ${maySql(c("org_id"), userId, "administrator")}
+    or ${adminReadsSql(c("org_id"), userId)}
     or exists (select 1 from organization_member_roles sr where sr.org_id = ${c("org_id")} and sr.user_id = ${userId}
       and sr.role_id = any(${c("share_role_ids")})))))`;
 }

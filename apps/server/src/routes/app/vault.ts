@@ -57,7 +57,7 @@ const IMPORTS = { limit: 10, windowMs: 60_000 };
 
 // ── Schemas (the apps' `packages/client/src/vault/types.ts`, field for field) ─────────────────────────────────
 
-const Kind = z.enum(["login", "key", "certificate", "contact"]);
+const Kind = z.enum(["login", "key", "certificate", "server_key", "contact"]);
 const Scope = z.enum(["personal", "team"]).openapi({
   description: "`personal`: only its owner sees it. `team`: who manages credentials edits it; its audience sees it.",
 });
@@ -148,11 +148,13 @@ export const VaultItem = z
     website: z.string().nullable().openapi({ description: "Login: `https://host[:port]`." }),
     match: Match,
     username: z.string().nullable(),
-    keyName: z.string().nullable().openapi({ description: "Key or certificate: the variable name." }),
-    keyHint: z
-      .string()
-      .nullable()
-      .openapi({ description: "Key: its last 4 characters. Certificate: its file's name." }),
+    keyName: z.string().nullable().openapi({ description: "Key, certificate or server key: the variable name." }),
+    keyHint: z.string().nullable().openapi({
+      description: "Key: its last 4 characters. Certificate: its file's name. Server key: its public half.",
+    }),
+    serverLine: z.object({ paste: z.string(), ending: z.string() }).nullable().openapi({
+      description: "Server key: the line to paste on each server, and the words it ends with there.",
+    }),
     hasSecret: z
       .boolean()
       .openapi({ description: "Login, key or certificate: a value is saved. The value itself never is here." }),

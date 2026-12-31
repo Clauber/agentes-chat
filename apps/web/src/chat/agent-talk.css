@@ -54,18 +54,6 @@ html:not([data-pointer]) .talk-line__open:focus-visible::after {
 :is(.talk-line__arrows--failed, .talk-line__state--failed) {
   color: var(--danger);
 }
-/* At work they breathe: opacity and scale only, so nothing around them moves. Still under reduced motion. */
-@media (prefers-reduced-motion: no-preference) {
-  .talk-line__arrows--working {
-    animation: talk-line-pulse 1.6s ease-in-out infinite;
-  }
-}
-@keyframes talk-line-pulse {
-  50% {
-    opacity: 0.45;
-    transform: scale(0.86);
-  }
-}
 /* A reply's automatic lines (team checks, who a mention didn't reach): one under the other. */
 .ag-lines {
   display: flex;

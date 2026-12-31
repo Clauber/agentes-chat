@@ -20,7 +20,7 @@ import {
   textVerdict,
 } from "@agenteschat/adapters/command-policy";
 import { HARDENED_GIT_ARGS } from "./git-guard";
-import { runnerStamp, thisRunner } from "./launch";
+import { inOwnFolder, runnerStamp, thisRunner } from "./launch";
 
 /**
  * The command policy's git side (ADR 0053 §3, amended 2026-10-30): where a push goes, read on the computer
@@ -209,7 +209,7 @@ function answered(answer: string | null): TextVerdict | null {
 async function scriptVerdict(text: string, how: string, code: boolean, apart?: Apart): Promise<TextVerdict> {
   const { command, stamp } = apart?.runner ?? SELF;
   if (text.length < APART_CHARS || stamp === null) return textVerdict(text, how, code);
-  const [bin = "", ...args] = command;
+  const [bin = "", ...args] = inOwnFolder(command);
   const answer = await new Promise<string | null>((resolve) => {
     const child = execFile(
       bin,

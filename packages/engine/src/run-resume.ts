@@ -7,11 +7,11 @@ import { threadIsConfidential } from "./confidential";
 import { deliverNotice, publishDelivery } from "./delivery";
 import { pgSafeJson } from "./format";
 import type { Message } from "./messages";
-import type { Notice } from "./notices";
+import { isPersonNotice, type Notice } from "./notices";
 import { enqueue } from "./outbox";
 import { askedFromOutside } from "./outsider";
 import { missStaleRoutineRun } from "./routine-firing";
-import { holdsMessages } from "./run-hold";
+import { holdsMessages, RELAYED } from "./run-hold";
 import { runState } from "./run-state";
 import type { ArtifactLink } from "./run-tools";
 import { type AgentRun, replyThreadOf } from "./runs";
@@ -226,8 +226,12 @@ export async function deliverNoticeToRun(
   const canJoin = wake && options.joinRun !== false;
   const current = canJoin || (!options.home && !run.background) ? await noticeRun(tx, run, canJoin) : undefined;
   const place = current?.workId && current.channelId === run.channelId ? current : run;
-  // A run held by a decision reads nothing new until it comes. The notice wakes a turn of its own instead.
-  const active = Boolean(canJoin && current && ACTIVE.includes(current.status) && !(await holdsMessages(tx, current)));
+  // A run held by a decision, or by its own question when a person is behind the notice, reads nothing new until it
+  // comes. The notice wakes a turn of its own instead.
+  const from = isPersonNotice({ notice }) ? RELAYED : null;
+  const active = Boolean(
+    canJoin && current && ACTIVE.includes(current.status) && !(await holdsMessages(tx, current, from)),
+  );
   const legacy = current?.legacy;
   const reported = legacy && legacy.status !== "live" && legacy.status !== "queued" ? legacy : undefined;
   const elsewhere = active

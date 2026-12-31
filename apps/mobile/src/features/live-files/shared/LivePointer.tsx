@@ -22,13 +22,13 @@ import Animated, {
 } from "react-native-reanimated";
 import Svg, { Path } from "react-native-svg";
 import { motion, useReducedMotion } from "@/ui";
+import { SPACE } from "@/ui/rhythm";
 import { Pixels } from "../../computer/AgentPointer";
-import { AgentFace } from "../../shared/Face";
 
 /**
  * Someone's pointer in a live file (ADR 0196 §5), over a canvas or a slide: generalized from the agent's cursor on its
- * computer (`AgentPointer`, ADR 0040 §7.2). A person's is a classic arrow in their color with their name on a tag of
- * that color; an agent's is its pixel arrow in its deep tone with its face and name on a light tag. It glides to each
+ * computer (`AgentPointer`, ADR 0040 §7.2). A person's is a classic arrow in their color, an agent's its pixel arrow in
+ * its deep tone, each with the name on a tag of that color. It glides to each
  * new point on a slight arc, rests dimmed after a quiet while, and its name fades out until it moves again; with
  * reduced motion it jumps. Decoration only: never touched, skipped by screen readers (the faces' list says who is
  * here).
@@ -125,23 +125,14 @@ export const LivePointer = memo(function LivePointer({ user, name, tint, at, vie
     >
       <Animated.View style={[styles.cursor, cursor]}>
         {agent ? <Pixels rows={AGENT_ARROW} tone={tint} /> : <PersonArrow tint={tint} />}
-        <Animated.View style={[agent ? styles.agentTag : styles.personTag, !agent && { backgroundColor: tint }, tag]}>
-          {agent ? (
-            <>
-              <AgentFace agentId={user.id} size={18} live={false} />
-              <RNText allowFontScaling={false} numberOfLines={1} style={[styles.name, { color: INK }]}>
-                {name}
-              </RNText>
-            </>
-          ) : (
-            <RNText
-              allowFontScaling={false}
-              numberOfLines={1}
-              style={[styles.name, { color: readableOn(tint, [PAPER, INK]) }]}
-            >
-              {name}
-            </RNText>
-          )}
+        <Animated.View style={[styles.tag, { backgroundColor: tint }, tag]}>
+          <RNText
+            allowFontScaling={false}
+            numberOfLines={1}
+            style={[styles.name, { color: readableOn(tint, [PAPER, INK]) }]}
+          >
+            {name}
+          </RNText>
         </Animated.View>
       </Animated.View>
     </View>
@@ -164,28 +155,17 @@ const PersonArrow = memo(function PersonArrow({ tint }: { tint: string }) {
 });
 
 const styles = StyleSheet.create({
-  cursor: { position: "absolute", left: 0, top: 0 },
-  personTag: {
+  // A row: a tag that stands apart from it is then as wide as its name, and not as the arrow.
+  cursor: { position: "absolute", left: 0, top: 0, flexDirection: "row" },
+  // Beside the arrow's tail, never over its tip, as on an agent's computer.
+  tag: {
     position: "absolute",
     left: 12,
-    top: 16,
+    top: 15,
     paddingVertical: 2,
-    paddingHorizontal: 6,
-    borderRadius: 6,
-  },
-  // Beside the arrow's tail, never over its tip, as on its computer.
-  agentTag: {
-    position: "absolute",
-    left: 10,
-    top: 14,
-    flexDirection: "row",
-    alignItems: "center",
-    minHeight: 24,
-    padding: 3,
+    paddingHorizontal: SPACE[2],
     borderRadius: 9,
     borderTopLeftRadius: 3,
-    backgroundColor: PAPER,
-    boxShadow: "0px 0px 0px 1px rgba(20, 20, 20, 0.16), 1.5px 1.5px 0px 1px rgba(10, 20, 40, 0.38)",
   },
-  name: { maxWidth: 140, paddingHorizontal: 2, fontSize: 12, fontWeight: "600" },
+  name: { maxWidth: 140, fontSize: 12, lineHeight: 16, fontWeight: "600" },
 });

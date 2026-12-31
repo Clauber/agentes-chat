@@ -2,6 +2,8 @@ import {
   type PluginInstall,
   type PluginRecipe,
   pluginBusy,
+  pluginStopped,
+  resumesPlugin,
   usePluginCatalog,
   usePlugins,
   useRemovePlugin,
@@ -9,7 +11,7 @@ import {
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { pluginErrorText } from "@agenteschat/client/lib/plugins";
 import { AvatarStack, Button, Dialog, DialogBody, DialogFooter } from "@agenteschat/ui";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { StoreItemOpen } from "@/components/ConnectorCatalog";
@@ -22,23 +24,25 @@ import { useToast } from "@/lib/toast";
 
 /**
  * Settings › Connectors' plugins (ADR 0280), for who manages connectors: a line each with its account and its state in
- * words, and its agent; what needs the person (an install mid-way, one that stopped or signed out) is the line's
+ * words, and its agent; what needs the person (their install mid-way, one that stopped or signed out) is the line's
  * button. A line opens the plugin: where it runs, its version, and Remove.
  */
-export function PluginsSection() {
+export function PluginsSection({ agentId, empty }: { agentId?: string; empty?: ReactNode }) {
   const { t, i18n } = useTranslation();
-  const { org } = useOrg();
+  const { org, me } = useOrg();
   const dir = useDirectory(org.id);
   const catalog = usePluginCatalog(org.id);
   const installs = usePlugins(org.id);
   const [flow, setFlow] = useState<PluginFlowState | null>(null);
   const [shown, setShown] = useState<string | null>(null);
   const recipes = catalog.data?.plugins ?? [];
-  const list = (installs.data ?? []).filter((p) => recipes.some((r) => r.id === p.plugin));
+  const list = (installs.data ?? []).filter(
+    (p) => (!agentId || p.agentId === agentId) && recipes.some((r) => r.id === p.plugin),
+  );
   const exists = (key: string) => i18n.exists(key);
   const agentOf = (p: PluginInstall) => dir.anyAgent(p.agentId)?.name ?? t("channel.unknownAgent");
   const open = list.find((p) => p.id === shown) ?? null;
-  if (list.length === 0 && !flow) return null;
+  if (list.length === 0 && !flow) return catalog.isLoading || installs.isLoading ? null : empty;
   return (
     <section className="store-sec" aria-labelledby="sec-plugins">
       <div className="store-sec__head">
@@ -49,7 +53,7 @@ export function PluginsSection() {
           const recipe = recipes.find((r) => r.id === p.plugin) as PluginRecipe;
           const agentName = agentOf(p);
           const name = pluginName(t, p.plugin);
-          const stopped = p.status === "failed" || p.status === "broken";
+          const stopped = pluginStopped(p, me.user.id);
           return (
             <li key={p.id} className="store-item store-item--link">
               <StoreItemOpen onClick={() => setShown(p.id)}>
@@ -61,7 +65,7 @@ export function PluginsSection() {
                   </small>
                 </span>
               </StoreItemOpen>
-              {pluginBusy(p) || stopped ? (
+              {resumesPlugin(p, me.user.id) || stopped ? (
                 <Button
                   size="sm"
                   variant="primary"
@@ -99,13 +103,17 @@ export function PluginsSection() {
   );
 }
 
-/** A plugin's account and state in words: the state alone when it needs the person, in the warn tone. */
+/**
+ * A plugin's account and state in words: the state alone when it needs the person, in the warn tone. A sign-in waits
+ * for who started it: to anyone else, the install is under way until its code runs out, and stopped then.
+ */
 function PluginState({ install, errorText }: { install: PluginInstall; errorText: string }) {
   const { t } = useTranslation();
-  if (install.status === "broken" || install.status === "failed")
-    return <span className="plugin-warn">{errorText}</span>;
-  if (install.status === "waiting") return <span className="plugin-warn">{t("plugins.state.waiting")}</span>;
-  if (install.status === "installing") return <>{t("plugins.state.installing")}</>;
+  const { me } = useOrg();
+  if (pluginStopped(install, me.user.id)) return <span className="plugin-warn">{errorText}</span>;
+  if (install.status === "waiting" && resumesPlugin(install, me.user.id))
+    return <span className="plugin-warn">{t("plugins.state.waiting")}</span>;
+  if (pluginBusy(install)) return <>{t("plugins.state.installing")}</>;
   return <>{[install.account, t("plugins.state.ready")].filter(Boolean).join(" · ")}</>;
 }
 

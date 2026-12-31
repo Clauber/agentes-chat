@@ -5,7 +5,7 @@ import { browserGivable, notifyBrowser, shownName } from "../browser/devices";
 import { browserProfilesFor, grantBrowserProfile } from "../browser/profiles";
 import type { ServedAgents } from "../connectors/mcp";
 import { getChannelCached } from "../context";
-import { ownerApprovers } from "../personal-use";
+import { closedToRun, ownerApprovers } from "../personal-use";
 import { onlyServesText } from "../team";
 import { REQUEST_PERMISSION_TOOL } from "./permission-name";
 import {
@@ -109,7 +109,10 @@ export async function missingPermissions(
 }
 
 /** The team's connectors the agent has no grant on at all, mailboxes and databases aside. */
-async function connectionsToGive(ctx: Pick<ToolContext, "db" | "orgId">, granted: Set<string>) {
+async function connectionsToGive(
+  ctx: Pick<ToolContext, "db" | "orgId" | "agentId"> & Partial<Pick<ToolContext, "runId">>,
+  granted: Set<string>,
+) {
   const held = new Set([...granted].map((k) => k.split("|")[0]));
   const connections = await ctx.db
     .select({ id: schema.connectorConnections.id, label: schema.connectorConnections.label })
@@ -122,7 +125,9 @@ async function connectionsToGive(ctx: Pick<ToolContext, "db" | "orgId">, granted
         isNull(schema.connectorConnections.ownerUserId),
       ),
     );
-  const free = connections.filter((c) => !held.has(c.id));
+  // One for some people only is offered to them alone (ADR 0350).
+  const closed = ctx.runId ? await closedToRun({ ...ctx, runId: ctx.runId }) : null;
+  const free = connections.filter((c) => !held.has(c.id) && !closed?.has(c.id));
   const own = await mailConnectionIds(
     ctx.db,
     ctx.orgId,

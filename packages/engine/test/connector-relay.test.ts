@@ -8,6 +8,7 @@ import {
   completeOAuth,
   connectCustomServer,
   connectorListing,
+  MCP_PRESETS,
   type McpConnect,
   mcpSessionOver,
   NotFoundError,
@@ -168,17 +169,12 @@ describe("a sign-in through the computer", () => {
     f = await setup();
     const auth = authServer("noHttps");
     const deps = depsOf(f, auth.http);
-    // Not asked for: refused, as any registration that won't take us.
-    const plain = await connectCustomServer(deps, f.owner.id, f.org.id, { serverUrl: SERVER });
-    expect(plain).toMatchObject({ status: "needs_key", reason: "not_approved" });
-    const asked = await connectCustomServer(deps, f.owner.id, f.org.id, { serverUrl: SERVER, viaComputer: true });
+    // Nobody asked for the computer: the server tries it by itself, so no refusal comes first.
+    const asked = await connectCustomServer(deps, f.owner.id, f.org.id, { serverUrl: SERVER });
     if (asked.status !== "oauth") throw new Error(`expected oauth, got ${asked.status}`);
     expect(asked.via).toBe("computer");
-    expect(auth.seen.registered.slice(2)).toEqual([
-      [CALLBACK, RELAY, RELAY_LOCALHOST],
-      [CALLBACK],
-      [RELAY, RELAY_LOCALHOST],
-    ]);
+    expect(asked.ifRefused).toBeUndefined();
+    expect(auth.seen.registered).toEqual([[CALLBACK, RELAY, RELAY_LOCALHOST], [CALLBACK], [RELAY, RELAY_LOCALHOST]]);
     const [client] = await f.db.select().from(schema.oauthClients).where(eq(schema.oauthClients.orgId, f.org.id));
     expect(client?.redirectUris).toEqual([RELAY, RELAY_LOCALHOST]);
     await completeOAuth(deps, { id: f.owner.id }, { state: stateOf(asked.authorizeUrl), code: "fake-code" });
@@ -187,7 +183,48 @@ describe("a sign-in through the computer", () => {
     const again = await connectCustomServer(deps, f.owner.id, f.org.id, { serverUrl: SERVER, returnTo: "desktop:/x" });
     if (again.status !== "oauth" || !again.pendingId) throw new Error("expected a sign-in through the computer");
     expect((await pendingRelay(deps, f.owner.id, again.pendingId)).returnTo).toBe("desktop:/x");
-    expect(auth.seen.registered).toHaveLength(5);
+    expect(auth.seen.registered).toHaveLength(3);
+  });
+
+  test("a registration put off (429) doesn't leave the workspace with a client for the computer alone", async () => {
+    f = await setup();
+    const auth = authServer("noHttps", SERVER, 429);
+    const started = await connectCustomServer(depsOf(f, auth.http), f.owner.id, f.org.id, { serverUrl: SERVER });
+    expect(started).toEqual({ status: "needs_key" });
+    expect(auth.seen.registered).toEqual([[CALLBACK, RELAY, RELAY_LOCALHOST], [CALLBACK]]);
+    expect(await f.db.select().from(schema.oauthClients)).toEqual([]);
+  });
+
+  test("Meta's server refuses every registration: neither way is offered, asked for the computer or not", async () => {
+    f = await setup();
+    const meta = MCP_PRESETS.find((p) => p.id === "meta-ads")?.serverUrl ?? "";
+    for (const viaComputer of [false, true]) {
+      const auth = authServer("none", meta);
+      const { pubsub, published } = heard();
+      const deps = depsOf(f, auth.http, pubsub);
+      expect(await connectCustomServer(deps, f.owner.id, f.org.id, { serverUrl: meta, viaComputer })).toEqual({
+        status: "needs_key",
+        reason: "not_approved",
+        detail: "invalid_redirect_uri",
+      });
+      expect(auth.seen.registered).toEqual([[CALLBACK, RELAY, RELAY_LOCALHOST], [CALLBACK], [RELAY, RELAY_LOCALHOST]]);
+      expect(published).toEqual([]);
+    }
+  });
+
+  test("a sign-in says what is left should the server's page refuse it: the computer only where its client can return there", async () => {
+    for (const [register, ifRefused] of [
+      ["any", "computer"],
+      ["httpsOnly", undefined],
+    ] as const) {
+      f = await setup();
+      const auth = authServer(register);
+      const started = await connectCustomServer(depsOf(f, auth.http), f.owner.id, f.org.id, { serverUrl: SERVER });
+      if (started.status !== "oauth") throw new Error(`expected oauth, got ${started.status}`);
+      expect(started.ifRefused).toBe(ifRefused);
+      await f.close();
+      f = undefined;
+    }
   });
 
   test("a server that refuses the loopback addresses with any 4xx still registers with the https callback alone", async () => {
@@ -349,5 +386,11 @@ test("the store: a preset that signs in through the computer stays soon until a 
   // Composio's own app needs no app on a computer.
   expect(listed(true)).toMatchObject({ available: true, via: "composio" });
   expect(connectorListing({ oauthApps: {} }).find((e) => e.id === "gamma")).toMatchObject({ soon: true });
-  expect(connectorListing({ oauthApps: {} }).find((e) => e.id === "meta-ads")?.viaComputer).toBeUndefined();
+  // Meta takes only an app the workspace made: no computer, no key. Composio is named only where its key is missing.
+  const meta = (server: { cloud?: boolean; composio?: never }) =>
+    connectorListing({ oauthApps: {}, ...server }).find((e) => e.id === "meta-ads");
+  expect(meta({})).toMatchObject({ available: true, auth: ["oauth"], composioOffers: true });
+  expect(meta({})?.viaComputer).toBeUndefined();
+  expect(meta({ cloud: true })?.composioOffers).toBeUndefined();
+  expect(meta({ composio: {} as never })?.composioOffers).toBeUndefined();
 });

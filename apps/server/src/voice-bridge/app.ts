@@ -3,6 +3,7 @@ import {
   applyVoiceEvents,
   type CallRoomEvent,
   type CallsEngine,
+  namedAgents,
   outsideContext,
   recordingUpload,
   relayRoomEvents,
@@ -19,12 +20,14 @@ import {
   voiceReply,
   voiceWarm,
   voiceWho,
+  type WhoDecision,
 } from "@agenteschat/engine";
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { apiError, domainErrorResponse, errorResponse, routeOf, validationHook } from "../http/errors";
 import type { Logger } from "../logger";
 import { json } from "../routes/app/context";
 import {
+  unreadKinds,
   VoiceChat,
   VoiceContext,
   VoiceControl,
@@ -90,17 +93,23 @@ export function createVoiceBridgeApp(calls: CallsEngine, token: string, version:
       path: "/events",
       tags,
       summary: "What happened in calls: who came and went, agents' states, activity, what was said, rooms closed",
-      description: "Each event is safe to send twice. Up to 200 a request, applied in order.",
+      description:
+        "Each event is safe to send twice. Up to 200 a request, applied in order. One this server can't read is left out.",
       request: { body: body(VoiceEvents) },
       responses: { 200: json(VoiceOk), ...errors },
     }),
     async (c) => {
       const { events } = c.req.valid("json");
+      const sent = (await c.req.json()) as { events: unknown[] };
+      if (events.length < sent.events.length)
+        log?.warn("voice events left out: this server can't read them", { kinds: unreadKinds(sent.events) });
       await applyVoiceEvents(calls, events.filter((e) => !e.type.startsWith("seat")) as VoiceEvent[]);
       // After what was said: a meeting's end closes its call, which its last words come before.
       for (const event of events) {
-        if (event.type === "seat") await applySeatEvent(calls, event);
-        else if (event.type === "seat_people") {
+        if (event.type === "seat") {
+          await applySeatEvent(calls, event);
+          if (event.stats) log?.info("meeting guest", { ...event.stats, callId: event.callId });
+        } else if (event.type === "seat_people") {
           // Counts alone, never who: they say whether people there can prove who they are, and what it costs them.
           const seen = await seatPeople(calls, event);
           if (seen) log?.info("meeting proof", seen);
@@ -261,23 +270,29 @@ export function createVoiceBridgeApp(calls: CallsEngine, token: string, version:
       summary: "Which agents answer a person's turn, in order",
       description:
         "An agent's own AI reads the turn, what was said before it and who is in the call, or a rule picks where none " +
-        "can. Where the switch leaves the workspace out, the model `VOICE_WHO_MODEL` names does, recorded as router " +
-        "usage. Answers 409 (`call.who_failed`) when it can't answer in time: nobody answers that turn.",
+        "can (in an outside meeting, only an agent the turn calls). Where the switch leaves the workspace out, the model `VOICE_WHO_MODEL` names does, recorded as router " +
+        "usage. When it fails, can't be read or isn't in time, the one agent the turn calls or asks answers; with none, " +
+        "and in an outside meeting, it is 409 (`call.who_failed`): nobody answers that turn.",
       request: { body: body(VoiceWho) },
       responses: { 200: json(VoiceWhoAnswer), ...errors },
     }),
     async (c) => {
       const input = c.req.valid("json");
       const asked = performance.now();
-      const result = await voiceWho(calls, { ...input, signal: c.req.raw.signal });
-      // The pick behind a turn no agent answered: the judge's "nobody" from here, or a drop on the service's side.
-      log?.info("voice who", {
-        callId: input.callId,
-        answer: result.answer,
-        aside: "aside" in result ? result.aside : undefined,
-        reason: result.reason,
-        ms: Math.round(performance.now() - asked),
+      // The pick behind a turn no agent answered: the judge's "nobody" from here (no `failed`), a decision that failed,
+      // or a drop on the service's side. `named`: the turn says an agent's name.
+      const note = (picked: Partial<WhoDecision>) =>
+        log?.info("voice who", {
+          callId: input.callId,
+          ...picked,
+          named: namedAgents(input).length > 0,
+          ms: Math.round(performance.now() - asked),
+        });
+      const { failed, ...result } = await voiceWho(calls, { ...input, signal: c.req.raw.signal }).catch((error) => {
+        note({ answer: [], failed: String(error?.params?.why ?? error?.code ?? error?.name) });
+        throw error;
       });
+      note({ ...result, failed });
       return c.json(result, 200);
     },
   );
@@ -315,7 +330,7 @@ export function createVoiceBridgeApp(calls: CallsEngine, token: string, version:
       summary:
         "A call control an agent moves when someone asks it out loud: start or stop the recording, invite someone, stop its work, keep its pace",
       description:
-        "Moves as the person who asked, with their permissions: a refusal (`recording.forbidden`, `call.invitee_not_found`, " +
+        "Moves as the person who asked, with their permissions: a refusal (`recording.forbidden`, `call.invitee_not_found`, `call.not_named`, " +
         "…) comes back with a message the agent can say. Starting a recording already on, or stopping one that is off or work already over, is done. `pace` answers `kept`: false when who asked can't change the agent, so it holds for this call alone.",
       request: { body: body(VoiceControl) },
       responses: { 200: json(z.union([VoiceOk, VoiceKept])), ...errors },

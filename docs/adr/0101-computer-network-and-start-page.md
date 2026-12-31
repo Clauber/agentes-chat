@@ -81,7 +81,9 @@ scan keeps the transition pending. Once all those scopes drain, the next launch 
 Existing desktops and terminals keep running. The root service atomically writes `network-state.json`
 in its runner home (0600): version 1, PID and Linux `/proc` start ticks, observation time, active
 `networkLauncher`/`networkMark` (null when absent), `pendingUids` for old workers and tracked scopes, and
-`uidNetworks` pins saved before launch (only held or imminent contexts; inactive pins are removed).
+`uidNetworks` pins saved before launch. A pin on the active network stays while nothing of its UID runs, since a
+service just launched can show its first process much later. One on an earlier network goes once nothing holds it, and
+the agent's containers service (ADR 0169) is told to end then, in case it is still starting there.
 The observation is bounded to 4 MiB; an oversized new launch is refused before creating a process.
 Pins survive a daemon restart while its desktops remain. Existing processes
 without a saved pin are adopted only after proving they share the runner's host namespace; otherwise new work
@@ -109,7 +111,8 @@ existing work drains until its persisted deadline. `network-state.json` adds per
 target, start time, deadline and `draining`/`restart_required` state. Reapplying the same policy or restarting
 cannot extend the deadline. Managed machines publish a bounded `networkTransition` in pongs, lists and live
 updates; the computer view announces when its sessions will restart. At the deadline only the runner’s known
-worker, desktop and terminal handles close, with an interruption reason. The external routing controller must
+worker, desktop and terminal handles close, with an interruption reason, and the agent's containers service stops, also
+when no worker runs. The external routing controller must
 block old host-UID egress at the same deadline, then retire that UID’s managed cgroup if needed. Unknown
 processes keep the machine explicitly pending until an operator resolves them. No arbitrary process is killed
 by the runner, and no pending migration is reported complete merely because its known sessions closed.

@@ -1,4 +1,5 @@
 import { useApplyTeamTemplate, useTeamTemplates } from "@agenteschat/client";
+import { audiencePatch, PRIVATE_AUDIENCE } from "@agenteschat/client/lib/audience";
 import { isRightHand, RIGHT_HAND_DEFAULT } from "@agenteschat/client/lib/right-hand";
 import { teamFailureText } from "@agenteschat/client/lib/team-plan";
 import { isPersonal, modeKey } from "@agenteschat/client/lib/workspace-mode";
@@ -13,14 +14,15 @@ import {
   EmptyState,
   FacePile,
   GroupedFooter,
+  GroupedHeader,
   GroupedList,
   GroupedRow,
   SkeletonList,
-  Text,
   useTheme,
 } from "@/ui";
 import { router } from "@/ui/navigation";
 import { fullLook } from "../agents/edit";
+import { useNewAudienceRow } from "../agents/NewAudience";
 import { usePlanHold } from "../ai/parts";
 import { useFailed } from "../routines/hooks";
 import { Gap, SettingsPage } from "../settings/parts";
@@ -61,15 +63,17 @@ export function TeamTemplatesScreen() {
   const name = useReviewer();
   const list = useTeamTemplates(orgId, i18n.language);
   return (
-    <SettingsPage title={t(modeKey(org, "teamPlan.templates.title"))}>
-      {/* What the list is for, said once over it. */}
-      <GroupedFooter>
-        {held ? t(modeKey(org, "teamPlan.templates.heldLead")) : t(modeKey(org, "teamPlan.templates.lead"), { name })}
-      </GroupedFooter>
-      {/* The lead stands apart from the list it introduces, as a header does. */}
+    <SettingsPage
+      title={t(modeKey(org, "teamPlan.templates.title"))}
+      subtitle={
+        held ? t(modeKey(org, "teamPlan.templates.heldLead")) : t(modeKey(org, "teamPlan.templates.lead"), { name })
+      }
+    >
       <Gap />
       {list.isPending ? <SkeletonList rows={3} /> : null}
-      {list.isError && !list.data ? <LoadFailed onRetry={() => void list.refetch()} size="page" /> : null}
+      {list.isError && !list.data ? (
+        <LoadFailed error={list.error} onRetry={() => void list.refetch()} size="page" />
+      ) : null}
       <GroupedList>
         {(list.data ?? []).map((x) => (
           <GroupedRow
@@ -127,8 +131,8 @@ export function TeamTemplatesScreen() {
 
 /**
  * One template's team (`?id=`), pushed from its row: what it is for, its agents with their routines and skills, how many
- * of each, and "Create the team" pinned under it. Made, the template's screens go and the person is back where the
- * list was opened (the right hand's DM, where its card lands); a step that failed says why and stays.
+ * of each, who will talk to them, and "Create the team" pinned under it. Made, the template's screens go and the person
+ * is back where the list was opened (the right hand's DM, where its card lands); a step that failed says why and stays.
  */
 export function TeamTemplateScreen({ id }: { id: string }) {
   const { t, i18n } = useTranslation();
@@ -140,11 +144,13 @@ export function TeamTemplateScreen({ id }: { id: string }) {
   const list = useTeamTemplates(orgId, i18n.language);
   const use = useApplyTeamTemplate(orgId);
   const [refused, setRefused] = useState<string | null>(null);
+  const [audience, setAudience] = useState(PRIVATE_AUDIENCE);
+  const talks = useNewAudienceRow({ value: audience, onChange: setAudience });
   const chosen = list.data?.find((x) => x.id === id) ?? null;
   const create = () =>
     chosen &&
     use.mutate(
-      { templateId: chosen.id, locale: i18n.language },
+      { templateId: chosen.id, locale: i18n.language, audience: talks ? audiencePatch(audience) : undefined },
       {
         onSuccess: (out) => {
           if (out.state === "created") {
@@ -162,6 +168,7 @@ export function TeamTemplateScreen({ id }: { id: string }) {
   return (
     <SettingsPage
       title={chosen?.name ?? t(modeKey(org, "teamPlan.templates.title"))}
+      subtitle={chosen?.description || undefined}
       locked={use.isPending}
       {...(chosen
         ? {
@@ -180,28 +187,39 @@ export function TeamTemplateScreen({ id }: { id: string }) {
       {list.isPending ? (
         <SkeletonList rows={3} />
       ) : list.isError && !list.data ? (
-        <LoadFailed onRetry={() => void list.refetch()} size="page" />
+        <LoadFailed error={list.error} onRetry={() => void list.refetch()} size="page" />
       ) : !chosen ? (
         // A template this server no longer offers (an old link): said, never an empty page.
-        <EmptyState icon="agent" title={t("common.loadFailed")} />
+        <EmptyState
+          icon="agent"
+          title={t("common.gone")}
+          action={
+            <Button
+              variant="secondary"
+              label={t(modeKey(org, "teamPlan.templates.title"))}
+              onPress={() => router.replace("/team-templates")}
+            />
+          }
+        />
       ) : (
         <>
-          <GroupedFooter>{chosen.description}</GroupedFooter>
-          <Gap />
+          <GroupedHeader>{countsText(t, chosen.team, personal)}</GroupedHeader>
           {/* The team on the list's own surface, as its card draws it in the conversation. */}
           <GroupedList>
             <View style={styles.team}>
               <TeamRows plan={chosen.team} reviewer={name} personal={personal} />
             </View>
           </GroupedList>
-          {/* The counts, then what comes after as a sentence of its own: one dot chain wrapped with a lone word. */}
-          <GroupedFooter>{countsText(t, chosen.team, personal)}</GroupedFooter>
           {held ? null : <GroupedFooter>{t(modeKey(org, "teamPlan.templates.tailor"))}</GroupedFooter>}
-          {refused ? (
-            <Text variant="footnote" tone="danger" accessibilityLiveRegion="polite" style={styles.refused}>
-              {refused}
-            </Text>
+          {talks ? (
+            <>
+              <Gap />
+              <GroupedList>
+                <GroupedRow {...talks} />
+              </GroupedList>
+            </>
           ) : null}
+          {refused ? <GroupedFooter wrong>{refused}</GroupedFooter> : null}
         </>
       )}
     </SettingsPage>
@@ -213,6 +231,4 @@ const styles = StyleSheet.create({
   faces: { paddingTop: 6 },
   // The team inside the list's surface, at a card's padding.
   team: { padding: CARD_PAD },
-  // Under the footer's words, as far in.
-  refused: { paddingHorizontal: 16, paddingTop: 8 },
 });

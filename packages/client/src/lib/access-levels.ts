@@ -11,6 +11,9 @@ import type {
   ScopeGrant,
   ToolRef,
 } from "../api/types";
+import { builtinToolText } from "./scopes";
+import { labelIsName } from "./tool-labels";
+import { partsOf, toolName } from "./tool-review";
 
 /**
  * One access model for everything an agent can use: per connector (and per
@@ -197,6 +200,19 @@ export function toolsAt(r: Pick<AccessResource, "tools" | "readScopes">, level: 
 }
 
 /**
+ * A tool in words, "Ler arquivo" for `github_get_file_contents` (`toolName`: the catalog, else its verb and nouns); a
+ * custom tool's label when someone named it; built-ins translated.
+ */
+export function toolLabel(t: TFunction, r: AccessResource, tool: AccessTool) {
+  if (r.kind === "builtin") return builtinToolText(t, tool).label;
+  if (r.custom && !labelIsName(tool.label, tool.name)) return tool.label;
+  const prefix = r.connector && !r.custom ? `${r.connector.replaceAll("-", "_")}_` : "";
+  // A numbered connection's tools (`linear_2_create_issue`) lose the number too.
+  const own = prefix && tool.name.startsWith(prefix) ? tool.name.slice(prefix.length).replace(/^\d+_/, "") : tool.name;
+  return toolName(t, partsOf(own), own);
+}
+
+/**
  * What a built-in area's level gives, in the agent's own words (`agentGrammar`), as the ⓘ beside the area says it on
  * the web and on the phone; "" when the area has no sentence for that level.
  */
@@ -281,7 +297,9 @@ export function levelsOf(access: AgentAccess | undefined): Record<string, LevelS
 
 /** One resource's level (`connector:{connectionId}` or `area:{area}`); none when unknown. */
 export function levelIn(access: AgentAccess | undefined, resourceId: string): LevelState {
-  return levelsOf(access)[resourceId] ?? "none";
+  // A list asks this of every agent as it draws: only the connection asked about is worked out.
+  const c = access?.connectors.find((x) => `connector:${x.connectionId}` === resourceId);
+  return c ? levelOf(connectorResource(c)) : (levelsOf(access)[resourceId] ?? "none");
 }
 
 /** The level everyone has ("Todos os agentes"), or null when they differ (or there is nobody). */

@@ -2,9 +2,10 @@ import { expect, test } from "bun:test";
 import type { Artifact, ArtifactDetail, LivePresent } from "@agenteschat/client";
 import { ATLAS_ID, on, seedState, show, words } from "../render";
 
-const { DriveCard } = await import("../../src/features/drive/DriveCard");
+const { DriveRow } = await import("../../src/features/drive/DriveRow");
+const { FileCard } = await import("../../src/features/drive/FileCard");
 const { FileRow } = await import("../../src/features/files/FileRow");
-const { DeckPage } = await import("../../src/features/live-files/office/OfficePages");
+const { DocumentViewer } = await import("../../src/features/files/DocumentViewer");
 const { PresentFaces } = await import("../../src/features/live-files/shared/HereFaces");
 
 const FILE = {
@@ -13,9 +14,11 @@ const FILE = {
   title: "Plan",
   version: 1,
   createdBy: { type: "agent", id: ATLAS_ID },
+  updatedBy: { type: "agent", id: ATLAS_ID },
   updatedAt: "2026-01-05T12:00:00.000Z",
   audience: { kind: "workspace" },
 } as unknown as Artifact;
+const doors = { open: () => {}, hold: () => {} };
 /** A file with an agent editing it, the person signed in, and people the workspace's directory doesn't have. */
 const IN_IT: LivePresent[] = [
   { kind: "agent", id: ATLAS_ID, mode: "editing" },
@@ -37,8 +40,13 @@ test.each([
     "Plan, Presentation",
   ],
   [
+    "a file's row in the Drive",
+    <DriveRow key="list" artifact={FILE} present={IN_IT} doors={doors} />,
+    "Plan, Presentation, Atlas",
+  ],
+  [
     "a file's card in the Drive",
-    <DriveCard key="card" artifact={FILE} wide present={IN_IT} />,
+    <FileCard key="card" artifact={FILE} width={190} present={IN_IT} doors={doors} />,
     "Plan, Presentation, Atlas",
   ],
 ])("%s says who is in it in its own name: a screen reader never goes inside a button", async (_, ui, file) => {
@@ -57,9 +65,11 @@ test.each([
 test("an uploaded deck's slides are read out: their words are all the screen has", async () => {
   const text = { type: "text", x: 0, y: 0, w: 400, h: 100, text: [{ runs: [{ text: "Sales grew" }] }] };
   const deck = { theme: "paper", media: {}, slides: [{ elements: [text] }] };
-  const detail = { id: "f1", kind: "file", title: "Plan.pptx", content: { kind: "file", name: "Plan.pptx" } };
-  await show(<DeckPage detail={detail as unknown as ArtifactDetail} />, {
+  const content = { kind: "file", name: "Plan.pptx", contentType: "application/octet-stream", size: 9 };
+  const detail = { ...FILE, shownVersion: 1, kind: "file", title: "Plan.pptx", content };
+  await show(<DocumentViewer id="f1" />, {
     server: (api) => {
+      api.artifacts.get = async () => detail as unknown as ArtifactDetail;
       api.live = { ...api.live, officePreview: async () => ({ kind: "deck", deck }) } as unknown as typeof api.live;
     },
   });

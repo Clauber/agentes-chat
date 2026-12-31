@@ -1,10 +1,7 @@
 import type { Actor, Issue, IssueColumn, IssuePriority } from "@agenteschat/client";
-import { useIssueAction, useIssueProjects, useMaxFileBytes, useStartAgentOnTask } from "@agenteschat/client";
-import { approvalsLevelOf, asksLine } from "@agenteschat/client/lib/approvals-level";
-import { errorText } from "@agenteschat/client/lib/errors";
+import { useIssueAction, useIssueProjects, useMaxFileBytes } from "@agenteschat/client";
 import { FIELD_LIMITS } from "@agenteschat/client/lib/field-limits";
 import { formatBytes } from "@agenteschat/client/lib/files";
-import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { NO_PROJECT, pickableProjects } from "@agenteschat/client/lib/issue-projects";
 import { type AudienceChoice, EVERYONE } from "@agenteschat/client/lib/who-sees";
 import {
@@ -13,7 +10,6 @@ import {
   ColorDot,
   ComposerFiles,
   cx,
-  DatePicker,
   DetailsSection,
   Dialog,
   DialogBody,
@@ -48,6 +44,7 @@ import { columnIdOf, columnsOf, PRIORITIES, splitCriteria, useColumnTitle } from
 import { useToast } from "@/lib/toast";
 import { AssigneesField } from "./IssueAssignees";
 import { ProjectDialog } from "./IssueProjects";
+import { AgentStartsNote, DueDate, useStartPickedAgent } from "./NewTaskParts";
 
 /** Description + criteria back into the quick box's text ("-" lines are criteria there). */
 const joinCriteria = (description: string, criteria: string[]) =>
@@ -95,7 +92,7 @@ export function NewIssueDialog({
   const chosenProject = projects.find((p) => p.id === project) ?? null;
   const actors = useActors();
   const action = useIssueAction(org.id);
-  const start = useStartAgentOnTask(org.id);
+  const startAgent = useStartPickedAgent();
   const [wide, setWide] = useState(false);
   const [title, setTitle] = useState("");
   // The quick box's text; the full form keeps the description and the criteria apart.
@@ -165,20 +162,6 @@ export function NewIssueDialog({
   const tooLong = overLimit(shown, limit);
   const ready = title.trim() !== "" && !tooLong && !files.uploading && !action.isPending;
   const unsaved = useEdited(open, [title, text, description, criteria, draftCriterion, due, files.items.length]);
-  /** "Pedir" right after creating: when it can't start, the toast says why, with Pedir de novo. */
-  const startAgent = (issue: Issue, picked: { id: string; name: string }, again = false) => {
-    const g = agentGrammar(picked.name);
-    start.mutateAsync({ issueId: issue.id, agentId: picked.id, assignees: issue.assignees }).then(
-      () => again && toast.show(t("issues.asked", g)),
-      (error: unknown) =>
-        toast.show(
-          t("issues.form.notStarted", { number: issue.number, ...g }),
-          "error",
-          { label: t("issues.form.askAgain"), run: () => startAgent(issue, picked, true) },
-          errorText(t, error, i18n.language),
-        ),
-    );
-  };
   const submit = () => {
     if (!ready) return;
     const body = wide
@@ -231,20 +214,7 @@ export function NewIssueDialog({
     }
   };
   const pick = () => picker.current?.click();
-  const agentNote = agent && (
-    <p className="issue-agent-note ac-iconline">
-      <Icon name="shield" size={14} />
-      <span>
-        {t("common.joinSentences", {
-          a: t(
-            files.items.length > 0 || wide ? "issues.form.agentStartsAll" : "issues.form.agentStarts",
-            agentGrammar(agent.name),
-          ),
-          b: asksLine(t, t("issues.form.asks"), approvalsLevelOf(agent), agent),
-        })}
-      </span>
-    </p>
-  );
+  const agentNote = agent && <AgentStartsNote agent={agent} all={files.items.length > 0 || wide} />;
   const priorityLabel = (p: IssuePriority) => t(`issues.priority.${p}`);
   // The project, who, priority, who sees it, the due date and the column: one strip in both forms, under the title in
   // the full one.
@@ -566,27 +536,5 @@ export function NewIssueDialog({
         />
       )}
     </Dialog>
-  );
-}
-
-/** The due date as the app picks dates everywhere (34px, like the small buttons beside it). */
-function DueDate({ value, onChange }: { value: string | null; onChange: (v: string | null) => void }) {
-  const { t, i18n } = useTranslation();
-  return (
-    <DatePicker
-      size="sm"
-      value={value}
-      onChange={onChange}
-      onClear={() => onChange(null)}
-      placeholder={t("issues.due")}
-      aria-label={t("issues.due")}
-      locale={i18n.language}
-      labels={{
-        previousMonth: t("common.previousMonth"),
-        nextMonth: t("common.nextMonth"),
-        choose: t("common.chooseDate"),
-        clear: t("issues.removeDue"),
-      }}
-    />
   );
 }

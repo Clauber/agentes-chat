@@ -3,8 +3,10 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   APP_TEXT_SCALE,
+  androidSp,
   androidTracking,
   CHROME_MAX_SCALE,
+  cappedLine,
   capsMiddle,
   capWithin,
   countBadge,
@@ -166,6 +168,24 @@ describe("native type scale", () => {
     expect(capWithin(1, 1.3)).toBe(1);
   });
 
+  test("a capped text's line stops with its letters on Android, which would let it go on growing", () => {
+    // What Android 14 draws a size at, at twice the text size: a tall line grows less than a low one.
+    const sizes = [8, 10, 12, 14, 18, 20, 24, 30];
+    const drawn = [16, 20, 24, 26, 30, 34, 36, 38];
+    const at = (size: number) => {
+      const i = Math.max(
+        1,
+        sizes.findIndex((s) => s >= size),
+      );
+      const [from = 0, to = 0, low = 0, high = 0] = [sizes[i - 1], sizes[i], drawn[i - 1], drawn[i]];
+      return low + ((size - from) / (to - from)) * (high - low);
+    };
+    for (const { lineHeight } of [M3.bodySmall, M3.titleSmall, M3.bodyLarge, M3.titleLarge])
+      for (const cap of [1, CHROME_MAX_SCALE])
+        expect(Math.abs(at(cappedLine(lineHeight, cap, 2)) - lineHeight * cap)).toBeLessThan(1.5);
+    expect(cappedLine(20, CHROME_MAX_SCALE, 1.15)).toBe(20);
+  });
+
   test("a count is semibold on iOS and medium on Android", () => {
     expect(countStyle(14, weights.semibold, "android").fontWeight).toBe(weights.medium);
     expect(countStyle(14, undefined, "android").fontWeight).toBe(weights.medium);
@@ -249,6 +269,32 @@ describe("the text variants", () => {
   });
 });
 
+test("Android 14 and up grow large letters less than small ones, as the system's own tables say", () => {
+  // Body (16/24) at each step of the system's text size setting, and between two of them.
+  const body = [1, 1.15, 1.3, 1.5, 1.8, 2].map((k) => [androidSp(16, k), androidSp(24, k)].map((n) => +n.toFixed(2)));
+  expect(body).toEqual([
+    [16, 24],
+    [18.1, 25.2],
+    [20.2, 26.4],
+    [23, 28],
+    [26, 32.8],
+    [28, 36],
+  ]);
+  expect(androidSp(16, 1.4)).toBeCloseTo((20.2 + 23) / 2, 6);
+  // A size it lists, one under them all and one past them all; smaller letters than the default shrink in a straight line.
+  expect(androidSp(14, 2)).toBe(26);
+  expect(androidSp(4, 2)).toBeCloseTo(8, 6);
+  expect(androidSp(120, 2)).toBeCloseTo(120, 6);
+  expect(androidSp(16, 0.85)).toBeCloseTo(13.6, 6);
+  // A larger setting or a larger size never draws smaller.
+  const steps = [1, 1.05, 1.1, 1.17, 1.3, 1.4, 1.5, 1.7, 1.8, 2];
+  for (let sp = 8; sp <= 40; sp++) {
+    const drawn = steps.map((k) => androidSp(sp, k));
+    expect(drawn).toEqual([...drawn].sort((a, b) => a - b));
+    for (const k of steps) expect(androidSp(sp + 1, k)).toBeGreaterThan(androidSp(sp, k));
+  }
+});
+
 test("an icon beside text centers a hair under the line's middle, where the small letters are", () => {
   // The list preview (15.5/21): 10.5 is the line's middle; the eye reads the letters ~1.2 pt lower.
   expect(readingMiddle(15.5, 21)).toBeCloseTo(11.74, 2);
@@ -288,7 +334,7 @@ test("a mark beside words (an orbit, the waiting mark) centres on the capitals, 
     "features/chat/WorkLine.tsx",
     "features/auth/AskWaiting.tsx",
     "features/auth/SignInScreen.tsx",
-    "features/issues/IssueScreen.tsx",
+    "features/issues/TaskWork.tsx",
     "features/task-manager/parts.tsx",
     "features/missions/MissionScreen.tsx",
     "features/computer/Cover.tsx",
@@ -350,26 +396,21 @@ describe("grouped text at accessibility sizes", () => {
     expect(inlineFigure(true, "2")).toBe(true);
   });
 
-  test("keeps fields inline on iOS until labels would be squeezed, Android always stacks", () => {
-    expect(listTextLayout("ios", 1).stacked).toBe(false);
-    expect(listTextLayout("ios", CHROME_MAX_SCALE).stacked).toBe(false);
-    expect(listTextLayout("ios", 1.4).stacked).toBe(true);
-    expect(listTextLayout("android", 1).stacked).toBe(true);
+  test("a value stays at its row's end until the label would be squeezed", () => {
+    expect(listTextLayout(1).stacked).toBe(false);
+    expect(listTextLayout(CHROME_MAX_SCALE).stacked).toBe(false);
+    expect(listTextLayout(1.4).stacked).toBe(true);
   });
 
-  test("allows room for names and summaries, preserving unlimited lines and longer requested limits", () => {
-    expect(listTextLayout("android", 1)).toMatchObject({ labelLines: 1, subLines: 1, summaryLines: 2 });
-    for (const system of ["android", "ios"] as const) {
-      expect(listTextLayout(system, 2)).toMatchObject({ labelLines: 3, subLines: 3, summaryLines: 3, stacked: true });
-      expect(listTextLayout(system, 3, 0, 5)).toMatchObject({ labelLines: 0, subLines: 5 });
-    }
+  test("allows room for names, as many words of a summary as at the default size, and unlimited lines", () => {
+    expect(listTextLayout(1)).toMatchObject({ labelLines: 1, subLines: 1, summaryLines: 2 });
+    expect(listTextLayout(2)).toMatchObject({ labelLines: 3, subLines: 3, summaryLines: 4, stacked: true });
+    expect(listTextLayout(2, 0, 3)).toMatchObject({ labelLines: 0, subLines: 6 });
   });
 
-  test("a switch keeps its full description at accessibility sizes, whether on or off", () => {
-    for (const system of ["android", "ios"] as const) {
-      expect(listTextLayout(system, 1, 2, 1, true).labelLines).toBe(2);
-      expect(listTextLayout(system, 2, 2, 1, true)).toMatchObject({ labelLines: 0, subLines: 3 });
-    }
+  test("a switch keeps its full description at every size, whether on or off", () => {
+    expect(listTextLayout(1, 2, 1, true).labelLines).toBe(0);
+    expect(listTextLayout(2, 2, 1, true)).toMatchObject({ labelLines: 0, subLines: 3 });
   });
 });
 

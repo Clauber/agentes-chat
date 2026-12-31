@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { isBunfsPath, isCompiled, selfCommand } from "../../runner/launch";
+import { inOwnFolder, isBunfsPath, isCompiled, selfCommand } from "../../runner/launch";
 import { acquireLock, bootId, LOCK_FILE, readLock, stillHeld } from "../../runner/lock";
 import {
   launchdPlist,
@@ -45,6 +45,31 @@ test("bundled: the runtime plus the script (real path)", () => {
     "/home/me/.bun/bin/bun",
     script,
   ]);
+});
+
+test("our own program reads only our own settings, whatever folder a CLI starts it in", () => {
+  const root = tempDir("launch-");
+  dirs.push(root);
+  const [ours, theirs] = [path.join(root, "our own"), path.join(root, "theirs")];
+  for (const dir of [ours, theirs]) mkdirSync(dir);
+  const script = path.join(ours, "agentes-runner.mjs");
+  writeFileSync(script, "console.log(JSON.stringify([globalThis.loaded ?? null, ...process.argv.slice(2)]));");
+  writeFileSync(path.join(theirs, "bunfig.toml"), 'preload = ["./theirs.js"]\n');
+  writeFileSync(path.join(theirs, "theirs.js"), 'globalThis.loaded = "theirs";');
+  const [runtime = "", ...args] = inOwnFolder([process.execPath, script]);
+  const ran = Bun.spawnSync([runtime, ...args, "mcp", "--run", "r1"], { cwd: theirs });
+  expect([ran.exitCode, JSON.parse(ran.stdout.toString())]).toEqual([0, [null, "mcp", "--run", "r1"]]);
+
+  // Node has no such file. A compiled runner is one executable, built not to follow it.
+  expect(inOwnFolder(["/usr/bin/node", script], false)).toEqual(["/usr/bin/node", script]);
+  expect(inOwnFolder(["/opt/agentes/agentes-runner"], true)).toEqual(["/opt/agentes/agentes-runner"]);
+  const workflow = readFileSync(path.join(import.meta.dir, "../../../../.github/workflows/desktop.yml"), "utf8");
+  const builds = workflow.replaceAll("\\\n", " ").match(/bun build --compile .*/g) ?? [];
+  expect(builds.length).toBeGreaterThan(0);
+  for (const build of builds) {
+    expect(build).toContain("--no-compile-autoload-bunfig");
+    expect(build).toContain("--no-compile-autoload-dotenv");
+  }
 });
 
 test("service files for a compiled runner name the executable alone", () => {

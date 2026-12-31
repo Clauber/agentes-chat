@@ -14,6 +14,7 @@ import {
   digestGroups,
   digestRows,
 } from "../src/lib/approval-card";
+import { approvalWhy, approvalWords, writtenWhy } from "../src/lib/approval-origin";
 import { digestLine } from "../src/lib/approval-words";
 
 const HOUR = 3_600_000;
@@ -102,7 +103,7 @@ test("a routine group's rows: one agent's requests that read the same are one ro
   // Ten of one kind by one agent: one row with how many. What ten hold is too much to say under it.
   const ten = Array.from({ length: 10 }, (_, i) => page(String(i)));
   expect(digestRows(ten, titleOf, detailOf)).toEqual({
-    rows: [{ id: "0", title: "Create page", agentId: "agent-ada", count: 10, detail: "", why: null }],
+    rows: [{ id: "0", title: "Create page", agentId: "agent-ada", count: 10, detail: "", why: null, written: "" }],
     hidden: 0,
     folds: false,
   });
@@ -140,6 +141,25 @@ test("a routine group's rows: one agent's requests that read the same are one ro
   // Shown whole it still folds, so it can close again.
   expect(cut.folds).toBe(true);
   expect(digestRows(long, titleOf, detailOf, true)).toMatchObject({ hidden: 0, rows: { length: 9 }, folds: true });
+});
+
+test("whose email led to a request is told apart from the agent's reason, which keeps its marks", () => {
+  const emailLine = '"Rui <_rui_@example.net>": "Opening  hours"';
+  const line = '"Rui <_rui_@example.net>": "Opening hours"';
+  const mailed = ask("a", { emailLine, why: `${emailLine}\n\nHe asks for *ten* percent.` });
+  expect(writtenWhy(mailed)).toBe(line);
+  expect(approvalWords(mailed)).toBe(`${line} He asks for *ten* percent.`);
+  // Where the reason has no marks, that line still has its own.
+  expect(approvalWhy(mailed)).toBe(`${line} He asks for ten percent.`);
+  // An email whose agent gave no reason.
+  expect(writtenWhy({ emailLine, why: emailLine })).toBe(line);
+  expect(approvalWhy({ emailLine, why: emailLine })).toBe(line);
+  // Any other request, one from an older server too.
+  expect(writtenWhy({ why: `${line}\n\nHe asks.` })).toBe("");
+  expect(writtenWhy({ emailLine, why: "Something else" })).toBe("");
+  expect(writtenWhy({ emailLine, why: null })).toBe("");
+  const title = (a: Approval) => a.title;
+  expect(digestRows([mailed], title, () => "").rows[0]).toMatchObject({ why: approvalWords(mailed), written: line });
 });
 
 test("'Aprovar todos' per agent: each agent with two or more requests this person may decide, in the order asked", () => {

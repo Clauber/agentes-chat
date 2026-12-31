@@ -9,11 +9,14 @@ import {
   gt,
   gte,
   inArray,
+  isAnyOf,
   isNotNull,
   isNull,
   lt,
   ne,
+  not,
   or,
+  readTogether,
   rowsOf,
   type SQL,
   schema,
@@ -21,8 +24,9 @@ import {
 } from "@agenteschat/db";
 import { closeScheduled } from "./agent-actions";
 import { senderOf } from "./agent-mail/ingest";
+import { keptPicture, type SignatureShown, signatureShown } from "./agent-mail/signature";
 import { PLAN_ANSWER_TOOL } from "./ai-accounts/reply";
-import { type ActiveCover, activeCoversFrom, activeCoversTo } from "./approval-covers";
+import { type ActiveCover, activeCoversFrom, activeCoversTo, activeOf, liveCoversRead } from "./approval-covers";
 import { resumeHeldRuns, wakeLine } from "./approval-order";
 import {
   type ApproveAlwaysOff,
@@ -47,6 +51,7 @@ import {
 } from "./audience";
 import { recordAudit } from "./audit";
 import { mailFed, runAuthorityById, UUID } from "./authority";
+import { PERSONAL_BROWSER } from "./browser/types";
 import { approvalCardVia } from "./card-via";
 import { readableChannelIds } from "./channels";
 import { CONNECTOR_CATALOG } from "./connectors/catalog";
@@ -59,8 +64,8 @@ import type { MemoryJudging } from "./context/items";
 import { ConflictError, ForbiddenError, NotFoundError } from "./errors";
 import { publishChannelEvent, publishUserEvent } from "./events";
 import { cutMarked } from "./format";
-import { fileIdsOf } from "./mail/files";
-import { fileAt, type MailPreview, parseMailDetail, withoutReplyPrefix } from "./mail/preview";
+import { cardMail, fileIdsOf } from "./mail/files";
+import { fileAt, type MailPreview, parseMailDetail, shownDetail, withoutReplyPrefix } from "./mail/preview";
 import { formatAddress } from "./mail/text";
 import {
   notifyApproval,
@@ -68,15 +73,16 @@ import {
   notifyRoutineFailed,
   resolveApprovalNotifications,
 } from "./notification-producers";
-import { can, type Membership, requirePermission } from "./organizations";
+import { can, type Membership, requireActiveMembership, requireKey, requirePermission } from "./organizations";
 import { enqueue } from "./outbox";
 import { quietEnd, withMootRequest } from "./parked-asks";
 import { maySql, type RolePermission } from "./permissions";
 import { keysOfCall, RUN_CODE_TOOL, routineOwnsActions } from "./routine-keys";
 import { ACTIVE_RUN_STATUSES } from "./run-inbox";
-import { accountInUse, pauseRefusal } from "./standing";
+import { needsYesForAddress } from "./send-file-tools";
+import { accountInUse, agentsOn } from "./standing";
 import { fileConversationReaderSql, taskReaderSql } from "./task-access";
-import { shownInput } from "./tool-detail";
+import { redactCredentials, shownInput } from "./tool-detail";
 import { AHEAD_GRACE_MS, type Approval, isSensitive, readsSqlOnly, routineCall, unaskedAtNever } from "./tools/gateway";
 import { canonicalJson } from "./tools/json-schema";
 import { REQUEST_PERMISSION_TOOL } from "./tools/permission";
@@ -87,6 +93,7 @@ const {
   approvalCovers,
   approvals,
   organizationMembers,
+  organizations,
   channelMembers,
   channels,
   agents,
@@ -103,13 +110,15 @@ const {
 } = schema;
 
 /** The email a mail approval would write (a draft, a send, a reply or a forward), as its card shows it. */
-export interface ApprovalEmail extends Omit<MailPreview, "files"> {
+export interface ApprovalEmail extends Omit<MailPreview, "files" | "signature"> {
   verb: "draft" | "send" | "reply" | "forward";
   /** The mailbox it goes through, and its provider's name ("iCloud", "Gmail"; null: unknown). */
   mailbox: string;
   provider: string | null;
   /** The files that leave with it. `id`: the Drive's; null: one the message it forwards came with. */
   files?: { id: string | null; version: number | null; name: string; size: number }[];
+  /** The picture it leaves with, for whoever may decide it. */
+  signature?: SignatureShown;
 }
 
 export interface ApprovalView {
@@ -162,6 +171,8 @@ export interface ApprovalView {
   email: ApprovalEmail | null;
   /** The agent's required reason (ADR 0053): what it found and why this action, shown on the card. */
   why: string | null;
+  /** What `why` opens with when an email is behind it (`emailLineOf`): outside words, drawn as written. */
+  emailLine?: string;
   /** Asked while nobody watched: by a routine (its name) or an unattended run; null when a person was behind it. */
   origin: ApprovalOrigin | null;
   /** Approving it takes `read`: whoever does was shown the whole of it (`decideApproval`). Refusing doesn't. */
@@ -232,10 +243,21 @@ interface ApprovalContext {
   own?: { userId: string; label: string; account: string | null; stored: string };
 }
 
+/** Asked in work an email started: its `why` opens with the server's line on whose it is (`emailOnCard`). */
+export const askedByMail = ({ origin }: Pick<Approval, "origin">) =>
+  origin?.kind === "unattended" && Boolean(origin.stranger || origin.mail);
+
+const QUOTED = /"(?:[^"\\]|\\.)*"/.source;
+const EMAIL_LINE = new RegExp(`^${QUOTED}(?:: ${QUOTED})?(?=\\n\\n)`);
+
+/** The server's line on whose email a request is for, with which its `why` opens. "" for any other request. */
+export const emailLineOf = (a: Pick<Approval, "origin" | "why">) =>
+  (askedByMail(a) && EMAIL_LINE.exec(a.why)?.[0]) || "";
+
 /** The stored origin (`approvals.origin`), read safely: its card and its notification say it. */
 export function approvalOriginOf(value: Approval["origin"]): ApprovalOrigin | null {
   // An email behind it is on the card itself, in its own words: that nobody watched says nothing more.
-  if (value?.kind === "unattended") return value.stranger || value.mail ? null : { kind: "unattended" };
+  if (value?.kind === "unattended") return askedByMail({ origin: value }) ? null : { kind: "unattended" };
   if (value?.kind === "routine" && typeof value.routineId === "string") {
     return {
       kind: "routine",
@@ -285,23 +307,24 @@ const TRAIL_TURNS = 12;
 
 /**
  * The narration of the latest `TRAIL_TURNS` turns before each approval's own step (or its run's last turns, when it has
- * none), oldest first. Read backwards from that step on the steps' `(run_id, seq)` key: never every step of a run.
+ * none), oldest first and without credentials. Read backwards from that step on the steps' `(run_id, seq)` key: never
+ * every step of a run.
  */
-async function approvalTrails(db: Database, ids: string[]) {
-  const rows = rowsOf<{ approval_id: string; text: string; at: string | Date }>(
-    await db.execute(sql`select a.id as approval_id, t.text, t.at from ${approvals} a
-      cross join lateral (select s.data->>'narration' as text, s.created_at as at, s.seq from ${agentRunSteps} s
-        where s.run_id = a.run_id and s.kind = 'model_call' and coalesce(s.data->>'narration', '') <> ''
-          and s.seq < coalesce((select min(p.seq) from ${agentRunSteps} p where p.run_id = a.run_id
-            and p.kind = 'approval' and p.data->>'approvalId' = a.id::text), 2147483647)
-        order by s.seq desc limit ${TRAIL_TURNS}) t
-      where a.id = any(${`{${ids.join(",")}}`}::uuid[])
-      order by a.id, t.seq`),
-  );
+const trailsRead = (ids: string[]) =>
+  sql<{ approval_id: string; text: string; at: string }>`select a.id as approval_id, t.text, t.at from ${approvals} a
+    cross join lateral (select s.data->>'narration' as text, s.created_at as at, s.seq from ${agentRunSteps} s
+      where s.run_id = a.run_id and s.kind = 'model_call' and coalesce(s.data->>'narration', '') <> ''
+        and s.seq < coalesce((select min(p.seq) from ${agentRunSteps} p where p.run_id = a.run_id
+          and p.kind = 'approval' and p.data->>'approvalId' = a.id::text), 2147483647)
+      order by s.seq desc limit ${TRAIL_TURNS}) t
+    where a.id = any(${`{${ids.join(",")}}`}::uuid[])
+    order by a.id, t.seq`;
+
+function trailsOf(rows: { approval_id: string; text: string; at: string }[]) {
   const out = new Map<string, ApprovalContext["trail"]>();
   for (const r of rows) {
     const trail = out.get(r.approval_id) ?? [];
-    trail.push({ text: r.text, at: new Date(r.at).toISOString() });
+    trail.push({ text: redactCredentials(r.text), at: new Date(r.at).toISOString() });
     out.set(r.approval_id, trail);
   }
   return out;
@@ -385,67 +408,76 @@ async function answeredEmail(db: Database, a: Approval): Promise<ApprovalTrigger
     : null;
 }
 
-/** Batched: connections, the runs' issues, and with `trail` the narration up to each approval's step. */
-async function approvalContexts(db: Database, rows: Approval[], trail = false): Promise<Map<string, ApprovalContext>> {
-  const out = new Map<string, ApprovalContext>();
-  if (rows.length === 0) return out;
+const NO_CONTEXT = { connections: [], mailboxes: [], trails: [], runIssues: [], cards: [], tools: [], held: [] };
+
+/**
+ * What a list of approvals shows besides their rows, in one read: their connections and mailboxes, the runs' issues,
+ * where their cards are, the custom tools `routineIdsOf` looks at, the runs an admin's pause of all agents holds, and
+ * with `trail` the narration up to each approval's step. Without it (a failed read) a card shows less, never nothing.
+ */
+async function contextRows(db: Database, rows: Approval[], trail: boolean) {
+  const orgId = rows[0]?.orgId;
+  if (!orgId) return NO_CONTEXT;
   // Mission approvals (ADR 0029) have no run.
-  const runIds = [...new Set(rows.map((r) => r.runId).filter((id): id is string => !!id))];
-  const connectionIds = [...new Set(rows.map((r) => r.connectionId).filter((id): id is string => !!id))];
-  const [connections, mailboxes, trails, runs] = await Promise.all([
-    connectionIds.length
-      ? db
-          .select({
-            id: connectorConnections.id,
-            connector: connectorConnections.connector,
-            label: connectorConnections.label,
-            account: connectorConnections.accountLabel,
-            ownerUserId: connectorConnections.ownerUserId,
-          })
-          .from(connectorConnections)
-          .where(inArray(connectorConnections.id, connectionIds))
-      : Promise.resolve([]),
-    // A mail tool's connection is the mailbox (ADR 0038).
-    connectionIds.length
-      ? db
-          .select({
-            id: mailAccounts.id,
-            address: mailAccounts.address,
-            provider: mailAccounts.provider,
-            preset: mailAccounts.preset,
-          })
-          .from(mailAccounts)
-          .where(inArray(mailAccounts.id, connectionIds))
-      : Promise.resolve([]),
-    trail && runIds.length
-      ? approvalTrails(
-          db,
-          rows.map((r) => r.id),
-        )
-      : Promise.resolve(new Map<string, ApprovalContext["trail"]>()),
-    runIds.length
-      ? db.select({ id: agentRuns.id, issueId: agentRuns.issueId }).from(agentRuns).where(inArray(agentRuns.id, runIds))
-      : Promise.resolve([]),
-  ]);
-  const issueIds = [...new Set(runs.map((r) => r.issueId).filter((id): id is string => !!id))];
-  // A card reaches approvers outside its conversation, and its realtime event has no one viewer: a task tied to a DM or
-  // a private channel stays off every card.
-  const issueRows = issueIds.length
-    ? await db
-        .select({ id: issues.id, number: issues.number, title: issues.title })
-        .from(issues)
+  const runIds = [...new Set(rows.flatMap((r) => r.runId ?? []))];
+  const connectionIds = [...new Set(rows.flatMap((r) => r.connectionId ?? []))];
+  const toRun = [...new Set(rows.filter(waitsToRun).flatMap((r) => r.runId ?? []))];
+  return readTogether(
+    db,
+    {
+      ...routineReads(db, rows, connectionIds),
+      // A mail tool's connection is the mailbox (ADR 0038).
+      mailboxes: db
+        .select({
+          id: mailAccounts.id,
+          address: mailAccounts.address,
+          provider: mailAccounts.provider,
+          preset: mailAccounts.preset,
+        })
+        .from(mailAccounts)
+        .where(isAnyOf(mailAccounts.id, connectionIds)),
+      trails: trailsRead(trail ? rows.map((r) => r.id) : []),
+      // A card reaches approvers outside its conversation, and its realtime event has no one viewer: a task tied to a DM
+      // or a private channel stays off every card.
+      runIssues: db
+        .select({ runId: agentRuns.id, issue: { id: issues.id, number: issues.number, title: issues.title } })
+        .from(agentRuns)
+        .innerJoin(issues, eq(issues.id, agentRuns.issueId))
         .leftJoin(channels, eq(channels.id, issues.channelId))
         .where(
           and(
-            inArray(issues.id, issueIds),
+            isAnyOf(agentRuns.id, runIds),
             eq(issues.restricted, false),
             or(isNull(issues.channelId), and(eq(channels.kind, "channel"), eq(channels.visibility, "public"))),
           ),
-        )
-    : [];
-  const connectionOf = new Map(connections.map((c) => [c.id, c]));
-  const mailboxOf = new Map(mailboxes.map((m) => [m.id, m]));
-  const issueOfRun = new Map(runs.map((r) => [r.id, issueRows.find((i) => i.id === r.issueId) ?? null]));
+        ),
+      cards: cardThreadsRead(db, rows),
+      // One that ended does nothing after the pause.
+      held: db
+        .select({ id: agentRuns.id })
+        .from(agentRuns)
+        .innerJoin(organizations, eq(organizations.id, agentRuns.orgId))
+        .where(
+          and(
+            isAnyOf(agentRuns.id, toRun, { check: eq(agentRuns.orgId, orgId) }),
+            inArray(agentRuns.status, [...ACTIVE_RUN_STATUSES]),
+            not(agentsOn),
+          ),
+        ),
+    },
+    { planOnce: true },
+  );
+}
+
+function approvalContexts(
+  rows: Approval[],
+  read: Awaited<ReturnType<typeof contextRows>>,
+): Map<string, ApprovalContext> {
+  const out = new Map<string, ApprovalContext>();
+  const connectionOf = new Map(read.connections.map((c) => [c.id, c]));
+  const mailboxOf = new Map(read.mailboxes.map((m) => [m.id, m]));
+  const issueOfRun = new Map(read.runIssues.map((r) => [r.runId, r.issue]));
+  const trails = trailsOf(read.trails);
   for (const row of rows) {
     const connection = row.connectionId ? connectionOf.get(row.connectionId) : undefined;
     const mailbox = row.connectionId ? mailboxOf.get(row.connectionId) : ownMailboxOf(row);
@@ -509,7 +541,7 @@ function mailProviderName(m: { provider: string; preset: string | null }) {
  * or a send carry them all). Null for the other mail actions (organizing, deleting).
  */
 export function approvalEmail(
-  row: Pick<Approval, "tool" | "detail" | "params">,
+  row: Pick<Approval, "id" | "orgId" | "tool" | "detail" | "params">,
   mailbox: { address: string; provider: string; preset: string | null },
 ): ApprovalEmail | null {
   const verb = MAIL_VERBS.find((v) => row.tool.startsWith("mail_") && row.tool.endsWith(`_${v}`));
@@ -523,7 +555,22 @@ export function approvalEmail(
     size,
   }));
   const letter = { ...preview, verb, mailbox: mailbox.address, provider: mailProviderName(mailbox) };
-  return { ...letter, files };
+  const signature =
+    preview.signature &&
+    signatureShown(preview.signature, `/api/app/organizations/${row.orgId}/approvals/${row.id}/signature`);
+  return { ...letter, files, signature };
+}
+
+/** A card for whoever can't decide it: the picture its email leaves with is not theirs to open, and its words say it all. */
+const withoutPicture = <T extends Pick<ApprovalView, "email">>(view: T): T =>
+  view.email?.signature ? { ...view, email: { ...view.email, signature: undefined } } : view;
+
+/** The picture an email that waits, or waited, for a yes leaves with, for whoever may decide it. */
+export async function approvalSignaturePicture(db: Database, actorId: string, orgId: string, approvalId: string) {
+  const [view] = await listApprovals(db, actorId, orgId, { ids: [approvalId] });
+  const picture = view?.email?.signature && (await cardMail({ db, approvalId }))?.signature?.picture;
+  if (!picture) throw new NotFoundError("Picture not found");
+  return keptPicture(orgId, picture);
 }
 
 function previewFromParams(params: Record<string, unknown>, address: string, verb: ApprovalEmail["verb"]) {
@@ -548,10 +595,18 @@ function previewFromParams(params: Record<string, unknown>, address: string, ver
  * timeline is its trigger, not a thread. No card yet: that conversation.
  */
 export async function approvalCardThreads(db: Executor, rows: Pick<Approval, "id" | "messageId" | "threadRootId">[]) {
-  const ids = [...new Set(rows.flatMap((r) => (r.messageId ? [r.messageId] : [])))];
-  const cards = ids.length
-    ? await db.select({ id: messages.id, threadId: messages.threadId }).from(messages).where(inArray(messages.id, ids))
-    : [];
+  return cardThreadsOf(rows, rows.some((r) => r.messageId) ? await cardThreadsRead(db, rows) : []);
+}
+
+function cardThreadsRead(db: Executor, rows: Pick<Approval, "messageId">[]) {
+  const ids = [...new Set(rows.flatMap((r) => r.messageId ?? []))];
+  return db.select({ id: messages.id, threadId: messages.threadId }).from(messages).where(isAnyOf(messages.id, ids));
+}
+
+function cardThreadsOf(
+  rows: Pick<Approval, "id" | "messageId" | "threadRootId">[],
+  cards: { id: string; threadId: string | null }[],
+) {
   const threadOf = new Map(cards.map((m) => [m.id, m.threadId]));
   return new Map(
     rows.map((r) => {
@@ -614,29 +669,55 @@ export async function openApprovalCard(
  * lists, each stay on their own card whatever their name. SQL proven read-only needs no such word.
  */
 export async function routineIds(db: Executor, rows: Approval[]): Promise<Set<string>> {
-  const plain = rows.filter((r) => r.status === "pending" && routineCall(r));
-  const out = new Set(plain.filter(readsSqlOnly).map((r) => r.id));
-  const asked = plain.filter((r) => !out.has(r.id));
-  const ids = [...new Set(asked.flatMap((r) => r.connectionId ?? []))];
-  if (ids.length === 0) return out;
-  const [connections, tools] = await Promise.all([
-    db
+  const asks = askedOfConnection(rows).length > 0;
+  return routineIdsOf(rows, asks ? await readTogether(db, routineReads(db, rows)) : NO_CONTEXT);
+}
+
+/** The waiting calls among `rows` whose connection has the last word. */
+const askedOfConnection = (rows: Approval[]) =>
+  rows.filter((r) => r.status === "pending" && routineCall(r) && !readsSqlOnly(r));
+
+/** What `routineIdsOf` reads; `connectionIds`: also these connections, for the same read to serve who shows them. */
+function routineReads(db: Executor, rows: Approval[], connectionIds: string[] = []) {
+  const asked = [...new Set(askedOfConnection(rows).flatMap((r) => r.connectionId ?? []))];
+  const ids = [...new Set([...asked, ...connectionIds])];
+  return {
+    connections: db
       .select({
         id: connectorConnections.id,
         connector: connectorConnections.connector,
         label: connectorConnections.label,
+        account: connectorConnections.accountLabel,
+        ownerUserId: connectorConnections.ownerUserId,
         toolPrefix: connectorConnections.toolPrefix,
+        revokedAt: connectorConnections.revokedAt,
       })
       .from(connectorConnections)
-      .where(and(inArray(connectorConnections.id, ids), isNull(connectorConnections.revokedAt))),
-    db
-      .select()
+      .where(isAnyOf(connectorConnections.id, ids)),
+    tools: db
+      .select({
+        connectionId: customTools.connectionId,
+        name: customTools.name,
+        access: customTools.access,
+        suggestedAccess: customTools.suggestedAccess,
+        sensitive: customTools.sensitive,
+        destructiveHint: customTools.destructiveHint,
+      })
       .from(customTools)
-      .where(and(inArray(customTools.connectionId, ids), isNull(customTools.removedAt))),
-  ]);
+      .where(and(isAnyOf(customTools.connectionId, asked), isNull(customTools.removedAt))),
+  };
+}
+
+function routineIdsOf(
+  rows: Approval[],
+  { connections, tools }: Pick<Awaited<ReturnType<typeof contextRows>>, "connections" | "tools">,
+): Set<string> {
+  const plain = rows.filter((r) => r.status === "pending" && routineCall(r));
+  const out = new Set(plain.filter(readsSqlOnly).map((r) => r.id));
   /** A connection and its tool as the agent calls it. */
   const vouched = new Set<string>();
   for (const c of connections) {
+    if (c.revokedAt) continue;
     const prefix = toolPrefixOfConnection(c);
     const names = isCustom(c)
       ? tools
@@ -654,9 +735,11 @@ export async function routineIds(db: Executor, rows: Approval[]): Promise<Set<st
           .map(([name]) => name);
     for (const name of names) vouched.add(`${c.id} ${exposedToolName(prefix, name)}`);
   }
-  for (const r of asked) if (vouched.has(`${r.connectionId} ${r.tool}`)) out.add(r.id);
+  for (const r of askedOfConnection(rows)) if (vouched.has(`${r.connectionId} ${r.tool}`)) out.add(r.id);
   return out;
 }
+
+const waitsToRun = (r: Approval) => r.status === "approved" && !r.executedAt && !r.result;
 
 /**
  * Views with their context (connector, issue); `trail` only when asked (one approval's details). `viewer` reads a card
@@ -669,14 +752,11 @@ async function viewsOf(
   trail = false,
   viewer?: string,
 ) {
-  const toRun = (r: Approval) => r.status === "approved" && !r.executedAt && !r.result;
-  const waiting = rows.filter(toRun);
-  const [contexts, cardThreads, routine, paused] = await Promise.all([
-    approvalContexts(db, rows, trail).catch(() => new Map<string, ApprovalContext>()),
-    approvalCardThreads(db, rows).catch(() => new Map<string, string | null>()),
-    routineIds(db, rows).catch(() => new Set<string>()),
-    heldByPause(db, waiting).catch(() => new Set<string>()),
-  ]);
+  const read = await contextRows(db, rows, trail).catch(() => NO_CONTEXT);
+  const contexts = approvalContexts(rows, read);
+  const cardThreads = cardThreadsOf(rows, read.cards);
+  const routine = routineIdsOf(rows, read);
+  const paused = new Set(read.held.map((r) => r.id));
   return rows.map((r) => {
     const {
       trail: steps,
@@ -699,28 +779,10 @@ async function viewsOf(
       ...view,
       threadId,
       ...context,
-      ...(r.runId && paused.has(r.runId) && toRun(r) ? { agentsPaused: true as const } : {}),
+      ...(r.runId && paused.has(r.runId) && waitsToRun(r) ? { agentsPaused: true as const } : {}),
       ...(trail ? { trail: steps } : {}),
     };
   });
-}
-
-/** The runs among those of `rows` that an admin's pause of all agents holds. One that ended does nothing after it. */
-async function heldByPause(db: Database, rows: Approval[]): Promise<Set<string>> {
-  const runIds = [...new Set(rows.flatMap((r) => r.runId ?? []))];
-  const orgId = rows[0]?.orgId;
-  if (!orgId || runIds.length === 0 || !(await pauseRefusal(db, orgId))) return new Set();
-  const live = await db
-    .select({ id: agentRuns.id })
-    .from(agentRuns)
-    .where(
-      and(
-        eq(agentRuns.orgId, orgId),
-        inArray(agentRuns.id, runIds),
-        inArray(agentRuns.status, [...ACTIVE_RUN_STATUSES]),
-      ),
-    );
-  return new Set(live.map((r) => r.id));
 }
 
 /** Top-level scalar inputs of an approved action ("pullNumber", "owner", "repo", "environment"…), short. */
@@ -744,7 +806,7 @@ export const approvalView = (a: Approval, canDecide = false, routine = false): A
   tool: a.tool,
   scope: a.scope,
   title: a.title,
-  detail: a.detail,
+  detail: isOwnMail({ ...a, name: a.tool }) ? shownDetail(a.detail) : a.detail,
   params: shownInput(a.tool, a.params),
   kind: a.tool,
   titleParams: scalarParams(shownInput(a.tool, a.params)),
@@ -766,6 +828,7 @@ export const approvalView = (a: Approval, canDecide = false, routine = false): A
   connectorAccount: null,
   email: null,
   why: a.why.trim() || null,
+  ...(emailLineOf(a) ? { emailLine: emailLineOf(a) } : {}),
   origin: approvalOriginOf(a.origin),
   readFirst: readFirst(a),
   learns: teaches(a),
@@ -1401,7 +1464,7 @@ export async function publishApproval(
   type: "approval.created" | "approval.decided",
 ) {
   const [view = approvalView(approval)] = await viewsOf(deps.db, [approval], () => false);
-  await publishChannelEvent(deps.pubsub, { type, channelId: approval.channelId, approval: view });
+  await publishChannelEvent(deps.pubsub, { type, channelId: approval.channelId, approval: withoutPicture(view) });
   const [deciders, now] = await Promise.all([
     askedOf(deps.db, approval, false),
     agentsNow(deps.db, approval.orgId, [approval]),
@@ -1855,6 +1918,10 @@ export async function runApprovalNow(
   return view;
 }
 
+/** The browser stopped at this step for its person's yes (`ToolOutput.held`), which it asks for at every level. */
+const isHeldStep = ({ tool, connectionId, params }: Pick<Approval, "tool" | "connectionId" | "params">) =>
+  !connectionId && tool === PERSONAL_BROWSER && "snapshot" in params;
+
 /** Why a request no longer asks, for `releaseUnasked`: the agent's level, or the tool's. */
 const RELEASED = {
   agent: "your approvals level changed: you no longer ask before this",
@@ -1866,7 +1933,8 @@ const RELEASED = {
  * "Nunca perguntar", a tool moved off "Pede sua aprovação"): each is canceled, nothing is done, and its run wakes and
  * reads that it may call it again, now without a card. Never auto-approved: the agent redoes the call as things are
  * now. `agentIds`: runs' requests of those agents, if they now never ask, except what still asks or is refused at
- * "never" (`unaskedAtNever`): a tool whose job is asking, a write outside text asked for, a stranger's email.
+ * "never" (`unaskedAtNever`): a tool whose job is asking, a write outside text asked for, a stranger's email, a step
+ * the browser stopped at, a file for an address only a person's yes lets it go to (`needsYesForAddress`).
  * `connectionId`: a person's runs' requests of those tools (`tools`, under the connection's `prefix`) whose agent asks
  * only for what is marked to ask, except one sensitive by its name.
  */
@@ -1907,7 +1975,8 @@ export async function releaseUnasked(
         continue;
       }
       // One still asked for or refused at "never" stays: a person's yes on this card is the only way it runs.
-      if (a.runId && unaskedAtNever("never", tool, await runAuthorityById(tx, orgId, a.runId))) free.push(a.id);
+      if (!a.runId || isHeldStep(a) || (await needsYesForAddress(tx, { ...a, runId: a.runId }))) continue;
+      if (unaskedAtNever("never", tool, await runAuthorityById(tx, orgId, a.runId))) free.push(a.id);
     }
     if (free.length === 0) return [];
     const canceled = await tx
@@ -2380,41 +2449,54 @@ export async function listApprovals(
     limit?: number;
     /** Only these (the cards of a page of messages); each with its trail, as `getApproval` gives one. */
     ids?: string[];
+    /** The actor's, when the request has read it already. */
+    membership?: Membership;
   } = {},
 ): Promise<ApprovalView[]> {
   if (options.ids?.length === 0) return [];
-  const membership = await requirePermission(db, actorId, orgId, "read");
+  const membership = requireKey(options.membership ?? (await requireActiveMembership(db, actorId, orgId)), "read");
   const admin = can(membership, "approve_actions");
-  const rows = await db
-    .select()
-    .from(approvals)
-    .where(
-      and(
-        eq(approvals.orgId, orgId),
-        options.status === "pending"
-          ? eq(approvals.status, "pending")
-          : options.status === "decided"
-            ? ne(approvals.status, "pending")
-            : undefined,
-        options.agentId ? eq(approvals.agentId, options.agentId) : undefined,
-        options.messageId ? eq(approvals.messageId, options.messageId) : undefined,
-        options.ids ? inArray(approvals.id, options.ids) : undefined,
-        admin ? undefined : seenBy(db, orgId, actorId),
-        personalSeenBy(db, orgId, actorId),
-      ),
-    )
-    .orderBy(desc(approvals.createdAt))
-    .limit(Math.min(options.limit ?? 100, 500));
-  const [covers, asking, now] = await Promise.all([
-    activeCoversTo(db, orgId, actorId),
-    askingAgents(db, orgId, rows),
-    agentsNow(db, orgId, rows),
-  ]);
+  const at = new Date();
+  const { found, theirCovers } = await readTogether(
+    db,
+    {
+      found: db
+        .select({
+          row: approvals,
+          agent: { id: agents.id, approvalsLevel: agents.approvalsLevel, ...REACH_COLUMNS },
+        })
+        .from(approvals)
+        .leftJoin(agents, and(eq(agents.id, approvals.agentId), eq(agents.orgId, approvals.orgId)))
+        .where(
+          and(
+            options.ids
+              ? isAnyOf(approvals.id, options.ids, { check: eq(approvals.orgId, orgId) })
+              : eq(approvals.orgId, orgId),
+            options.status === "pending"
+              ? eq(approvals.status, "pending")
+              : options.status === "decided"
+                ? ne(approvals.status, "pending")
+                : undefined,
+            options.agentId ? eq(approvals.agentId, options.agentId) : undefined,
+            options.messageId ? eq(approvals.messageId, options.messageId) : undefined,
+            admin ? undefined : seenBy(db, orgId, actorId),
+            personalSeenBy(db, orgId, actorId),
+          ),
+        )
+        .orderBy(desc(approvals.createdAt))
+        .limit(Math.min(options.limit ?? 100, 500)),
+      theirCovers: liveCoversRead(db, orgId, eq(approvalCovers.toUserId, actorId), at),
+    },
+    { planOnce: options.ids !== undefined },
+  );
+  const rows = found.map((f) => f.row);
+  const agentOf = new Map(found.map((f) => [f.row.id, f.agent]));
+  const covers = theirCovers.flatMap((c) => activeOf(c, at) ?? []);
   // How this person may decide each: themselves, only as someone's cover, or not at all.
   const ways = new Map(
     rows.map((r) => [
       r.id,
-      decides(r, actorId, membership, asking.get(r.agentId) ?? null)
+      decides(r, actorId, membership, agentOf.get(r.id) ?? null)
         ? ("self" as const)
         : coveredFor(r, actorId, covers) !== null
           ? ("cover" as const)
@@ -2426,8 +2508,12 @@ export async function listApprovals(
   return views.map((view, i) => {
     const row = rows[i];
     const as = row && ways.get(row.id);
-    if (!row || !as || !view.canDecide) return view;
-    return { ...view, approveAlwaysOff: alwaysOffOf(row, now.get(row.agentId), { userId: actorId, as, keepsFor }) };
+    if (!row || !as) return withoutPicture(view);
+    if (!view.canDecide) return view;
+    return {
+      ...view,
+      approveAlwaysOff: alwaysOffOf(row, agentOf.get(row.id) ?? undefined, { userId: actorId, as, keepsFor }),
+    };
   });
 }
 

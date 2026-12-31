@@ -398,6 +398,7 @@ export function createMockArtifacts(
           version: 1,
           channelId: input.channelId ?? null,
           threadId: null,
+          folderId: input.folderId ?? null,
           createdBy: author,
           updatedBy: author,
           createdAt: at,

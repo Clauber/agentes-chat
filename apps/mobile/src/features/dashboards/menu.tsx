@@ -9,18 +9,19 @@ import {
   useSetHomeDashboard,
   useUpdateDashboard,
 } from "@agenteschat/client";
-import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert } from "react-native";
 import { useOrg } from "@/providers/org";
-import { type HeaderAction, type HeaderMenuItem, type SFSymbolName, useToast } from "@/ui";
+import { confirmAction, type HeaderAction, type HeaderMenuItem, type SFSymbolName, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
 import { useFailed } from "../routines/hooks";
-import { chooseAction } from "../settings/parts";
+import { moreAction } from "../settings/parts";
 import { useOrgId } from "../shared/hooks";
-import { pickOne } from "../shared/PickerSheet";
-import { goBack, successHaptic } from "../shared/parts";
-import { type BoardMenuKey, boardMenuKeys, HOME } from "./logic";
+import { successHaptic } from "../shared/parts";
+import { useSheet } from "../shared/SheetHost";
+import { BoardNameTray } from "./BoardNameTray";
+import { BoardShareTray } from "./BoardShareTray";
+import { type BoardMenuKey, boardAfter, boardMenuKeys, HOME } from "./logic";
+import { useBoardSeen } from "./parts";
 
 /** A board menu's SF Symbols (iOS), beside each choice's line icon (Android). */
 const SF: Record<BoardMenuKey, SFSymbolName> = {
@@ -53,44 +54,50 @@ export function useDefaultDashboardAction(
     label,
     onPress: () => {
       if (save.isPending) return;
-      Alert.alert(board.title, t(clear ? "dashboards.clearDefaultHint" : "dashboards.defaultHint"), [
-        { text: t("mobile.common.cancel"), style: "cancel" },
-        {
-          text: label,
-          onPress: () =>
-            save.mutate(clear ? null : board.id, {
-              onSuccess: () => {
-                successHaptic();
-                toast({ title: t("common.saved") });
-              },
-              onError: failed,
-            }),
-        },
-      ]);
+      confirmAction({
+        title: board.title,
+        text: t(clear ? "dashboards.clearDefaultHint" : "dashboards.defaultHint"),
+        action: label,
+        destructive: false,
+        onConfirm: () =>
+          save.mutate(clear ? null : board.id, {
+            onSuccess: () => {
+              successHaptic();
+              toast({ title: t("common.saved") });
+            },
+            onError: failed,
+          }),
+      });
     },
   };
 }
 
+/** The groups of a board's menu, with the system's line between them. */
+const SECTION: Partial<Record<BoardMenuKey, string>> = { home: "home", unhome: "home", delete: "out" };
+
 /**
- * A board's "…" (ADR 0135): Use on Home or Remove from Home (§18), Organize, Share, Rename, Pin to the top or Unpin,
- * and Delete (with the system's confirmation), only what the viewer may do. On iOS the system's own menu opens from
- * the bar button (`PushedHeader actions`); Android lists the same choices in the app's sheet (`chooseAction`). Null
- * until the board loads, and with nothing to offer.
+ * What is done to a board, in the bar's menu: shown on Home or not (ADR 0135 §18) and, for who may, its order, who sees
+ * it, its name, its place at the top, and deleting it. Its name and who sees it are trays over the page, so it needs one
+ * to open them on. `show`: the page goes on to another board, as this one is deleted, and back to it if it wasn't. Null
+ * until the board is there, and with nothing to offer.
  */
-export function useBoardMenu(board: Dashboard | undefined): HeaderAction | null {
+export function useBoardMenu(board: Dashboard | undefined, show: (id: string) => void): HeaderAction | null {
   const { t } = useTranslation();
   const orgId = useOrgId();
+  const sheet = useSheet();
   const toast = useToast();
   const failed = useFailed();
+  const seen = useBoardSeen();
   const update = useUpdateDashboard(orgId);
   const remove = useDeleteDashboard(orgId);
-  const list = useDashboards(orgId);
+  const list = useDashboards(orgId).data;
   const setHome = useSetHomeDashboard(orgId);
-  const workspaceDefault = useDefaultDashboardAction(board, list.data);
+  const workspaceDefault = useDefaultDashboardAction(board, list);
   if (!board) return null;
   const home = board.kind === "home";
-  const chosen = list.data?.homeDashboardId ?? null;
+  const chosen = list?.homeDashboardId ?? null;
   const onHome = home ? !chosen : chosen === board.id;
+  const title = home ? t("dashboards.home") : board.title;
   const showOnHome = (id: string | null) =>
     setHome.mutate(id, {
       onSuccess: () => {
@@ -99,7 +106,6 @@ export function useBoardMenu(board: Dashboard | undefined): HeaderAction | null 
       },
       onError: failed,
     });
-  const title = home ? t("dashboards.home") : board.title;
   const setPinned = (pinned: boolean) =>
     update.mutate(
       { dashboardId: board.id, pinned },
@@ -112,27 +118,26 @@ export function useBoardMenu(board: Dashboard | undefined): HeaderAction | null 
       },
     );
   const confirmDelete = () =>
-    Alert.alert(
-      t("dashboards.delete.title", { title }),
-      t("common.joinSentences", { a: t("dashboards.delete.text"), b: t("common.cantUndo") }),
-      [
-        { text: t("mobile.common.cancel"), style: "cancel" },
-        {
-          text: t("dashboards.delete.confirm"),
-          style: "destructive",
-          onPress: () =>
-            remove.mutate(board.id, {
-              onSuccess: () => {
-                successHaptic();
-                toast({ title: t("dashboards.delete.done", { title }) });
-                goBack();
-              },
-              onError: failed,
-            }),
-        },
-      ],
-    );
-  const all: Record<BoardMenuKey, Omit<HeaderMenuItem, "sf">> = {
+    confirmAction({
+      title: t("dashboards.delete.title", { title }),
+      text: t("common.joinSentences", { a: t("dashboards.delete.text"), b: t("common.cantUndo") }),
+      action: t("dashboards.delete.confirm"),
+      onConfirm: () => {
+        show(boardAfter(list, board.id));
+        // The page may be gone by the time it is answered, so what comes after it doesn't hang on the page.
+        void remove.mutateAsync(board.id).then(
+          () => {
+            successHaptic();
+            toast({ title: t("dashboards.delete.done", { title }), icon: "check" });
+          },
+          (error) => {
+            failed(error);
+            show(board.id);
+          },
+        );
+      },
+    });
+  const all: Record<BoardMenuKey, Omit<HeaderMenuItem, "sf" | "section">> = {
     home: { icon: "home", label: t("dashboards.useOnHome"), onPress: () => showOnHome(home ? null : board.id) },
     unhome: { icon: "home", label: t("dashboards.stopOnHome"), onPress: () => showOnHome(null) },
     organize: {
@@ -143,62 +148,19 @@ export function useBoardMenu(board: Dashboard | undefined): HeaderAction | null 
     share: {
       icon: "share",
       label: t("dashboards.share.action"),
-      onPress: () => router.push(`/board-share/${board.id}`),
+      sub: seen(board),
+      onPress: () => sheet.open(<BoardShareTray board={board} />),
     },
-    edit: { icon: "pen", label: t("dashboards.rename"), onPress: () => router.push(`/board-edit/${board.id}`) },
+    edit: { icon: "pen", label: t("dashboards.rename"), onPress: () => sheet.open(<BoardNameTray board={board} />) },
     pin: { icon: "pin", label: t("dashboards.pinTop"), onPress: () => setPinned(true) },
     unpin: { icon: "pin", label: t("dashboards.unpin"), onPress: () => setPinned(false) },
     delete: { icon: "trash", label: t("dashboards.delete.action"), destructive: true, onPress: confirmDelete },
   };
-  const items: HeaderMenuItem[] = boardMenuKeys(board, onHome).map((key) => ({ ...all[key], sf: SF[key] }));
-  if (workspaceDefault) items.splice(1, 0, workspaceDefault);
-  if (items.length === 0) return null;
-  return {
-    icon: "more",
-    sf: "ellipsis",
-    label: t("widgets.menu.label"),
-    menu: items,
-    onPress: () =>
-      chooseAction(
-        title,
-        items.map((i) => ({ label: i.label, icon: i.icon, destructive: i.destructive, onPress: i.onPress })),
-        t("mobile.common.cancel"),
-      ),
-  };
-}
-
-/** One choice of a pick menu: its word, a second line (an agent's role), and what goes before it on Android. */
-export interface PickItem<K extends string> {
-  key: K;
-  label: string;
-  hint?: string | null;
-  leading?: ReactNode;
-}
-
-/**
- * A pick list from a form row ("Who looks after it", "Format"), in the app's picker on both systems: each choice with
- * what goes before it (a kind's glyph, a face), its second line, and the check on the current one.
- */
-export function usePickMenu() {
-  return function open<K extends string>(
-    title: string,
-    items: readonly PickItem<K>[],
-    value: K | null,
-    onPick: (key: K) => void,
-  ) {
-    if (items.length === 0) return;
-    void pickOne({
-      title,
-      value,
-      options: items.map((i) => ({
-        key: i.key,
-        label: i.label,
-        ...(i.hint ? { sub: i.hint } : {}),
-        ...(i.leading ? { leading: { kind: "node" as const, node: i.leading } } : {}),
-      })),
-    }).then((key) => {
-      const item = items.find((i) => i.key === key);
-      if (item) onPick(item.key);
-    });
-  };
+  const items: HeaderMenuItem[] = boardMenuKeys(board, onHome).map((key) => ({
+    ...all[key],
+    sf: SF[key],
+    section: SECTION[key] ?? "board",
+  }));
+  if (workspaceDefault) items.splice(1, 0, { ...workspaceDefault, section: "home" });
+  return moreAction(title, items, { label: t("widgets.menu.label"), cancel: t("mobile.common.cancel") });
 }

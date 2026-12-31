@@ -88,6 +88,7 @@ describe("permissions", () => {
         standing: { state: "active", reason: null, notice: "shown", deletionDueAt: null },
         start: { page: "home", channelId: null },
         paysPlan: false,
+        twoStepRequired: false,
         showActivity: false,
         agentStyle: null,
         chatPrefs: {},

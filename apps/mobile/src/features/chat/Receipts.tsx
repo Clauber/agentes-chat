@@ -26,19 +26,28 @@ import { useTranslation } from "react-i18next";
 import { type GestureResponderEvent, Platform, StyleSheet, View } from "react-native";
 import Animated, { FadeIn, LayoutAnimationConfig } from "react-native-reanimated";
 import { useOrg } from "@/providers/org";
-import { Disclosure, GroupedFooter, LineIcon, Pressable, RowAction, Text, useReducedMotion, useToast } from "@/ui";
+import {
+  Disclosure,
+  GroupedFooter,
+  LineIcon,
+  Pressable,
+  RowAction,
+  SheetTitle,
+  Text,
+  useReducedMotion,
+  useToast,
+} from "@/ui";
 import { router } from "@/ui/navigation";
 import { CHAT_CARD_EDGES } from "@/ui/rhythm";
 import { ChangeInChat } from "../agents/InstructionProposalCard";
 import { agoOf } from "../agents/logic";
 import { agoText } from "../agents/work";
 import { useColors, useOrgId } from "../shared/hooks";
-import { SheetTitle } from "../shared/PromptForm";
 import { ActionList, copyText, tapHaptic } from "../shared/parts";
 import { useSheetIfAny } from "../shared/SheetHost";
 import { groupStart, receiptIcon, receiptLayout, targetHref } from "./actions";
 import { DOUBLE_TAP_MS } from "./logic";
-import { useCardTop, useMessageCardFrame } from "./look";
+import { CUT_CARD, useCardTop, useMessageCardFrame } from "./look";
 import { useRowDirectory, useRowMeId } from "./row-data";
 
 /**
@@ -119,7 +128,9 @@ function ReceiptsCard({ message: m, list, onTap, onLongPress }: ReceiptsProps) {
         {lines.own ? <UnderLine text={lines.own} /> : null}
         {lines.undone ? <UndoneLine text={lines.undone} /> : r.refs ? null : <CopyHook action={a} />}
         {r.refs ? null : <UnaskedActions action={a} message={m} />}
-        {!r.refs && isScheduled(a) && !a.undoneAt ? <UndoScheduled action={a} channelId={m.channelId} /> : null}
+        {!r.refs && (a.params.ended === true || isScheduled(a)) && !a.undoneAt ? (
+          <UndoRoutine action={a} channelId={m.channelId} />
+        ) : null}
       </View>
     );
   };
@@ -134,7 +145,7 @@ function ReceiptsCard({ message: m, list, onTap, onLongPress }: ReceiptsProps) {
       <LayoutAnimationConfig skipEntering>
         {layout === "one" ? (
           <View style={[styles.one, inset, frame]}>
-            <LineIcon name={receiptIcon((list[0] as AgentAction).kind)} size={15} color={c.muted} variant="small" />
+            <LineIcon name={receiptIcon(list[0] as AgentAction)} size={15} color={c.muted} variant="small" />
             {row(rows[0] as ReceiptRow, "one")}
           </View>
         ) : (
@@ -150,7 +161,7 @@ function ReceiptsCard({ message: m, list, onTap, onLongPress }: ReceiptsProps) {
             {rows.map((r) => (
               <View key={r.actions[0]?.id} style={[styles.it, inset, { borderTopColor: c.line2 }]}>
                 <LineIcon
-                  name={receiptIcon((r.actions[0] as AgentAction).kind)}
+                  name={receiptIcon(r.actions[0] as AgentAction)}
                   size={13}
                   color={c.muted}
                   variant="footnote"
@@ -224,7 +235,7 @@ function Sentence({
     >
       {receiptPieces(row, t, meId ?? undefined, { when: (iso) => setFor(t, i18n.language, iso) }).map((p, i) => {
         if (!p.bold && !p.opens) return p.text;
-        const href = p.opens ? targetHref(p.opens.target, channelId) : null;
+        const href = p.opens ? targetHref(p.opens.target, channelId, p.opens.agentId) : null;
         return (
           <Text
             key={String(i)}
@@ -270,10 +281,10 @@ function ChangesSheet({
       <SheetTitle title={title} />
       <ActionList
         items={receiptLines(row, t, meId ?? undefined, { when: (iso) => setFor(t, i18n.language, iso) }).map((l) => {
-          const href = targetHref(l.action.target, channelId);
+          const href = targetHref(l.action.target, channelId, l.action.agentId);
           return {
             key: l.action.id,
-            icon: receiptIcon(l.action.kind),
+            icon: receiptIcon(l.action),
             label: l.text,
             ...(l.files ? { hint: l.files } : {}),
             // A change that opens its own thing says so with the chevron on iOS (Android's rows open with no mark, so
@@ -379,8 +390,11 @@ function UnaskedActions({ action: a, message }: { action: AgentAction; message: 
   );
 }
 
-/** An action set for its time (a post), taken back in one tap until it goes out, by who may undo it. */
-function UndoScheduled({ action: a, channelId }: { action: AgentAction; channelId: string }) {
+/**
+ * A routine its agent ended, its goal met, turned on again in one tap, or an action set for its time (a post) taken back
+ * until it goes out: by who may undo it, while Undo lasts.
+ */
+function UndoRoutine({ action: a, channelId }: { action: AgentAction; channelId: string }) {
   const { t } = useTranslation();
   const { undo } = useAgentActions(useOrgId(), channelId);
   const meId = useRowMeId();
@@ -425,11 +439,7 @@ const styles = StyleSheet.create({
   card: {
     alignSelf: "flex-start",
     maxWidth: "100%",
-    borderWidth: StyleSheet.hairlineWidth,
-    borderTopLeftRadius: 6,
-    borderTopRightRadius: 14,
-    borderBottomRightRadius: 14,
-    borderBottomLeftRadius: 14,
+    ...CUT_CARD,
   },
   // The icon on the sentence's line (as the conversation's event lines): a list row's 12 above and below, one line 44.
   one: {

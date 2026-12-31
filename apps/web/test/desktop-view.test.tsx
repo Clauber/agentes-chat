@@ -15,6 +15,7 @@ import { ApiError, createMeetingClient, keys } from "@agenteschat/client";
 import { icons } from "@agenteschat/ui";
 import { act, cleanup, fireEvent, render, within } from "@testing-library/react";
 import { I18nextProvider } from "react-i18next";
+import { ComputerScreenBody } from "@/components/code/CodeScreen";
 import { ComputerDialog } from "@/components/computer/ComputerDialog";
 import { DesktopView } from "@/components/desktop/DesktopView";
 import { createI18n } from "@/i18n";
@@ -1296,6 +1297,41 @@ describe("the agent's screen in the computer dialog", () => {
     await click(view().getByRole("button", { name: "Assumir o controle" }));
     await settle(4);
     expect(leaving()).toBe(true);
+  });
+
+  test("a code session's screen fills the window from <body>, over the app, with the same live picture; Esc puts it back", async () => {
+    const b = await backend(RUNNING);
+    const ada = await adaOf(b);
+    const acts = document.body.appendChild(document.createElement("div"));
+    const r = await renderPage(
+      <ComputerScreenBody
+        agent={ada}
+        root={null}
+        sub={null}
+        acts={acts}
+        altId="alt"
+        elsewhere={false}
+        computer="Mac"
+      />,
+      { api: b.api, org: true, createSocket: b.sockets.factory },
+    );
+    r.container.id = "root";
+    await settle(8);
+    await connected();
+    const { canvas } = rfb();
+    expect(r.container.contains(canvas)).toBe(true);
+    await click(within(acts).getByRole("button", { name: "Tela cheia" }));
+    expect(canvas.isConnected).toBe(true);
+    expect(r.container.contains(canvas)).toBe(false);
+    expect(r.container.inert).toBe(true);
+    await act(async () => void fireEvent.keyDown(document.body, { key: "Escape" }));
+    await settle(4);
+    expect(r.container.contains(canvas)).toBe(true);
+    expect(r.container.inert).toBe(false);
+    // One stream the whole way: the screen was moved, never opened again.
+    expect(rfb().canvas).toBe(canvas);
+    expect(b.sockets.desktops).toHaveLength(1);
+    acts.remove();
   });
 
   test("full screen fills the app's window, never the display: the screen on its ground over the dock, Esc leaves it", async () => {

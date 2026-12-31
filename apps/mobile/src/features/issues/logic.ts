@@ -1,10 +1,22 @@
-import type { Issue, IssueColumn, IssueConversationRef, IssueStatus, IssueWork } from "@agenteschat/client";
+import type { Actor, Issue, IssueColumn, IssueConversationRef, IssueStatus, IssueWork } from "@agenteschat/client";
+import { activityText, toolActivity } from "@agenteschat/client/lib/activity";
 import { toYmd } from "@agenteschat/client/lib/format";
-import { BOARD, isAssignee, isOpen, STATUSES } from "@agenteschat/client/lib/issues";
+import { agentGrammar } from "@agenteschat/client/lib/grammar";
+import {
+  BOARD,
+  type CardState,
+  cardStateText,
+  cardWaits,
+  idleDays,
+  isAssignee,
+  isOpen,
+  STATUSES,
+} from "@agenteschat/client/lib/issues";
 import { codeAndBoldParts } from "@agenteschat/client/lib/markdown";
 import { foldSteps, stepPhrase } from "@agenteschat/client/lib/work";
 import type { TFunction } from "i18next";
 import { chatHref } from "../links/logic";
+import { sameActor } from "../shared/pick-options";
 
 /**
  * Tasks ("Tarefas", internally issues) on the phone: the list by stage
@@ -38,22 +50,10 @@ export function issueState(i: Pick<Issue, "status" | "work">): IssueState {
   return "todo";
 }
 
-/**
- * The state a row in the list still says. The list is grouped by status, so "A fazer", "Em andamento",
- * "Em revisão", "Feita" and "Cancelada" are already its section; only what happens inside one shows
- * (working, waiting on you, stalled, a PR in review).
- */
-export function listState(i: Pick<Issue, "status" | "work" | "pullRequests">): IssueState | null {
-  const state = issueState(i);
-  if (state === "running" || state === "waiting" || state === "stalled") return state;
-  if (state === "review" && latestPr(i)) return state;
-  return null;
-}
-
 /** The agent on it waits on a person (an approval, an answer): the dark strip on top and "Com você". */
 export const waitsOnYou = (i: Pick<Issue, "status" | "work">) => issueState(i) === "waiting";
 
-export type IssueFilter = "open" | "mine" | "agents" | "done";
+export type IssueFilter = "open" | "mine" | "done";
 
 export function passesFilter(
   i: Pick<Issue, "status" | "work" | "assignees">,
@@ -65,8 +65,6 @@ export function passesFilter(
       return isOpen(i);
     case "mine":
       return isOpen(i) && ((meId !== null && isAssignee(i, "person", meId)) || waitsOnYou(i));
-    case "agents":
-      return isOpen(i) && i.assignees.some((a) => a.type === "agent");
     case "done":
       return !isOpen(i);
   }
@@ -141,33 +139,83 @@ export function issueSections(
   return out;
 }
 
-/** The list's sections on the phone, in order: what waits on you, what moves, what waits to start, done today. */
-export type TaskListKey = "mine" | "in_progress" | "in_review" | "todo" | "doneToday";
+/** Which tasks Tarefas shows as a list: everyone's, mine (and what waits on me), or what is finished. */
+export type TaskFilter = "team" | "mine" | "done";
+
+/** The groups of the list, by state: what asks for a look, what moves, what waits to start, then what is over. */
+export type TaskGroupKey = "in_review" | "in_progress" | "todo" | "doneToday" | "doneBefore" | "canceled";
+
+export interface TaskGroup {
+  key: TaskGroupKey;
+  /** The state its mark draws. */
+  status: IssueStatus;
+  items: Issue[];
+}
 
 /**
- * Tarefas as one list (the board is the other view): "Para você" first (what waits on you, then what is yours), then
- * each open stage without what is already above, then what was finished today; each task once, empty sections left
- * out. In a section, what waits on someone comes first, then what moves, then the board's order.
+ * Tarefas as one list (the board is the other view): the tasks a filter keeps by state, each once, the groups with none
+ * left out. In a group of open ones what waits on someone comes first, then what moves, then the board's order; what is
+ * over goes from the newest. `"all"`: a search, which looks in every one of them.
  */
-export function taskListSections(
+export function taskGroups(
   list: Issue[],
+  filter: TaskFilter | "all",
   meId: string | null,
   now = new Date(),
-): { key: TaskListKey; items: Issue[] }[] {
-  const mine = list.filter((i) => passesFilter(i, "mine", meId));
-  const taken = new Set(mine.map((i) => i.id));
-  const rank = (a: Issue, b: Issue) => urgency(a) - urgency(b) || byBoard(a, b);
-  const stage = (status: IssueStatus) => list.filter((i) => i.status === status && !taken.has(i.id)).sort(rank);
+): TaskGroup[] {
   const today = toYmd(now);
-  const doneToday = list.filter((i) => i.status === "done" && toYmd(new Date(i.updatedAt)) === today);
-  const out: { key: TaskListKey; items: Issue[] }[] = [
-    { key: "mine", items: mine.sort(rank) },
-    { key: "in_progress", items: stage("in_progress") },
-    { key: "in_review", items: stage("in_review") },
-    { key: "todo", items: stage("todo") },
-    { key: "doneToday", items: doneToday },
+  const mine = filter === "mine";
+  const open = (key: "in_review" | "in_progress" | "todo"): TaskGroup => ({
+    key,
+    status: key,
+    items: list
+      .filter((i) => i.status === key && (!mine || passesFilter(i, "mine", meId)))
+      .sort((a, b) => urgency(a) - urgency(b) || byBoard(a, b)),
+  });
+  const over = (key: TaskGroupKey, status: "done" | "canceled", when: (i: Issue) => boolean = () => true) => ({
+    key,
+    status,
+    items: list
+      .filter((i) => i.status === status && when(i))
+      .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt)),
+  });
+  const isToday = (i: Issue) => toYmd(new Date(i.updatedAt)) === today;
+  const groups = [
+    ...(filter === "done" ? [] : [open("in_review"), open("in_progress"), open("todo")]),
+    ...(filter === "done" || filter === "all"
+      ? [
+          over("doneToday", "done", isToday),
+          over("doneBefore", "done", (i) => !isToday(i)),
+          over("canceled", "canceled"),
+        ]
+      : []),
   ];
-  return out.filter((s) => s.items.length > 0);
+  return groups.filter((g) => g.items.length > 0);
+}
+
+/**
+ * What a task's row says under its title, in one sentence: what its agent is doing or waits for, why it stopped, else
+ * who has it (`who`), and for how long nobody has touched it once that is a month.
+ */
+export function taskLine(
+  t: TFunction,
+  i: Pick<Issue, "work" | "idleSince">,
+  state: CardState | null,
+  agent: { id: string; name: string } | null,
+  who: string,
+  now = new Date(),
+): string {
+  if (!state) {
+    const days = idleDays(i, now.getTime());
+    return days === null ? who : `${who} · ${t("issues.idle.chip", { count: days })}`;
+  }
+  // What asks for work stopped says why in words of its own, so who has it goes before them.
+  if (state.kind === "blocked") return `${who} · ${cardStateText(t, state, now)}`;
+  if (!agent) return cardStateText(t, state, now);
+  if (cardWaits(state)) return t("issues.work.waitingTitle", agentGrammar(agent.name));
+  if (state.kind !== "running") return cardStateText(t, state, now, agent.name);
+  const step = currentStep(i.work);
+  return activityText(t, [{ ...agent, type: "agent", activity: toolActivity(step?.tool, null, step?.detail) }]);
 }
 
 /** The board's columns on the phone, always these four in the web's order (`BOARD`), so a swipe lands in the same place. */
@@ -222,6 +270,15 @@ export function columnChoices(columns: IssueColumn[]): { stage: IssueStatus; col
   return STATUSES.map((stage) => ({ stage, columns: stageColumns(columns, stage) })).filter((s) => s.columns.length);
 }
 
+/**
+ * The agent a change of a task's assignees puts on it as its first agent (`next` adds an agent while `was` has none):
+ * that agent is asked and starts. With an agent on it already, another one only gets the task (ADR 0188).
+ */
+export const firstAgentAdded = (was: readonly Actor[], next: readonly Actor[]): Actor | null =>
+  was.some((a) => a.type === "agent")
+    ? null
+    : (next.find((a) => a.type === "agent" && !was.some((w) => sameActor(w, a))) ?? null);
+
 /** Criteria checked and in all ("2/4"); null without criteria. */
 export function criteriaProgress(i: Pick<Issue, "criteria">): { done: number; total: number } | null {
   if (i.criteria.length === 0) return null;
@@ -255,11 +312,7 @@ export function workLines(t: TFunction, steps: IssueWork["steps"], running: bool
 export const minutesSince = (iso: string, now = Date.now()) =>
   Math.max(0, Math.floor((now - new Date(iso).getTime()) / 60_000));
 
-/** Late: the due date passed while the issue is open. */
-export const isLate = (i: Pick<Issue, "dueDate" | "status">, now = new Date()) =>
-  Boolean(i.dueDate && isOpen(i) && i.dueDate < toYmd(now));
-
-/** "Prazo" in the new issue sheet: simple choices (no date picker in the app). */
+/** The due dates one gives most, each a tap (`pickDue`). */
 export type DueChoice = "none" | "today" | "tomorrow" | "friday" | "nextWeek";
 export const DUE_CHOICES: DueChoice[] = ["none", "today", "tomorrow", "friday", "nextWeek"];
 

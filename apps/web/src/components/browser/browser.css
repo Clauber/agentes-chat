@@ -60,7 +60,7 @@
 .brw-site {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
   height: var(--control-h-sm);
   padding: 0 6px 0 10px;
   border-radius: var(--control-r-sm);
@@ -436,7 +436,7 @@ html:not([data-pointer]) .brw-key:focus-visible {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
+  padding: var(--action-clear) var(--action-clear) var(--action-clear) var(--space-3);
   font-size: var(--text-sm);
   color: var(--ink2);
 }
@@ -462,8 +462,13 @@ html:not([data-pointer]) .brw-key:focus-visible {
   overflow: hidden;
   animation: brw-grow-in 0.24s var(--out);
 }
+/* The place a card keeps while it fills the window (`WindowFocus`): its room is on it, not on the card. */
+.window-focus__spot.brw-spot {
+  display: block;
+}
 /* Its own room outside a message: in one, the conversation's rhythm sets it (`.ac-msg .ac-msg__body > *`). */
-:where(:not(.ac-msg__body)) > .brw-ac {
+:where(:not(.ac-msg__body, .window-focus)) > .brw-ac,
+:where(:not(.ac-msg__body)) > .brw-spot {
   margin-top: 6px;
 }
 .brw-ac__hint {
@@ -647,7 +652,7 @@ html:not([data-pointer]) .brw-ac__tt:focus-visible {
   z-index: 3;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
   padding: 4px 4px 4px 10px;
   border-radius: 999px;
   font-size: var(--text-xs);
@@ -1405,8 +1410,8 @@ html:not([data-pointer]) .brw-trail__ext:focus-visible {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  padding: 8px 10px;
+  gap: var(--space-2);
+  padding: var(--action-clear);
   border-bottom: 1px solid var(--line);
 }
 .brw-go__nav {
@@ -1466,7 +1471,6 @@ html:not([data-pointer]) .brw-trail__ext:focus-visible {
 .brw-ac.is-full {
   position: fixed;
   inset: var(--window-top) 0 0;
-  z-index: var(--z-dialog);
   display: flex;
   flex-direction: column;
   max-width: none;
@@ -1527,7 +1531,7 @@ html:not([data-pointer]) .brw-trail__ext:focus-visible {
   align-items: center;
   gap: 8px;
   min-height: 40px;
-  padding: 4px 6px 4px 8px;
+  padding: var(--space-1) var(--space-1h) var(--space-1) var(--space-2);
   color: var(--frame-ink);
   font-size: var(--text-sm);
 }
@@ -1578,11 +1582,13 @@ html:not([data-pointer]) .brw-trail__ext:focus-visible {
 html:not([data-pointer]) .brw-mf__now:focus-visible {
   box-shadow: 0 0 0 2px var(--frame-ink);
 }
+/* With the frame's 5 beside them, the last one is as far from the frame's side as from its top. */
 .brw-mf__acts {
   display: flex;
   align-items: center;
   gap: var(--space-2);
   flex: none;
+  margin-inline-end: calc(-1 * var(--space-1h));
 }
 /* The page and what goes under it, inside the frame. */
 .brw-mf > :not(.brw-mf__top) {

@@ -15,15 +15,28 @@ import type { TFunction } from "i18next";
 import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/providers/org";
-import { EmptyState, GroupedHeader, GroupedList, GroupedRow, rowFace, SkeletonList, useRevealCount } from "@/ui";
+import {
+  confirmAction,
+  EmptyState,
+  GROUPED_ROW,
+  GroupedHeader,
+  GroupedList,
+  GroupedRow,
+  SkeletonList,
+  useRevealCount,
+} from "@/ui";
 import { router } from "@/ui/navigation";
 import { EmailHealthNotice } from "../agents/AgentEmailScreen";
+import { sampleSigners } from "../agents/agent-email";
+import { SignatureSamples } from "../agents/SignatureParts";
+import { openWorkspaceSignature } from "../agents/SignatureScreen";
+import { usePlanHold } from "../ai/parts";
 import { useFailed } from "../routines/hooks";
 import { AgentFace } from "../shared/Face";
 import { LoadFailed } from "../shared/FirstUse";
 import { useDirectory, useRefetchOnReturn } from "../shared/hooks";
 import { Loaded } from "../shared/parts";
-import { confirmAction, SettingsPage } from "./parts";
+import { SettingsPage } from "./parts";
 
 const openEmailDomain = () => router.push("/settings/email-domain");
 
@@ -46,6 +59,7 @@ function domainRow(t: TFunction, domain: EmailDomain) {
 export function EmailSettingsScreen() {
   const { t } = useTranslation();
   const { orgId, org } = useOrg();
+  const held = usePlanHold(orgId, org) !== null;
   const dir = useDirectory();
   const team = useAllAgents(orgId);
   const failed = useFailed();
@@ -89,6 +103,9 @@ export function EmailSettingsScreen() {
   const { agents } = email.data;
   const emailOf = new Map(agents.map((a) => [a.agentId, a]));
   const newAgents = saving?.newAgents ?? email.data.newAgents;
+  const signers = sampleSigners(dir.agents, agents);
+  const signs = email.data.signature;
+  const ownAllowed = saving?.signatureOwn ?? signs?.own ?? true;
   const all = agents.length > 0 && agents.every(isOn);
   const setAll = (enabled: boolean) => update.mutate({ agentIds: "all", enabled }, { onError: failed });
   return (
@@ -118,20 +135,40 @@ export function EmailSettingsScreen() {
               {...(own.data?.inUse ? {} : { value: t("agentEmail.workspace.ready"), valueTone: "ok" as const })}
             />
             {ownDomain && own.data === null ? (
-              <GroupedRow
-                icon="plus"
-                accent
-                label={t("agentEmail.domain.use")}
-                labelLines={0}
-                onPress={openEmailDomain}
-              />
+              <GroupedRow icon="plus" label={t("agentEmail.domain.use")} labelLines={0} onPress={openEmailDomain} />
             ) : null}
           </GroupedList>
         ) : own.isError ? (
-          <LoadFailed size="inline" onRetry={() => void own.refetch()} />
+          <LoadFailed size="inline" error={own.error} onRetry={() => void own.refetch()} />
         ) : (
           <SkeletonList rows={1} />
         )}
+        {signs && signers.length > 0 ? (
+          <>
+            <GroupedHeader>{t("agentEmail.signature.title")}</GroupedHeader>
+            <SignatureSamples signature={signs.default} agents={signers} />
+            <GroupedList>
+              <GroupedRow
+                label={t("agentEmail.signature.everyone")}
+                labelLines={0}
+                sub={t(
+                  signs.default.kind === "made"
+                    ? "agentEmail.signature.madeForIt"
+                    : `agentEmail.signature.${signs.default.kind}`,
+                )}
+                subLines={0}
+                chevron
+                onPress={openWorkspaceSignature}
+              />
+              <GroupedRow
+                label={t("agentEmail.signature.ownAllowed")}
+                labelLines={0}
+                toggle={ownAllowed}
+                onPress={() => update.mutate({ signatureOwn: !ownAllowed }, { onError: failed })}
+              />
+            </GroupedList>
+          </>
+        ) : null}
         <GroupedHeader>{t("agentEmail.workspace.agents")}</GroupedHeader>
         <GroupedList>
           <GroupedRow
@@ -153,7 +190,6 @@ export function EmailSettingsScreen() {
                       title: t("agentEmail.workspace.allOff.title"),
                       text: t("agentEmail.workspace.allOff.text"),
                       action: t("agentEmail.workspace.allOff.confirm"),
-                      cancel: t("common.cancel"),
                       onConfirm: () => setAll(false),
                     })
                   : setAll(true)
@@ -167,14 +203,14 @@ export function EmailSettingsScreen() {
             // Off, it keeps its address, and the row its line.
             const sub =
               on && a.state === "creating"
-                ? t("agentEmail.workspace.settingUp")
+                ? t(held ? "agentEmail.held.text" : "agentEmail.workspace.settingUp")
                 : on && a.state === "failed"
                   ? t("agentEmail.workspace.notReady")
                   : a.address;
             return (
               <GroupedRow
                 key={a.agentId}
-                leading={<AgentFace agentId={a.agentId} size={rowFace(32)} live={false} />}
+                leading={<AgentFace agentId={a.agentId} size={GROUPED_ROW.lead} live={false} />}
                 label={agent.name}
                 labelLines={2}
                 {...(sub ? { sub, subLines: 0 } : {})}

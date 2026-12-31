@@ -820,6 +820,20 @@ describe("custom MCP servers", () => {
     expect(granted.size).toBe(2);
   });
 
+  test("one server connected under another name for each area names its tools after each", async () => {
+    f = await setup();
+    const mcp = ticketsMcp();
+    const deps = depsOf(f, { connect: mcp.connect });
+    for (const [label, apiKey] of [
+      ["Brain Marketing", "tk_first_12345"],
+      ["Brain Finance", "tk_second_12345"],
+      ["Brain finance", "tk_third_12345"],
+    ] as const)
+      await connectCustomServer(deps, f.owner.id, f.org.id, { serverUrl: SERVER, apiKey, label });
+    const rows = await f.db.select().from(schema.connectorConnections);
+    expect(rows.map((r) => r.toolPrefix).sort()).toEqual(["brain_finance", "brain_finance_2", "brain_marketing"]);
+  });
+
   test("another account at its address typed another way is one too; its tools follow the server, not a rename", async () => {
     f = await setup();
     const mcp = ticketsMcp();

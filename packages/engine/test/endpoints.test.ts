@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { eq, schema } from "@agenteschat/db";
+import { eq, schema, sql } from "@agenteschat/db";
 import {
   agentOutputTokens,
   contextWindowOf,
@@ -625,6 +625,30 @@ describe("the test call", () => {
     ]);
     const member = await addMember(f.db, f.org.id, "member");
     await expect(checkEndpoint(f.db, f.gateway, member.id, f.org.id, cred.id)).rejects.toThrow();
+  });
+
+  test("goes as an agent's turn does: a model that fails with an effort is never said to work", async () => {
+    f = await setup({
+      reply: (request) =>
+        request.effort
+          ? new ProviderError("provider rejected the request (400): no effort here", false, 400)
+          : { chunks: [], toolUses: [{ name: "report_status", input: { ok: true } }] },
+    });
+    const cred = await addEndpoint(f, [{ id: "small" }]);
+    // What the endpoint listed of it: the cap is the turn's, within the model's own.
+    await f.db
+      .update(schema.providerCredentials)
+      .set({
+        options: sql`${schema.providerCredentials.options} || ${JSON.stringify({
+          listed: { at: new Date().toISOString(), models: [{ id: "small", contextWindow: 32_000 }] },
+        })}::jsonb`,
+      })
+      .where(eq(schema.providerCredentials.id, cred.id));
+    invalidateDefaults(f.org.id);
+    expect(await checkEndpoint(f.db, f.gateway, f.owner.id, f.org.id, cred.id)).toEqual([
+      { model: "small", check: "failed", error: "provider rejected the request (400): no effort here" },
+    ]);
+    expect(f.provider.calls.at(-1)?.request).toMatchObject({ effort: "medium", maxTokens: 8_000 });
   });
 
   test("a new key for an endpoint clears its models' tests: the old key's answers don't vouch for it", async () => {

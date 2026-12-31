@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, jest, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -16,8 +16,10 @@ import {
   codexCandidates,
   detectExecutors,
   EXECUTORS_EXIT_STRIKES,
+  EXECUTORS_GONE_MS,
   EXECUTORS_RETRY_MS,
   EXECUTORS_TTL_MS,
+  type ExecutorRun,
   newerVersion,
   resolveCommand,
   versionLine,
@@ -141,14 +143,24 @@ test("detection: only a missing binary is not installed; a timeout or failing ex
   // Claude Code answered its version but its login check timed out: the login last seen stands.
   const authTimeout = (c: string, args: string[]) =>
     c === "claude" ? (args[0] === "auth" ? { ...TIMED_OUT } : { status: 0, stdout: "2.1.301\n" }) : { ...NOT_FOUND };
+  const read = (words: string) => expect.stringContaining(`the computer's look: ${words}, at `);
   expect(await detectExecutors(authTimeout, good)).toEqual({
     found: { claude: { version: "2.1.300", loggedIn: true } },
     unsure: true,
+    gone: { codex: read("spawn ENOENT") },
   });
-  // Gone from the PATH: not installed any more, and that is a sure answer.
-  expect(await detectExecutors(() => ({ ...NOT_FOUND }), good)).toEqual({ found: {}, unsure: false });
-  // A shim whose interpreter is gone: the shell's "not found" is as sure.
-  expect(await detectExecutors(() => ({ status: 127, stdout: "" }), good)).toEqual({ found: {}, unsure: false });
+  // Gone from the PATH: not found, with what the look read. Whether it leaves is the list's to say (below).
+  expect(await detectExecutors(() => ({ ...NOT_FOUND }), good)).toEqual({
+    found: {},
+    unsure: false,
+    gone: { claude: read("spawn ENOENT"), codex: read("spawn ENOENT") },
+  });
+  // A shim whose interpreter is gone: the shell's "not found" says the same.
+  expect(await detectExecutors(() => ({ status: 127, stdout: "" }), good)).toEqual({
+    found: {},
+    unsure: false,
+    gone: { claude: read("exit 127, no words"), codex: read("exit 127, no words") },
+  });
   // A launcher left behind keeps failing: dropped after a few looks in a row.
   const strikes = {};
   for (let i = 1; i < EXECUTORS_EXIT_STRIKES; i++) {
@@ -159,6 +171,137 @@ test("detection: only a missing binary is not installed; a timeout or failing ex
     found: { broken: { claude: said, codex: said } },
     unsure: false,
   });
+});
+
+/** A computer with every CLI but Claude Code; while `answer` is set, OpenCode's version look gets that instead. */
+function listed() {
+  const versions: Record<string, string> = {
+    codex: "codex-cli 0.80.0",
+    agent: "2026.01.02-abcdef0",
+    opencode: "1.2.3",
+    grok: "grok 1.2.3",
+    agy: "1.2.3",
+    devin: "devin 3000.1.2 (abcdef012345)",
+  };
+  const pc = {
+    now: 0,
+    looks: 0,
+    /** How long a look takes, on `now`'s clock. */
+    takes: 0,
+    answer: undefined as ReturnType<ExecutorRun> | undefined,
+    told: [] as string[],
+    log: [] as string[],
+  };
+  const run: ExecutorRun = (command, args) => {
+    if (!versions[command]) return { ...NOT_FOUND };
+    if (args[0] !== "--version") return { status: 1, stdout: "" };
+    if (command !== "opencode") return { status: 0, stdout: `${versions[command]}\n` };
+    pc.looks++;
+    pc.now += pc.takes;
+    return pc.answer ?? { status: 0, stdout: `${versions[command]}\n` };
+  };
+  const cached = cachedExecutors({
+    now: () => pc.now,
+    run,
+    onChange: (found) => pc.told.push(Object.keys(found).join(" ")),
+    log: (line) => pc.log.push(line),
+  });
+  return { pc, cached };
+}
+const ALL = "codex cursor opencode grok antigravity devin";
+
+test.each([
+  ["no such file", { ...NOT_FOUND }, "spawn ENOENT"],
+  [
+    "a launcher that couldn't start it",
+    { status: 126, stdout: "", stderr: "setpriv: failed to execute opencode: Text file busy\n" },
+    'exit 126, "setpriv: failed to execute opencode: Text file busy"',
+  ],
+  ["an answer with no version", { status: 0, stdout: "" }, "exit 0, no words"],
+])(
+  "detection: one look that doesn't find a listed CLI (%s) never takes it away; the retry does",
+  async (_, answer, read) => {
+    const { pc, cached } = listed();
+    await cached.ready();
+    expect(pc.told).toEqual([ALL]);
+    pc.answer = answer;
+    pc.now = EXECUTORS_TTL_MS;
+    jest.useFakeTimers();
+    try {
+      expect((await cached.fresh()).opencode).toEqual({ version: "1.2.3" });
+      expect(pc.told).toEqual([ALL]);
+      expect(pc.log).toHaveLength(1);
+      expect(pc.log[0]).toStartWith(
+        `opencode wasn't found, and stays until a later look says so too (the computer's look: ${read}, at `,
+      );
+      // The look by itself 30 s later says the same: it left.
+      expect(pc.looks).toBe(2);
+      pc.now += EXECUTORS_RETRY_MS;
+      jest.advanceTimersByTime(EXECUTORS_RETRY_MS);
+    } finally {
+      jest.useRealTimers();
+    }
+    await waitFor(() => pc.told.length === 2);
+    expect(pc.looks).toBe(3);
+    expect(pc.told[1]).toBe(ALL.replace("opencode ", ""));
+    expect(pc.log).toHaveLength(2);
+    expect(pc.log[1]).toStartWith(`opencode left the programs here (the computer's look: ${read}, at `);
+    // Not listed any more: "not found" is its usual answer, with nothing to confirm or say.
+    pc.now += EXECUTORS_TTL_MS;
+    expect((await cached.fresh()).opencode).toBeUndefined();
+    expect(pc.log).toHaveLength(2);
+  },
+);
+
+test("detection: only looks apart, one after the other, take a listed CLI away", async () => {
+  const { pc, cached } = listed();
+  await cached.ready();
+  const look = async (after: number, answer?: ReturnType<ExecutorRun>) => {
+    pc.now += after;
+    pc.answer = answer;
+    return Object.keys(await cached.fresh()).join(" ");
+  };
+  // Two looks at once (a forced one, right after) are one answer.
+  expect(await look(EXECUTORS_TTL_MS, { ...NOT_FOUND })).toBe(ALL);
+  expect(await look(EXECUTORS_GONE_MS - 1, { ...NOT_FOUND })).toBe(ALL);
+  // It answered in between, or a look couldn't tell: counted from the start again.
+  expect(await look(EXECUTORS_GONE_MS)).toBe(ALL);
+  expect(await look(EXECUTORS_GONE_MS, { ...NOT_FOUND })).toBe(ALL);
+  expect(await look(EXECUTORS_GONE_MS, { ...TIMED_OUT })).toBe(ALL);
+  expect(await look(EXECUTORS_GONE_MS, { ...NOT_FOUND })).toBe(ALL);
+  expect(pc.told).toEqual([ALL]);
+  expect(await look(EXECUTORS_GONE_MS, { ...NOT_FOUND })).toBe(ALL.replace("opencode ", ""));
+});
+
+test("detection: a slow look that starts right after the one that missed a CLI doesn't take it away", async () => {
+  const { pc, cached } = listed();
+  await cached.ready();
+  pc.now += EXECUTORS_TTL_MS;
+  pc.answer = { ...NOT_FOUND };
+  // A busy computer: each look alone takes longer than the time the two must be apart.
+  pc.takes = EXECUTORS_GONE_MS * 2;
+  const forced = async () => Object.keys(await cached.fresh()).join(" ");
+  expect(await forced()).toBe(ALL);
+  expect(await forced()).toBe(ALL);
+  expect(pc.told).toEqual([ALL]);
+  // One that starts late enough settles it, counted from the end of the first.
+  expect(await forced()).toBe(ALL.replace("opencode ", ""));
+  expect(pc.log.map((line) => line.includes("stays until a later look"))).toEqual([true, true, false]);
+});
+
+test("detection: a CLI never listed stays out at once, with no early retry", async () => {
+  const { pc, cached } = listed();
+  pc.answer = { ...NOT_FOUND };
+  jest.useFakeTimers();
+  try {
+    expect((await cached.ready()).opencode).toBeUndefined();
+    jest.advanceTimersByTime(EXECUTORS_TTL_MS);
+    expect((await cached.ready()).opencode).toBeUndefined();
+  } finally {
+    jest.useRealTimers();
+  }
+  expect(pc.looks).toBe(1);
+  expect(pc.log).toEqual([]);
 });
 
 test("detection: a CLI that is there and won't start is broken with its error, not missing", async () => {
@@ -317,7 +460,7 @@ test("cache: an unsure look is retried soon, never kept for the TTL; hello never
   expect(looks).toBe(before);
 });
 
-test("permission profile: work allows git, tests and builds; every push asks the prompt tool; merges and deploys are denied", () => {
+test("permission profile: work allows git, tests and builds; pushes, merges and deploys ask the prompt tool; reading denies them", () => {
   const prefix = missionBranchPrefix(MISSION);
   expect(prefix).toBe("agentes/000000bb/");
   expect(missionBranchPrefix(MISSION, "agentes/custom/")).toBe("agentes/custom/");
@@ -344,10 +487,15 @@ test("permission profile: work allows git, tests and builds; every push asks the
     expect(p.ask?.slice(0, PUSH_ASK_RULES.length)).toEqual([...PUSH_ASK_RULES]);
   }
   // Inline code too reaches the prompt tool in a work turn, so the server decides it; a plan turn denies it.
-  expect(work.ask).toEqual([...PUSH_ASK_RULES, ...INLINE_CODE_DENY_RULES]);
+  expect(work.ask).toEqual(expect.arrayContaining([...INLINE_CODE_DENY_RULES]));
   expect(plan.deny).toEqual(expect.arrayContaining([...INLINE_CODE_DENY_RULES]));
+  // Where work is done, the prompt tool says how to ask for these (ADR 0053 §3): a deny rule would win and only say
+  // "denied". An agent that asks before every change works through the same rules.
+  const working = [work, claudePermissionSettings("work", [], undefined, { asksFirst: true }).permissions];
+  const reading = [plan, claudePermissionSettings("chat").permissions, claudePermissionSettings("files").permissions];
   for (const rule of [
     "Bash(git merge *)",
+    "Bash(git -C * merge *)",
     "Bash(gh pr merge *)",
     "Bash(vercel deploy *)",
     "Bash(eas submit *)",
@@ -374,9 +522,14 @@ test("permission profile: work allows git, tests and builds; every push asks the
     "Bash(docker push*)",
     "Bash(gh release create*)",
   ]) {
-    expect(work.deny).toContain(rule);
-    expect(plan.deny).toContain(rule);
+    for (const p of working) {
+      expect(p.ask).toContain(rule);
+      expect(p.deny).not.toContain(rule);
+    }
+    for (const p of reading) expect(p.deny).toContain(rule);
   }
+  // Nobody can approve a printed token.
+  for (const p of [...working, ...reading]) expect(p.deny).toContain("Bash(gh auth token*)");
   expect(plan.allow).toContain("mcp__agentes");
   expect(plan.allow).toContain("Bash(git log *)");
   expect(plan.allow.some((r) => r.startsWith("Bash(git commit") || r.startsWith("Bash(npm"))).toBe(false);
@@ -390,9 +543,6 @@ test("permission profile: work allows git, tests and builds; every push asks the
   expect(plan.allow.some((r) => r.startsWith("Bash(python"))).toBe(false);
   expect(work.allow).toContain("Bash(git -C * commit *)");
   expect(work.allow).toContain("Bash(mkdir *)");
-  // `-C <path>` spellings are denied like the plain ones.
-  expect(work.deny).toContain("Bash(git -C * merge *)");
-  expect(plan.deny).toContain("Bash(git -C * merge *)");
 });
 
 test.skipIf(!posix)(
@@ -413,8 +563,8 @@ test.skipIf(!posix)(
     expect(work.command).toContain("--permission-mode acceptEdits");
     expect(work.command).toContain(`--settings '${path.join(home, "tasks", id(1), "settings.json")}'`);
     const settings = JSON.parse(readFileSync(path.join(home, "tasks", id(1), "settings.json"), "utf8"));
-    expect(settings.permissions.ask).toEqual([...PUSH_ASK_RULES, ...INLINE_CODE_DENY_RULES]);
-    expect(settings.permissions.deny).toContain("Bash(git merge *)");
+    expect(settings.permissions.ask).toEqual(expect.arrayContaining([...PUSH_ASK_RULES, "Bash(git merge *)"]));
+    expect(settings.permissions.deny).toContain("Bash(gh auth token*)");
     // Its prompts say they come from a mission's task, and which branches are its own (the mission's and the agent's).
     const mcp = JSON.parse(readFileSync(path.join(home, "tasks", id(1), "mcp.json"), "utf8"));
     expect(mcp.mcpServers.agentes.env).toMatchObject({

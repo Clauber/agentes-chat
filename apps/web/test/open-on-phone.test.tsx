@@ -109,7 +109,7 @@ describe("Abrir no celular", () => {
     const dialog = await openPhoneDialog(state);
     expect(within(dialog).queryByRole("img", { name: "QR code para entrar no app agentes" })).toBeNull();
     expect(dialog.textContent).toContain("o celular não chega a ele");
-    expect(dialog.textContent).toContain("Acessar pelo celular e pela equipe");
+    expect(dialog.textContent).toContain("Acesso de outros aparelhos");
     expect(within(dialog).queryByRole("button", { name: "Abrir Servidor neste Mac" })).toBeNull();
     cleanup();
     // In the app that runs it, on that computer: the switch's tab one click away, its path gone from the words.

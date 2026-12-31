@@ -2,6 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { MACHINE_PROTOCOL_VERSION, type ServerFrame } from "@agenteschat/adapters";
 import { completeMission, getMissionRow, startSessionTask } from "@agenteschat/engine";
 import { browser, createTestServer, pairComputer, seedOrg, signUp, type TestServer } from "./harness";
+import { beginMission, openMission } from "./open-mission";
 
 let t: TestServer;
 afterEach(() => t.close());
@@ -72,7 +73,7 @@ interface Mission {
   plan: { total: number };
 }
 
-test("missions API: session and same origin; create, read, start (owner only), list, summary, stop, close", async () => {
+test("missions API: session and same origin; none opened or started any more; an open one: read, list, summary, stop, close", async () => {
   t = await createTestServer({ env: { ALLOW_SIGNUP: "true" }, reply: () => ({ chunks: ["ok"] }) });
   const owner = browser(t);
   await signUp(owner, "owner@example.com");
@@ -93,9 +94,14 @@ test("missions API: session and same origin; create, read, start (owner only), l
   const input = { agentId, channelId, goal: "Build our mobile app", title: "Mobile app" };
   expect((await api("/missions", { json: input, origin: "https://evil.example" })).status).toBe(403);
 
-  const created = await api("/missions", { json: input });
-  expect(created.status).toBe(201);
-  const mission = (await created.json()) as Mission;
+  // Nobody opens a new one, not even who may do everything (ADR 0029, addendum of 2026-12-29).
+  const retired = await api("/missions", { json: input });
+  expect(retired.status).toBe(409);
+  expect(((await retired.json()) as { error: { code: string } }).error.code).toBe("mission.retired");
+  expect(((await (await api("/missions")).json()) as { missions: Mission[] }).missions).toEqual([]);
+
+  // One opened before keeps answering its people.
+  const mission = await openMission(t, orgId, input);
   expect(mission).toMatchObject({ status: "proposed", role: "owner", canAct: true });
   // The planning is the main session's run in the thread (ADR 0032 §6): nothing starts on the computer.
   expect(runner.started).toHaveLength(0);
@@ -135,16 +141,16 @@ test("missions API: session and same origin; create, read, start (owner only), l
   const seen = await asBia(`/missions/${mission.id}`);
   expect(seen.status).toBe(200);
   expect(((await seen.json()) as Mission).role).toBe("none");
-  const refused = await asBia(`/missions/${mission.id}/start`, { json: {} });
+  const refused = await asBia(`/missions/${mission.id}/pause`, { json: {} });
   expect(refused.status).toBe(403);
-  expect(((await refused.json()) as { error: { code: string } }).error.code).toBe("mission.not_owner");
+  expect(((await refused.json()) as { error: { code: string } }).error.code).toBe("mission.not_allowed");
   expect((await asBia(`/missions/${mission.id}/stop`, { json: {} })).status).toBe(403);
   expect((await asBia(`/missions/${mission.id}/close`, { json: { outcome: "done" } })).status).toBe(403);
 
   const startRes = await api(`/missions/${mission.id}/start`, { json: {} });
-  expect(startRes.status).toBe(200);
-  expect(((await startRes.json()) as Mission).status).toBe("active");
-  expect((await api(`/missions/${mission.id}/start`, { json: {} })).status).toBe(409);
+  expect(startRes.status).toBe(409);
+  expect(((await startRes.json()) as { error: { code: string } }).error.code).toBe("mission.retired");
+  expect((await beginMission(t, orgId, mission.id)).status).toBe("active");
 
   const list = (await (await api("/missions?status=open")).json()) as { missions: Mission[] };
   expect(list.missions.map((m) => m.id)).toEqual([mission.id]);
@@ -210,7 +216,7 @@ test("missions API: session and same origin; create, read, start (owner only), l
   expect((await api(`/missions/${mission.id}/resume`, { json: {} })).status).toBe(409);
 });
 
-test("missions API: who programs: eligible agents list it, POST takes it, the owner switches it before Start", async () => {
+test("missions API: who programs: eligible agents list it, the owner switches it before Start", async () => {
   t = await createTestServer({ reply: () => ({ chunks: ["ok"] }) });
   const owner = browser(t);
   await signUp(owner, "owner@example.com");
@@ -231,18 +237,9 @@ test("missions API: who programs: eligible agents list it, POST takes it, the ow
     defaultExecutor: "claude",
   });
 
-  const bad = await api("/missions", { json: { agentId, channelId, goal: "Build it", executor: "codex" } });
-  expect(bad.status).toBe(409);
-  expect(((await bad.json()) as { error: { code: string } }).error.code).toBe("mission.executor_unavailable");
-
-  const created = await api("/missions", { json: { agentId, channelId, goal: "Build it", executor: "agent" } });
-  expect(created.status).toBe(201);
-  const mission = (await created.json()) as Mission & {
-    executor: string;
-    machine: { executors: string[] };
-  };
+  const mission = await openMission(t, orgId, { agentId, channelId, goal: "Build it", executor: "agent" });
   expect(mission.executor).toBe("agent");
-  expect(mission.machine.executors).toEqual(["claude", "agent"]);
+  expect(mission.machine?.executors as string[]).toEqual(["claude", "agent"]);
   // The agent plans it itself: no executor session on the machine.
   expect(runner.started).toHaveLength(0);
 
@@ -252,7 +249,7 @@ test("missions API: who programs: eligible agents list it, POST takes it, the ow
   // A new main session plans with the new brain: still nothing started on the computer by itself.
   expect(runner.started).toHaveLength(0);
 
-  await api(`/missions/${mission.id}/start`, { json: {} });
+  await beginMission(t, orgId, mission.id);
   const late = await api(`/missions/${mission.id}/executor`, { method: "PUT", json: { executor: "agent" } });
   expect(late.status).toBe(409);
 });
@@ -268,10 +265,13 @@ test("missions API: deliveries — list, check per person, Pedir ajustes (active
   await api(`/agents/${agentId}/computer/target`, { method: "PUT", json: { machineId: paired.machineId } });
   const runner = fakeRunner();
   await runner.hello(paired.token);
-  const mission = (await (
-    await api("/missions", { json: { agentId, channelId, goal: "Build our mobile app", title: "Mobile app" } })
-  ).json()) as Mission;
-  expect((await api(`/missions/${mission.id}/start`, { json: {} })).status).toBe(200);
+  const mission = await openMission(t, orgId, {
+    agentId,
+    channelId,
+    goal: "Build our mobile app",
+    title: "Mobile app",
+  });
+  await beginMission(t, orgId, mission.id);
 
   const deliver = async (summary: string) =>
     completeMission(
@@ -356,11 +356,14 @@ test("missions API: the copy of the project (ADR 0044) — DTO fields, setup fai
   await runner.hello(paired.token);
   const { started, reply } = runner;
 
-  const created = (await (
-    await api("/missions", { json: { agentId, channelId, goal: "Build our mobile app", title: "Mobile app" } })
-  ).json()) as Mission & { worktreeState: string; branch: string | null };
+  const created = await openMission(t, orgId, {
+    agentId,
+    channelId,
+    goal: "Build our mobile app",
+    title: "Mobile app",
+  });
   expect(created).toMatchObject({ worktreeState: "none", branch: null });
-  const startRes = (await (await api(`/missions/${created.id}/start`, { json: {} })).json()) as Record<string, unknown>;
+  const startRes = await beginMission(t, orgId, created.id);
   expect(startRes).toMatchObject({ status: "active", worktreeState: "preparing", baseBranch: "main" });
   expect(String(startRes.branch)).toMatch(/^agentes\/[0-9a-f]{8}\/mobile-app$/);
   const setup = started[0];

@@ -159,6 +159,23 @@ describe("loadConfig", () => {
   test("rejects a short secret and a non-postgres URL", () => {
     expect(() => loadConfig({ ...valid, AGENTES_SECRET: "short" })).toThrow(/AGENTES_SECRET/);
     expect(() => loadConfig({ ...valid, DATABASE_URL: "mysql://x" })).toThrow(/DATABASE_URL/);
+    expect(() => loadConfig({ ...valid, DATABASE_DIRECT_URL: "pglite:///data/db" })).toThrow(/DATABASE_DIRECT_URL/);
+    expect(() => loadConfig({ ...valid, DATABASE_DIRECT_URL: "mysql://x" })).toThrow(/DATABASE_DIRECT_URL/);
+  });
+
+  test("DATABASE_DIRECT_URL is optional and DATABASE_IDLE_TIMEOUT_MS defaults to 0", () => {
+    const defaults = loadConfig(valid);
+    expect(defaults.DATABASE_DIRECT_URL).toBeUndefined();
+    expect(defaults.DATABASE_IDLE_TIMEOUT_MS).toBe(0);
+    const configured = loadConfig({
+      ...valid,
+      DATABASE_DIRECT_URL: "postgres://u:p@localhost:5432/direct",
+      DATABASE_IDLE_TIMEOUT_MS: "30000",
+    });
+    expect(configured.DATABASE_DIRECT_URL).toBe("postgres://u:p@localhost:5432/direct");
+    expect(configured.DATABASE_IDLE_TIMEOUT_MS).toBe(30_000);
+    expect(loadConfig({ ...valid, DATABASE_DIRECT_URL: "" }).DATABASE_DIRECT_URL).toBeUndefined();
+    expect(() => loadConfig({ ...valid, DATABASE_IDLE_TIMEOUT_MS: "-1" })).toThrow(/DATABASE_IDLE_TIMEOUT_MS/);
   });
 
   test("job slots: the quick ones leave agents' runs some; a ceiling, when set, is above where they start", () => {
@@ -233,6 +250,7 @@ describe("loadConfig", () => {
       onlyOrgs: null,
       newAddresses: true,
       ownDomainOrgs: [],
+      signatureOrgs: [],
     });
     expect(redactConfig(on).AGENT_MAIL_API_KEY).toBe("********");
     expect(redactConfig(on).AGENT_MAIL_WEBHOOK_SECRET).toBe("********");
@@ -253,6 +271,10 @@ describe("loadConfig", () => {
     expect(agentMailOf(own(` ${one.toUpperCase()}, ${two} `))?.ownDomainOrgs).toEqual([one, two]);
     expect(agentMailOf(own("*"))?.ownDomainOrgs).toBeNull();
     expect(() => own("acme")).toThrow(/AGENT_MAIL_OWN_DOMAIN_ORGS/);
+    const signs = (list: string) => loadConfig({ ...valid, ...mail, AGENT_MAIL_SIGNATURE_ORGS: list });
+    expect(agentMailOf(signs(one))?.signatureOrgs).toEqual([one]);
+    expect(agentMailOf(signs("*"))?.signatureOrgs).toBeNull();
+    expect(() => signs("acme")).toThrow(/AGENT_MAIL_SIGNATURE_ORGS/);
     // Alone it turns nothing on, and it is no half of a set.
     expect(agentMailOf(loadConfig({ ...valid, AGENT_MAIL_ONLY_ORGS: one }))).toBeNull();
   });
@@ -275,6 +297,14 @@ describe("loadConfig", () => {
     expect(() => loadConfig({ ...valid, ...voice, OPERATOR_API_TOKEN: voice.VOICE_BRIDGE_TOKEN })).toThrow(
       /VOICE_BRIDGE_TOKEN must differ from OPERATOR_API_TOKEN/,
     );
+  });
+
+  test("agentes.chat's voice service: its own address by default, over https alone, and off when set empty", () => {
+    expect(loadConfig(valid).CALLS_SERVICE_URL).toBe("https://calls.agentes.chat");
+    expect(loadConfig({ ...valid, CALLS_SERVICE_URL: "" }).CALLS_SERVICE_URL).toBe("");
+    expect(() => loadConfig({ ...valid, CALLS_SERVICE_URL: "http://calls.example.com" })).toThrow("CALLS_SERVICE_URL");
+    // Anywhere else empty still means the default.
+    expect(loadConfig({ ...valid, PUSH_SENDER: "" }).PUSH_SENDER).toBe("auto");
   });
 
   test("calls' reply model: all four settings or none, its prices two numbers", () => {
@@ -674,9 +704,15 @@ describe("loadConfig", () => {
 describe("redactConfig", () => {
   test("masks every secret", () => {
     const redacted = redactConfig(
-      loadConfig({ ...valid, GITHUB_CLIENT_SECRET: "gh", SMTP_URL: "smtps://u:p@smtp.example.com" }),
+      loadConfig({
+        ...valid,
+        DATABASE_DIRECT_URL: "postgres://u:p@localhost:5432/direct",
+        GITHUB_CLIENT_SECRET: "gh",
+        SMTP_URL: "smtps://u:p@smtp.example.com",
+      }),
     );
     expect(redacted.DATABASE_URL).toBe("********");
+    expect(redacted.DATABASE_DIRECT_URL).toBe("********");
     expect(redacted.AGENTES_SECRET).toBe("********");
     expect(redacted.GITHUB_CLIENT_SECRET).toBe("********");
     expect(redacted.SMTP_URL).toBe("********");

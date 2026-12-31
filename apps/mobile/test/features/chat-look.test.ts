@@ -189,10 +189,10 @@ describe("Tamanho do texto on the phone", () => {
   test("a page's default is the system's own reading size, a speaker's face as tall as its line", () => {
     expect(PAGE_TEXT.md.fontSize).toBe(typeScale("ios").body.fontSize);
     // The face and the name share one middle at every text size: the smaller of the two stands in.
-    const line = pageNameOf(PAGE_TEXT.md).lineHeight;
     for (const scale of [1, 1.3, 1.5, 2, 3]) {
-      const { face, words } = pageHeadOf(line, scale);
-      const middle = words + (line * Math.min(scale, CHAT_TEXT_MAX_SCALE)) / 2;
+      const line = pageNameOf(PAGE_TEXT.md).lineHeight * Math.min(scale, CHAT_TEXT_MAX_SCALE);
+      const { face, words } = pageHeadOf(line);
+      const middle = words + line / 2;
       expect(face + PAGE_FACE / 2).toBeCloseTo(middle, 5);
       expect(Math.min(face, words)).toBe(0);
     }

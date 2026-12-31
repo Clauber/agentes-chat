@@ -51,11 +51,6 @@ export function UsageFacts({ view, cut }: PartProps) {
             <Text variant="subhead" tone="ink" style={[styles.bold, styles.tabular]}>
               {f.value}
             </Text>
-            {f.more ? (
-              <Text variant="footnote" tone="muted" style={styles.tabular}>
-                {f.more}
-              </Text>
-            ) : null}
           </View>
         ))}
       </View>

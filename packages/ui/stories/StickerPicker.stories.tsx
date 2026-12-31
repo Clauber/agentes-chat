@@ -17,7 +17,7 @@ const labels: StickerPickerLabels = {
   search: "Search stickers",
   clearSearch: "Clear search",
   empty: "No stickers found.",
-  noAgents: "Add an agent to get its stickers.",
+  noAgents: "Add an agent to get their stickers.",
   moods,
   moodWords: { celebrate: "party congrats" },
   sticker: (agent, mood) => `Sticker of ${agent}: ${moods[mood]}`,

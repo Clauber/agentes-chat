@@ -3,7 +3,8 @@
  * (ADR 0025). Bundled to one file for Node.js 22+ and Bun:
  *   bun build apps/server/runner/main.ts --target=node --banner '#!/usr/bin/env node' --outfile apps/web/dist/runner/agentes-runner.mjs
  * or compiled to one executable for the desktop app (ADR 0036), no runtime needed:
- *   bun build --compile --target=bun-darwin-arm64 apps/server/runner/main.ts --outfile agentes-runner
+ *   bun build --compile --target=bun-darwin-arm64 apps/server/runner/main.ts \
+ *     --no-compile-autoload-bunfig --no-compile-autoload-dotenv --outfile agentes-runner
  */
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, realpathSync, renameSync, writeFileSync } from "node:fs";
@@ -28,7 +29,7 @@ import {
   TOOL_LABELS,
   TOOL_NAMES,
 } from "./access";
-import { type AgentUser, AgentUsers, agentGid, denySchedulers, systemLauncher } from "./agent-users";
+import { type AgentUser, AgentUsers, agentGid, denySchedulers, madeUsers, systemLauncher } from "./agent-users";
 import { appPrograms, appProgramsHome } from "./app-programs";
 import { findChrome } from "./browser";
 import {
@@ -615,11 +616,14 @@ async function worker(p: Parsed): Promise<number> {
   console.info = toStderr;
   console.debug = toStderr;
   process.stdout.on("error", () => {});
+  const folder = expandHome(dir);
+  // Started in our program's own folder (`inOwnFolder`): what it starts in turn begins in its agent's.
+  process.chdir(folder);
   return runWorker({
     agentId,
     browserPorts: browserPortsForUid(process.getuid?.() ?? 0),
     home: runnerHome(),
-    dir: expandHome(dir),
+    dir: folder,
     input: process.stdin,
     output: process.stdout,
     // The root runner's log stamps it.
@@ -737,7 +741,7 @@ async function host(p: Parsed): Promise<number> {
         denySchedulers(user.user);
         ensureBrowserBindPolicy(user, thisRunner(), policy);
       };
-      prepareAgents(computer.agentUsers(), prepare, policy, log);
+      prepareAgents(madeUsers(computer.agentUsers()), prepare, policy, log);
     }
     await computer.run();
     log("stopped");
@@ -953,7 +957,20 @@ async function update(): Promise<number> {
       chrome,
     );
   }
-  return printed(term, "update", (print) => installService({ print }), `Updated ${script}.`, chrome);
+  return printed(term, "update", (print) => installAsNew(script, print), `Updated ${script}.`, chrome);
+}
+
+/**
+ * The service installed by the script `update` just wrote: this process still holds the old one, whose service file
+ * would miss what the new version changed in it. The new one draws its lines in this command's frame.
+ */
+function installAsNew(script: string, print: (line: string) => void): number {
+  const r = spawnSync(process.execPath, [script, "service", "install"], {
+    env: { ...process.env, AGENTES_FRAME: "1" },
+    stdio: "inherit",
+  });
+  if (r.status === null) print(`service install didn't finish: ${r.error?.message ?? r.signal}`);
+  return r.status ?? 1;
 }
 
 function status(): number {

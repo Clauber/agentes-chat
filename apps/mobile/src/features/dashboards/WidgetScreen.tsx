@@ -4,599 +4,431 @@ import {
   useAskWidgetChange,
   useBuildOnceAi,
   useDesktopStatus,
-  useRefreshWidget,
-  useRemoveWidget,
   useUpdateWidget,
-  useWidget,
   useWidgetLacksAi,
-  type WidgetDetail,
-  type WidgetSchedule,
-  type WidgetUpdate,
-  type WidgetWait,
   widgetAllowWords,
   widgetCardStatus,
-  widgetPressText,
   widgetWaitFix,
   widgetWaiting,
 } from "@agenteschat/client";
-import { managesAgent } from "@agenteschat/client/lib/audience";
-import { upcomingAt, whenAt } from "@agenteschat/client/lib/format";
-import { plainInline } from "@agenteschat/client/lib/markdown";
-import { WIDGET_SCHEDULES } from "@agenteschat/ui/widgets/spec";
-import { LinearGradient } from "expo-linear-gradient";
-import { useState } from "react";
+import { managesAgent, mayAsk } from "@agenteschat/client/lib/audience";
+import { isGone } from "@agenteschat/client/lib/errors";
+import { joinNames, upcomingAt } from "@agenteschat/client/lib/format";
+import { agentGrammar } from "@agenteschat/client/lib/grammar";
+import { excerpt } from "@agenteschat/client/lib/text";
+import { useNavigation, useRoute } from "expo-router";
+import { type ReactElement, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Platform, StyleSheet, TextInput, View } from "react-native";
-import { KeyboardAwareScrollView, KeyboardStickyView } from "react-native-keyboard-controller";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { StyleSheet, View } from "react-native";
+import Animated from "react-native-reanimated";
 import { useOrg } from "@/providers/org";
 import {
-  Button,
+  confirmAction,
+  DOCK,
+  Dock,
   GroupedHeader,
   GroupedList,
   GroupedRow,
+  type HeaderMenuItem,
   Icon,
-  Locked,
-  PressScale,
-  padPastFold,
-  RefreshControl,
-  systemText,
+  PageChip,
   Text,
-  useFoldRoom,
-  useTheme,
-  useToast,
+  usePulse,
 } from "@/ui";
 import { router } from "@/ui/navigation";
-import { ToastAnchorInView } from "@/ui/Toast";
+import { PAGE_X } from "@/ui/page";
+import { SCREEN_X, SPACE } from "@/ui/rhythm";
 import { openAgentEdit } from "../agents/AgentEditScreen";
+import { agentHref } from "../agents/split";
 import { openAgentAi } from "../ai/AgentAiScreen";
-import { openComputer } from "../computer/AgentComputerRow";
-import { HomeWidgetRow } from "../home-widgets/HomeWidgetRow";
-import { homeWidgets } from "../home-widgets/store";
+import { WayOutRow } from "../ai/WayOutRow";
+import { openComputer } from "../computer/open";
+import { useHomeWidgetItem } from "../home-widgets/HomeWidgetTray";
+import { routeUnder } from "../links/landing";
 import { boardHref, routineHref } from "../links/logic";
 import { useFailed } from "../routines/hooks";
-import { useDirectory, useOrgId, useOwnsAgent, usePullRefresh } from "../shared/hooks";
-import { useKeptText } from "../shared/kept-text";
-import { FocusLive, goBack, PushedHeader, successHaptic } from "../shared/parts";
+import { moreAction } from "../settings/parts";
+import { useAskGlass } from "../shared/AskGlass";
+import { AgentFace } from "../shared/Face";
+import { LoadFailed } from "../shared/FirstUse";
+import { useColors, useDirectory, useOwnsAgent, usePullRefresh } from "../shared/hooks";
+import { PaperScreen } from "../shared/PaperScreen";
+import { goBack, successHaptic } from "../shared/parts";
+import { SheetHostProvider, useSheet } from "../shared/SheetHost";
+import { AlertTray } from "./AlertTray";
 import { useCustomHandlers } from "./custom-actions";
-import { useAgentLook, useWidgetAiWay, useWidgetMode, useWidgetWords } from "./hooks";
-import { HOME, shownWidgetTitle } from "./logic";
-import { usePickMenu } from "./menu";
-import { MissingScreen } from "./parts";
-import { widgetEditHref } from "./WidgetEditScreen";
-import { WidgetModePicker } from "./WidgetModePicker";
-import { WidgetCard } from "./WidgetView";
+import { lastBoardOf, useAgentLook, useOneWidget, useWidgetAiWay, useWidgetWords } from "./hooks";
+import { boardRoute, HOME, overItsBoard, shownWidgetTitle, type WidgetHere } from "./logic";
+import { MissingScreen, useSchedulePick } from "./parts";
+import { useWidgetActs } from "./useWidgetActs";
+import { WidgetUpdates } from "./WidgetUpdates";
+import { WIDGET_CORNERS, WidgetCard } from "./WidgetView";
 
-const ANDROID = Platform.OS === "android";
-/** "Ask … for a change": a conversation's field, 48 tall and round. */
-const FIELD_RADIUS = 24;
-
-/** Rows of the history shown (the server keeps the latest 20). */
-const HISTORY_SHOWN = 10;
+/** The face of who looks after it, in its chip. */
+const FACE = 22;
+/** How much of what it warns about its chip says, and of why it didn't update the row over its way out. */
+const ALERT = 40;
+const REASON = 180;
+/** The words of a change its agent takes (the server's own limit). */
+const CHANGE_MAX = 1000;
+/** A widget on its way, about as tall as one with a chart. */
+const BONE = 220;
 
 /**
- * A widget opened from a board (ADR 0135). Its compact bar carries the title. Right below the reading,
- * editors can change the widget, organize the board or adjust the schedule and alert. The latest updates
- * explain failures and the bottom composer sends change requests to the agent.
+ * One widget (ADR 0135, 0339): its name, when it last updated and when again, over what it shows. What one changes most
+ * are its chips, how often it updates and what it warns about, beside who looks after it and the board it stands on.
+ * Under the widget, what keeps it from updating with the way out of it, then what its latest updates brought and where
+ * its agent reads.
+ *
+ * Its glass asks that agent for a change in one's own words. The widget is redone in place, so the glass says so and has
+ * nowhere to lead.
  */
 export function WidgetScreen({ id }: { id: string }) {
+  return (
+    <SheetHostProvider>
+      <OneWidget id={id} />
+    </SheetHostProvider>
+  );
+}
+
+function OneWidget({ id }: { id: string }) {
   const { t } = useTranslation();
-  const orgId = useOrgId();
-  const q = useWidget(orgId, id);
-  const { org } = useOrg();
-  const w = q.data;
-  if (!w)
+  const { widget, error, refetch } = useOneWidget(id);
+  // Taken out from here, the page is on its way back: it doesn't say so of itself.
+  const out = useRef(false);
+  const gone = isGone(error) && !out.current;
+  if (gone || (!widget && error))
     return (
       <MissingScreen
         title=""
-        state={q.isLoading ? "loading" : q.isError ? "failed" : "gone"}
-        onRetry={() => void q.refetch()}
+        state={gone ? "gone" : "failed"}
+        onRetry={() => void refetch()}
         gone={t("dashboards.errors.widgetNotFound")}
       />
     );
-  return <Detail key={w.id} widget={org?.deletion || w.draft ? { ...w, canEdit: false } : w} refetch={q.refetch} />;
+  if (!widget)
+    return (
+      <PaperScreen title="">
+        <Bone />
+      </PaperScreen>
+    );
+  return (
+    <Shown
+      widget={widget}
+      error={error}
+      refetch={refetch}
+      onOut={() => {
+        out.current = true;
+        goBack();
+      }}
+    />
+  );
 }
 
-function Detail({ widget: w, refetch }: { widget: WidgetDetail; refetch: () => Promise<unknown> }) {
-  const { t, i18n } = useTranslation();
-  const { colors: c } = useTheme();
-  const insets = useSafeAreaInsets();
-  const orgId = useOrgId();
-  const toast = useToast();
-  const failed = useFailed();
-  const words = useWidgetWords();
-  const look = useAgentLook(w.agentId);
-  const display = useWidgetMode(w.id);
-  const pull = usePullRefresh(refetch);
-  const refresh = useRefreshWidget(orgId);
-  const allow = useAllowWidget(orgId);
-  const update = useUpdateWidget(orgId);
-  const remove = useRemoveWidget(orgId);
-  useBuildOnceAi(orgId, w, w.canEdit);
-  const needsAi = useWidgetLacksAi(orgId, w);
-  const aiWay = useWidgetAiWay(needsAi ? w.agentId : null, w.failure?.detail);
-  const pick = usePickMenu();
-  // A custom widget's buttons and ticks work here (ADR 0324 §5).
-  const custom = useCustomHandlers(w);
-  const home = w.dashboard.kind === "home";
-  const screen = w.draft ? null : homeWidgets;
-  // A refresh that waits stands still: Update now on it goes on now, or says why it can't.
-  const waiting = widgetWaiting(w, words.now);
-  const status = widgetCardStatus(w, words.now);
-  const busy = status === "building" || status === "updating";
-  const shown = shownWidgetTitle(w.title, w.kind, (k) => t(k));
-
-  const updateNow = () =>
-    refresh.mutate(w.id, {
-      onSuccess: () => toast({ title: t("mobile.dashboards.widget.refreshing", { name: look.name }) }),
-      onError: failed,
-    });
-  const setSchedule = (schedule: WidgetSchedule) => {
-    if (schedule === w.schedule) return;
-    update.mutate(
-      { widgetId: w.id, schedule },
-      {
-        onSuccess: () => {
-          successHaptic();
-          const when = t(`widgets.schedulesInline.${schedule}`);
-          toast({ title: t("mobile.dashboards.widget.scheduleSaved", { schedule: when }) });
-        },
-        onError: failed,
-      },
-    );
-  };
-  // How often: five schedules, the app's picker (as New widget's), the one in use checked.
-  const pickSchedule = () =>
-    pick(
-      t("dashboards.newWidget.updates"),
-      WIDGET_SCHEDULES.map((s) => ({ key: s, label: t(`widgets.schedules.${s}`) })),
-      w.schedule,
-      setSchedule,
-    );
-  // The same words as the web's confirmation (ADR 0135): its routine stops and its history goes.
-  const confirmRemove = () =>
-    Alert.alert(
-      t("widgets.removeConfirm.title", { title: shown }),
-      w.schedule === "manual"
-        ? t("widgets.removeConfirm.textManual")
-        : t("widgets.removeConfirm.textRoutine", { name: look.name || t("channel.unknownAgent") }),
-      [
-        { text: t("mobile.common.cancel"), style: "cancel" },
-        {
-          text: t("widgets.removeConfirm.confirm"),
-          style: "destructive",
-          onPress: () =>
-            remove.mutate(w.id, {
-              onSuccess: () => {
-                successHaptic();
-                toast({ title: t("mobile.dashboards.widget.removed") });
-                goBack();
-              },
-              onError: failed,
-            }),
-        },
-      ],
-    );
-
-  // "Allow" (ADR 0135, addendum of 2026-12-23): what its agent may use from now on is said before it is allowed, in
-  // the web's words.
-  const toAllow = w.failure?.allow ?? [];
-  const confirmAllow = () => {
-    const said = widgetAllowWords(t, toAllow, look.name || t("channel.unknownAgent"));
-    Alert.alert(
-      said.title,
-      [said.body, ...said.tools.map((tool) => [tool.covers, tool.caution].filter(Boolean).join(" "))].join("\n\n"),
-      [
-        { text: t("mobile.common.cancel"), style: "cancel" },
-        {
-          text: t("widgets.failure.allow.action"),
-          onPress: () =>
-            allow.mutate(
-              { widgetId: w.id, keys: toAllow.map((a) => a.key) },
-              { onSuccess: successHaptic, onError: failed },
-            ),
-        },
-      ],
-    );
-  };
-
-  const alertLine = w.alert.enabled
-    ? w.alert.condition
-      ? t("widgets.alert.line", { condition: w.alert.condition })
-      : t("widgets.alert.lineAny")
-    : t("widgets.alert.none");
-  // Only a coming update is said: "Only when you ask" needs no second line saying it doesn't update by itself.
-  const next = w.nextRunAt
-    ? t("widgets.panel.next", { name: look.name, when: upcomingAt(t, i18n.language, w.nextRunAt) })
-    : undefined;
-  const history = w.history.slice(0, HISTORY_SHOWN);
-  // A failed update says why (the agent's own words when it reported them), as the web's panel does: the card's
-  // balloon says only that it couldn't update (ADR 0135 §22).
-  const historyLabel = (u: WidgetUpdate) =>
-    u.status === "ok"
-      ? u.press
-        ? widgetPressText(t, u.press)
-        : plainInline(u.summary ?? "") || t("widgets.panel.updated")
-      : u.failureCode === "agent_reported" && u.summary
-        ? plainInline(u.summary)
-        : words.failure({ failure: { code: u.failureCode ?? "error", detail: u.summary || null }, agentId: w.agentId });
-  const historyNote = (u: WidgetUpdate) => {
-    const notes = [
-      u.alert ? t("widgets.panel.alerted", { text: u.alert }) : null,
-      u.change ? t("widgets.panel.changed", { text: u.change }) : null,
-    ];
-    return notes.filter(Boolean).join(" · ");
-  };
+/** A widget on its way, for a page opened from a notice: from its board it is there at once. */
+function Bone() {
+  const { plate } = useColors();
+  const pulse = usePulse();
   return (
-    <View style={[styles.screen, { backgroundColor: c.grouped }]}>
-      <PushedHeader
-        title={shown}
-        solid={false}
-        grouped
-        {...(w.canEdit
-          ? {
-              actions: [
-                {
-                  icon: "play" as const,
-                  sf: "arrow.clockwise" as const,
-                  label: t("widgets.menu.refresh"),
-                  disabled: busy,
-                  onPress: updateNow,
-                },
-              ],
-            }
-          : {})}
-      />
-      <FocusLive>
-        <KeyboardAwareScrollView
-          contentInsetAdjustmentBehavior="automatic"
-          refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
-          // The ask at the bottom: the keyboard drags away with the page (on Android, a drag puts it away), and the
-          // page grows by the keyboard on both systems, so its end still scrolls clear of the ask over it.
-          keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
-          keyboardShouldPersistTaps="handled"
-          contentContainerStyle={{ paddingBottom: insets.bottom + (w.canEdit ? 96 : 28) }}
-        >
-          <View style={styles.in}>
-            <WidgetCard
-              big
-              // Its name is the bar's: the card under it draws the data alone.
-              head={null}
-              widget={{
-                title: w.title,
-                kind: w.kind,
-                spec: w.spec,
-                status: w.status,
-                agentId: w.agentId,
-                refreshedAt: w.refreshedAt,
-                schedule: w.schedule,
-                w: 8,
-                needsAi,
-                wait: w.wait,
-                step: w.step ?? null,
-                look: w.look ?? null,
-                lastRun: w.lastRun ?? null,
-              }}
-              custom={custom}
-            />
-            {waiting?.code === "usage_pause" && w.canEdit ? (
-              <View style={styles.failure}>
-                <Text variant="footnote" tone="muted" style={styles.grow}>
-                  {t(
-                    !waiting.canContinue
-                      ? "usageCard.forbidden"
-                      : waiting.source === "budget"
-                        ? "usageCard.hintBudget"
-                        : "usageCard.hint",
-                  )}
-                </Text>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  label={t("usageCard.continue")}
-                  loading={refresh.isPending}
-                  disabled={!waiting.canContinue}
-                  onPress={updateNow}
-                />
-              </View>
-            ) : waiting ? (
-              <WaitFix agentId={w.agentId} wait={waiting} />
-            ) : null}
-            {/* That it failed is its agent's word in the card (ADR 0135 §22), why is the history's: here only the way
-                out. No AI to build with: Connect, or who can (never Resolve, which comes back once one is there); else
-                Allow when all it lacks is a permission this person may give, or Resolve. */}
-            {w.status === "failed" && w.failure ? (
-              needsAi ? (
-                aiWay ? (
-                  <View style={styles.failure}>
-                    {"connect" in aiWay ? (
-                      <Button size="sm" variant="secondary" label={t("connectAi.title.any")} onPress={aiWay.connect} />
-                    ) : (
-                      <Text variant="footnote" tone="muted" style={styles.grow}>
-                        {aiWay.locked}
-                      </Text>
-                    )}
-                  </View>
-                ) : null
-              ) : w.canEdit ? (
-                <View style={styles.failure}>
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    label={t(toAllow.length ? "widgets.failure.allow.action" : "widgets.failure.resolve")}
-                    loading={refresh.isPending || allow.isPending}
-                    onPress={toAllow.length ? confirmAllow : updateNow}
-                  />
-                </View>
-              ) : null
-            ) : null}
-
-            <WidgetModePicker {...display} />
-            {screen || w.canEdit ? (
-              <>
-                <View style={styles.gap} />
-                <GroupedList>
-                  {w.canEdit ? (
-                    <>
-                      <GroupedRow
-                        icon="pen"
-                        label={t("widgets.panel.edit")}
-                        chevron
-                        onPress={() => router.push(widgetEditHref(w.id, "title"))}
-                      />
-                      <GroupedRow
-                        icon="list"
-                        label={t("widgets.organize.start")}
-                        chevron
-                        onPress={() => router.push(`/board-organize/${home ? HOME : w.dashboard.id}`)}
-                      />
-                    </>
-                  ) : null}
-                  {screen ? <HomeWidgetRow store={screen} widget={w} /> : null}
-                </GroupedList>
-              </>
-            ) : null}
-
-            <GroupedHeader>{t("widgets.panel.how")}</GroupedHeader>
-            <GroupedList>
-              <GroupedRow
-                icon="clock"
-                label={t(`widgets.schedules.${w.schedule}`)}
-                sub={next}
-                subLines={2}
-                menu={w.canEdit}
-                {...(w.canEdit ? { onPress: pickSchedule } : {})}
-              />
-              <GroupedRow
-                icon="bell"
-                label={alertLine}
-                labelLines={2}
-                // Where an alert goes, only with one set (as the web's): under "No alerts" it read as a broken line.
-                sub={w.alert.enabled ? t("widgets.alert.where") : undefined}
-                chevron={w.canEdit}
-                {...(w.canEdit ? { onPress: () => router.push(widgetEditHref(w.id, "alert")) } : {})}
-              />
-              {w.sources.length > 0 ? (
-                <GroupedRow
-                  icon="server"
-                  label={w.sources.join(" · ")}
-                  labelLines={2}
-                  sub={t("widgets.panel.reads", { name: look.name })}
-                />
-              ) : null}
-              {w.routineId && w.schedule !== "manual" ? (
-                <GroupedRow
-                  icon="list"
-                  label={t("mobile.dashboards.widget.routine")}
-                  chevron
-                  onPress={() => router.push(routineHref(w.routineId))}
-                />
-              ) : null}
-              <GroupedRow
-                icon="chart"
-                label={home ? t("dashboards.home") : w.dashboard.title}
-                chevron
-                onPress={() => router.push(boardHref(home ? HOME : w.dashboard.id))}
-              />
-            </GroupedList>
-
-            <GroupedHeader>{t("widgets.panel.history")}</GroupedHeader>
-            <GroupedList>
-              {history.length === 0 ? (
-                <GroupedRow label={t("widgets.panel.noHistory")} faint />
-              ) : (
-                history.map((u) => (
-                  <GroupedRow
-                    key={u.id}
-                    label={historyLabel(u)}
-                    labelLines={u.status === "ok" ? 2 : 0}
-                    sub={whenAt(t, i18n.language, u.at)}
-                    belowText={historyNote(u)}
-                  />
-                ))
-              )}
-            </GroupedList>
-
-            {w.canEdit ? (
-              <>
-                <View style={styles.gap} />
-                <GroupedList>
-                  <GroupedRow
-                    icon="trash"
-                    label={home ? t("widgets.menu.removeHome") : t("widgets.menu.removeBoard")}
-                    danger
-                    disabled={remove.isPending}
-                    onPress={confirmRemove}
-                  />
-                </GroupedList>
-              </>
-            ) : null}
-          </View>
-        </KeyboardAwareScrollView>
-      </FocusLive>
-      {w.canEdit ? <AskChange widget={w} name={look.name} /> : null}
+    <View style={styles.card} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <Animated.View style={[WIDGET_CORNERS, { height: BONE, backgroundColor: plate }, pulse]} />
     </View>
   );
 }
 
+function Shown({
+  widget: w,
+  error,
+  refetch,
+  onOut,
+}: {
+  widget: WidgetHere;
+  error: unknown;
+  refetch: () => Promise<unknown>;
+  /** It was taken out from here. */
+  onOut: () => void;
+}) {
+  const { t } = useTranslation();
+  const { orgId, org } = useOrg();
+  const dir = useDirectory();
+  const { ago, now, locale } = useWidgetWords();
+  const acts = useWidgetActs();
+  const pull = usePullRefresh(refetch);
+  useBuildOnceAi(orgId, w, w.canEdit);
+  const needsAi = useWidgetLacksAi(orgId, w);
+  // A custom widget's buttons and ticks work here (ADR 0324 §5).
+  const custom = useCustomHandlers(w);
+  const title = shownWidgetTitle(w.title, w.kind, (k) => t(k));
+  const name = useAgentLook(w.agentId).name || t("channel.unknownAgent");
+  const status = widgetCardStatus(w, now);
+  const busy = status === "building" || status === "updating";
+
+  const next = w.nextRunAt && Date.parse(w.nextRunAt) > now ? w.nextRunAt : null;
+  const fresh = !w.refreshedAt
+    ? undefined
+    : next
+      ? t("mobile.dashboards.widget.fresh", {
+          ago: ago(w.refreshedAt),
+          next: upcomingAt(t, locale, next, new Date(now)),
+        })
+      : t("aiAccounts.usage.updated", { ago: ago(w.refreshedAt) });
+
+  const onScreen = useHomeWidgetItem(w);
+  const { edit, refresh, remove } = acts.items(w, { board: boardRoute(w.dashboard), gone: onOut });
+  const items: (HeaderMenuItem | false | null)[] = [
+    w.canEdit && edit,
+    onScreen,
+    Boolean(w.routineId) &&
+      w.schedule !== "manual" && {
+        icon: "clock",
+        sf: "clock",
+        label: t("channel.routineTagTip"),
+        onPress: () => router.push(routineHref(w.routineId)),
+      },
+    w.canEdit && remove,
+  ];
+  const more = moreAction(
+    title,
+    items.filter((i) => i !== false && i !== null),
+    { label: t("widgets.menu.label"), cancel: t("mobile.common.cancel") },
+  );
+
+  const agent = dir.agentById.get(w.agentId);
+  const change = useAskWidgetChange(orgId);
+  const ask = useAskGlass({
+    agent: w.canEdit && agent && mayAsk(org, agent) ? agent : null,
+    allowed: w.canEdit,
+    hint: t("mobile.live.dock.ask", agentGrammar(name)),
+    short: t("mobile.live.dock.askShort"),
+    keep: `ask:widget:${w.id}`,
+    most: CHANGE_MAX,
+    said: t("widgets.panel.sent", { name }),
+    send: (text) => change.mutateAsync({ widgetId: w.id, text }).then(() => ({ how: "sent" })),
+  });
+  const glass = ask ? (ask.shape ?? ask.rest()) : null;
+
+  return (
+    <PaperScreen
+      title={title}
+      subtitle={fresh}
+      chips={<Chips widget={w} name={name} />}
+      pull={pull}
+      actions={[...(w.canEdit ? [{ ...refresh, disabled: busy }] : []), ...(more ? [more] : [])]}
+      dock={<Dock shape={glass} />}
+      dockHeight={glass ? DOCK.height : 0}
+    >
+      <View style={styles.card}>
+        <WidgetCard
+          big
+          // Its name is the page's: the card under it draws the data alone.
+          head={null}
+          widget={{
+            title: w.title,
+            kind: w.kind,
+            spec: w.spec,
+            status: w.status,
+            agentId: w.agentId,
+            refreshedAt: w.refreshedAt,
+            schedule: w.schedule,
+            w: 8,
+            needsAi,
+            wait: w.wait,
+            step: w.step ?? null,
+            look: w.look ?? null,
+            lastRun: w.lastRun ?? null,
+          }}
+          custom={custom}
+        />
+      </View>
+      <WayOut widget={w} name={name} needsAi={needsAi} refreshing={acts.refreshing} onRefresh={() => acts.refresh(w)} />
+      {error && !w.history ? <LoadFailed error={error} onRetry={() => void refetch()} /> : <WidgetUpdates widget={w} />}
+      {w.sources.length > 0 ? (
+        <>
+          <View style={styles.heading}>
+            <GroupedHeader>{t("widgets.panel.reads", { name })}</GroupedHeader>
+          </View>
+          <Text variant="body" style={styles.words}>
+            {joinNames(w.sources, t)}
+          </Text>
+        </>
+      ) : null}
+    </PaperScreen>
+  );
+}
+
 /**
- * What ends a widget's wait sooner, under it, for who may do it (`widgetWaitFix`): the agent's budget or AI on its
- * screens, or its computer for whoever may watch it.
+ * Who looks after it, how often it updates, what it warns about and the board it stands on, unless that is the page one
+ * goes back to. For who may change it, the second lists the others at the finger and the third opens its tray. What
+ * they change shows on them.
  */
-function WaitFix({ agentId, wait }: { agentId: string; wait: WidgetWait }) {
+function Chips({ widget: w, name }: { widget: WidgetHere; name: string }) {
   const { t } = useTranslation();
   const { orgId } = useOrg();
   const dir = useDirectory();
-  // Its owner, or one who holds the role that answers for it (ADR 0085, addendum of 2026-11-21).
-  const owns = useOwnsAgent();
-  const owner = owns(dir.anyAgent(agentId));
-  // Its budget for who manages the agent (the server's `canManage`); its AI for them and its owner.
-  const fix = widgetWaitFix(wait, { admin: managesAgent(dir.agentById.get(agentId)), owner });
-  const watches = opensComputer(useDesktopStatus(orgId, agentId, { enabled: fix === "openComputer" }));
-  if (!fix || (fix === "openComputer" && !watches)) return null;
-  const go = fix === "openComputer" ? openComputer : fix === "raiseBudget" ? openAgentEdit : openAgentAi;
+  const sheet = useSheet();
+  const failed = useFailed();
+  const update = useUpdateWidget(orgId);
+  const navigation = useNavigation();
+  const { key } = useRoute();
+  const board = boardRoute(w.dashboard);
+  const [behind] = useState(() =>
+    overItsBoard(routeUnder(navigation.getState(), key)?.name, board, lastBoardOf(orgId)),
+  );
+  const { enabled, condition } = w.alert;
+  const alert = enabled
+    ? condition
+      ? t("widgets.alert.line", { condition })
+      : t("widgets.alert.lineAny")
+    : w.canEdit
+      ? t("widgets.alert.none")
+      : null;
+  const often = useSchedulePick();
+  const pickSchedule = async () => {
+    const schedule = await often.pick(w.schedule);
+    if (schedule) update.mutateAsync({ widgetId: w.id, schedule }).then(successHaptic, failed);
+  };
   return (
-    <View style={styles.failure}>
-      <Button
-        size="sm"
-        variant="secondary"
-        label={t(fix === "openComputer" ? "queue.openComputer" : `usageCard.${fix}`)}
-        onPress={() => go(agentId)}
+    <>
+      <PageChip
+        label={name}
+        said={t("widgets.panel.caresFor", { name })}
+        leading={<AgentFace agentId={w.agentId} size={FACE} live={false} />}
+        onPress={dir.agentById.has(w.agentId) ? () => router.push(agentHref(w.agentId)) : undefined}
       />
-    </View>
+      <PageChip
+        label={t(`widgets.schedulesShort.${w.schedule}`)}
+        said={often.said(w.schedule)}
+        leading={(color) => <Icon name="clock" size={18} color={color} />}
+        onPress={w.canEdit ? () => void pickSchedule() : undefined}
+      />
+      {alert ? (
+        <PageChip
+          label={excerpt(alert, ALERT)}
+          said={alert}
+          leading={(color) => <Icon name="bell" size={18} color={color} />}
+          onPress={w.canEdit ? () => sheet.open(<AlertTray widget={w} />) : undefined}
+        />
+      ) : null}
+      {behind ? null : (
+        <PageChip
+          label={board === HOME ? t("dashboards.home") : w.dashboard.title}
+          leading={(color) => <Icon name={board === HOME ? "home" : "chart"} size={18} color={color} />}
+          onPress={() => router.push(boardHref(board))}
+        />
+      )}
+    </>
   );
 }
 
+const FIX = {
+  openComputer: { icon: "laptop", go: openComputer },
+  raiseBudget: { icon: "wallet", go: openAgentEdit },
+} as const;
+/** The others are about the AI its agent thinks with. */
+const FIX_AI = { icon: "brain", go: openAgentAi } as const;
+
 /**
- * "Ask Theo for a change": a field at the bottom; what is sent goes to the agent, who redoes the widget in place. While
- * the workspace is being deleted it says why it takes none, as a conversation does (ADR 0088 §7). Folded like a book,
- * the field keeps to the half past the fold, never across it (ADR 0212); its fade still spans the screen. On Android
- * the snackbar keeps over the bar while the widget is in view, rising with it on the keyboard. The field is raised, as
- * a conversation's; send is a quiet circle until there are words to send, then the ink one.
+ * What keeps it from updating, with what this person may do about it. The card says that it couldn't, or what it waits
+ * for: here is why, and the way out. No AI to build with: connect one, or who can. A permission it lacks and this person
+ * may give, or another try. A wait ends sooner with the agent's budget, its AI or its computer. Null with none of it.
  */
-function AskChange({ widget: w, name }: { widget: WidgetDetail; name: string }) {
+function WayOut({
+  widget: w,
+  name,
+  needsAi,
+  refreshing,
+  onRefresh,
+}: {
+  widget: WidgetHere;
+  name: string;
+  needsAi: boolean;
+  refreshing: boolean;
+  onRefresh: () => void;
+}): ReactElement | null {
   const { t } = useTranslation();
-  const { colors: c, shadows, fieldEdges } = useTheme();
-  const insets = useSafeAreaInsets();
-  const foldSide = useFoldRoom();
-  const { orgId, org } = useOrg();
-  const toast = useToast();
+  const { orgId } = useOrg();
+  const dir = useDirectory();
   const failed = useFailed();
-  const ask = useAskWidgetChange(orgId);
-  const { text, write: setText } = useKeptText(`widget-ask:${w.id}`);
-  // Android: the bar's height as last laid out, which the snackbar keeps over.
-  const [height, setHeight] = useState(0);
-  const send = () => {
-    const words = text.trim();
-    if (!words || ask.isPending) return;
-    // Not `mutate`'s callbacks: they don't run once the screen is left, and words that went would be there again.
-    ask.mutateAsync({ widgetId: w.id, text: words }).then(() => {
-      successHaptic();
-      setText("");
-      toast({ title: t("widgets.panel.sent", { name }), agentId: w.agentId });
-    }, failed);
+  const { failure, now } = useWidgetWords();
+  const allow = useAllowWidget(orgId);
+  const aiWay = useWidgetAiWay(needsAi ? w.agentId : null, w.failure?.detail);
+  // Its owner, or one who holds the role that answers for it (ADR 0085, addendum of 2026-11-21).
+  const owner = useOwnsAgent()(dir.anyAgent(w.agentId));
+  const waiting = widgetWaiting(w, now);
+  // A refresh held by its plan or budget goes on now, for who may ask it to.
+  const held = waiting?.code === "usage_pause" && w.canEdit ? waiting : null;
+  const fix =
+    waiting && !held ? widgetWaitFix(waiting, { admin: managesAgent(dir.agentById.get(w.agentId)), owner }) : null;
+  const watches = opensComputer(useDesktopStatus(orgId, w.agentId, { enabled: fix === "openComputer" }));
+  const toAllow = w.failure?.allow ?? [];
+  // What its agent may use from now on is said before it is allowed.
+  const askAllow = () => {
+    const said = widgetAllowWords(t, toAllow, name);
+    confirmAction({
+      title: said.title,
+      text: [said.body, ...said.tools.map((tool) => [tool.covers, tool.caution].filter(Boolean).join(" "))].join(
+        "\n\n",
+      ),
+      action: t("widgets.failure.allow.action"),
+      destructive: false,
+      onConfirm: () =>
+        void allow.mutateAsync({ widgetId: w.id, keys: toAllow.map((a) => a.key) }).then(successHaptic, failed),
+    });
   };
-  const ready = text.trim().length > 0 && !ask.isPending;
-  return (
-    <KeyboardStickyView
-      offset={{ opened: insets.bottom }}
-      onLayout={ANDROID ? (e) => setHeight(Math.round(e.nativeEvent.layout.height)) : undefined}
-      style={styles.dock}
-    >
-      <View
-        style={
-          ANDROID
-            ? [
-                styles.docked,
-                { paddingBottom: insets.bottom + 12, backgroundColor: c.chrome },
-                foldSide && padPastFold(foldSide, 16),
-              ]
-            : [styles.box, { paddingBottom: insets.bottom + 8 }, foldSide && padPastFold(foldSide, 12)]
-        }
-      >
-        {/* iOS fades the page into the field; Android docks it in Material 3's bar, in the bars' tone. */}
-        {ANDROID ? null : (
-          <LinearGradient
-            pointerEvents="none"
-            colors={[`${c.grouped}00`, c.grouped]}
-            locations={[0, 0.3]}
-            style={StyleSheet.absoluteFill}
-          />
+
+  let row: ReactElement | null = null;
+  if (held)
+    row = (
+      <GroupedRow
+        icon="pause"
+        label={t(
+          !held.canContinue
+            ? "usageCard.forbidden"
+            : held.source === "budget"
+              ? "usageCard.hintBudget"
+              : "usageCard.hint",
         )}
-        {org?.deletion ? (
-          <Text variant="footnote" tone="muted" style={styles.readOnly}>
-            {t("deleting.composer")}
-          </Text>
-        ) : (
-          <Locked when={ask.isPending}>
-            <View
-              style={[
-                styles.field,
-                { backgroundColor: c.raised },
-                fieldEdges?.shadow ?? { boxShadow: `${shadows.e1}, ${shadows.top}` },
-              ]}
-            >
-              <TextInput
-                value={text}
-                onChangeText={setText}
-                placeholder={t("widgets.menu.change", { name })}
-                placeholderTextColor={c.faint}
-                accessibilityLabel={t("widgets.panel.ask")}
-                multiline
-                maxLength={1000}
-                style={[styles.input, systemText("body"), { color: c.ink }]}
-              />
-              <PressScale
-                to={0.9}
-                onPress={send}
-                disabled={!ready}
-                accessibilityRole="button"
-                accessibilityLabel={t("widgets.panel.send")}
-                style={[styles.send, { backgroundColor: ready ? c.ink : c.plate }]}
-                contentStyle={styles.sendIn}
-              >
-                <Icon name="send" size={18} color={ready ? c.bg : c.faint} />
-              </PressScale>
-            </View>
-          </Locked>
-        )}
-      </View>
-      {ANDROID ? <ToastAnchorInView height={height} ridesKeyboard keyboardLift={insets.bottom} /> : null}
-    </KeyboardStickyView>
-  );
+        labelLines={0}
+        action={{ label: t("usageCard.continue"), disabled: !held.canContinue || refreshing, onPress: onRefresh }}
+      />
+    );
+  else if (fix && (fix !== "openComputer" || watches)) {
+    const { icon, go } = fix === "openComputer" || fix === "raiseBudget" ? FIX[fix] : FIX_AI;
+    row = (
+      <GroupedRow
+        icon={icon}
+        label={t(fix === "openComputer" ? "queue.openComputer" : `usageCard.${fix}`)}
+        chevron
+        onPress={() => go(w.agentId)}
+      />
+    );
+  } else if (waiting?.code === "plan_limit") row = <WayOutRow agentId={w.agentId} />;
+  else if (w.status === "failed" && w.failure) {
+    if (!needsAi)
+      row = w.canEdit ? (
+        <GroupedRow
+          icon="info"
+          label={excerpt(failure(w), REASON)}
+          labelLines={0}
+          action={{
+            label: t(toAllow.length ? "widgets.failure.allow.action" : "widgets.failure.resolve"),
+            disabled: refreshing || allow.isPending,
+            onPress: toAllow.length ? askAllow : onRefresh,
+          }}
+        />
+      ) : null;
+    else if (aiWay) row = <GroupedRow icon="brain" chevron {...aiWay} />;
+  }
+  return row ? (
+    <View style={styles.out}>
+      <GroupedList>{row}</GroupedList>
+    </View>
+  ) : null;
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1 },
-  in: { paddingHorizontal: 16, paddingTop: 8 },
-  grow: { flex: 1, minWidth: 0 },
-  // Under the card, start-aligned: a failure's or a wait's way out (its button), or who can give it an AI.
-  failure: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 4, paddingTop: 10 },
-  gap: { height: 20 },
-  dock: { position: "absolute", left: 0, right: 0, bottom: 0 },
-  box: { paddingHorizontal: 12, paddingTop: 16 },
-  // Material 3's docked bar on Android: 16 at its sides, 12 over its field (and under it, over the navigation bar).
-  docked: { paddingHorizontal: 16, paddingTop: 12 },
-  field: {
-    flexDirection: "row",
-    alignItems: "flex-end",
-    gap: 6,
-    minHeight: 48,
-    borderRadius: FIELD_RADIUS,
-    paddingLeft: 16,
-    paddingRight: 6,
-    paddingVertical: 6,
-  },
-  input: {
-    flex: 1,
-    maxHeight: 120,
-    paddingTop: 6,
-    paddingBottom: 6,
-    // Android: no extra font padding, so the line sits in the middle of the send button's height (as the composer's).
-    ...Platform.select({ android: { includeFontPadding: false, textAlignVertical: "center" as const } }),
-  },
-  // As a conversation's line in place of its composer.
-  readOnly: { textAlign: "center", paddingHorizontal: 16, paddingVertical: 12 },
-  send: { width: 36, height: 36, borderRadius: 18 },
-  sendIn: { alignItems: "center", justifyContent: "center" },
+  card: { paddingHorizontal: SCREEN_X, paddingTop: SPACE[4] },
+  out: { paddingHorizontal: SCREEN_X, paddingTop: SPACE[3] },
+  heading: { paddingHorizontal: SCREEN_X },
+  words: { paddingHorizontal: PAGE_X },
 });

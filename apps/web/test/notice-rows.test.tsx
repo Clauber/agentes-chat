@@ -5,7 +5,7 @@ setupDom();
 
 import { act, cleanup, fireEvent } from "@testing-library/react";
 import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
-import { renderApp, screen, settle } from "./render";
+import { renderApp, saidIn, screen, settle } from "./render";
 
 afterEach(() => cleanup());
 
@@ -61,7 +61,7 @@ test("a mention that woke nobody: the event pill and the reach line with its act
     .closest(".ac-eventpill") as HTMLElement;
   expect(row.querySelector(".ac-eventpill__text")?.textContent).toContain("só quem cuida dele pode");
   expect(row.querySelector(".ac-eventpill__action")?.textContent).toBe("Deixar João falar com ele");
-  expect(screen().getByText("A menção de Ada não chamou Atlas")).toBeTruthy();
+  expect(saidIn(document.body)).toContain("A menção de Ada não chamou Atlas");
 });
 
 test("an agent's Contact us button: only its person sees it, and it opens the support chat", async () => {

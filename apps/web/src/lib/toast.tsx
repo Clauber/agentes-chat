@@ -1,6 +1,7 @@
 import { splitAtNames } from "@agenteschat/client/lib/text";
-import { type AgentAppearance, codeAndBold, Icon, type IconName } from "@agenteschat/ui";
+import { type AgentAppearance, codeAndBold, Icon, type IconName, useFootRoom } from "@agenteschat/ui";
 import {
+  type CSSProperties,
   createContext,
   type ReactNode,
   useCallback,
@@ -53,6 +54,8 @@ export interface ToastAction {
   run: () => void;
   /** The only way back for this one thing: the same words said of another don't take its toast away. */
   keeps?: true;
+  /** Where it still does something: once this aborts, the toast keeps its words alone. */
+  until?: AbortSignal;
 }
 
 interface ToastApi {
@@ -100,7 +103,7 @@ export function createToastStore() {
       detail?: string,
       icon?: IconName,
     ) {
-      const actions = action ? (Array.isArray(action) ? action : [action]) : [];
+      const actions = (action ? (Array.isArray(action) ? action : [action]) : []).filter((a) => !a.until?.aborted);
       const text = typeof words === "string" ? words : words.text;
       const toast = {
         id: nextId++,
@@ -114,6 +117,13 @@ export function createToastStore() {
       // The same words replace the older one ("Salvo" after "Salvo": the newest detail and Desfazer).
       toasts = [...toasts.filter((t) => t.text !== text || t.actions?.some((a) => a.keeps)), toast].slice(-3);
       emit();
+      for (const action of actions)
+        action.until?.addEventListener("abort", () => {
+          toasts = toasts.map((t) =>
+            t.id === toast.id ? { ...t, actions: t.actions?.filter((a) => a !== action) } : t,
+          );
+          emit();
+        });
       setTimeout(() => {
         toasts = toasts.map((t) => (t.id === toast.id ? { ...t, leaving: true } : t));
         emit();
@@ -156,13 +166,17 @@ export function ToastProvider({
   // Stable: a toast appearing must not re-render everything that can show one.
   const value = useMemo(() => ({ show }), [show]);
   const stack = useRef<HTMLDivElement>(null);
+  const foot = useFootRoom();
   // biome-ignore lint/correctness/useExhaustiveDependencies: other toasts are other boxes to lift
   useLayoutEffect(() => {
     const el = stack.current;
     if (!el) return;
     const shown = [...el.children] as HTMLElement[];
     const lift = () => {
-      const lifts = toastLifts(shown.map((t) => t.offsetHeight));
+      // The stack's own first, as of one more toast over them all.
+      const [all, ...lifts] = toastLifts([0, ...shown.map((t) => t.offsetHeight)]);
+      el.style.setProperty("--toasts-y", `${all?.y ?? 0}px`);
+      el.style.setProperty("--toasts-n", String(all?.n ?? 0));
       for (const [i, t] of shown.entries()) {
         t.style.setProperty("--toast-y", `${lifts[i]?.y ?? 0}px`);
         t.style.setProperty("--toast-n", String(lifts[i]?.n ?? 0));
@@ -179,7 +193,12 @@ export function ToastProvider({
       {children}
       {/* In <body>, beside any side panel (also there): everything else goes inert under one, and a Desfazer must not. */}
       {createPortal(
-        <div ref={stack} className="ac-toasts" aria-live="polite">
+        <div
+          ref={stack}
+          className="ac-toasts"
+          aria-live="polite"
+          style={{ "--foot-room": `${foot}px` } as CSSProperties}
+        >
           {toasts.map((toast) => (
             <div
               key={toast.id}

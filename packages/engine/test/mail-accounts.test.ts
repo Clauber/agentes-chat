@@ -11,6 +11,7 @@ import {
   getAgentMail,
   listAgentScopes,
   listMailAccounts,
+  mailProviders,
   markNeedsReconnect,
   NotFoundError,
   OrgDeletingError,
@@ -92,6 +93,42 @@ test("an IMAP mailbox is tested before it's saved; the password is sealed and ne
   expect(theirs).toMatchObject({ ok: true, account: { ownerUserId: member.id } });
 });
 
+test("Gmail with an app password uses the IMAP preset on a server without Composio", async () => {
+  m = await mailSetup({ composio: false });
+  const { f, deps, tester } = m;
+  tester.state.result = { ok: true, sentFolder: "Sent Messages" };
+  const r = await createImapAccount(deps, f.owner.id, f.org.id, {
+    preset: "gmail",
+    address: "ana@gmail.com",
+    password: "abcd efgh ijkl mnop",
+  });
+  if (!r.ok) throw new Error("expected ok");
+  expect(r.account).toMatchObject({ provider: "imap", via: "imap", preset: "gmail" });
+  expect(tester.state.calls.at(-1)?.imap).toMatchObject({
+    host: "imap.gmail.com",
+    smtpHost: "smtp.gmail.com",
+    username: "ana@gmail.com",
+    password: "abcd efgh ijkl mnop",
+  });
+});
+
+test("the Gmail IMAP preset is offered only when this server has no Composio", async () => {
+  const selfHosted = await mailSetup({ composio: false });
+  try {
+    expect(selfHosted.mail.composio).toBeNull();
+    expect(mailProviders(selfHosted.mail).presets.map((preset) => preset.id)).toEqual(["icloud", "gmail"]);
+  } finally {
+    await selfHosted.f.close();
+  }
+  const withComposio = await mailSetup();
+  try {
+    expect(mailProviders(withComposio.mail).presets.map((preset) => preset.id)).toEqual(["icloud"]);
+  } finally {
+    await withComposio.f.close();
+  }
+  expect(mailProviders(null)).toEqual({ composio: false, imap: false, presets: [] });
+});
+
 test("custom hosts can't point inside our network", async () => {
   m = await mailSetup();
   const { f, deps, tester } = m;
@@ -164,6 +201,16 @@ test("a mailbox's other addresses: normalised, a default among them, pinned agen
   const after = await updateMailAccount(deps, f.owner.id, f.org.id, account.id, { aliases: ["support@acme.com"] });
   expect(after).toMatchObject({ account: { aliases: ["support@acme.com"], defaultFrom: null } });
   expect((await getAgentMail(f.db, f.owner.id, f.org.id, f.agent.id))[0]?.policy.fromAddress).toBeNull();
+
+  // Addresses found while the person was changing the list: made from the list before their change, they are left out.
+  const found = { aliases: ["support@acme.com", "old@acme.com"], aliasesWere: [] };
+  expect(await updateMailAccount(deps, f.owner.id, f.org.id, account.id, found)).toMatchObject({
+    account: { aliases: ["support@acme.com"] },
+  });
+  found.aliasesWere = ["support@acme.com"] as never[];
+  expect(await updateMailAccount(deps, f.owner.id, f.org.id, account.id, found)).toMatchObject({
+    account: { aliases: ["support@acme.com", "old@acme.com"] },
+  });
 
   // Someone else's mailbox reads as missing to a member who doesn't manage connectors.
   const member = await addMember(f.db, f.org.id, "member");

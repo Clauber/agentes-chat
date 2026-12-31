@@ -39,6 +39,7 @@ import { agentMailRoutes } from "./routes/app/agent-mail";
 import { agentMailDomainRoutes } from "./routes/app/agent-mail-domain";
 import { agentProxyRoutes } from "./routes/app/agent-proxies";
 import { agentRoutes } from "./routes/app/agents";
+import { aiSharingGate } from "./routes/app/ai-sharing-gate";
 import { approvalRoutes } from "./routes/app/approvals";
 import { appRoutes } from "./routes/app/apps";
 import { artifactRoutes } from "./routes/app/artifacts";
@@ -67,6 +68,7 @@ import { fileUploadRoutes } from "./routes/app/file-uploads";
 import { firstAgentRoutes } from "./routes/app/first-agents";
 import { gifKeyRoutes } from "./routes/app/gif-key";
 import { gifRoutes } from "./routes/app/gifs";
+import { homeWidgetRoutes } from "./routes/app/home-widget";
 import { imageRoutes } from "./routes/app/images";
 import { integrationAppRoutes } from "./routes/app/integration-apps";
 import { inviteRoutes } from "./routes/app/invites";
@@ -82,6 +84,7 @@ import { meetingGoogleRoutes } from "./routes/app/meeting-google";
 import { meetingRoutes } from "./routes/app/meetings";
 import { memoryRoutes } from "./routes/app/memory";
 import { missionRoutes } from "./routes/app/missions";
+import { moderationRoutes } from "./routes/app/moderation";
 import { notificationRoutes } from "./routes/app/notifications";
 import { personUsageRoutes } from "./routes/app/person-usage";
 import { planUsageRoutes } from "./routes/app/plan-usage";
@@ -94,6 +97,7 @@ import { roleRoutes } from "./routes/app/roles";
 import { routineRoutes } from "./routes/app/routines";
 import { sandboxRoutes } from "./routes/app/sandboxes";
 import { secretRoutes } from "./routes/app/secrets";
+import { serverIdRoutes } from "./routes/app/server-id";
 import { skillRoutes } from "./routes/app/skills";
 import { storageRoutes } from "./routes/app/storage";
 import { supportChatRoutes } from "./routes/app/support-chat";
@@ -104,6 +108,7 @@ import { threadRoutes } from "./routes/app/threads";
 import { thumbRoutes } from "./routes/app/thumbs";
 import { toolLabelRoutes } from "./routes/app/tool-labels";
 import { trackerRoutes } from "./routes/app/tracker";
+import { twoStepRoutes } from "./routes/app/two-step";
 import { vaultRoutes } from "./routes/app/vault";
 import { viewRoutes } from "./routes/app/views";
 import { speechKeyRoutes, voiceRoutes } from "./routes/app/voice";
@@ -202,6 +207,9 @@ export interface AppOptions {
 const APP_CSP =
   "frame-ancestors 'none'; base-uri 'self'; object-src 'none'; frame-src 'self' blob: data: https://challenges.cloudflare.com";
 
+/** A conversation's page, or a thread's. */
+const CONVERSATION_READ = /^\/api\/app\/organizations\/[^/]+\/channels\/[^/]+\/messages$/;
+
 export function createApp(options: AppOptions) {
   const log = options.log ?? createLogger("warn");
   const version = options.services?.config.APP_VERSION ?? options.version;
@@ -217,6 +225,12 @@ export function createApp(options: AppOptions) {
     type: "http",
     scheme: "bearer",
     description: "The secret `POST /api/app/view/open` answers, for the page a view link opened (ADR 0187).",
+  });
+
+  api.openAPIRegistry.registerComponent("securitySchemes", "homeWidget", {
+    type: "http",
+    scheme: "bearer",
+    description: "The key `POST /api/app/home-widget/key` answers, for a phone's Home Screen widget (ADR 0307).",
   });
 
   registerFonts(api);
@@ -250,7 +264,10 @@ export function createApp(options: AppOptions) {
     registerFeedbackInbox(api, deps);
     api.use("/app/organizations/:orgId/agents/:agentId/:part", agentDetailsGate(deps));
     api.use("/app/organizations/:orgId/*", readOnlyWhileDeleting(deps));
+    // What a phone sends to agents waits for the person's yes (ADR 0346).
+    api.use("/app/*", aiSharingGate(deps));
     api.route("/app", accountRoutes(deps));
+    api.route("/app", twoStepRoutes(deps));
     // A workspace's first screen in one read, each part through its own route on this app (ADR 0268).
     api.route(
       "/app",
@@ -259,6 +276,8 @@ export function createApp(options: AppOptions) {
     api.route("/app", accessRoutes(deps));
     api.route("/app", agentRoutes(deps));
     api.route("/app", chatRoutes(deps));
+    // Reporting a message, blocking a person (ADR 0347).
+    api.route("/app", moderationRoutes(deps));
     api.route("/app", gifRoutes(deps));
     // Link previews (ADR 0278): the card under an address in a message, read by this server.
     api.route("/app", linkPreviewRoutes(deps));
@@ -291,6 +310,8 @@ export function createApp(options: AppOptions) {
     api.route("/app", pushRoutes(deps));
     // The Apple Watch app (ADR 0279): its one read; its actions use the phone's routes.
     api.route("/app", watchRoutes(deps));
+    // The phones' Home Screen widget with no dashboard widget in it (ADR 0307): its key, and the team it shows.
+    api.route("/app", homeWidgetRoutes(deps));
     api.route("/app", secretRoutes(deps));
     api.route("/app", vaultRoutes(deps));
     // Plugins (ADR 0280): programs set up on an agent's computer from the connector store.
@@ -338,6 +359,7 @@ export function createApp(options: AppOptions) {
     api.route("/app", jevRoutes(deps));
     api.route("/app", feedbackRoutes(deps));
     api.route("/app", gifKeyRoutes(deps));
+    api.route("/app", serverIdRoutes(deps));
     api.route("/app", speechKeyRoutes(deps));
     api.route("/app", voiceRoutes(deps));
     api.route("/app", callRoutes(deps));
@@ -511,12 +533,14 @@ export function createApp(options: AppOptions) {
   // process); writes carry on. A full socket count turns new sockets away only.
   const overloaded = options.overloaded;
   if (overloaded) {
+    const busy = () => ![null, "sockets"].includes(overloaded());
     app.use("/api/app/*", async (c, next) => {
       // A link a person opened (a provider's OAuth return with its one-time code, a download, an invite) is no read.
       const read = c.req.method === "GET" && !isPageRequest(c.req.raw.headers, "GET");
-      const why = read ? overloaded() : null;
-      return why && why !== "sockets" ? busyResponse() : next();
+      return read && busy() ? busyResponse() : next();
     });
+    // Asked at each page people open with the browser extension's panel beside it: nobody waits for it.
+    app.use("/api/browser-devices/page", async (_c, next) => (busy() ? busyResponse() : next()));
   }
   if (options.readsAtOnce) {
     const inLine = readsInLine(options.readsAtOnce);
@@ -534,6 +558,7 @@ export function createApp(options: AppOptions) {
           return c.req.raw.signal.aborted ? new Response(null, { status: 499 }) : next();
         },
         () => trace?.count ?? 0,
+        CONVERSATION_READ.test(c.req.path),
       );
       return late ? busyResponse() : (answer ?? undefined);
     });

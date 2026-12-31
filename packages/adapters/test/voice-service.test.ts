@@ -203,8 +203,40 @@ test("say: the words, and whose ask they answer when core knows", async () => {
   });
   await voice?.say("org", CALL, "agent", "It is done.", "v1", { unposted: true, askedBy: "u:abc" });
   await voice?.say("org", CALL, "agent", "It is done.");
+  await voice?.say("org", CALL, "agent", "I asked Support.", null, { more: true });
   expect(bodies).toEqual([
     { text: "It is done.", voiceId: "v1", unposted: true, askedBy: "u:abc" },
     { text: "It is done." },
+    { text: "I asked Support.", more: true },
   ]);
+});
+
+test("a request the service fails is told once its tries are over, and one it answers is not", async () => {
+  const told: { method: string; path: string; status: number; error?: string }[] = [];
+  const asking = (answer: () => Response) => {
+    const voice = createVoiceService({
+      url: "http://voice.example.com",
+      token: "voice-test-token",
+      fetch: (async () => answer()) as unknown as typeof fetch,
+      onFailure: ({ ms, ...failure }) => {
+        expect(ms).toBeGreaterThanOrEqual(0);
+        told.push(failure);
+      },
+    });
+    if (!voice) throw new Error("no service");
+    return voice;
+  };
+  const at = { method: "GET", path: "/v1/config" };
+  await expect(asking(() => new Response("down", { status: 503 })).config()).rejects.toBeInstanceOf(VoiceServiceError);
+  expect(told.splice(0)).toEqual([{ ...at, status: 503 }]);
+  const gone = asking(() => {
+    throw new Error("timed out");
+  });
+  await expect(gone.config()).rejects.toBeInstanceOf(VoiceServiceError);
+  expect(told.splice(0)).toEqual([{ ...at, status: 0, error: "timed out" }]);
+  // Back at the second try, and a refusal: both are answers.
+  const answers = [new Response("down", { status: 503 }), Response.json({ calls: "on", orgs: "all" })];
+  await asking(() => answers.shift() ?? new Response()).config();
+  await expect(asking(() => new Response("no", { status: 404 })).config()).rejects.toMatchObject({ status: 404 });
+  expect(told).toEqual([]);
 });

@@ -100,13 +100,6 @@ export function nameIsPassword(name: string, password: string) {
   return n !== "" && n === password.trim();
 }
 
-/** "40", "40,5", "40.5" → 40.5; anything else → NaN. */
-export function parseAmount(value: string) {
-  const normalized = value.trim().replace(/\s/g, "").replace(",", ".");
-  if (!/^\d+(\.\d+)?$/.test(normalized)) return Number.NaN;
-  return Number(normalized);
-}
-
 /** Common misspellings of webmail domains (the sign-in screen offers the fix). */
 const DOMAIN_TYPOS: Record<string, string> = {
   "gmial.com": "gmail.com",
@@ -180,29 +173,52 @@ export function around(text: string, part: string): [before: string, after: stri
 }
 
 const WORD_CHAR = /[\p{L}\p{N}]/u;
-/** Where `word` first stands as a whole word in `text` ("Max" in "Max está", not in "Maximizando"), or -1. */
-export function wordIndex(text: string, word: string): number {
+/** Han, hiragana, katakana and Hangul, as ranges: the phone's engine may not know `\p{Script=Han}`. */
+const UNSPACED = [/[\u3005-\u3007\u3400-\u9fff\uf900-\ufaff]/, /[\u3040-\u309f]/, /[\u30a0-\u30ff]/, /[\uac00-\ud7af]/];
+const HANGUL = 3;
+const unspaced = (char = "") => UNSPACED.findIndex((script) => script.test(char));
+/** Two letters side by side in one word. Japanese and Korean write a name against the next words, in another script. */
+const oneWord = (a = "", b = "") => WORD_CHAR.test(a) && WORD_CHAR.test(b) && unspaced(a) === unspaced(b);
+/**
+ * Where `word` first stands as a whole word in `text` ("Max" in "Max está", not in "Maximizando"), or -1. A name in an
+ * `UNSPACED` script may have its own script right beside it ("さくら" in "さくらに", "小明" in "已删除小明"): that place
+ * counts only when none stands clear, one that opens a word first. A Korean name always opens one: only its particles
+ * come right on it. `free` is `text` with the places it can't take blanked out: a word still ends where it does in `text`.
+ */
+export function wordIndex(text: string, word: string, free = text): number {
   if (!word) return -1;
-  for (let at = text.indexOf(word); at >= 0; at = text.indexOf(word, at + 1)) {
-    if (!WORD_CHAR.test(text[at - 1] ?? "") && !WORD_CHAR.test(text[at + word.length] ?? "")) return at;
+  const first = unspaced(word[0]);
+  const last = unspaced(word.at(-1));
+  let opening = -1;
+  let inside = -1;
+  for (let at = free.indexOf(word); at >= 0; at = free.indexOf(word, at + 1)) {
+    const opens = !oneWord(text[at - 1], word[0]);
+    const ends = !oneWord(word.at(-1), text[at + word.length]);
+    if (opens && ends) return at;
+    if (!ends && last < 0) continue;
+    if (opens) opening = opening < 0 ? at : opening;
+    else if (first >= 0 && first !== HANGUL && inside < 0) inside = at;
   }
-  return -1;
+  return opening < 0 ? inside : opening;
 }
 
 /**
  * `text` cut where each of `names` first stands as a word (`wordIndex`), in order of where they stand: the plain
- * pieces as strings, each name found as its index in `names` (where a face goes before it). A name already used, or
- * inside an earlier one, is left as text.
+ * pieces as strings, each name found as its index in `names` (where a face goes before it). A name already used is
+ * left as text. The longest is looked for first, and no other inside it: "민수" is not the start of "민수연".
  */
 export function splitAtNames(text: string, names: readonly string[]): (string | number)[] {
-  const found = names
-    .map((name, i) => ({ i, at: wordIndex(text, name), len: name.length }))
-    .filter((f) => f.at >= 0 && names.indexOf(names[f.i] ?? "") === f.i)
-    .sort((a, b) => a.at - b.at || b.len - a.len);
+  const found: { i: number; at: number; len: number }[] = [];
+  let free = text;
+  for (const name of [...new Set(names)].sort((a, b) => b.length - a.length)) {
+    const at = wordIndex(text, name, free);
+    if (at < 0) continue;
+    found.push({ i: names.indexOf(name), at, len: name.length });
+    free = free.replaceAll(name, " ".repeat(name.length));
+  }
   const out: (string | number)[] = [];
   let at = 0;
-  for (const f of found) {
-    if (f.at < at) continue;
+  for (const f of found.sort((a, b) => a.at - b.at)) {
     if (f.at > at) out.push(text.slice(at, f.at));
     out.push(f.i);
     at = f.at + f.len;
@@ -332,3 +348,6 @@ export function holdsText(whole: string, part: string) {
   }
   return false;
 }
+
+/** "Ada · Due tomorrow" breaks after its dot, never before it: a wrapped line doesn't open with one. */
+export const dotEndsLine = (text: string) => text.replaceAll(" · ", "\u00a0· ");

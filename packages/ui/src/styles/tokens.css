@@ -2,29 +2,30 @@
 /* agentes — design system 2026-10 (spec: docs/design/refresh-2026-10.md) */
 :root,
 [data-theme="light"] {
-  /* Light is near white: white work area, paper sidebar; gray only in fields' tracks and chosen states. */
-  --bg: #fbfbfa;
+  /* Light is white: the work area and every page, beside a cool paper sidebar; gray only in fields' tracks and chosen
+     states. Every gray leans cool, never warm. */
+  --bg: #ffffff;
   --raised: #ffffff;
   --raised-2: #ffffff;
-  --sunken: #f3f3f0;
+  --sunken: #f4f4f6;
   /* The app shell: the sidebar on the sky's paper (the faintest cool tint) and the work area beside it. */
-  --side: #f6f9fd;
+  --side: #f3f4f7;
   --pane: #ffffff;
   /* A sidebar row under the pointer, and the open one: one plate each, a step of ink into the paper. */
   --side-hover: color-mix(in srgb, var(--ink) 5%, var(--side));
   --side-chosen: color-mix(in srgb, var(--ink) 10%, var(--side));
   --glass: rgba(255, 255, 255, 0.88);
-  --glass-solid: #fbfbf9;
-  --line: rgba(23, 23, 22, 0.07);
-  --line2: rgba(23, 23, 22, 0.12);
-  --line-strong: #82827d;
-  --field-line: rgba(23, 23, 22, 0.13);
+  --glass-solid: #fafafb;
+  --line: rgba(13, 13, 15, 0.09);
+  --line2: rgba(13, 13, 15, 0.14);
+  --line-strong: #7f7f87;
+  --field-line: rgba(13, 13, 15, 0.15);
   --field-highlight: transparent;
   --field-shade: transparent;
-  --ink: #151514;
-  --ink2: #2a2a28;
-  --muted: #5c5c58;
-  --faint: #6a6a65;
+  --ink: #0d0d0f;
+  --ink2: #26262b;
+  --muted: #55555c;
+  --faint: #63636a;
   --agent: #0063d1;
   --agent2: #3d8bff;
   --agent-soft: #e3eefd;
@@ -35,8 +36,11 @@
   --on-warn: #ffffff;
   --danger: #b42a20;
   --info: #0a6f9e;
-  --plate: rgba(127, 127, 127, 0.1);
-  --plate-soft: rgba(127, 127, 127, 0.06);
+  --plate: rgba(120, 120, 130, 0.11);
+  --plate-soft: rgba(120, 120, 130, 0.07);
+  /* What a fill made of a share of the ink adds to that share on the page (`calc(4% + var(--tint-lift))`): nothing
+     here. See the dark theme's. */
+  --tint-lift: 0%;
   --e1: 0 1px 1px rgba(23, 23, 22, 0.04), 0 2px 4px -1px rgba(23, 23, 22, 0.05), 0 0 0 1px var(--line);
   --e2: 0 1px 1px rgba(23, 23, 22, 0.04), 0 6px 16px -4px rgba(23, 23, 22, 0.1), 0 0 0 1px var(--line);
   --e3: 0 2px 4px rgba(23, 23, 22, 0.04), 0 24px 56px -16px rgba(23, 23, 22, 0.3), 0 0 0 1px var(--line2);
@@ -53,30 +57,33 @@
   --msg-key-lift: 0 1px 2px rgba(23, 23, 22, 0.08), 0 0 0 1px rgba(23, 23, 22, 0.04);
 }
 [data-theme="dark"] {
-  --bg: #0f0f0e;
-  --raised: #1c1c1b;
-  --raised-2: #242423;
-  --sunken: #0a0a09;
-  /* Three columns, two steps: both sidebars a step under the chat, so the conversation reads as the surface on top. */
-  --side: #0b0d11;
-  --pane: #181817;
-  --side-hover: color-mix(in srgb, var(--ink) 6%, var(--side));
-  --side-chosen: color-mix(in srgb, var(--ink) 14%, var(--side));
-  --glass: rgba(30, 30, 28, 0.86);
-  --glass-solid: #1e1e1c;
-  /* Hairlines about 1.5:1 on every surface, separators 2:1, strong edges and the focus ring 3:1 even on a chosen row
+  /* Near-black paper in cool grays. A person picks one of three tones for it (`DARK_TONES`): this is the default, and
+     the other two, under this block, change only the grounds. */
+  --bg: #000000;
+  --raised: #161618;
+  --raised-2: #1e1e20;
+  --sunken: #000000;
+  /* Three columns, two steps: both sidebars black in every tone, a step under the chat, so the conversation reads as
+     the surface on top. */
+  --side: #000000;
+  --pane: #0c0c0d;
+  --side-hover: color-mix(in srgb, var(--ink) 8%, var(--side));
+  --side-chosen: color-mix(in srgb, var(--ink) 16%, var(--side));
+  --glass: rgba(23, 23, 26, 0.86);
+  --glass-solid: #17171a;
+  /* Hairlines about 1.6:1 on every surface, separators 2.1:1, strong edges and the focus ring 3:1 even on a chosen row
      or a hover plate. Both grays for words keep 4.5:1 on a hover plate inside a dialog. */
-  --line: rgba(255, 255, 255, 0.14);
-  --line2: rgba(255, 255, 255, 0.22);
-  --line-strong: #7a7a74;
+  --line: rgba(255, 255, 255, 0.18);
+  --line2: rgba(255, 255, 255, 0.26);
+  --line-strong: #7e7e86;
   /* Fields catch the light along the top, with a narrow shade under the face. */
-  --field-line: rgba(255, 255, 255, 0.07);
-  --field-highlight: rgba(255, 255, 255, 0.035);
-  --field-shade: rgba(0, 0, 0, 0.32);
-  --ink: #efefec;
-  --ink2: #d6d6d2;
-  --muted: #aaaaa5;
-  --faint: #9f9f99;
+  --field-line: rgba(255, 255, 255, 0.09);
+  --field-highlight: rgba(255, 255, 255, 0.04);
+  --field-shade: rgba(0, 0, 0, 0.4);
+  --ink: #f1f1f3;
+  --ink2: #d8d8de;
+  --muted: #adadb4;
+  --faint: #a0a0a7;
   --agent: #5aa8ff;
   --agent2: #8cc3ff;
   --agent-soft: #11253f;
@@ -87,21 +94,46 @@
   --on-warn: #2a1c00;
   --danger: #f08a80;
   --info: #5cc4ea;
-  --plate: rgba(127, 127, 127, 0.14);
-  --plate-soft: rgba(127, 127, 127, 0.08);
+  --plate: rgba(125, 125, 133, 0.17);
+  --plate-soft: rgba(125, 125, 133, 0.12);
+  /* A share of the ink gives less light the darker the page under it, so a row lit by 4% on graphite all but vanishes
+     on black. This much more on each tone's page, and it stands off all three the same. */
+  --tint-lift: 1.5%;
   --e1: 0 1px 2px rgba(0, 0, 0, 0.5), 0 0 0 1px var(--line);
   --e2: 0 8px 20px -6px rgba(0, 0, 0, 0.6), 0 0 0 1px var(--line);
   --e3: 0 28px 64px -16px rgba(0, 0, 0, 0.8), 0 0 0 1px var(--line2);
   --top: inset 0 1px 0 rgba(255, 255, 255, 0.08);
-  --scrim: rgba(0, 0, 0, 0.5);
+  --scrim: rgba(0, 0, 0, 0.6);
   /* A black press shows only on a face it can darken: dark's chosen face sits lighter than a card, the faint words on
      it still 4.5:1, under light's shadow made deeper. */
-  --chosen-bg: #282827;
+  --chosen-bg: #29292c;
   --chosen-press: inset 0 2px 5px rgba(0, 0, 0, 0.9), inset 0 1px 1.5px rgba(0, 0, 0, 0.7);
   --msg-bubble: var(--raised-2);
   /* A key here is a lighter plate on the bubble: no shadow reads on it. */
   --msg-key: rgba(255, 255, 255, 0.1);
   --msg-key-lift: none;
+}
+/*
+ * The dark theme's other two tones, lighter and darker than the default above (the choice in Settings › Appearance, kept
+ * on the device): `data-dark` on <html>, which a dark part of a light page follows too. The sidebar, the words, the
+ * lines and every color stay. `:where` keeps a tone's weight at the block's above, so what comes after both still wins.
+ */
+/* Cards, fields and menus stand as far from this page as the default's do from its own: page and cards go down together
+   from one to the other. */
+[data-theme="dark"]:where([data-dark="graphite"], [data-dark="graphite"] *) {
+  --raised: #1c1c1e;
+  --raised-2: #242426;
+  --sunken: #0a0a0b;
+  --pane: #121213;
+  --glass: rgba(28, 28, 31, 0.86);
+  --glass-solid: #1c1c1f;
+  --tint-lift: 0.5%;
+}
+/* The default's cards on a black page. What is pressed in can't be darker than that: a well there is a step lighter. */
+[data-theme="dark"]:where([data-dark="black"], [data-dark="black"] *) {
+  --sunken: #0e0e10;
+  --pane: #000000;
+  --tint-lift: 3.5%;
 }
 :root,
 [data-theme] {
@@ -170,6 +202,7 @@
   --dialog-pad: var(--space-6);
   --dialog-sm: 440px;
   --dialog-md: 600px;
+  --dialog-table: 680px;
   --dialog-lg: 960px;
   --dialog-xl: 1200px;
   /* What a message holds that is content, not a card: its widest bubble, a chart, pictures, a live screen. */

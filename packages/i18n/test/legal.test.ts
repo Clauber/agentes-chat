@@ -1,7 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { en, ptBR } from "../src/index";
-import { type LegalKind, legalDocument, legalDocuments, legalInline } from "../src/legal";
+import { type LegalDocument, type LegalKind, legalDocument, legalDocuments, legalInline } from "../src/legal";
 import { leaves } from "./leaves";
+
+/** Each section's paragraphs and list lengths: a sentence added to one language alone shows here. */
+const shapeOf = (doc: LegalDocument) =>
+  doc.sections.map((s) => s.blocks.map((b) => (typeof b === "string" ? "p" : `list:${b.list.length}`)));
 
 describe("legal pages", () => {
   for (const [kind, byLocale] of Object.entries(legalDocuments)) {
@@ -10,10 +14,7 @@ describe("legal pages", () => {
       const en = byLocale.en;
       expect(pt.updated).toBe(en.updated);
       expect(pt.sections.map((s) => s.id)).toEqual(en.sections.map((s) => s.id));
-      pt.sections.forEach((s, i) => {
-        const shape = (b: unknown) => (typeof b === "string" ? "p" : `list:${(b as { list: string[] }).list.length}`);
-        expect(s.blocks.map(shape)).toEqual(en.sections[i]?.blocks.map(shape) ?? []);
-      });
+      expect(shapeOf(pt)).toEqual(shapeOf(en));
       expect(new Set(pt.sections.map((s) => s.id)).size).toBe(pt.sections.length);
     });
   }
@@ -28,6 +29,26 @@ describe("the privacy policy says where Workspace Content passes through our net
     expect(section("agents")).toContain("our network provider");
     expect(section("transfers")).toContain("our network provider");
   });
+});
+
+test("the privacy policy's contact names the legal representative in Brazil in every language", () => {
+  for (const [code, doc] of Object.entries(legalDocuments.privacy)) {
+    const contact = JSON.stringify(doc.sections.find((s) => s.id === "contact")?.blocks);
+    expect({ code, contact }).toEqual({
+      code,
+      contact: expect.stringMatching(/Agentes Chat Tecnologia Ltda.+CNPJ 70\.431\.016\/0001-34/),
+    });
+  }
+});
+
+test("the legal pages cover calls on a self-hosted server, mining, and what our servers measure", () => {
+  const terms = JSON.stringify(legalDocuments.terms.en);
+  expect(terms).toContain("We may turn calls on for a server you host yourself");
+  expect(terms).toContain("mine cryptocurrency on a computer we provide");
+  expect(terms).toContain("This measuring never reads what is in it.");
+  expect(JSON.stringify(legalDocuments.privacy.en)).toContain(
+    "When we turn calls on for a server someone hosts themselves, those calls run through the same service.",
+  );
 });
 
 describe("the privacy policy covers every model provider a workspace may choose, without naming one", () => {
@@ -57,6 +78,18 @@ describe("the privacy policy covers every model provider a workspace may choose,
         named: null,
       });
   });
+});
+
+test("the privacy policy says in every language that access records are kept for 6 months", () => {
+  const retention = (doc: LegalDocument) =>
+    (doc.sections.find((s) => s.id === "retention")?.blocks ?? []).flatMap((b) =>
+      typeof b === "string" ? [] : b.list,
+    );
+  // Every language has English's lines in English's order.
+  const logs = retention(legalDocuments.privacy.en).findIndex((line) =>
+    line.startsWith("**Logs:** request logs for up to 90 days. Records of when"),
+  );
+  for (const doc of Object.values(legalDocuments.privacy)) expect(retention(doc)[logs]).toMatch(/90.+(?<!\d)6(?!\d)/);
 });
 
 describe("agentes.chat Cloud's restriction lines cite the Terms this server serves", () => {
@@ -110,6 +143,7 @@ describe("legal pages in every language", () => {
         if (!doc) continue;
         expect({ code, ids: doc.sections.map((s) => s.id) }).toEqual({ code, ids: english.sections.map((s) => s.id) });
         expect({ code, updated: doc.updated }).toEqual({ code, updated: english.updated });
+        expect({ code, shape: shapeOf(doc) }).toEqual({ code, shape: shapeOf(english) });
         // pt-BR predates the notice (open question for the owner); every newer translation carries it.
         if (code !== "en" && code !== "pt-BR")
           expect({ code, courtesy: !!doc.courtesy?.trim() }).toEqual({ code, courtesy: true });

@@ -5,6 +5,7 @@ import {
   enc,
   type FileRequester,
   NetworkError,
+  noRoute,
   type Requester,
   type UploadOptions,
 } from "./http";
@@ -134,9 +135,6 @@ function leave(file: File, left: { place: string; id: string }) {
 }
 
 const placeOf = (base: string, target: UploadTarget) => JSON.stringify([base, target]);
-
-/** A server from before uploads in parts has no such route; its other 404s name what it couldn't find. */
-const noRoute = (error: unknown) => codeOf(error) === "not_found" && (error as ApiError).message === "Route not found";
 
 export function createPartUploads(request: Requester, files: FileRequester, pause: UploadPause = pauseOnline) {
   /** Null when the server takes no uploads in parts. */

@@ -2,7 +2,15 @@ import { codingToolBaseName } from "@agenteschat/providers/coding";
 import type { TFunction } from "i18next";
 import type { ConnectorDef, Message, OrgSummary, Run, RunStep } from "../api/types";
 import type { LiveCode, LiveOutput, LivePhase, LiveRun, LiveStep, LiveWork } from "../realtime/streams";
-import { type Activity, type ActivityKind, activityVerb, appLabel, PERMISSION_TOOL, toolActivity } from "./activity";
+import {
+  type Activity,
+  type ActivityKind,
+  activityVerb,
+  appLabel,
+  behindText,
+  PERMISSION_TOOL,
+  toolActivity,
+} from "./activity";
 import {
   type CliLine,
   cliLineOf,
@@ -119,6 +127,7 @@ export interface LeftOutServer {
 const LEFT_OUT = {
   app: "app",
   webhook: "webhook",
+  watch: "watch",
   not_lent: "notLent",
   computer: "computer",
   vault_off: "vaultOff",
@@ -149,7 +158,7 @@ export function leftOutLine(t: TFunction, l: LeftOutServer): string {
   const reason = LEFT_OUT[l.reason];
   const name = l.every ? t("chat.work.leftOut.every") : l.name;
   const why = t(`chat.work.leftOut.why.${reason}`, { keys: l.keys.join(", ") });
-  return reason === "app" || reason === "webhook"
+  return reason === "app" || reason === "webhook" || reason === "watch"
     ? t("chat.work.leftOut.line", { name, why })
     : t("chat.work.leftOut.lineFix", { name, why, fix: t(`chat.work.leftOut.fix.${reason}`) });
 }
@@ -298,6 +307,7 @@ export function workFromSteps(
     if (s.kind === "tool_result" && typeof id === "string") results.set(id, s);
   }
   const items: WorkItem[] = [];
+  let lastTold: string | null = null;
   const narration: WorkNarration[] = [];
   const connectors: string[] = [];
   const leftOut: LeftOutServer[] = [];
@@ -378,8 +388,13 @@ export function workFromSteps(
     const held = !result || Boolean(check?.request);
     const autoApproved = autoApprovedOf(result?.data.autoApproved);
     const ms = result ? Math.max(0, time(result.createdAt) - time(s.createdAt)) : null;
+    // A permission check opens on the whole command it checked (recorded masked), not on its JSON.
+    const given = source !== null ? null : typeof s.data.command === "string" ? s.data.command : givenText(name, input);
+    // Compared whole: what a line shows is cut.
+    const told = check ? given : JSON.stringify([input, content]);
     // The same thing again, with nothing said in between, no code to show and both done: one line, not five. One
-    // that failed or waits stays its own line, as in the live block (a later answer can still change it).
+    // that failed or waits stays its own line, as in the live block (a later answer can still change it), and so does
+    // one given or answered something else: its line opens on it.
     const prev = items[items.length - 1];
     if (
       prev &&
@@ -392,6 +407,7 @@ export function workFromSteps(
       !autoApproved &&
       !failed &&
       !held &&
+      lastTold === told &&
       sameActivity(prev, { ...a, tool: name }) &&
       narration[narration.length - 1]?.at !== items.length
     ) {
@@ -399,6 +415,7 @@ export function workFromSteps(
       prev.ms = prev.ms !== null && ms !== null ? prev.ms + ms : (prev.ms ?? ms);
       continue;
     }
+    lastTold = told;
     const item: WorkItem = {
       key: id,
       ...a,
@@ -413,8 +430,7 @@ export function workFromSteps(
       ...(held ? { held: true } : {}),
       ...(!result && run?.status === "canceled" ? { stopped: true } : {}),
       ...(autoApproved ? { autoApproved } : {}),
-      // A permission check opens on the whole command it checked (recorded masked), not on its JSON.
-      input: source !== null ? null : typeof s.data.command === "string" ? s.data.command : shortJson(input),
+      input: given,
       result: source === null && content && !check ? clip(content) : null,
       ...(source !== null
         ? {
@@ -609,7 +625,7 @@ export function stopsMovedOn(
 // ───────────────────────────── the tool block (one per reply) ─────────────────────────────
 
 /** How long a line's open view shows of what a tool was given and answered. */
-const OPEN_MAX = 1200;
+const OPEN_MAX = 4000;
 
 const clip = (text: string, max = OPEN_MAX) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
 
@@ -621,6 +637,20 @@ const shortJson = (input: Record<string, unknown>) => {
     return null;
   }
 };
+
+/** What a call was given, as its line opens on it: a file it wrote as a diff reads (its path, its lines), else its JSON. */
+const givenText = (tool: string, input: Record<string, unknown>) =>
+  /^(?:mcp__agentes__)?write_file$/.test(tool) && typeof input.path === "string" && typeof input.content === "string"
+    ? clip(
+        [
+          input.path,
+          ...input.content
+            .replace(/\n$/, "")
+            .split("\n")
+            .map((l) => `+ ${l}`),
+        ].join("\n"),
+      )
+    : shortJson(input);
 
 /** The first line of an error, short ("Connection to app_production timed out after 5s"). */
 export const firstLine = (text: string) => {
@@ -1003,14 +1033,16 @@ export function waitStep(
  * The bar's words for one agent at work: its step with a lower-case start, after its name ("Nina consultando o Email ·
  * …"), or "escrevendo…" while it writes (`running`: its words show whole once posted) and no call runs, both with
  * what it is about to do in their place when the server wrote it (`intent`). Its own words
- * only once the turn has gone on for `STEP_WORDS_AFTER_MS`.
+ * only once the turn has gone on for `STEP_WORDS_AFTER_MS`. While it hasn't taken in the newest message here, that it is
+ * on another request or reads this one next (`runsOnLine`): under that message its step would read as an answer to it.
  */
 export function barStep(
   t: TFunction,
-  run: Pick<LiveRun, "status" | "work" | "step" | "startedAt" | "workingSince" | "intent" | "phase" | "web">,
+  run: Pick<LiveRun, "status" | "work" | "step" | "startedAt" | "workingSince" | "intent" | "phase" | "web" | "behind">,
   locale?: string,
   now = Date.now(),
 ): string {
+  if (run.behind) return behindText(t, run.behind, 1);
   // The sites it reads stand under the line: it says how many.
   const reading = readingSites(t, run);
   if (reading) return reading;

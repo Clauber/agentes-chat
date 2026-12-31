@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, within } from "storybook/test";
 import { fakeMachinesOf } from "../../test/fake-api";
-import { ATLAS_ID, ENG_ID, ORG_ID, screen } from "../app";
+import { ORG_ID, screen } from "../app";
 import { MISSION_THREAD, missionMessages, startMission } from "./mission";
 
 const meta = {
@@ -10,7 +10,6 @@ const meta = {
     covers: {
       route: "/org/$orgId/threads/$threadId",
       files: [
-        "components/missions/MissionList.tsx",
         "components/missions/MissionDialogs.tsx",
         "components/missions/MissionHeader.tsx",
         "components/missions/MissionSettings.tsx",
@@ -23,7 +22,6 @@ const meta = {
 } satisfies Meta;
 export default meta;
 
-const list = `/org/${ORG_ID}/threads?tab=missions`;
 const thread = `/org/${ORG_ID}/threads/${MISSION_THREAD}`;
 const page = () => within(document.body);
 const click = async (role: "button" | "menuitem", name: string | RegExp) => {
@@ -32,34 +30,6 @@ const click = async (role: "button" | "menuitem", name: string | RegExp) => {
 };
 const shows = async (role: "dialog" | "menu", name?: string) =>
   expect(await page().findByRole(role, name ? { name } : {}, { timeout: 5000 })).toBeVisible();
-
-/** Ada's mission at work, and Atlas's ended one, the first card's ⋯ open. */
-export const ListCardMenu: StoryObj = screen(list, {
-  state: missionMessages,
-  prepare: async (api) => {
-    const ended = await api.missions.create(ORG_ID, {
-      agentId: ATLAS_ID,
-      goal: "Move the backups to the new storage",
-      title: "Backups on the new storage",
-      channelId: ENG_ID,
-    });
-    await api.missions.close(ORG_ID, ended.id, { outcome: "done", saveToWiki: false });
-    await startMission(api);
-  },
-  play: async () => {
-    await click("button", "More actions for Mobile app");
-    await shows("menu");
-  },
-});
-
-export const NewMissionDialog: StoryObj = screen(list, {
-  state: missionMessages,
-  prepare: (api) => startMission(api),
-  play: async () => {
-    await click("button", "New mission");
-    await shows("dialog", "New mission");
-  },
-});
 
 /** The mission's thread: its header, the title over one line that says how it goes, and the thread under it. */
 export const MissionThread: StoryObj = screen(thread, {
@@ -203,6 +173,3 @@ export const ConnectComputerDialog: StoryObj = screen(thread, {
     await shows("dialog");
   },
 });
-
-/** No mission yet: the empty page, and its button to start one. */
-export const ListEmpty: StoryObj = screen(list);

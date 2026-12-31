@@ -28,10 +28,11 @@ import {
   words,
 } from "../render";
 
+const { SheetHostProvider } = await import("../../src/features/shared/SheetHost");
 const { EventLine } = await import("../../src/features/chat/EventLine");
 const { LinkedAccountsPage } = await import("../../src/features/me/SurfaceLink");
 const { ConnectorOAuthReturn } = await import("../../src/features/connectors/OAuthReturn");
-const { useFoundSettings } = await import("../../src/features/settings/SettingsSearchScreen");
+const { useFoundSettings } = await import("../../src/features/settings/found");
 const { Text } = await import("../../src/ui");
 
 const ME = seedState().me?.user.id ?? "";
@@ -235,7 +236,12 @@ const drawLeft = (c: CallMeetingCard, recap: CallRecapCard | null, google?: Meet
     useMessages(ORG_ID, GENERAL_ID);
     return lines.map((m) => <EventLine key={m.id} message={m} gap={0} canWrite />);
   };
-  return show(<Cards />, { state, width: 320 });
+  return show(
+    <SheetHostProvider>
+      <Cards />
+    </SheetHostProvider>,
+    { state, width: 320 },
+  );
 };
 const rows = () => on().queryAllByText(AFTER).length;
 
@@ -391,4 +397,32 @@ test("the settings' search finds it by Google Meet, only for who has something i
   expect(words()).toContain("/me/linked-accounts");
   await show(<Found />, { state: withGoogle() });
   expect(words()).not.toContain("/me/linked-accounts");
+});
+
+test("Linked accounts opened with nothing to link says so; one that didn't load offers to try again", async () => {
+  await show(<LinkedAccountsPage />, { state: withGoogle() });
+  expect(words()).toContain("Nothing to link to your account here.");
+  await show(<LinkedAccountsPage />, {
+    state: withGoogle(),
+    server: (api) => {
+      api.meetingGoogle.get = async () => {
+        throw new ApiError(500, "internal", "Down");
+      };
+    },
+  });
+  expect(words()).not.toContain("Nothing to link");
+  expect(controls()).toContain("Try again");
+  // A server from before meetings has no such address: nothing failed there.
+  await show(<LinkedAccountsPage />, {
+    state: withGoogle(),
+    server: (api) => {
+      api.meetingGoogle.get = async () => {
+        throw new ApiError(404, "not_found", "Not found");
+      };
+    },
+  });
+  expect(words()).toContain("Nothing to link to your account here.");
+  expect(controls()).not.toContain("Try again");
+  await show(<LinkedAccountsPage />, { state: withGoogle(NONE) });
+  expect(words()).not.toContain("Nothing to link");
 });

@@ -4,6 +4,7 @@ import { useHost } from "../app";
 import {
   type Asked,
   allDone,
+  appAsk,
   askedIn,
   type Grants,
   MAC_ASKED_PREF,
@@ -73,8 +74,9 @@ export function useMacGrants(beforeQuit?: () => Promise<void>): MacGrants {
         if (p !== "notifications") await beforeQuit?.();
         const { version } = await readAppInfo(host);
         writePref(MAC_ASKED_PREF, withAsked(readPref<Asked | null>(MAC_ASKED_PREF, null), version, p));
-        // Screen Recording always through the app's ask: it clears a grant left by an earlier build before the pane.
-        if (p === "screen") await host.requestScreenAccess();
+        // Screen Recording and Accessibility always through the app's ask: it clears a grant left by an earlier build.
+        const own = appAsk(host, p);
+        if (own) await own();
         else if (viaSettings(p, grants?.[p] ?? "ask")) await host.openPrivacy(p);
         else await host.requestNotifications();
       } catch {

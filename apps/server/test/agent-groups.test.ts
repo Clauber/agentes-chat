@@ -26,6 +26,7 @@ type Groups = {
     icon: string;
     leadUserId: string | null;
     backupUserId: string | null;
+    monthlyBudgetUsd?: number | null;
   }[];
 };
 
@@ -61,6 +62,7 @@ test("agent groups API: owners and admins change them, members read them, agents
       icon: "person",
       leadUserId: null,
       backupUserId: null,
+      monthlyBudgetUsd: null,
     },
   ]);
   const id = groups[0]?.id ?? "";
@@ -87,7 +89,9 @@ test("agent groups API: owners and admins change them, members read them, agents
   expect((await api(member, `/agent-groups/${id}`, { method: "PATCH", json: { name: "Outro" } })).status).toBe(403);
   expect((await api(member, `/agent-groups/${id}`, { method: "DELETE" })).status).toBe(403);
   expect((await api(member, `/agents/${dev}/group`, { method: "PUT", json: { groupId: null } })).status).toBe(403);
-  expect(((await (await api(member, "/agent-groups")).json()) as Groups).groups).toEqual(groups);
+  expect(((await (await api(member, "/agent-groups")).json()) as Groups).groups).toEqual(
+    groups.map(({ monthlyBudgetUsd: _, ...g }) => g),
+  );
 
   const moved = await api(owner, `/agents/${dev}/group`, { method: "PUT", json: { groupId: id, index: 0 } });
   expect(((await moved.json()) as Groups).groups[0]?.agentIds).toEqual([dev, ops]);
@@ -117,7 +121,7 @@ test("a change reaches every open app of the workspace over its socket", async (
   const socket = new WebSocket(`ws://127.0.0.1:${server.port}/api/ws?orgId=${orgId}`, {
     headers: { origin: ORIGIN, cookie: member.cookie() },
   } as unknown as string[]);
-  const frames: { type?: string; scope?: string; event?: { type?: string } }[] = [];
+  const frames: { type?: string; id?: string; scope?: string; event?: { type?: string } }[] = [];
   try {
     await new Promise<void>((resolve, reject) => {
       socket.addEventListener("message", (event) => {
@@ -137,7 +141,12 @@ test("a change reaches every open app of the workspace over its socket", async (
       return null;
     };
     // A bare signal (NOTIFY payloads stay small): each app reads the groups again.
-    expect(await heard()).toEqual({ type: "event", scope: "org", event: { type: "agent.groups" } });
+    expect(await heard()).toEqual({
+      type: "event",
+      id: expect.any(String),
+      scope: "org",
+      event: { type: "agent.groups" },
+    });
   } finally {
     socket.close();
     await Promise.race([server.stop(true), Bun.sleep(500)]);

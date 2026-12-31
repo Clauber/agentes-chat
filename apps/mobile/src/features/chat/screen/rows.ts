@@ -326,7 +326,7 @@ const isReport = (r: Row): r is MessageRowOf =>
   r.kind === "message" && !r.standIn && routineReplyOf(r.message) !== null && !isEventLine(r.message.meta);
 /** Nothing drawn from outside its message: a hand-off's card, its run's questions. */
 const onlyItself = (r: MessageRowOf) =>
-  !r.works?.length && !r.before?.length && !r.elsewhere && !r.linedTasks && !r.answeredChoiceId && !r.talk?.length;
+  !r.works?.length && !r.before?.length && !r.elsewhere && !r.linedTasks && !r.talk?.length;
 
 /** The reports a page shows whole now: they stay whole while the reader is here, whatever the routine says next. */
 export const wholeReports = (rows: readonly Row[]): string[] =>

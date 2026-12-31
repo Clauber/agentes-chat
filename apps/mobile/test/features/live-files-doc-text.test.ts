@@ -8,15 +8,15 @@ import {
   editableElement,
   formatRange,
   hasMark,
-  mapCaret,
+  linkAround,
   marksAt,
   plainOf,
   rangeHas,
   runsOf,
   runsSlice,
-  textDiff,
   withMark,
 } from "../../src/features/live-files/document/text";
+import { mapCaret, textDiff, textDiffs, typedInto } from "../../src/features/live-files/shared/words";
 
 /**
  * A document's block edited character by character on the phone (ADR 0200): a change of the field's text becomes one
@@ -50,6 +50,16 @@ describe("the field's text and the block's", () => {
     expect(runsSlice(runsOf(element), 4, 10)).toEqual([{ text: "orte", bold: true }, { text: "\n" }, { text: "f" }]);
   });
 
+  test("an emoji typed before one like it, or put in its place, leaves both whole", () => {
+    const { doc, element } = docWith([para([{ text: "😁!" }])]);
+    type(doc, element, "😁!", "😀😁!");
+    expect(plainOf(element)).toBe("😀😁!");
+    type(doc, element, "😀😁!", "😀😀!");
+    expect(plainOf(element)).toBe("😀😀!");
+    type(doc, element, "😀😀!", "😀🈀!");
+    expect(plainOf(element)).toBe("😀🈀!");
+  });
+
   test("the smallest change between two texts, and a caret carried across someone else's", () => {
     expect(textDiff("abc", "abc")).toBeNull();
     expect(textDiff("abc", "abXc")).toEqual({ at: 2, remove: 0, insert: "X" });
@@ -57,10 +67,46 @@ describe("the field's text and the block's", () => {
     expect(textDiff("hello", "help!")).toEqual({ at: 3, remove: 2, insert: "p!" });
     expect(textDiff("aa", "aaa")).toEqual({ at: 2, remove: 0, insert: "a" });
     const diff = { at: 2, remove: 1, insert: "XYZ" };
-    expect(mapCaret(1, diff)).toBe(1);
-    expect(mapCaret(2, diff)).toBe(2);
-    expect(mapCaret(3, diff)).toBe(5);
-    expect(mapCaret(9, diff)).toBe(11);
+    expect(mapCaret(1, [diff])).toBe(1);
+    expect(mapCaret(2, [diff])).toBe(2);
+    expect(mapCaret(3, [diff])).toBe(5);
+    expect(mapCaret(9, [diff])).toBe(11);
+  });
+
+  test("a caret among what others wrote on both its sides, or an agent wrote all over, stays by its word", () => {
+    /** Where the caret goes when the words become these, "|" at it in both. */
+    const goes = (was: string, is: string) => {
+      const at = was.indexOf("|");
+      const to = mapCaret(at, textDiffs(was.replaceAll("|", ""), is.replaceAll("|", "")));
+      expect(`${is.replaceAll("|", "").slice(0, to)}|${is.replaceAll("|", "").slice(to)}`).toBe(is);
+    };
+    goes("Buy flour| and eggs", "On Friday, Buy flour| and fresh eggs");
+    goes("Buy flour| and eggs", "Please buy the flour| and some eggs");
+    goes("Buy fl|our, eggs", "Buy rye and fl|our, six eggs");
+    goes("买面粉|和鸡蛋", "请买面粉|、牛奶和鸡蛋吧");
+    // The word it was in is gone: it stands behind what took its place.
+    goes("Buy fl|our and eggs", "Please Buy rye| and six eggs");
+  });
+
+  test("what one types goes in where one's caret is, whatever the field still shows, and the caret behind it", () => {
+    const typed = (is: string, here: [number, number], was: string, next: string, at?: [number, number]) => {
+      const caret = ([start, end]: [number, number]) => ({ start, end });
+      const into = typedInto(is, caret(here), { was, next, at: at && caret(at) });
+      return `${into.words.slice(0, into.at)}|${into.words.slice(into.at)}`;
+    };
+    // Others wrote before it and after it, and none of that is on the screen yet.
+    expect(typed("1. Buy flour, eggs", [12, 12], "Buy flour", "Buy flours")).toBe("1. Buy flours|, eggs");
+    expect(typed("1. Buy flour, eggs", [7, 12], "Buy flour", "Buy r")).toBe("1. Buy r|, eggs");
+    // Delete takes one's own letter, not the ones that came in right before it.
+    expect(typed("Buy flouXYr", [11, 11], "Buy flour", "Buy flou")).toBe("Buy flouXY|");
+    // The system had taken the field's caret somewhere else.
+    expect(typed("Buy flour today", [9, 9], "Buy flour today", "Buy flour tosday", [12, 12])).toBe("Buy flours| today");
+    expect(typed("Buy flour today", [9, 9], "Buy flour today", "Buy flour tday", [12, 12])).toBe("Buy flou| today");
+    expect(typed("Buy flour today", [4, 9], "Buy flour today", "Buy flour x", [10, 15])).toBe("Buy x| today");
+    // A keyboard's own correction, of a word the caret isn't in.
+    expect(typed("1. By flour", [11, 11], "By flour", "Buy flour")).toBe("1. Bu|y flour");
+    // Nothing: the caret stays where it was.
+    expect(typed("1. Buy flour", [6, 6], "Buy flour", "Buy flour")).toBe("1. Buy| flour");
   });
 });
 
@@ -103,6 +149,23 @@ describe("typing into a block", () => {
     }
     words.format(0, 4, { link: { href: "mailto:ana@example.com" } });
     expect(runsOf(element)).toEqual([{ text: "site", link: "mailto:ana@example.com" }]);
+  });
+
+  test("the link a caret is in or at the end of, whole: also the part of it in bold, never the next one", () => {
+    const one = "https://one.example";
+    const two = "https://two.example";
+    const runs: DocRun[] = [
+      { text: "See " },
+      { text: "the ", link: one },
+      { text: "menu", link: one, bold: true },
+      { text: "here", link: two },
+      { text: " now" },
+    ];
+    expect(linkAround(runs, 6)).toEqual({ start: 4, end: 12, href: one });
+    expect(linkAround(runs, 12)?.href).toBe(one);
+    expect(linkAround(runs, 13)).toEqual({ start: 12, end: 16, href: two });
+    expect([linkAround(runs, 2), linkAround(runs, 18)]).toEqual([null, null]);
+    expect(linkAround([{ text: "all", link: one }], 3)).toEqual({ start: 0, end: 3, href: one });
   });
 
   test("a link goes on inside it, never right after it", () => {
@@ -154,6 +217,21 @@ describe("marks on the words chosen", () => {
       deleteRange(element, 0, 0);
     });
     expect(runsOf(element)).toEqual([{ text: "Oi" }, { text: " todos", bold: true }, { text: "\n" }, { text: "fim" }]);
+  });
+
+  test("words keep every mark the web gave them, their font and highlight too, as a block is split and joined", () => {
+    const styled: DocRun[] = [
+      { text: "Winter", highlight: "#ffe99a", weight: 600, caps: true },
+      { text: " menu", font: "heading", size: 24, tracking: 40, color: "#b3261e" },
+    ];
+    const { doc, element } = docWith([para([{ text: "The " }, ...styled])]);
+    const tail = runsSlice(runsOf(element), 4, 15);
+    expect(tail).toEqual(styled);
+    doc.transact(() => {
+      deleteRange(element, 4, 15);
+      appendRuns(element, tail);
+    });
+    expect(readDocument(doc)[0]).toMatchObject({ runs: [{ text: "The " }, ...styled] });
   });
 });
 

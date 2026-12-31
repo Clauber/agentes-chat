@@ -5,7 +5,7 @@ import { recordAudit } from "./audit";
 import { ForbiddenError, NotFoundError } from "./errors";
 import { can, getMembership, requirePermission } from "./organizations";
 
-const { agents, approvalRules, connectorConnections, customTools, routines, users } = schema;
+const { agents, approvalRules, auditLog, connectorConnections, customTools, routines, users } = schema;
 
 /**
  * "Aprovar sempre" (docs/adr/0015): someone who decides an agent's approvals approves a kind of call for good, and
@@ -298,21 +298,24 @@ export async function listApprovalRules(
 }
 
 /**
- * Keeps one tool for good, asked for on the agent's page, in the transaction that locked the agent (`addAgentRule`);
- * one already kept stays as it is, with nothing to audit.
+ * Keeps one tool, or one action of it, for good, asked for on the agent's page, in the transaction that locked the
+ * agent (`addAgentRule`, `restoreAgentRule`); one already kept stays as it is, with nothing to audit.
  */
-export async function keepAgentRule(tx: Executor, actorId: string, at: RuleScope, tool: string) {
-  if ((await addApprovalRules(tx, at, { tool, actions: [] }, actorId)).length === 0) return;
+export async function keepAgentRule(tx: Executor, actorId: string, at: RuleScope, tool: string, action = "") {
+  if ((await addApprovalRules(tx, at, { tool, actions: action ? [action] : [] }, actorId)).length === 0) return;
   await recordAudit(tx, {
     orgId: at.orgId,
     actor: { type: "person", id: actorId },
     action: "agent.approval_rule_added",
     target: { type: "agent", id: at.agentId },
-    details: { connectionId: at.connectionId, tool, action: "", ...personalOf(await personalOwners(tx, [at]), at) },
+    details: { connectionId: at.connectionId, tool, action, ...personalOf(await personalOwners(tx, [at]), at) },
   });
 }
 
-/** The audit row of a removed rule, `details` `{ connectionId, tool, action }`: the git proxy reads it too (`pushGrants`). */
+/**
+ * The audit row of a removed rule, `details` `{ connectionId, tool, action }`, which the git proxy reads too
+ * (`pushGrants`), with the rule's own id when a person took it off (`removedRule`).
+ */
 export const RULE_REMOVED_AUDIT = "agent.approval_rule_removed";
 
 /**
@@ -356,6 +359,7 @@ export async function removeApprovalRule(
       action: RULE_REMOVED_AUDIT,
       target: { type: "agent", id: agentId },
       details: {
+        ruleId,
         connectionId: gone.connectionId,
         tool: gone.tool,
         action: gone.action,
@@ -363,6 +367,28 @@ export async function removeApprovalRule(
       },
     });
   });
+}
+
+/** The rule this person took off the agent, as its audit row kept it, for their Undo (`restoreAgentRule`). */
+export async function removedRule(tx: Executor, actorId: string, orgId: string, agentId: string, ruleId: string) {
+  const [row] = await tx
+    .select({ details: auditLog.details })
+    .from(auditLog)
+    .where(
+      and(
+        eq(auditLog.orgId, orgId),
+        eq(auditLog.action, RULE_REMOVED_AUDIT),
+        eq(auditLog.targetId, agentId),
+        // With the actor's kind the index that starts with it answers, never a read of the whole log.
+        eq(auditLog.actorType, "person"),
+        eq(auditLog.actorId, actorId),
+        sql`${auditLog.details} ->> 'ruleId' = ${ruleId}`,
+      ),
+    )
+    .limit(1);
+  const { tool, action, connectionId } = row?.details ?? {};
+  if (typeof tool !== "string" || typeof action !== "string") return null;
+  return { tool, action, connectionId: typeof connectionId === "string" ? connectionId : null };
 }
 
 /** The person each rule's own connection is of, for its audit line's `personalOf` (`listAudit`). */

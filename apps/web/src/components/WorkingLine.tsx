@@ -9,7 +9,7 @@ import {
 } from "@agenteschat/client/lib/activity";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { AgentWho } from "@/components/AgentAvatar";
+import { ActorWho, AgentWho } from "@/components/AgentAvatar";
 
 /**
  * The working line's pieces: the sentence with names in ink
@@ -24,12 +24,25 @@ const plainText = (text: string) =>
     .map((p) => p.text)
     .join("");
 
-/** Splits a marked sentence into text, bold names and faced names. */
+/**
+ * Splits a marked sentence into text, bold names and faced names. An agent's faced name that ends the sentence holds
+ * its "…", so a name cut short of room ends in one "…", never two.
+ */
 export function boldNames(text: string): ReactNode[] {
-  return markedPieces(text).map((p, i) =>
-    p.agentId ? (
+  const pieces = markedPieces(text);
+  const last = pieces.at(-1)?.text === "…" && pieces.at(-2)?.agentId ? pieces.length - 2 : -1;
+  return (last < 0 ? pieces : pieces.slice(0, -1)).map((p, i) =>
+    i === last ? (
+      // biome-ignore lint/suspicious/noArrayIndexKey: the pieces of one sentence, in order
+      <span key={i} className="ac-typing__last">
+        <AgentWho agentId={p.agentId} name={p.text} />…
+      </span>
+    ) : p.agentId ? (
       // biome-ignore lint/suspicious/noArrayIndexKey: the pieces of one sentence, in order
       <AgentWho key={i} agentId={p.agentId} name={p.text} />
+    ) : p.personId ? (
+      // biome-ignore lint/suspicious/noArrayIndexKey: same
+      <ActorWho key={i} actor={{ type: "person", id: p.personId }} name={p.text} />
     ) : p.bold ? (
       // biome-ignore lint/suspicious/noArrayIndexKey: same
       <b key={i}>{p.text}</b>
@@ -43,7 +56,7 @@ export function boldNames(text: string): ReactNode[] {
  * The phrase: one agent on its own is just its name (its row in the conversation says what it does), several the
  * sentence. People (the line above the composer) come in pieces that keep their width (`barWords`): who types, then who
  * records a voice message, after their mark. While both are at it, each verb is a group with its own mark, and the
- * second takes a line of its own when one is short of room. No faces: their words say who.
+ * second takes a line of its own when one is short of room. Each has their face before their name.
  */
 export function BarPhrase({ entries }: { entries: ActivityEntry[] }) {
   const { t } = useTranslation();

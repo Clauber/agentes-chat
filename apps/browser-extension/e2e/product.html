@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8"/>
+<title>Novo produto · Loja Aurora</title>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<style>
+ * { box-sizing:border-box; }
+ body { margin:0; background:#f5f4f0; color:#22292a; font:15px/1.45 system-ui,sans-serif; }
+ header { display:flex; align-items:center; gap:14px; padding:14px 28px; background:white; border-bottom:1px solid #e2e1da; font-weight:650; }
+ header span { margin-left:auto; font-weight:400; color:#68706f; font-size:14px; }
+ main { display:grid; grid-template-columns:repeat(3,1fr); gap:16px; padding:20px 28px 90px; max-width:1500px; margin:auto; }
+ section { background:white; border:1px solid #e2e1da; border-radius:14px; padding:18px; display:grid; gap:12px; align-content:start; }
+ h2 { margin:0; font-size:17px; }
+ label { display:grid; gap:5px; font-weight:600; font-size:13px; }
+ input,select,textarea { width:100%; border-radius:8px; border:1px solid #c9cdc8; background:white; padding:9px 11px; font:inherit; font-weight:400; color:inherit; }
+ textarea { min-height:86px; resize:none; }
+ .row { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+ .editor { min-height:86px; border-radius:8px; border:1px solid #c9cdc8; padding:9px 11px; }
+ button { justify-self:start; border:0; border-radius:8px; background:#e8eeea; color:#1f4a3c; padding:9px 14px; font:inherit; font-weight:600; cursor:pointer; }
+ button.main { background:#1f4a3c; color:white; }
+ ul { margin:0; padding:0; list-style:none; display:grid; gap:6px; }
+ li { background:#f0f4f1; border-radius:7px; padding:6px 10px; font-size:14px; }
+ [role=status] { color:#1f4a3c; font-size:14px; min-height:20px; }
+ footer { position:fixed; inset:auto 0 0; background:white; border-top:1px solid #e2e1da; padding:12px 28px; display:flex; gap:12px; align-items:center; }
+</style>
+<header>Loja Aurora <span>Produtos › Novo produto</span></header>
+<main>
+  <section><h2>Informações</h2>
+    <label>Nome do produto<input name="title"/></label>
+    <label>Marca<input name="brand"/></label>
+    <label>Categoria<select name="category"><option>Escolha</option><option>Casa</option><option>Mesa e cozinha</option><option>Jardim</option></select></label>
+  </section>
+  <section><h2>Preço</h2>
+    <div class="row"><label>Preço de venda<input name="price"/></label><label>Custo<input name="cost"/></label></div>
+    <label>Margem<input name="margin" readonly/></label>
+    <button type="button" id="calc">Calcular margem</button>
+  </section>
+  <section><h2>Descrição</h2>
+    <div class="editor" contenteditable="true" role="textbox" aria-label="Texto da descrição"></div>
+    <label>Resumo para o Google<textarea name="seo"></textarea></label>
+  </section>
+  <section><h2>Estoque</h2>
+    <div class="row"><label>Código<input name="sku"/></label><label>Quantidade<input name="stock" type="number"/></label></div>
+    <label>Depósito<select name="place"><option>Escolha</option><option>São Paulo</option><option>Recife</option></select></label>
+  </section>
+  <section><h2>Variações</h2>
+    <label>Nova cor<input name="variant"/></label>
+    <button type="button" id="add">Adicionar cor</button>
+    <ul id="variants"></ul>
+  </section>
+  <section><h2>Entrega</h2>
+    <div class="row"><label>Peso em gramas<input name="weight"/></label><label>Prazo em dias<input name="days"/></label></div>
+    <button type="button" id="quote">Consultar frete</button>
+    <p role="status" id="freight"></p>
+  </section>
+</main>
+<footer><button class="main" type="button" id="publish">Publicar por R$ 4,90</button><p role="status" id="saved"></p></footer>
+<script>
+ const $=(q)=>document.querySelector(q);
+ const log=(window.edits=[]);
+ document.addEventListener("input",e=>log.push([performance.now(),e.target.name||"description"]));
+ $("#calc").onclick=()=>{const p=+$("[name=price]").value.replace(",","."),c=+$("[name=cost]").value.replace(",",".");$("[name=margin]").value=Math.round((p-c)/p*100)+"%"};
+ // As many kits do: it opens on the pointer, and adds a moment later.
+ $("#add").onpointerdown=()=>{const v=$("[name=variant]").value;if(!v)return;$("[name=variant]").value="";setTimeout(()=>{const li=document.createElement("li");li.textContent=v;$("#variants").append(li)},60)};
+ $("#quote").onclick=()=>{$("#freight").setAttribute("aria-busy","true");$("#freight").textContent="Consultando…";setTimeout(()=>{$("#freight").removeAttribute("aria-busy");$("#freight").textContent="Frete a partir de R$ 18,90"},700)};
+ $("#publish").onclick=()=>{$("#saved").textContent="Produto publicado."};
+</script>
+</html>

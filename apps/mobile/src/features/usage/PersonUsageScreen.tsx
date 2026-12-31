@@ -1,6 +1,6 @@
 import { type PersonUsage, usePersonUsage } from "@agenteschat/client";
-import { capitalize, formatMonth } from "@agenteschat/client/lib/format";
 import { can } from "@agenteschat/client/lib/permissions";
+import { monthPart } from "@agenteschat/client/lib/person-usage";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
@@ -11,7 +11,7 @@ import { AgentFace } from "../shared/Face";
 import { LoadFailed } from "../shared/FirstUse";
 import { useDirectory, useMeId } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
-import { agentTones, compactUsage, monthDays, personValue, visiblePerson } from "./logic";
+import { agentTones, compactUsage, monthDays, personMonthLine, visiblePerson } from "./logic";
 import { Swatch, UsageCard } from "./parts";
 import { UsageDays } from "./UsageDays";
 
@@ -23,7 +23,6 @@ export function PersonUsageScreen({ userId }: { userId: string }) {
   const person = visiblePerson(userId, useMeId(), allowed);
   const usage = usePersonUsage(orgId, person);
   const data = usage.data;
-  const locale = i18n.language;
   return (
     <SettingsPage title={t("peopleUsage.title")} {...(person ? { onRefresh: usage.refetch } : {})}>
       <Gap />
@@ -32,22 +31,11 @@ export function PersonUsageScreen({ userId }: { userId: string }) {
       ) : usage.isLoading ? (
         <SkeletonList rows={3} />
       ) : !data ? (
-        <LoadFailed onRetry={() => void usage.refetch()} />
+        <LoadFailed error={usage.error} onRetry={() => void usage.refetch()} />
       ) : (
-        <UsageCard
-          icon="person"
-          title={data.name}
-          {...(data.money && data.estimated
-            ? {
-                hint: {
-                  name: t("common.about", { label: t("usageViews.apiPrice") }),
-                  text: t("usageViews.apiPriceHint"),
-                },
-              }
-            : {})}
-        >
+        <UsageCard icon="person" title={data.name}>
           <Text variant="subhead" tone="ink2" style={styles.tabular}>
-            {`${capitalize(formatMonth(locale, new Date(`${data.since.slice(0, 7)}-15T12:00:00`)), locale)} · ${personValue(t, locale, data, data.total)}`}
+            {personMonthLine(t, i18n.language, data)}
           </Text>
           <PersonDays data={data} />
         </UsageCard>
@@ -64,7 +52,7 @@ export function PersonDays({ data }: { data: PersonUsage }) {
   const dir = useDirectory();
   const month = data.since.slice(0, 7);
   const days = monthDays(month, data.until.slice(0, 10), new Map(data.days.map((d) => [d.date, d.agents])));
-  const amount = (n: number) => personValue(t, i18n.language, data, n);
+  const amount = (n: number) => monthPart(i18n.language, data, n);
   const agents = data.agents.map((a) => dir.anyAgent(a.agentId));
   const tones = agentTones(
     agents.map((agent) => agentLook(agent).color),

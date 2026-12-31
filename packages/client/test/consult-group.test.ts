@@ -628,7 +628,7 @@ describe("another agent's request in the DM of the agent it went to", () => {
   });
 });
 
-describe("a consulted agent's words its asker passes on (relayedAnswers)", () => {
+describe("a consulted agent's words here (relayedAnswers)", () => {
   const asked = {
     id: "q1",
     runId: "theo-run",
@@ -641,47 +641,54 @@ describe("a consulted agent's words its asker passes on (relayedAnswers)", () =>
     author: { type: who === "ana" ? "person" : "agent", id: who },
     agentRunId: runId,
     body,
+    createdAt: "2026-12-30T12:00:00.000Z",
     ...(meta ? { meta } : {}),
   });
   const relayOf = (rows: ReturnType<typeof row>[], list = [asked]) => {
-    const { relays, relayed, standIns } = relayedAnswers(rows, list);
-    return {
-      relayed: [...relayed],
-      relays: [...relays].map(([id, r]) => [id, r.message.id, r.consultation.id]),
-      standIns: [...standIns].map(([id, c]) => [id, c.id]),
-    };
+    const { relayed, standIns } = relayedAnswers(rows, list);
+    return { relayed: [...relayed], standIns: [...standIns].map(([id, c]) => [id, c.id]) };
   };
-
-  test("the asker's next message quotes them, and they take no row", () => {
-    expect(relayOf([row("p", "ana", null), row("a", "atlas", "atlas-run"), row("t", "theo", "theo-run-2")])).toEqual({
-      relayed: ["a"],
-      relays: [["t", "a", "q1"]],
-      standIns: [],
+  const handed = { ...asked, kind: "note" as const };
+  /** What the asking agent's own notice of the hand-off says: woken by it (`wake`), told not to repeat it (`home`). */
+  const back = (over: Record<string, string> = {}) =>
+    row("n", "theo", null, "x", {
+      notice: {
+        kind: "consult_reply",
+        text: "x",
+        refs: { consultationId: "q1", runId: "theo-run", kind: "note", ...over },
+      },
     });
-  });
 
-  test("until the asker writes, or with it farther than a few rows, the question's pair row stands in for them", () => {
-    expect(relayOf([row("p", "ana", null), row("a", "atlas", "atlas-run")])).toEqual({
-      relayed: ["a"],
-      relays: [],
-      standIns: [["a", "q1"]],
-    });
-    const far = [
-      row("a", "atlas", "atlas-run"),
-      row("p1", "ana", null),
-      row("p2", "ana", null),
-      row("p3", "ana", null),
-    ];
-    expect(relayOf([...far, row("t", "theo", "theo-run")])).toEqual({
-      relayed: ["a"],
-      relays: [],
-      standIns: [["a", "q1"]],
-    });
-  });
-
-  test("one pair row per question: its later words draw nothing", () => {
+  test("one pair row per question stands in for them: its later words draw nothing", () => {
     const rows = [row("a1", "atlas", "atlas-run"), row("p", "ana", null), row("a2", "atlas", "atlas-run")];
-    expect(relayOf(rows)).toEqual({ relayed: ["a1", "a2"], relays: [], standIns: [["a1", "q1"]] });
+    expect(relayOf(rows)).toEqual({ relayed: ["a1", "a2"], standIns: [["a1", "q1"]] });
+  });
+
+  test("the report of handed work draws, unless a reply of the agent that handed it over names it", () => {
+    const report = row("a", "atlas", "atlas-run", "words", { handedReport: { fromMessageId: "m0" } });
+    const drawn = (...rest: ReturnType<typeof row>[]) => {
+      const { relayed, reports } = relayedAnswers([row("p", "ana", null), report, ...rest], [handed]);
+      expect(relayed.has("a")).toBe(!reports.has("q1"));
+      return reports.has("q1");
+    };
+    const tells = row("t", "theo", "theo-run-2", "words", { tells: ["q2", "q1"] });
+    const woken = back({ wake: "1" });
+    expect(drawn()).toBe(true);
+    expect(drawn(woken)).toBe(true);
+    expect(drawn(woken, tells)).toBe(false);
+    // Its answer to something else, its own long work's end, its reply about another part, or an older one: none names it.
+    expect(drawn(woken, row("t", "theo", "theo-run-2"))).toBe(true);
+    expect(drawn(woken, row("t", "theo", "theo-run-2", "words", { workEnd: { id: "w1", status: "done" } }))).toBe(true);
+    expect(drawn(woken, row("t", "theo", "theo-run-2", "words", { tells: ["q2"] }))).toBe(true);
+    // With the person's next message first, it may have answered that alone.
+    expect(drawn(woken, row("p2", "ana", null), tells)).toBe(true);
+    // Told before this one came: that was about how it stood then.
+    expect(relayedAnswers([woken, report, tells], [handed]).reports.has("q1")).toBe(true);
+    // Its updates on the way stay between the agents, and so does a question's answer, which the asker passes on.
+    expect(relayOf([row("u", "atlas", "atlas-run", "words", { workUpdate: { id: "w1" } })], [handed]).relayed).toEqual([
+      "u",
+    ]);
+    expect(relayOf([report]).relayed).toEqual(["a"]);
   });
 
   test("what the consulted run posts for the person stays: a request, a file, a card", () => {
@@ -691,6 +698,7 @@ describe("a consulted agent's words its asker passes on (relayedAnswers)", () =>
       { secretRequest: {} },
       { files: [] },
       { actionCard: {} },
+      { codingTask: { id: "c1" } },
     ])
       expect(relayOf([row("a", "atlas", "atlas-run", "words", meta), row("t", "theo", "r")]).relayed).toEqual([]);
     // Another agent's message, or a run that answers no question here, is no relay either.
@@ -698,12 +706,22 @@ describe("a consulted agent's words its asker passes on (relayedAnswers)", () =>
     expect(relayOf([row("a", "atlas", "other-run"), row("t", "theo", "r")]).relayed).toEqual([]);
   });
 
-  test("two in a row before the same message: both fold, it quotes the later one", () => {
-    expect(relayOf([row("a1", "atlas", "atlas-run"), row("a2", "atlas", "atlas-run"), row("t", "theo", "r")])).toEqual({
-      relayed: ["a1", "a2"],
-      relays: [["t", "a2", "q1"]],
-      standIns: [],
-    });
+  test("words beside files: the files stay, the words leave only where the asker answers the person", () => {
+    const files = { artifacts: [{ id: "f1", version: 1 }] };
+    const wordless = (meta: Record<string, unknown>, ...rest: ReturnType<typeof row>[]) => [
+      ...relayedAnswers([row("a", "atlas", "atlas-run", "words", meta), ...rest], [handed]).wordless,
+    ];
+    const tells = (...ids: string[]) => row("t", "theo", "theo-run-2", "words", { tells: ids });
+    // A reply named what came of it; else they are the answer.
+    expect(wordless(files, back({ wake: "1" }), tells("q1"))).toEqual(["a"]);
+    expect(wordless(files, back({ wake: "1" }), tells("q2"))).toEqual([]);
+    expect(wordless(files, back(), row("t", "theo", "theo-run-2"))).toEqual([]);
+    expect(wordless(files)).toEqual([]);
+    // A question's answer goes back to the agent that asked, which writes to the person with it.
+    expect([...relayedAnswers([row("a", "atlas", "atlas-run", "words", files)], [asked]).wordless]).toEqual(["a"]);
+    // A card for the person keeps its words, files or not.
+    expect(wordless({ ...files, question: {} })).toEqual([]);
+    expect(wordless({ approvalId: "ap1" })).toEqual([]);
   });
 });
 
@@ -714,6 +732,7 @@ describe("one question or hand-off is one row (placeConsults)", () => {
     author: { type: who === "ana" ? "person" : "agent", id: who },
     agentRunId: runId,
     body: "words",
+    createdAt: iso(0),
     ...more,
   });
   const chat = (n: number) => Array.from({ length: n }, (_, i) => row(`p${i}`, "ana", null));

@@ -771,6 +771,40 @@ async function withCertificate(over: Partial<VaultItemInput> = {}) {
   return { ...v, certificate, command, level, invoke, file, opened };
 }
 
+test("a background task a routine's work led to gets only the keys that routine lists", async () => {
+  const v = await vaultSetup();
+  await createVaultItem(v.vault, f.owner.id, f.org.id, {
+    kind: "key",
+    scope: "team",
+    title: "Acme deploys",
+    keyName: "ACME_DEPLOY_KEY",
+    secret: KEY_VALUE,
+    access: { everyone: true, roleIds: [], userIds: [], allAgents: true, agentIds: [] },
+  });
+  const command = { language: "bash", code: "deploy", keys: ["ACME_DEPLOY_KEY"] };
+  const taskOf = (from: ToolContext): ToolContext => ({
+    ...from,
+    runId: "",
+    triggerMessageId: "",
+    bridge: { machineId: v.machineId, taskId: crypto.randomUUID(), startedByRunId: from.runId },
+  });
+  const report = await insertMessage(f.db, {
+    orgId: f.org.id,
+    channelId: f.general.id,
+    author: { type: "agent", agentId: f.agent.id, runId: null, hop: 1, stretchId: null },
+    body: "The nightly check found one thing.",
+    meta: { notice: { kind: "routine_handoff", text: "One thing", refs: { runId: (await routineCtx()).runId } } },
+  });
+  const [woken] = await f.db.transaction((tx) => createAgentRuns(tx, report, [f.agent.id], "mention"));
+  if (!woken) throw new Error("no run");
+  const ana = await v.runFor(f.owner.id);
+  const refused = await v.call(taskOf({ ...ana, runId: woken.id }), "run_code", command);
+  expect(refused.isError).toBe(true);
+  expect(v.computer.opened).toEqual([]);
+  expect((await v.call(taskOf(ana), "run_code", command)).isError).toBeFalsy();
+  expect(v.computer.opened).toEqual([{ use: "env:ACME_DEPLOY_KEY", value: KEY_VALUE }]);
+});
+
 test("a certificate asks before each command that takes it, with nothing to keep, then goes as a file", async () => {
   const v = await withCertificate();
   const ana = await v.runFor(f.owner.id);
@@ -996,7 +1030,7 @@ test("a certificate never goes to an older computer, nor beside a key that has i
   v.computer.s.protocol = CERTIFICATE_PROTOCOL - 1;
   const old = await v.call(ana, "run_code", v.command);
   expect(old.isError).toBe(true);
-  expect(old.content).toContain("needs an update to use a certificate from the Vault");
+  expect(old.content).toContain("needs an update to use a certificate or a server key");
   v.computer.s.protocol = CERTIFICATE_PROTOCOL;
   // Another scope may hold a key by the name of its password: the two don't fit one command.
   await createVaultItem(v.vault, f.owner.id, f.org.id, {
@@ -2394,4 +2428,71 @@ test("a routine's run loads the agent's own MCP servers with their Vault keys; a
   expect(steps.map((s) => (s.data as { ownMcpMissing?: unknown }).ownMcpMissing).filter(Boolean)).toEqual([
     [{ name: "acme", why: expect.stringContaining("integration app"), reason: "app" }],
   ]);
+});
+
+/** The key Dev made for Ana's server, on a computer that takes files, and a command that signs in with it. */
+async function withServerKey() {
+  const v = await vaultSetup();
+  v.computer.s.protocol = CERTIFICATE_PROTOCOL;
+  const ana = await v.runFor(f.owner.id);
+  const made = await v.call(ana, "vault_make_server_key", {});
+  const [item] = await f.db.select().from(schema.vaultItems).where(eq(schema.vaultItems.kind, "server_key"));
+  if (!item?.keyName) throw new Error("no server key");
+  const command = {
+    language: "bash",
+    code: `ssh -i "$${item.keyName}" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=accept-new deploy@shop.example.com uptime`,
+    keys: [item.keyName],
+  };
+  const level = (approvalsLevel: "always" | "risky" | "never") =>
+    f.db.update(schema.agents).set({ approvalsLevel }).where(eq(schema.agents.id, f.agent.id));
+  const invoke = (ctx: ToolContext, input: Record<string, unknown> = command) =>
+    f.tools?.invoke(ctx, { toolUseId: `tu_${crypto.randomUUID()}`, name: "run_code", input });
+  return { ...v, ana, made, item, command, level, invoke };
+}
+
+test("a server key's line is the agent's to post, and its private half reaches only the computer, as a file", async () => {
+  const v = await withServerKey();
+  expect(v.made.isError).toBeFalsy();
+  expect(v.made.content).toContain(`'${v.item.keyHint}' >> ~/.ssh/authorized_keys)`);
+  await v.level("risky");
+  const done = await v.call(v.ana, "run_code", v.command);
+  expect(done.isError).toBeFalsy();
+  expect(v.computer.opened.map((o) => o.use)).toEqual([`cert:${v.item.keyName}`]);
+  const { file } = JSON.parse(v.computer.opened[0]?.value ?? "{}") as { file: string };
+  const secret = Buffer.from(file, "base64").toString().split("\n")[3] ?? "";
+  expect(secret.length).toBeGreaterThan(40);
+  const exec = v.computer.calls.find((c): c is Extract<MachineRequest, { op: "exec" }> => c.op === "exec");
+  expect(exec?.vault?.keys).toMatchObject([{ name: v.item.keyName, file: "pem" }]);
+  const listed = await v.call(v.ana, "vault_list", {});
+  expect(listed.content).toContain(`${v.item.keyName} (personal`);
+  const audit = await f.db.select().from(schema.auditLog);
+  const read = JSON.stringify([v.made, done, listed, audit, v.computer.calls]);
+  expect(read).not.toContain(secret);
+  expect(read).not.toContain(file);
+  expect((await usesOf(v.item.id)).map((u) => u.action).sort()).toEqual(["create", "key"]);
+});
+
+test("using a server key asks only an agent that always asks", async () => {
+  const v = await withServerKey();
+  await v.level("always");
+  const why = "Ana asked why her shop's server is slow, and this reads how loaded it is.";
+  const asked = await v.invoke(v.ana, { ...v.command, why });
+  if (asked?.type !== "approval") throw new Error(`expected an approval, got ${JSON.stringify(asked)}`);
+  expect(v.computer.opened).toEqual([]);
+  const approved = { ...asked.approval, status: "approved" as const, decidedByUserId: f.owner.id, executedAt: null };
+  expect((await f.tools?.executeApproved(v.ana, approved))?.isError).toBeFalsy();
+  expect(v.computer.opened).toHaveLength(1);
+});
+
+test("a routine uses its creator's server key once it is listed there, and asks before", async () => {
+  const v = await withServerKey();
+  await v.level("risky");
+  const ctx = await routineCtx();
+  expect((await v.invoke(ctx))?.type).toBe("approval");
+  await f.db
+    .update(schema.routines)
+    .set({ ownActions: [`vault:${v.item.keyName}`] })
+    .where(eq(schema.routines.agentId, f.agent.id));
+  expect((await v.call(ctx, "run_code", v.command)).isError).toBeFalsy();
+  expect(v.computer.opened).toHaveLength(1);
 });

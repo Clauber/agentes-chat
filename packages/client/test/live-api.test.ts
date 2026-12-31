@@ -278,5 +278,8 @@ describe("live file kinds in the shared lists", () => {
     expect(liveRefOf(null)).toBeNull();
     expect(liveSelectionOf({ label: "" })).toBeUndefined();
     expect(liveSelectionOf({ label: "slide 3", slide: "sl1" })).toEqual({ label: "slide 3", slide: "sl1" });
+    const blocks = { label: "“To buy”", block: "b1", toBlock: "b4" };
+    expect(liveSelectionOf(blocks)).toEqual(blocks);
+    expect(liveSelectionOf({ label: "“To buy”", toBlock: "b4" })).toEqual({ label: "“To buy”" });
   });
 });

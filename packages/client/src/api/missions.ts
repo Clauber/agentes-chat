@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { MISSIONS_RETIRED } from "../lib/missions-retired";
 import { type CacheEdit, edit, editAll, optimistic, patchIn } from "../lib/optimistic";
 import { useApi } from "./context";
 import { ApiError } from "./http";
@@ -56,14 +57,22 @@ const settingsEdit = (orgId: string, missionId: string, change: (settings: Missi
 /** The sidebar's count of the missions waiting for me (`counts.waitingYou`): the device's snapshot keeps it. */
 export const MISSIONS_WAITING_COUNT: MissionListQuery = { status: "waiting_you", limit: 1 };
 
-/** The Missões tab (server filters) and the sidebar's count (`counts.waitingYou`): open missions by default. */
+/** What every list and count of missions reads since they were retired. */
+const NO_MISSIONS: MissionList = { missions: [], counts: { active: 0, waitingYou: 0, closed: 0 } };
+
+/**
+ * The Missões tab (server filters) and the sidebar's count (`counts.waitingYou`): open missions by default. Retired
+ * (`MISSIONS_RETIRED`), it answers with none and asks the server nothing.
+ */
 export function useMissionList(orgId: string, query: MissionListQuery = { status: "open" }, enabled = true) {
   const api = useApi();
   return useQuery({
-    queryKey: keys.missionList(orgId, JSON.stringify(query)),
-    queryFn: () => api.missions.list(orgId, query),
+    // A key of its own: a count the device kept from before isn't read.
+    queryKey: keys.missionList(orgId, MISSIONS_RETIRED ? "retired" : JSON.stringify(query)),
+    queryFn: () => (MISSIONS_RETIRED ? NO_MISSIONS : api.missions.list(orgId, query)),
     enabled,
-    staleTime: 15_000,
+    ...(MISSIONS_RETIRED && { initialData: NO_MISSIONS }),
+    staleTime: MISSIONS_RETIRED ? Number.POSITIVE_INFINITY : 15_000,
     placeholderData: (previous) => previous,
   });
 }

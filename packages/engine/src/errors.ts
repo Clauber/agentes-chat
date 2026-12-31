@@ -120,7 +120,7 @@ export class BudgetExceededError extends Error {
     /** Only other calls' reservations left no room: spend is under budget and there is room again soon. */
     public readonly byReservations = false,
   ) {
-    super("This agent has used its monthly budget");
+    super("This agent has used their monthly budget");
     this.name = "BudgetExceededError";
   }
 }
@@ -176,6 +176,12 @@ export function isForeignKeyViolation(error: unknown): boolean {
 
 /** A lock waited past `lock_timeout` (SQLSTATE 55P03), with postgres.js and PGlite. */
 export const isLockTimeout = (error: unknown) => codedError(error)?.code === "55P03";
+
+/** Postgres refused a statement for what its values are (SQLSTATE classes 21, 22 and 23): sent again, it fails again. */
+export const isRefusedValue = (error: unknown) => /^2[123]/.test(codedError(error)?.code ?? "");
+
+/** Ended by Postgres to break a deadlock (SQLSTATE 40P01), with postgres.js and PGlite. */
+export const isDeadlock = (error: unknown) => codedError(error)?.code === "40P01";
 
 /** The first error in `error`'s cause chain with a string `code` (the driver's, under Drizzle's wrapper), or null. */
 function codedError(error: unknown): { code: string; message?: string } | null {

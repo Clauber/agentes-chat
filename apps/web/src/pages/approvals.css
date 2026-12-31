@@ -648,7 +648,7 @@ html:not([data-pointer]) .ap-link:focus-visible {
   cursor: pointer;
 }
 .ap-li:hover {
-  background: color-mix(in srgb, var(--ink) 4%, transparent);
+  background: color-mix(in srgb, var(--ink) calc(4% + var(--tint-lift)), transparent);
 }
 /* The list scrolls with no room on its left (the rows' plates start on the page's edge): the ring goes inside. */
 html:not([data-pointer]) .ap-li:focus-visible {
@@ -656,7 +656,7 @@ html:not([data-pointer]) .ap-li:focus-visible {
   box-shadow: var(--focus-ring-inset);
 }
 .ap-li.is-selected {
-  background: color-mix(in srgb, var(--ink) 7%, transparent);
+  background: color-mix(in srgb, var(--ink) calc(7% + var(--tint-lift)), transparent);
 }
 .ap-li__line {
   color: var(--ink2);
@@ -722,10 +722,11 @@ html:not([data-pointer]) .ap-li:focus-visible {
   margin: 0 -12px;
 }
 
-/* Whether it can be undone, after the title's last word in the details dialog. */
+/* Whether it can be undone, after the title's last word in the details dialog: hung from the top of the title's line,
+   whose capitals are over its middle, where `middle` set the chip under them. */
 .ap-review__undo.ac-chip {
   margin-inline-start: 4px;
-  vertical-align: middle;
+  vertical-align: top;
   letter-spacing: 0;
   font-weight: 500;
 }

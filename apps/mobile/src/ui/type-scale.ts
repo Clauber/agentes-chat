@@ -96,26 +96,52 @@ export function capWithin(own: number | null | undefined, box: number | undefine
   return own != null && own > 0 ? Math.min(own, box) : box;
 }
 
+/**
+ * Android stops a text's letters at its cap and lets the line go on growing with the system's text size: at twice the
+ * size a caption's letters are 15.6 and their line 28, so the second of two lines left the box made for both. This is
+ * the line to ask for, so that both stop together.
+ *
+ * The system multiplies a size by its text size up to 12, and past that a point more is about a point more (Android
+ * 14's curve). A line over 28 doesn't pass its letters as it is.
+ */
+export function cappedLine(lineHeight: number, cap: number, system: number): number {
+  if (system <= cap || lineHeight > 28) return lineHeight;
+  const drawn = lineHeight * cap;
+  const bend = 12 * system;
+  return Math.min(lineHeight, drawn <= bend ? drawn / system : 12 + drawn - bend);
+}
+
 /** Three labels plus their counts compete for a compact phone's width as the type grows.
  * Move all counts to the second line together, even if only one of the labels is long. */
 export const stackSegmentCounts = (fontScale: number, items: readonly { count?: number | undefined }[]) =>
   fontScale >= 1.15 && items.length >= 3 && items.some((item) => item.count !== undefined);
 
-/** At the largest text sizes, put icons and switches on their own line when the whole phone
+/** At the largest text sizes, put switches on their own line when the whole phone
  * is less than eleven body characters wide. A landscape or tablet layout can still fit both. */
 export const fullWidthRowText = (width: number, fontScale: number) => fontScale > 1.8 && width < 11 * 17 * fontScale;
+
+/**
+ * Larger letters still, or a narrower phone: a word of 13 letters ("Configurações", about 9 points each at the default
+ * size) no longer fits between a row's icon and the mark at its end, which take 126 of the width with the paddings. The
+ * icon then stands on a line of its own over the words, in every row that has one, or the word would break.
+ */
+export const iconOverWords = (width: number, fontScale: number) =>
+  fontScale > CHROME_MAX_SCALE && width - 126 < 13 * 9 * fontScale;
 
 /** A count or "100%" fits by the chevron. A longer value like "14% used" needs the label's width at large sizes. */
 export const inlineFigure = (fullWidth: boolean, value: string | undefined) => !fullWidth || (value?.length ?? 0) <= 4;
 
-/** At accessibility sizes share the width vertically. Zero lines means no limit in React Native. */
-export function listTextLayout(os: OS, fontScale: number, labelLines = 1, subLines = 1, hasSwitch = false) {
+/**
+ * At accessibility sizes share the width vertically. Zero lines means no limit in React Native. What takes several
+ * lines keeps as many words in larger letters as at the default size.
+ */
+export function listTextLayout(fontScale: number, labelLines = 1, subLines = 1, hasSwitch = false) {
   const expanded = fontScale > CHROME_MAX_SCALE;
-  const lines = (n: number) => (expanded && n > 0 ? Math.max(3, n) : n);
+  const lines = (n: number) => (expanded && n > 0 ? Math.max(3, Math.ceil(n * fontScale)) : n);
   return {
-    stacked: os === "android" || expanded,
+    stacked: expanded,
     // A switch's label must tell the whole effect of changing the setting, even beside a hint.
-    labelLines: expanded && hasSwitch ? 0 : lines(labelLines),
+    labelLines: hasSwitch ? 0 : lines(labelLines),
     subLines: lines(subLines),
     summaryLines: lines(2),
   };
@@ -185,6 +211,47 @@ const ANDROID: Record<TypeStyle, TypeMetrics> = {
 export const APP_TEXT_SCALE = { xs: 13 / 17, sm: 15 / 17, md: 1, lg: 19 / 17, xl: 21 / 17 } as const;
 export type AppTextSize = keyof typeof APP_TEXT_SCALE;
 
+/**
+ * How Android 14 and up grow text: along a curve, large letters less than small ones, so a title doesn't outgrow the
+ * screen. For each text size setting, what the sizes and lines of `CURVE_SP` (sp) come to (dp); between two sizes or two
+ * settings it is a straight line. The system's own tables (AOSP `FontScaleConverterFactory`), which React Native
+ * doesn't hand to the app.
+ */
+const CURVE_SP = [8, 10, 12, 14, 18, 20, 24, 30, 100] as const;
+const CURVES = [
+  [1, CURVE_SP],
+  [1.05, [8.4, 10.5, 12.6, 14.8, 18.6, 20.6, 24.4, 30, 100]],
+  [1.1, [8.8, 11, 13.2, 15.6, 19.2, 21.2, 24.8, 30, 100]],
+  [1.15, [9.2, 11.5, 13.8, 16.4, 19.8, 21.8, 25.2, 30, 100]],
+  [1.2, [9.6, 12, 14.4, 17.2, 20.4, 22.4, 25.6, 30, 100]],
+  [1.3, [10.4, 13, 15.6, 18.8, 21.6, 23.6, 26.4, 30, 100]],
+  [1.5, [12, 15, 18, 22, 24, 26, 28, 30, 100]],
+  [1.8, [14.4, 18, 21.6, 24.4, 27.6, 30.8, 32.8, 34.8, 100]],
+  [2, [16, 20, 24, 26, 30, 34, 36, 38, 100]],
+] as const;
+const CURVE_SCALES = CURVES.map(([scale]) => scale);
+
+/** `x` read off the line through the points (`xs`, `ys`); before the first and past the last, in that point's proportion. */
+function along(xs: readonly number[], ys: readonly number[], x: number): number {
+  const next = xs.findIndex((at) => at >= x);
+  const end = next < 0 ? xs.length - 1 : next;
+  const [x1 = 1, y1 = 1] = [xs[end], ys[end]];
+  if (next <= 0) return (x * y1) / x1;
+  const [x0 = 0, y0 = 0] = [xs[end - 1], ys[end - 1]];
+  return y0 + ((y1 - y0) * (x - x0)) / (x1 - x0);
+}
+
+/**
+ * The points a text size or a line of `sp` takes on Android 14 and up at the system's text size `scale`: 16 is 28 at 2,
+ * not 32, and a 24 line 36, not 48. Under the default size, and past the largest setting it has a curve for, `scale`
+ * times as large.
+ */
+export function androidSp(sp: number, scale: number): number {
+  if (scale <= 1 || scale > 2) return sp * scale;
+  const grown = CURVES.map(([, points]) => along(CURVE_SP, points, sp));
+  return along(CURVE_SCALES, grown, scale);
+}
+
 /** A size and its line at `k`, in whole points, the line keeping the style's own ratio to its size. */
 export function scaleMetrics(
   fontSize: number,
@@ -227,7 +294,9 @@ export type TextVariant =
   | "label"
   | "caption"
   | "cardTitle"
-  | "cardKind";
+  | "cardKind"
+  | "section"
+  | "sheetTitle";
 
 /**
  * Where each variant sits on each system's scale: a style, and the weight it sets over it.
@@ -238,12 +307,14 @@ export type TextVariant =
  * said as a word), caption 12/16. A card in a message has one hierarchy, a step under the message's words (17):
  * `cardKind` what it is, over its title (13 semibold, muted: "Mission", "Approval"); `cardTitle` its title (15
  * semibold, ink); `small` its own text (15); `footnote` what supports it (13); `label` an action said as a word.
+ * `section` is a group's name over its card (15 semibold, ink), `sheetTitle` a sheet's own title (22 bold).
  *
  * Android: each variant one Material 3 role. display and display2 are headline medium (28/36), bold as on the iPhone:
  * a tab's title stands where the workspace's name does on the one beside it, and Material 3's regular read as another
  * app's. title2 is title large (22/28, regular); a list's section and a day's heading (title3) title medium (16/24
  * medium, as title): Material 3 has nothing between 22 and 16, and the 22 is the bar's title. An action said as a word
  * is label large (14/20 medium), a card's title title small (14/20 medium) and what it is label medium (12/16 medium).
+ * A group's name is title small, and a sheet's title title large in bold, as a tab's is.
  */
 const VARIANT_STYLE: Record<OS, Record<TextVariant, readonly [TypeStyle, Weight?]>> = {
   ios: {
@@ -261,6 +332,8 @@ const VARIANT_STYLE: Record<OS, Record<TextVariant, readonly [TypeStyle, Weight?
     caption: ["caption"],
     cardTitle: ["subhead", weights.semibold],
     cardKind: ["footnote", weights.semibold],
+    section: ["subhead", weights.semibold],
+    sheetTitle: ["title2", weights.bold],
   },
   android: {
     display: ["largeTitle", weights.bold],
@@ -277,6 +350,8 @@ const VARIANT_STYLE: Record<OS, Record<TextVariant, readonly [TypeStyle, Weight?
     caption: ["caption"],
     cardTitle: ["subhead", weights.medium],
     cardKind: ["footnote", weights.medium],
+    section: ["subhead", weights.medium],
+    sheetTitle: ["title2", weights.bold],
   },
 };
 
@@ -399,13 +474,32 @@ export const capsMiddle = (lineHeight: number) => lineHeight / 2;
 export const CAPS_MIDDLE = 0.355;
 
 /**
- * A chip in a line of words (`InlineChip`), at the system's text size `k` in a column `columnWidth` wide: the room it
+ * How far over the bottom of its line iOS stands a view in a `Text`, whatever the line's type (points, measured at 13 to
+ * 20 on lines of 18 to 27): React Native gives the view's place in the text no font of its own (0.88).
+ */
+const IOS_STAND = 3.15;
+
+/**
+ * How far a view `size` tall goes down in a line of words, `line` as drawn (after every text size), for its middle to be
+ * on the capitals' middle. Android stands it on the letters' baseline, iOS on the line's bottom (`IOS_STAND`).
+ */
+export const inlineDrop = (os: "ios" | "android", size: number, line: { fontSize: number; lineHeight: number }) =>
+  os === "ios" ? size / 2 + IOS_STAND - capsMiddle(line.lineHeight) : size / 2 - CAPS_MIDDLE * line.fontSize;
+
+/**
+ * A mark in a line of words, of its letters' size: 14 beside the default 16 and 17. Under the fonts' ascent, over which
+ * a view in a line pushes the baseline down on Android.
+ */
+export const INLINE_MARK = 0.85;
+
+/**
+ * A chip in a line of words (`InlineChip`), the `line` as it is drawn, in a column `columnWidth` wide: the room it
  * takes in the line (the capitals' height, so its middle is theirs and it never reaches over the font's ascent), the
  * height of the plate it draws over that room (the line's), and its widest (half the column's, so it fits a line of
  * any message: a chip wider than what's left of a line moved to the next on Android, but was drawn where it was).
  */
-export function inlineChipBox(line: { fontSize: number; lineHeight: number }, k: number, columnWidth: number) {
-  return { room: 2 * CAPS_MIDDLE * line.fontSize * k, height: line.lineHeight * k, maxWidth: columnWidth / 2 };
+export function inlineChipBox(line: { fontSize: number; lineHeight: number }, columnWidth: number) {
+  return { room: 2 * CAPS_MIDDLE * line.fontSize, height: line.lineHeight, maxWidth: columnWidth / 2 };
 }
 
 /** The box that sets a lead `size` tall (an icon, a maker's mark) on a line's reading middle, never above its top. */

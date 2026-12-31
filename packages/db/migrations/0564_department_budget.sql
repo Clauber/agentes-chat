@@ -1,0 +1,1 @@
+ALTER TABLE "agent_groups" ADD COLUMN "monthly_budget_nano_usd" bigint;

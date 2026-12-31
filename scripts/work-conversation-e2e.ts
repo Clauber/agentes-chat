@@ -626,11 +626,12 @@ async function exercise(f: Fixture, tab: Tab, size: string, delay: ReturnType<ty
   assert(selection);
   const checkChoice = async () => {
     await assertSingle(pick.id);
-    await assertSingle(selection.id);
+    assert.equal(await count(`[data-message-id="${pick.id}"] .rq__choice[data-chosen]`), 1, "the card lost the pick");
+    assert.equal(await count(`[data-message-id="${selection.id}"]:empty`), 1, "the pick is said by its card alone");
     assert.equal(
       await tab.run<number>(`document.body.innerText.split(${JSON.stringify(picker)}).length - 1`),
       1,
-      "the person's reply already shows the question",
+      "the card already shows the question",
     );
   };
   await checkChoice();

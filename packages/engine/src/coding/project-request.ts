@@ -1,26 +1,42 @@
-import { and, asc, eq, schema } from "@agenteschat/db";
+import { and, asc, eq, inArray, schema } from "@agenteschat/db";
 import { codingAppIds, codingApps } from "@agenteschat/providers/coding";
-import { UUID } from "../authority";
+import { rootMessageId, runChain, UUID } from "../authority";
+import { worksInSight } from "../consultations";
 import { escapeRegExp } from "../format";
 import { ownBody, ownTyped } from "../message-origin";
 import { getMessage } from "../messages";
 import { personBehindCall } from "../requester";
 import type { ToolContext } from "../tools/types";
 
+/** What was asked of the agent that passed this run its work on, when it works where no person reads. */
+async function askedElsewhere(ctx: ToolContext) {
+  const { db, orgId, triggerMessageId } = ctx;
+  const id = (await worksInSight(ctx)) ? null : await rootMessageId(db, orgId, triggerMessageId);
+  return id ? getMessage(db, orgId, id) : null;
+}
+
+/**
+ * The message `person` asked in, in their own words: the one this run answers, or, when another agent passed the
+ * request on, the one they wrote to that agent. Every list of an agent's tools reads it, so a person's message, which
+ * passes nothing on, costs its own read alone.
+ */
+export async function codingRequest(ctx: ToolContext, person: string) {
+  const trigger = await getMessage(ctx.db, ctx.orgId, ctx.triggerMessageId);
+  const here = trigger?.authorType === "person";
+  const asked = here ? trigger : await askedElsewhere(ctx);
+  if (!asked || asked.deletedAt || asked.authorUserId !== person || !ownTyped(asked)) return null;
+  return here && asked.channelId !== ctx.channelId ? null : asked;
+}
+
 /** The request and this person's answers in this run, never a forwarded message, a tool result or a teammate's reply. */
 export async function codingRequestTexts(ctx: ToolContext): Promise<string[]> {
   if (!UUID.test(ctx.runId) || !UUID.test(ctx.triggerMessageId)) return [];
   const person = await personBehindCall(ctx);
-  if (!person) return [];
-  const message = await getMessage(ctx.db, ctx.orgId, ctx.triggerMessageId);
-  if (
-    !message ||
-    message.deletedAt ||
-    message.channelId !== ctx.channelId ||
-    message.authorUserId !== person ||
-    !ownTyped(message)
-  )
-    return [];
+  const request = person && (await codingRequest(ctx, person));
+  if (!request) return [];
+  // The agent that passed the request on may have asked them which project first.
+  const passedOn = request.id !== ctx.triggerMessageId;
+  const runs = passedOn ? ((await runChain(ctx.db, ctx.orgId, ctx.runId))?.runIds ?? []) : [ctx.runId];
   const q = schema.agentQuestions;
   const answers = await ctx.db
     .select({ answer: q.answer })
@@ -28,16 +44,14 @@ export async function codingRequestTexts(ctx: ToolContext): Promise<string[]> {
     .where(
       and(
         eq(q.orgId, ctx.orgId),
-        eq(q.channelId, ctx.channelId),
-        eq(q.agentId, ctx.agentId),
-        eq(q.runId, ctx.runId),
+        inArray(q.runId, runs),
         eq(q.kind, "question"),
         eq(q.status, "answered"),
         eq(q.answeredByUserId, person),
       ),
     )
     .orderBy(asc(q.answeredAt));
-  return [ownBody(message), ...answers.flatMap(({ answer }) => (answer ? [answer] : []))];
+  return [ownBody(request), ...answers.flatMap(({ answer }) => (answer ? [answer] : []))];
 }
 
 // App names come from the same catalog as the picker. A mention alone can make a choice ambiguous.

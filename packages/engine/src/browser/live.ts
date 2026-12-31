@@ -633,7 +633,11 @@ export function createBrowserLive(deps: BrowserLiveDeps) {
     try {
       if (mode === null) {
         closeView(state);
-        await deps.hub.call(state.machineId, { op: "browser.stream.stop", agent, ...profileOp(agentId) });
+        await deps.hub.call(
+          state.machineId,
+          { op: "browser.stream.stop", agent, ...profileOp(agentId) },
+          { notUse: true },
+        );
         if (!profileIdOfKey(agentId)) {
           deps.keepPicture?.({ orgId: state.orgId, agentId, machineId: state.machineId });
         }
@@ -727,7 +731,7 @@ export function createBrowserLive(deps: BrowserLiveDeps) {
     restarting.add(agentId);
     try {
       if (!profileIdOfKey(agentId) && !(await agentUsesScreen(deps.db, state.orgId, agentId)))
-        throw new ForbiddenError("This agent can't use its browser");
+        throw new ForbiddenError("This agent can't use their browser");
       await openBrowser(state.orgId, agentId, state.machineId, null);
     } catch (error) {
       deps.log?.warn("browser didn't open for a viewer", { agentId, error: String(error) });
@@ -912,11 +916,15 @@ export function createBrowserLive(deps: BrowserLiveDeps) {
     if (old.mode !== null) {
       old.mode = null;
       void deps.hub
-        .call(old.machineId, {
-          op: "browser.stream.stop",
-          agent: { id: agentId, handle: old.handle },
-          ...profileOp(agentId),
-        })
+        .call(
+          old.machineId,
+          {
+            op: "browser.stream.stop",
+            agent: { id: agentId, handle: old.handle },
+            ...profileOp(agentId),
+          },
+          { notUse: true },
+        )
         .catch(() => {});
     }
   }
@@ -1289,7 +1297,7 @@ export function createBrowserLive(deps: BrowserLiveDeps) {
     async restart(userId: string, orgId: string, agentId: string) {
       await requireBrowserControl(deps.db, userId, orgId, agentId);
       if (!(await agentUsesScreen(deps.db, orgId, agentId)))
-        throw new ForbiddenError("This agent can't use its browser");
+        throw new ForbiddenError("This agent can't use their browser");
       const machineId = await browserMachineOf(deps.db, orgId, agentId);
       if (!machineId) throw new ValidationError("This agent has no computer");
       const agent = await getAgentCached(deps.db, orgId, agentId);
@@ -1493,13 +1501,17 @@ export function createBrowserLive(deps: BrowserLiveDeps) {
         await Promise.all(
           due.slice(i, i + KEEPALIVE_PARALLEL).map((h) =>
             deps.hub
-              .call(h.machineId, {
-                op: "browser.act",
-                agent: { id: h.agentId, handle: h.handle },
-                command: "get",
-                args: ["url"],
-                timeoutSeconds: 10,
-              })
+              .call(
+                h.machineId,
+                {
+                  op: "browser.act",
+                  agent: { id: h.agentId, handle: h.handle },
+                  command: "get",
+                  args: ["url"],
+                  timeoutSeconds: 10,
+                },
+                { notUse: true },
+              )
               .catch(() => {}),
           ),
         );

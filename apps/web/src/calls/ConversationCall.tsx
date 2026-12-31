@@ -4,7 +4,7 @@ import type { CallProblem } from "@agenteschat/client/lib/call-store";
 import { AvatarStack, Button, CloseButton } from "@agenteschat/ui";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
-import { ActorAvatar } from "@/components/AgentAvatar";
+import { ActorAvatar, namedActor, withAgentFaces } from "@/components/AgentAvatar";
 import { useOrg } from "@/components/org-context";
 import { useCallState, useCalls } from "./CallProvider";
 import { CallControls, CallDrop, CallTime, useCallSeats, useStageMembers } from "./CallStage";
@@ -185,10 +185,15 @@ export function ConversationCall({ channelId, voice = false }: { channelId: stri
       ? endedWhy
       : null;
   if (ended) {
+    const noAnswerName = noAnswer ? name(noAnswer.kind, noAnswer.id) : "";
     return (
       <div className="call-notice" role="status">
         <p>
-          {noAnswer ? t("call.ended.noAnswer", { name: name(noAnswer.kind, noAnswer.id) }) : t(`call.ended.${ended}`)}
+          {noAnswer
+            ? withAgentFaces(t("call.ended.noAnswer", { name: noAnswerName }), [
+                namedActor({ type: noAnswer.kind, id: noAnswer.id }, noAnswerName),
+              ])
+            : t(`call.ended.${ended}`)}
         </p>
         <div className="call-notice__acts">
           <Button size="sm" icon={"call"} onClick={() => join(noAnswer?.guest && noAnswer.id)}>

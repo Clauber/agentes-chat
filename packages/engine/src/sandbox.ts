@@ -65,7 +65,6 @@ export const SANDBOX_LIMITS = {
   stderrChars: 8_000,
   /** What a computer sends back per stream of a command whose result is cut to the two above (head and tail). */
   outputBytes: 128 * 1024,
-  fileReadChars: 40_000,
   maxFileBytes: 5 * 1024 * 1024,
   codeChars: 100_000,
 };
@@ -347,7 +346,7 @@ export async function withConnectedMachine<T>(
   // An old runner would ignore `agent` and put every agent in the same folder.
   if (status.protocol < AGENT_FOLDERS_PROTOCOL) {
     throw new SandboxUnavailableError(
-      `The agentes.chat program on the computer ${status.name} is out of date (it can't give each agent its own folder). ${runnerUpdateWay(status)}`,
+      `The agentes.chat program on the computer ${status.name} is out of date (it can't give each agent their own folder). ${runnerUpdateWay(status)}`,
     );
   }
   // The right hand's requests go to the seat its run works in (a person's own, the shared one), or nowhere (ADR 0175).
@@ -702,7 +701,7 @@ export async function setAgentOwnMcp(
   if (next === null || widens(current, resolved)) {
     if (machine.pairedByUserId !== actorId) {
       throw new ForbiddenError(
-        "Only the person whose computer this agent uses can let it use more of their MCP servers or keys there. Ask them.",
+        "Only the person whose computer this agent uses can let the agent use more of the MCP servers or keys there. Ask that person.",
         "machine.not_owner",
       );
     }
@@ -716,7 +715,7 @@ export async function setAgentOwnMcp(
       const keys = await vaultKeysFor(db, orgId, agentId, actorId);
       if (!keys) {
         throw new ValidationError(
-          "This agent may not see the Vault. Turn on See the Vault in its tools first, then pick the key.",
+          "This agent may not see the Vault. Turn on See the Vault in their tools first, then pick the key.",
           "machine.own_mcp_vault_off",
         );
       }
@@ -805,7 +804,7 @@ export async function requireComputerManager(db: Database, actorId: string, orgI
   const agent = await getAgent(db, orgId, agentId);
   if (!agent || agent.archivedAt) throw new NotFoundError("Agent not found");
   if (!managesAgent(agent, actorId, membership) && !ownsAgent(agent, actorId, membership.roleIds)) {
-    throw new ForbiddenError("Only an admin or the agent's owner can manage its computer");
+    throw new ForbiddenError("Only an admin or the agent's owner can manage the agent's computer");
   }
 }
 

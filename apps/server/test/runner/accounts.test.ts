@@ -53,7 +53,7 @@ import {
   withoutContainers,
 } from "../../runner/accounts";
 import { RunnerError } from "../../runner/errors";
-import { claudePlan } from "../../runner/executors";
+import { claudePlan, setCliPick } from "../../runner/executors";
 import { describeRequest, type HandlerContext, handleRequest } from "../../runner/handlers";
 import { probeClaudeUsage } from "../../runner/plan-usage";
 import { errorCode, removeDirs, tempDir, waitFor } from "./helpers";
@@ -1143,6 +1143,130 @@ test.if(posix)(
   },
 );
 
+test.if(posix)(
+  "system mode: on a computer several organizations share, an account is only its own organization's",
+  async () => {
+    const chowned: string[] = [];
+    const lending = { chown: async (file: string) => void chowned.push(file) };
+    const OTHER_ORG = "0193dddd-0000-7000-8000-000000000002";
+    const { m: mine, root } = setup({ lending, accountsOrg: () => ORG });
+    const { m: theirs } = setup({ root, orgId: () => OTHER_ORG, lending, accountsOrg: () => OTHER_ORG });
+    const id = LOGIN(90);
+    const dir = path.join(root, "claude_code", id);
+    const org = path.join(root, "claude_code", `${id}.org`);
+    expect((await signInClaude(mine, id)).state).toBe("done");
+    expect(readFileSync(org, "utf8")).toBe(ORG);
+    expect(statSync(org).mode & 0o777).toBe(0o600);
+
+    expect((await mine.list()).map((a) => a.id)).toEqual([id]);
+    expect(await theirs.list()).toEqual([]);
+    expect(theirs.has(id)).toBe(false);
+    expect(theirs.accountDir("claude_code", id)).toBeNull();
+    expect(await theirs.lendTo("claude_code", id, 21101)).toBe(false);
+    expect(await errorCode(() => theirs.begin("claude_code", id, true))).toBe("not_found");
+
+    // The other organization's agents frame doesn't name it: it stays with the agent it is lent to.
+    expect(await mine.lendTo("claude_code", id, 21001)).toBe(true);
+    chowned.length = 0;
+    await theirs.keepLent(new Map());
+    expect(chowned).toEqual([]);
+
+    // Nor does removing it there touch it; its own organization's removes it whole.
+    expect(await theirs.remove("claude_code", id)).toBe(false);
+    expect(existsSync(dir)).toBe(true);
+    expect(await mine.remove("claude_code", id)).toBe(true);
+    expect(existsSync(dir)).toBe(false);
+    expect(existsSync(org)).toBe(false);
+  },
+  20_000,
+);
+
+test.if(posix)(
+  "system mode: a sign-in for all agents gives another organization nothing, and leaves nothing when canceled",
+  async () => {
+    const lending = { chown: async () => {} };
+    const { m: mine, root } = setup({ lending, accountsOrg: () => ORG });
+    const { m: theirs } = setup({ root, lending, accountsOrg: () => "0193dddd-0000-7000-8000-000000000002" });
+    const id = LOGIN(91);
+    expect((await signInClaude(mine, id, false, true)).state).toBe("done");
+    expect(await mine.grant("claude_code", id)).toMatchObject({ kind: "token" });
+    expect(await theirs.grant("claude_code", id)).toBeNull();
+    const canceled = LOGIN(92);
+    await mine.begin("claude_code", canceled);
+    expect(await mine.cancel(canceled)).toBe(true);
+    await waitFor(() => !existsSync(path.join(root, "claude_code", `${canceled}.org`)));
+  },
+  20_000,
+);
+
+test.if(posix)(
+  "system mode: an account from before they said whose they are stays every organization's, signed in again too",
+  async () => {
+    const lending = { chown: async () => {} };
+    const { m: alone, root } = setup({ lending });
+    const id = LOGIN(93);
+    // A runner with the computer to itself marks nothing.
+    expect((await signInClaude(alone, id)).state).toBe("done");
+    const org = path.join(root, "claude_code", `${id}.org`);
+    expect(existsSync(org)).toBe(false);
+    const { m: mine } = setup({ root, lending, accountsOrg: () => ORG });
+    const { m: theirs } = setup({ root, lending, accountsOrg: () => "0193dddd-0000-7000-8000-000000000002" });
+    expect((await mine.list()).map((a) => a.id)).toEqual([id]);
+    expect((await theirs.list()).map((a) => a.id)).toEqual([id]);
+    expect((await signInClaude(mine, id, true)).state).toBe("done");
+    expect(existsSync(org)).toBe(false);
+    expect(theirs.has(id)).toBe(true);
+  },
+  20_000,
+);
+
+test.if(posix)("system mode: another organization's Claude login for all agents never takes a turn here", async () => {
+  const { m: mine, root } = sharedLoginSetup(true, { accountsOrg: () => ORG });
+  const { m: theirs } = sharedLoginSetup(true, { root, accountsOrg: () => "0193dddd-0000-7000-8000-000000000002" });
+  const id = LOGIN(94);
+  mkdirSync(path.join(root, "claude_code", id), { recursive: true });
+  writeFileSync(path.join(root, "claude_code", `${id}.method`), "cli_shared");
+  writeFileSync(path.join(root, "claude_code", `${id}.org`), ORG);
+  expect(mine.isCliShared("claude_code", id)).toBe(true);
+  expect(theirs.isCliShared("claude_code", id)).toBe(false);
+});
+
+test.if(posix)(
+  "system mode: an organization's account keeps the models it listed when another's lists its own",
+  async () => {
+    const list = (model: string) => [
+      process.execPath,
+      "-e",
+      `process.stdout.write("Available models\\n\\n${model} - M\\n")`,
+    ];
+    const lending = { chown: async () => {} };
+    const { root } = setup();
+    const runner = (org: string, model: string) =>
+      setup({ root, lending, accountsOrg: () => org, commands: { cursor: list(model) } }).m;
+    const OTHER_ORG = "0193dddd-0000-7000-8000-000000000002";
+    const orgs = [
+      { org: ORG, id: LOGIN(95), model: "model-a" },
+      { org: OTHER_ORG, id: LOGIN(96), model: "model-b" },
+    ];
+    // Both runners are up before either account signs in.
+    const running = orgs.map((o) => ({ ...o, m: runner(o.org, o.model) }));
+    for (const { m } of running) expect(m.listedModels("cursor")).toBeUndefined();
+    for (const { m, org, id } of running) {
+      mkdirSync(path.join(root, "cursor", id), { recursive: true });
+      writeFileSync(path.join(root, "cursor", `${id}.org`), org);
+      expect(await m.lendTo("cursor", id, 21001)).toBe(true);
+    }
+    // A folder lent to an agent is never looked at again, so after a restart only what was kept says its models.
+    for (const { org, model } of orgs) {
+      expect(
+        runner(org, model)
+          .listedModels("cursor")
+          ?.map((x) => x.id),
+      ).toEqual([model]);
+    }
+  },
+);
+
 test.if(posix)("system mode: a sign-in in progress is lent to nobody; without lending nothing is", async () => {
   const chown = async () => {};
   const { m } = setup({ lending: { chown } });
@@ -2061,6 +2185,19 @@ test.if(posix)("whether a turn may run on a shared CLI login, from root's marker
   state.ready = false;
   expect(m.cliSharedState(ACCOUNT_ID)).toBe("off");
   expect(m.sharedCommand(["/usr/bin/env"]).length).toBeGreaterThan(0);
+});
+
+test.if(posix)("a shared login's turns start the runner's own copy where the agents have no link to another", () => {
+  const { m, root } = sharedLoginSetup(true, { commands: {} });
+  const copy = path.join(root, "claude-copy");
+  mkdirSync(root, { recursive: true });
+  writeFileSync(copy, "#!/bin/sh\n", { mode: 0o755 });
+  setCliPick("claude", copy);
+  try {
+    expect(m.sharedCommand(["/usr/bin/env"])).toEqual(["/usr/bin/env", copy]);
+  } finally {
+    setCliPick("claude", undefined);
+  }
 });
 
 test.if(posix)(

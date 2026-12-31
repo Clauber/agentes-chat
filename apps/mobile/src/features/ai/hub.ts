@@ -6,7 +6,7 @@ import type {
   AiHubAccount,
   MachineAccount,
 } from "@agenteschat/client";
-import { orderAccounts, runMayMoveTo, shownLabel } from "@agenteschat/client/lib/ai-accounts";
+import { orderAccounts, orderSkipText, runMayMoveTo, shownLabel } from "@agenteschat/client/lib/ai-accounts";
 import { type AiChoice, type AiChoiceRow, accountFacts, accountShortInLine } from "@agenteschat/client/lib/ai-choice";
 import { effortWithModel } from "@agenteschat/client/lib/brain-advanced";
 import { firstName } from "@agenteschat/client/lib/format";
@@ -37,7 +37,7 @@ export function hubTitle(t: TFunction, a: Titled): string {
 export type StateTone = "danger" | "amber" | "muted";
 
 /**
- * What an account's own line says, when anything: signed out, at its limit (until when), close to it ("semana 88%"),
+ * What an account's own line says, when anything: signed out, at its limit (until when), close to it ("Weekly 88% used"),
  * or only its owner's agents use it. Null while it is fine and open to everyone: the row has two lines then.
  */
 export function hubState(
@@ -53,7 +53,7 @@ export function hubState(
     const { state, until } = planState(a.usage, now.getTime());
     if (state === "limited") return { text: text.limited(until), tone: "danger" };
     const top = planWindows(a.usage, now.getTime()).filter(planOwn)[0];
-    if (state === "almost" && top) return { text: `${text.short(top)} ${top.used}%`, tone: "amber" };
+    if (state === "almost" && top) return { text: `${text.window(top)} ${text.used(top.used)}`, tone: "amber" };
   }
   if (a.permissions?.use.mode === "owner")
     return a.mine
@@ -61,6 +61,20 @@ export function hubState(
       : { text: t("usageViews.serves.only", { name: firstName(a.ownerName ?? "") }), tone: "muted" };
   return null;
 }
+
+/**
+ * An account's own line in the order of use: why agents pass over it, which wants somebody only where they must sign in
+ * again (the web's rule), else its state.
+ */
+export const orderState = (
+  t: TFunction,
+  locale: string,
+  { account, place }: { account: Parameters<typeof hubState>[2]; place: number | null },
+  now = new Date(),
+): { text: string; tone: StateTone } | null =>
+  place === null
+    ? { text: orderSkipText(t, account), tone: account.status === "active" ? "muted" : "amber" }
+    : hubState(t, locale, account, now);
 
 /**
  * Why an account can take no agent of the viewer's now, in the place of its meter on Contas: signed out, on hold by its
@@ -225,7 +239,11 @@ export function choiceText(t: TFunction, row: AiChoiceRow, locale: string, now =
     sub: row.usable
       ? accountFacts(t, a)
       : t(`aiAccounts.useReason.${row.reason ?? "not_allowed"}`, { owner: firstName(a.ownerName ?? "") }),
-    ...(state && state.tone !== "muted" ? { value: state.text } : top ? { value: `${top.used}%` } : {}),
+    ...(state && state.tone !== "muted"
+      ? { value: state.text }
+      : top
+        ? { value: planMeterText(t, locale, now).used(top.used) }
+        : {}),
     keywords: [a.provider ? providerLabel(a.provider) : t(`aiAccounts.connect.${a.kind}`), a.ownerName ?? ""].join(" "),
     mark: a.provider ?? a.kind,
   };

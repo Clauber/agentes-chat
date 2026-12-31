@@ -866,10 +866,10 @@ html:not([data-pointer]) .nt-fails .nt-rep:focus-visible {
 }
 .ib .ib-summary:hover,
 .ib .ib-brief__row:hover {
-  background: color-mix(in srgb, var(--ink) 4%, transparent);
+  background: color-mix(in srgb, var(--ink) calc(4% + var(--tint-lift)), transparent);
 }
 .ib .ib-summary[aria-current] {
-  background: color-mix(in srgb, var(--ink) 7%, transparent);
+  background: color-mix(in srgb, var(--ink) calc(7% + var(--tint-lift)), transparent);
 }
 .ib-brief {
   container: inbox-reader / inline-size;
@@ -1060,10 +1060,10 @@ html:not([data-pointer]) .nt-fails .nt-rep:focus-visible {
   cursor: pointer;
 }
 .ib-row:hover {
-  background: color-mix(in srgb, var(--ink) 4%, transparent);
+  background: color-mix(in srgb, var(--ink) calc(4% + var(--tint-lift)), transparent);
 }
 .ib-row.is-on {
-  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  background: color-mix(in srgb, var(--ink) calc(8% + var(--tint-lift)), transparent);
 }
 html:not([data-pointer]) .ib-row:focus-visible {
   outline: none;
@@ -1289,6 +1289,7 @@ html:not([data-pointer]) .ib-row:focus-visible {
   align-items: center;
   gap: 8px;
 }
+.ib-item > .sk-read,
 .ib-item > .nt-steprow,
 .ib-item > .nt-cmp,
 .ib-item > .nt-replied {

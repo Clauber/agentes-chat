@@ -14,7 +14,7 @@
 
 export const MAX_KEPT = 3000;
 
-/** A height or a width, a table's columns by index, or a part the person opened (`keepOpen`). */
+/** A height or a width (or how far a list was opened), a table's columns by index, or a part opened (`keepOpen`). */
 type Kept = number | Readonly<Record<number, number>> | true;
 
 const kept = new Map<string, Kept>();

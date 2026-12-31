@@ -1,5 +1,6 @@
 import type {
   Agent,
+  ApprovalRule,
   ApprovalsLevel,
   Machine,
   MachineAccessReduce,
@@ -8,7 +9,6 @@ import type {
   MachineToolName,
   OrgSummary,
   S3Input,
-  Skill,
   StorageConfig,
   StoragePlatform,
 } from "@agenteschat/client";
@@ -22,7 +22,6 @@ import { can } from "@agenteschat/client/lib/permissions";
 import { type ModeSwitchLine, personalSettingsNav } from "@agenteschat/client/lib/personal-view";
 import { isRightHand } from "@agenteschat/client/lib/right-hand";
 import { zoneDisplayName } from "@agenteschat/client/lib/routines";
-import { skillWaitingChip } from "@agenteschat/client/lib/skills";
 import type { TFunction } from "i18next";
 import type { IconName } from "@/ui";
 
@@ -51,32 +50,25 @@ export type SettingsSection =
   | "storage"
   | "computers"
   | "usage"
+  | "billing"
   | "import"
   | "vault";
 
 /**
- * The phone's groups, the web's settings entries (`TEAM_SETTINGS`; Your account is the phone's own tab): Workspace,
- * People, AI and usage, Connectors, the Vault, then Advanced.
+ * The phone's groups, by what one comes for: the workspace and who is in it, its agents with what they think with and
+ * work on, what is connected to it, and what is set once (Advanced).
  */
-export type SettingsGroup = "org" | "people" | "ai" | "connectors" | "vault" | "advanced";
+export type SettingsGroup = "org" | "agents" | "connections" | "advanced";
 
-/** Each group's name: the words the web's list shows for the same entry. The Vault is one row, which names itself. */
-export const GROUP_LABEL = {
-  org: "mobile.settings.group.org",
-  people: "mobile.settings.group.people",
-  ai: "settings.section.usage",
-  connectors: "access.kind.connectors",
+/** Each group's name. The first has none: it stands right under the workspace's own. */
+const GROUP_LABEL = {
+  org: null,
+  agents: "mobile.settings.group.agents",
+  connections: "mobile.settings.group.connections",
   advanced: "settings.advanced",
-} as const satisfies Record<Exclude<SettingsGroup, "vault">, string>;
+} as const satisfies Record<SettingsGroup, string | null>;
 
-export const groupLabel = (group: SettingsGroup) => (group === "vault" ? null : GROUP_LABEL[group]);
-
-/**
- * A group whose one row says its name ("AI and usage" over "AI and usage"): no header to say it twice, only the gap of
- * a group without one (the Vault's). `title` and `labels` as read.
- */
-export const loneGroup = (title: string | null, labels: readonly string[]) =>
-  Boolean(title) && labels.length === 1 && labels[0] === title;
+export const groupLabel = (group: SettingsGroup) => GROUP_LABEL[group];
 
 export interface SettingsEntry {
   id: SettingsSection;
@@ -84,72 +76,81 @@ export interface SettingsEntry {
   icon: IconName;
   /** The phone's screen for it. */
   href: string;
-  /** Who opens it: the web's rule (`apps/web/src/pages/settings-sections.ts`), but for Membros (see there). */
-  allowed: (org: OrgSummary | null | undefined) => boolean;
+  /**
+   * Who opens it: the web's rule (`apps/web/src/pages/settings-sections.ts`), but for Membros (see there). `billing`:
+   * this person has Plan and billing on this phone (`useBillingShown`).
+   */
+  allowed: (org: OrgSummary | null | undefined, billing?: boolean) => boolean;
 }
 
 /**
- * The web's settings (`settings.section.*`) in the phone's groups, each thing once, a screen each: the workspace
- * itself (what it is, its GIFs), its people (members, roles), AI and usage, connectors (with skills, the agents' access
- * and the AI apps that reach them), the Vault and Advanced (approvals, devices, storage, import and export, the
- * audit). The right hand's settings are on its own profile. Each with a neutral icon (the color stays on faces).
+ * The web's settings (`settings.section.*`) in the phone's groups, each thing once, a screen each. The right hand's
+ * settings are on its own profile. Each with a neutral icon (the color stays on faces).
  */
 export const SETTINGS_SECTIONS: readonly SettingsEntry[] = [
   // The workspace itself (its name, logo, zone, what every agent knows of it): who configures it.
   { id: "general", group: "org", icon: "home", href: "/settings/general", allowed: (o) => can(o, "configure") },
+  // Everyone, as on the web: who invites finds the requests there, a member who may not suggests someone (ADR 0090).
+  { id: "members", group: "org", icon: "members", href: "/me/members", allowed: (o) => can(o, "read") },
+  // Convites (ADR 0184): who waits on an answer, the links and the invitations sent, for whoever invites.
+  {
+    id: "invites",
+    group: "org",
+    icon: "personAdd",
+    href: "/settings/invites",
+    allowed: (o) => can(o, "invite_people"),
+  },
+  // Cargos (ADR 0085): who manages roles, as on the web.
+  { id: "roles", group: "org", icon: "shield", href: "/settings/roles", allowed: (o) => can(o, "manage_roles") },
+  // Plan and billing (ADR 0079): only where a billing service runs, for who manages it, and never on the iPhone.
+  {
+    id: "billing",
+    group: "org",
+    icon: "wallet",
+    href: "/settings/billing",
+    allowed: (_o, billing) => billing === true,
+  },
+  // "IA e uso", for everyone (ADR 0063), opening on Contas as the web's: the AIs with their meters, what each agent
+  // thinks with, and how much was used, in tokens and percentages; money only for who has `view_usage`.
+  { id: "usage", group: "agents", icon: "chart", href: "/ai-accounts", allowed: () => true },
+  { id: "access", group: "agents", icon: "key", href: "/settings/access", allowed: (o) => can(o, "manage_agents") },
+  // Every member keeps skills of their own there, as on the web; the team's library is changed by who manages agents.
+  { id: "skills", group: "agents", icon: "sparkle", href: "/settings/skills", allowed: (o) => can(o, "read") },
+  // Dispositivos: every member sees the computers and the phones they reach, and connects their own (ADR 0025).
+  { id: "computers", group: "agents", icon: "laptop", href: "/settings/devices", allowed: (o) => can(o, "read") },
+  // The Vault (ADR 0144): every member keeps their own logins and keys there and sees the team's shared with them.
+  { id: "vault", group: "agents", icon: "lock", href: "/settings/vault", allowed: (o) => can(o, "read") },
   // The agents' own email (ADR 0333), where the server gives them one.
   {
     id: "email",
-    group: "org",
+    group: "agents",
     icon: "mail",
     href: "/settings/email",
     allowed: (o) => Boolean(o?.agentMail) && can(o, "configure"),
   },
-  // GIFs and stickers in chat (ADR 0091): who configures the workspace.
-  { id: "media", group: "org", icon: "sticker", href: "/settings/media", allowed: (o) => can(o, "configure") },
-  // Everyone, as on the web: who invites finds the requests there, a member who may not suggests someone (ADR 0090).
-  { id: "members", group: "people", icon: "members", href: "/me/members", allowed: (o) => can(o, "read") },
-  // Convites (ADR 0184): who waits on an answer, the links and the invitations sent, for whoever invites.
-  { id: "invites", group: "people", icon: "mail", href: "/settings/invites", allowed: (o) => can(o, "invite_people") },
-  // Cargos (ADR 0085): who manages roles, as on the web.
-  { id: "roles", group: "people", icon: "shield", href: "/settings/roles", allowed: (o) => can(o, "manage_roles") },
-  // "IA e uso", for everyone (ADR 0063), opening on Contas as the web's: the AIs with their meters, what each agent
-  // thinks with, and how much was used, in tokens and percentages; money only for who has `view_usage`.
-  { id: "usage", group: "ai", icon: "chart", href: "/ai-accounts", allowed: () => true },
   // Apps, what is connected: the app store's icon, as the web's (ADR 0016 addendum of 2026-12-13).
-  { id: "connectors", group: "connectors", icon: "apps", href: "/connectors", allowed: () => true },
-  // Every member keeps skills of their own there, as on the web; the team's library is changed by who manages agents.
-  { id: "skills", group: "connectors", icon: "sparkle", href: "/settings/skills", allowed: (o) => can(o, "read") },
-  {
-    id: "access",
-    group: "connectors",
-    icon: "key",
-    href: "/settings/access",
-    allowed: (o) => can(o, "manage_agents"),
-  },
+  { id: "connectors", group: "connections", icon: "apps", href: "/connectors", allowed: () => true },
   // AI apps (ADR 0119): each person's own connections in this workspace; connecting one happens on the web.
-  { id: "apps", group: "connectors", icon: "share", href: "/settings/apps", allowed: () => true },
+  { id: "apps", group: "connections", icon: "share", href: "/settings/apps", allowed: () => true },
   // Integration apps (ADR 0251): who manages connectors, as on the web.
   {
     id: "integrations",
-    group: "connectors",
+    group: "connections",
     icon: "bolt",
     href: "/settings/integrations",
     allowed: (o) => can(o, "manage_connectors"),
   },
-  // The Vault (ADR 0144): every member keeps their own logins and keys there and sees the team's shared with them.
-  { id: "vault", group: "vault", icon: "lock", href: "/settings/vault", allowed: (o) => can(o, "read") },
   // Who approves for me, and whom I approve for (ADR 0139): set once and rarely, so Advanced's first row, as the web's.
   { id: "approvals", group: "advanced", icon: "checks", href: "/me/approvals", allowed: () => true },
-  // Dispositivos: every member sees the computers and the phones they reach, and connects their own (ADR 0025).
-  { id: "computers", group: "advanced", icon: "laptop", href: "/settings/devices", allowed: (o) => can(o, "read") },
+  // GIFs and stickers in chat (ADR 0091): who configures the workspace.
+  { id: "media", group: "advanced", icon: "sticker", href: "/settings/media", allowed: (o) => can(o, "configure") },
   { id: "storage", group: "advanced", icon: "archive", href: "/settings/storage", allowed: (o) => can(o, "configure") },
   { id: "import", group: "advanced", icon: "out", href: "/settings/import", allowed: (o) => can(o, "create_agents") },
   // What agents did and people changed: who may see the audit (it shows everyone's work).
   { id: "audit", group: "advanced", icon: "list", href: "/settings/audit", allowed: (o) => can(o, "view_audit") },
 ];
 
-export const SETTINGS_GROUPS: readonly SettingsGroup[] = ["org", "people", "ai", "connectors", "vault", "advanced"];
+export const SETTINGS_GROUPS: readonly SettingsGroup[] = ["org", "agents", "connections", "advanced"];
 
 /**
  * A team's rows whose group already says the rest get a shorter name (`mobile.settings.section.*`): the list and the
@@ -157,7 +158,7 @@ export const SETTINGS_GROUPS: readonly SettingsGroup[] = ["org", "people", "ai",
  */
 export const SECTION_SHORT: Partial<Record<SettingsSection, string>> = {
   computers: "mobile.devices.title",
-  members: "mobile.settings.section.members",
+  members: "settings.section.membersPersonal",
   invites: "settings.section.invites",
   roles: "mobile.settings.section.roles",
   access: "mobile.settings.section.access",
@@ -165,7 +166,8 @@ export const SECTION_SHORT: Partial<Record<SettingsSection, string>> = {
 };
 
 /** The sections this membership opens, in order. */
-export const visibleSections = (org: OrgSummary | null | undefined) => SETTINGS_SECTIONS.filter((s) => s.allowed(org));
+export const visibleSections = (org: OrgSummary | null | undefined, billing = false) =>
+  SETTINGS_SECTIONS.filter((s) => s.allowed(org, billing));
 
 // ── A personal workspace's settings (ADR 0159 §3) ───────────────────────────
 
@@ -178,17 +180,20 @@ export interface PersonalSettings {
 
 /**
  * A personal workspace's settings on the phone (ADR 0159 §3), from the sections this person opens, as the web lists
- * them (`personalSettingsNav`): About you, AI and usage, Connectors, Vault and Computers in one list, with People
+ * them (`personalSettingsNav`): About you, AI and usage, Plan and billing, Connectors, Vault and Computers in one list, with People
  * after About you once someone else is a member (`others`, unknown while loading: it doesn't); every other one under
  * Advanced. Only where a section is listed changes: each opens the same screen, with the same permission, as in a
  * team's workspace.
  */
-export const personalSections = (org: OrgSummary | null | undefined, others: number | undefined): PersonalSettings =>
-  personalSettingsNav(visibleSections(org), others);
+export const personalSections = (
+  org: OrgSummary | null | undefined,
+  others: number | undefined,
+  billing = false,
+): PersonalSettings => personalSettingsNav(visibleSections(org, billing), others);
 
 /**
  * A personal workspace's Advanced screen in the order it draws: Approvals first, as the web's Advanced, then the rest
- * in the phone's groups. Left to the groups alone, Approvals would come after People and Connectors.
+ * in the phone's groups. Left to the groups alone, Approvals would come after the roles and the skills.
  */
 export const advancedScreenParts = (advanced: readonly SettingsEntry[]) => ({
   lead: advanced.filter((s) => s.id === "approvals"),
@@ -273,9 +278,9 @@ export const zoneLabel = (zone: string, locale: string) =>
 
 /**
  * What a row of an agent's access says besides its level, at the level it shows. Under the name (`line`): that the app
- * is the person's own, that something the level gives asks for approval
- * (never at the agent's "never", `approvals`), and what running code leaves an agent that
- * thinks with a coding program (`runCodeNote`). Behind an ⓘ (`hint`): when a personal app works, or what
+ * is the person's own, that something the level gives asks for approval (never at the agent's "never", `approvals`, nor
+ * what one of their `rules` approves for good), and what running code leaves an agent that thinks with a coding program
+ * (`runCodeNote`). Behind an ⓘ (`hint`): when a personal app works, or what
  * "Personalizado" is.
  */
 export function accessFacts(
@@ -285,10 +290,11 @@ export function accessFacts(
   brain: Parameters<typeof runCodeNote>[2],
   locale: string,
   approvals?: ApprovalsLevel | null,
+  rules: readonly ApprovalRule[] | null = [],
 ): { line: string; hint: string | null } {
   const facts = [
     r.personal ? t("vault.tab.personal") : null,
-    asksAt(r, level, approvals).length > 0 ? t("access.asksLegend") : null,
+    asksAt(r, level, approvals, rules).length > 0 ? t("access.asksLegend") : null,
     runCodeNote(t, r.area, brain, level),
   ];
   return {
@@ -311,50 +317,6 @@ export const AREA_ICON: Record<string, IconName> = {
   setup: "pen",
   desktop: "laptop",
 };
-
-// ── Skills ──────────────────────────────────────────────────────────────────
-
-/** Above this many skills the list gets its search (the web lists 6 and searches the rest). */
-export const SKILLS_INLINE = 6;
-
-/** "GitHub" for github.com links, "Link" for other addresses, "Enviada", "Criada aqui" (`skills.source.*`). */
-export const skillSourceKey = (s: Pick<Skill, "source" | "sourceUrl">) =>
-  s.source === "url" ? (/github\.com/i.test(s.sourceUrl ?? "") ? "github" : "url") : s.source;
-
-const fold = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
-
-/** The skills whose name or description has the query, accents aside. */
-export function searchSkills<S extends Pick<Skill, "name" | "description">>(skills: S[], query: string): S[] {
-  const q = fold(query.trim());
-  return q ? skills.filter((s) => fold(`${s.name} ${s.description}`).includes(q)) : skills;
-}
-
-/** A link to a skill's folder on GitHub (the only link the import reads). */
-export const isGithubSkillLink = (url: string) => /^https:\/\/github\.com\/[^/\s]+\/[^/\s]+/.test(url.trim());
-
-/**
- * "GitHub · Em agentes novos · 2 agentes usam": a skill's facts in the list, those that change what it does. A link it
- * updates from is named; made here or uploaded, and its version, are its page's.
- */
-export function skillLine(
-  t: TFunction,
-  s: Pick<Skill, "source" | "sourceUrl" | "defaultForNewAgents" | "autoUpdate" | "pendingUpdate">,
-  users: number | null,
-): string {
-  const line = [
-    s.source === "url" ? t(`skills.source.${skillSourceKey(s)}`) : null,
-    s.defaultForNewAgents ? t("skills.defaultChip") : null,
-    s.pendingUpdate && !s.pendingUpdate.dismissed
-      ? t(skillWaitingChip(s.pendingUpdate))
-      : s.autoUpdate
-        ? t("skills.autoChip")
-        : null,
-    users !== null ? t("skills.usedBy", { count: users }) : null,
-  ]
-    .filter(Boolean)
-    .join(" · ");
-  return upperFirst(line);
-}
 
 /** How often a long action's line moves on ("Baixando a skill…" → "Lendo os arquivos…"). */
 export const STEP_EVERY_MS = 2500;

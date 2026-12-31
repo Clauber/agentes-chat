@@ -1,6 +1,8 @@
 package chat.agentes.pushfaces
 
 import android.content.Context
+import android.content.Intent
+import chat.agentes.homewidgets.HomeWidgetProvider
 import expo.modules.notifications.notifications.model.NotificationBehaviorRecord
 import expo.modules.notifications.notifications.model.triggers.FirebaseNotificationTrigger
 import expo.modules.notifications.service.NotificationsService
@@ -46,7 +48,13 @@ internal class FacesPresentationDelegate(context: Context) : ExpoPresentationDel
       return super.presentNotification(notification, behavior)
     }
     // Before this answers, so the process stays until it rings.
-    CallRings.ring(context, data, runBlocking { plain(notification, behavior) })
+    CallRings.ring(context, data, runBlocking { plain(notification, behavior) }, behavior?.shouldPlaySound == false)
+  }
+
+  /** Android gives expo-notifications no way to a ring its service holds (`CallRings.numberOf`). */
+  override fun dismissNotifications(identifiers: Collection<String>) {
+    super.dismissNotifications(identifiers)
+    for (id in identifiers) CallRings.takeDown(context, id)
   }
 
   /** expo-notifications' own notification for a push. */
@@ -58,9 +66,16 @@ internal class FacesPresentationDelegate(context: Context) : ExpoPresentationDel
     notificationBehavior: NotificationBehaviorRecord?,
   ): android.app.Notification {
     val built = super.createNotification(notification, notificationBehavior)
-    val trigger = notification.notificationRequest.trigger as? FirebaseNotificationTrigger ?: return built
-    val from = Sender.of(trigger.remoteMessage) ?: return built
+    val trigger = notification.notificationRequest.trigger as? FirebaseNotificationTrigger
+    val from = trigger?.let { Sender.of(it.remoteMessage) }
+    // It just finished something or needs the person, so what the Home Screen says of it may be old (ADR 0307).
+    if (from?.agent == true) {
+      context.sendBroadcast(Intent(context, HomeWidgetProvider::class.java).setAction(HomeWidgetProvider.SPOKE))
+    }
     // A face is never worth the push: anything that fails leaves expo's notification as it was.
-    return runCatching { Conversations.dress(context, built, from, System.currentTimeMillis()) }.getOrDefault(built)
+    val made =
+      from?.let { runCatching { Conversations.dress(context, built, it, System.currentTimeMillis()) }.getOrNull() }
+    CallRings.said()
+    return made ?: built
   }
 }

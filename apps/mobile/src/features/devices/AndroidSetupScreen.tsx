@@ -18,20 +18,20 @@ import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
 import * as Device from "expo-device";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Linking, StyleSheet, TextInput, View } from "react-native";
+import { Linking, StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
 import {
   Button,
   CodeInput,
-  fieldText,
-  GroupedField,
   GroupedFooter,
   GroupedHeader,
   GroupedList,
   GroupedRow,
+  GroupedTextField,
   Icon,
   InkOrbit,
   Locked,
+  SkeletonList,
   Text,
   useTheme,
   useToast,
@@ -39,12 +39,14 @@ import {
 import { router } from "@/ui/navigation";
 import { Note, OpenPage, Step, StepsCard, StepText } from "../ai/parts";
 import { Gap, NEXT_FIELD, SettingsPage } from "../settings/parts";
-import { useMeId, useNow } from "../shared/hooks";
+import { LoadFailed } from "../shared/FirstUse";
+import { useNow } from "../shared/hooks";
 import { pickOne } from "../shared/PickerSheet";
 import { goBack } from "../shared/parts";
-import { androidStage, phoneFacts, phoneHosts, reasonText, thisPhoneOn } from "./logic";
+import { HostOff, useGuideHost } from "./guide-host";
+import { androidStage, isOff, phoneFacts, reasonText, thisPhoneOn } from "./logic";
 import { ConnectedHero, DevicePortrait, PhoneNameField, useAudienceText } from "./parts";
-import { useDevices, useWifiPairCode } from "./queries";
+import { useWifiPairCode } from "./queries";
 
 /** Android's Settings screens, each with the row to light up (AOSP's `:settings:fragment_args_key`). */
 const SCREENS = {
@@ -52,18 +54,6 @@ const SCREENS = {
   usb: { action: "android.settings.APPLICATION_DEVELOPMENT_SETTINGS", row: "enable_adb" },
   wifi: { action: "android.settings.APPLICATION_DEVELOPMENT_SETTINGS", row: "toggle_adb_wireless" },
 } as const;
-
-/** The computer a phone plugs into: the one named, one already seeing this phone, or the person's only one. */
-function useHost(machineId: string | undefined) {
-  const list = useDevices(4000);
-  const meId = useMeId();
-  const [picked, setPicked] = useState<string | null>(machineId ?? null);
-  const devices = list.data?.devices ?? [];
-  const hosts = phoneHosts(devices, meId, "android");
-  const seeing = devices.find((d) => thisPhoneOn(d.phones, "android", Device.modelName));
-  const host = devices.find((d) => d.id === picked) ?? seeing ?? (hosts.length === 1 ? hosts[0] : undefined);
-  return { list, hosts, host, setPicked };
-}
 
 const STEP_LOOK: Record<StepState, "now" | "done" | "later"> = {
   done: "done",
@@ -86,7 +76,7 @@ export function AndroidSetupScreen({ machineId }: { machineId?: string }) {
   const { t } = useTranslation();
   const toast = useToast();
   const { org } = useOrg();
-  const { list, hosts, host, setPicked } = useHost(machineId);
+  const { list, hosts, host, pick, another } = useGuideHost(machineId);
   const [openedWifi, setOpenedWifi] = useState(false);
   const [ticked, setTicked] = useState<ReadonlySet<AndroidStep>>(() => new Set());
   const [asked, setAsked] = useState<{ step: AndroidStep; at: AndroidStage["kind"] } | null>(null);
@@ -102,7 +92,7 @@ export function AndroidSetupScreen({ machineId }: { machineId?: string }) {
       thisPhoneOn(host.phones, "android", Device.modelName))
     : null;
   const stage = androidStage(phone);
-  const hostDown = host?.status.kind === "offline";
+  const hostDown = host ? isOff(host) : false;
   const reason = phone && phone.status.kind !== "offline" && "reason" in phone.status ? phone.status.reason : null;
   const cable: AndroidStage =
     !phone || stage === "looking"
@@ -132,7 +122,7 @@ export function AndroidSetupScreen({ machineId }: { machineId?: string }) {
       options: hosts.map((h) => ({ key: h.id, label: h.name })),
       value: host?.id ?? null,
     });
-    if (key) setPicked(key);
+    if (key) pick(key);
   };
   const tick = (step: AndroidStep, on: boolean) => {
     setTicked((had) => {
@@ -165,9 +155,7 @@ export function AndroidSetupScreen({ machineId }: { machineId?: string }) {
   const linux = computerKind(host?.os) === "linux";
   // Seen by the computer at all (Wi-Fi): Wireless debugging is on, so its first step is done whatever was tapped here.
   const seen = stage !== "looking";
-  const liveLine = hostDown ? (
-    <Note icon="x">{t("mobile.devices.android.hostOffline", { host: hostName })}</Note>
-  ) : (
+  const liveLine = hostDown ? null : (
     <Note icon={<InkOrbit size={15} />} live>
       {t("mobile.devices.android.looking")}
     </Note>
@@ -192,17 +180,18 @@ export function AndroidSetupScreen({ machineId }: { machineId?: string }) {
           </GroupedList>
         </>
       ) : null}
+      {!host && list.isError ? (
+        <LoadFailed error={list.error} onRetry={() => void list.refetch()} />
+      ) : !host && list.isPending ? (
+        <SkeletonList rows={4} />
+      ) : null}
       {!host && list.isSuccess ? (
         <View style={styles.block}>
           <Note icon="info">{t("mobile.devices.android.noHost")}</Note>
-          <Button
-            size="sm"
-            variant="secondary"
-            label={t("mobile.devices.connect.title")}
-            onPress={() => router.push("/settings/devices/connect")}
-          />
+          <Button size="sm" variant="primary" label={t("devices.connectComputer")} onPress={another} />
         </View>
       ) : null}
+      {hostDown ? <HostOff hostName={hostName} onAnother={hosts.every(isOff) ? another : undefined} /> : null}
       {host && !wifi ? (
         <View style={styles.steps}>
           <StepsCard>
@@ -401,7 +390,6 @@ function PairByCode({
   mac: boolean;
 }) {
   const { t } = useTranslation();
-  const { colors: c } = useTheme();
   const [address, setAddress] = useState("");
   const [code, setCode] = useState("");
   const p = pairing.pairing;
@@ -418,23 +406,18 @@ function PairByCode({
         <View>
           <GroupedHeader>{t("mobile.devices.android.codeHead")}</GroupedHeader>
           <GroupedList>
-            <GroupedField label={t("devices.wifiPair.address")}>
-              {/* Return hands the keyboard to the code under it (the next field on screen), never closing it. */}
-              <TextInput
-                value={address}
-                onChangeText={setAddress}
-                placeholder={t("devices.wifiPair.addressExample")}
-                placeholderTextColor={c.faint}
-                keyboardType="numbers-and-punctuation"
-                autoCapitalize="none"
-                autoCorrect={false}
-                spellCheck={false}
-                maxLength={80}
-                accessibilityLabel={t("devices.wifiPair.address")}
-                style={[fieldText("callout"), styles.input, { color: c.ink }]}
-                {...NEXT_FIELD}
-              />
-            </GroupedField>
+            <GroupedTextField
+              label={t("devices.wifiPair.address")}
+              value={address}
+              onChangeText={setAddress}
+              placeholder={t("devices.wifiPair.addressExample")}
+              keyboardType="numbers-and-punctuation"
+              autoCapitalize="none"
+              autoCorrect={false}
+              spellCheck={false}
+              maxLength={80}
+              {...NEXT_FIELD}
+            />
           </GroupedList>
         </View>
         <View>
@@ -563,7 +546,6 @@ const styles = StyleSheet.create({
   helpItem: { gap: 4 },
   steps: { paddingTop: 12 },
   code: { gap: 16 },
-  input: { flex: 1, minWidth: 0, paddingVertical: 12, paddingHorizontal: 0 },
   dialog: { marginTop: 8, borderRadius: 20, paddingTop: 16, paddingHorizontal: 16, paddingBottom: 8, gap: 4 },
   check: {
     flexDirection: "row",

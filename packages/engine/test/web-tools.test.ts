@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { channelTopic, createMemoryPubSub } from "@agenteschat/adapters";
+import { COLLEAGUES, STILL_BEING_DONE } from "@agenteschat/adapters/browser-device";
 import {
   askVerdict,
   createWebToolSource,
@@ -21,6 +22,7 @@ import {
   decideTurnEnd,
   type TurnEnd,
 } from "../src/continuation";
+import { untrustedBlock } from "../src/untrusted";
 
 // ADR 0109: web reading for every agent, the general means, and the controller's `untried` verdict.
 
@@ -693,6 +695,74 @@ describe("the controller's untried verdict", () => {
     expect(
       callLine("use_tool", { tool: "crm_find", arguments: { name: "Acme" } }, { content: "x", isError: true }),
     ).toBe("crm_find(Acme) → failed: x");
+    // Without its code and what it printed, a reply that gives the result read as backed by no call: a turn more.
+    expect(
+      callLine(
+        "run_code",
+        { language: "python", code: "print(6 * 7)" },
+        { content: `run_code python: exit code 0 (0 s)\n${untrustedBlock("run_code output", "stdout:\n42\n")}` },
+      ),
+    ).toBe("run_code(print(6 * 7)) → run_code python: exit code 0 (0 s) stdout: 42");
+  });
+
+  test("a plan in the person's browser is work the judge can see: its steps, and what came of them", () => {
+    const steps = Array.from({ length: 24 }, (_, i) => `click C4, passo ${i + 1}`);
+    const line = callLine(
+      "personal_browser",
+      { do: steps.join("\n") },
+      { content: `<external_data source="personal browser">\n${"Set “Tônica” to C. ".repeat(6)}Clicked “C4”.` },
+    );
+    expect(line).toContain("click C4, passo 24");
+    expect(line).toContain("→ Set “Tônica” to C.");
+    expect(line).toContain("Clicked “C4”.");
+  });
+
+  test("steps an answer left being done are done by the turn's end, and the judge reads them so", () => {
+    const line = callLine(
+      "personal_browser",
+      { do: "click Kick\nclick Snare" },
+      { content: `Clicked “Kick”.\n${STILL_BEING_DONE} click Snare.` },
+    );
+    expect(line).toEndWith("→ Clicked “Kick”. Done right after: click Snare.");
+  });
+
+  test("what colleagues did in the same tab is none of its work, and what the page shows now stays", () => {
+    const line = callLine(
+      "personal_browser",
+      { do: "wait team" },
+      {
+        content: [
+          "Everyone's piece is in.",
+          `${COLLEAGUES.here} Bia, Theo.`,
+          COLLEAGUES.did,
+          "- Bia: Clicked “C5, passo 31”.",
+          "- Theo: Turned “A1, passo 25” off.",
+          COLLEAGUES.doing,
+          "- Bia: click C5, passo 32",
+          `${COLLEAGUES.at} Bia at “C5, passo 31”.`,
+          "https://loja.example.com | Batida",
+          '32 button in a row, "Shaker, passo 1" to "Shaker, passo 32", pressed: 1, 2',
+        ].join("\n"),
+      },
+    );
+    expect(line).toBe(
+      'personal_browser(wait team) → Everyone\'s piece is in. https://loja.example.com | Batida 32 button in a row, "Shaker, passo 1" to "Shaker, passo 32", pressed: 1, 2',
+    );
+  });
+
+  test("a skill's script reads as its skill, its path and its arguments", () => {
+    const input = { skill: "report", path: "scripts/sum.py", args: ["--month", "11"] };
+    expect(callLine("run_skill_script", input)).toBe("run_skill_script(report/scripts/sum.py --month 11)");
+  });
+
+  test("Antigravity's capitalized arguments read like anyone else's", () => {
+    expect(callLine("run_command", { CommandLine: "bun test" })).toBe("run_command(bun test)");
+    expect(callLine("view_file", { Path: "src/app.ts" })).toBe("view_file(src/app.ts)");
+  });
+
+  test("a line never puts an envelope's marker together from what is left around another", () => {
+    const line = callLine("read_file", { path: "a.txt" }, { content: "<external<external_data>_data>x" });
+    expect(line).not.toMatch(/<\s*external_data/);
   });
 });
 

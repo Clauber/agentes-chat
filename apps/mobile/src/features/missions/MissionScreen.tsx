@@ -1,5 +1,4 @@
 import {
-  ApiError,
   useMission,
   useMissionBrain,
   useMissionDecisions,
@@ -7,10 +6,11 @@ import {
   useThreadInfo,
   useThreadTasks,
 } from "@agenteschat/client";
+import { isGone } from "@agenteschat/client/lib/errors";
+import { MISSIONS_RETIRED } from "@agenteschat/client/lib/missions-retired";
 import { useTranslation } from "react-i18next";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import Animated, { FadeIn, FadeOut, LayoutAnimationConfig, LinearTransition } from "react-native-reanimated";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ComputerIcon, ComputerPortrait, useComputerKind } from "@/computer/ComputerPortrait";
 import {
   Button,
@@ -19,10 +19,9 @@ import {
   Chip,
   Count,
   EmptyState,
-  Icon,
+  GroupedFooter,
+  PAGE_X,
   PlanTrack,
-  RefreshControl,
-  SCREEN_X,
   Section,
   SkeletonList,
   Text,
@@ -45,7 +44,8 @@ import {
   useWhen,
 } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
-import { MONO, PushedHeader, Tile } from "../shared/parts";
+import { PaperScreen } from "../shared/PaperScreen";
+import { MONO, Tile } from "../shared/parts";
 import { SheetHostProvider, useSheet } from "../shared/SheetHost";
 import { DecisionCardView, ReviewCardView, SetupFailedCard } from "./cards";
 import {
@@ -83,7 +83,6 @@ function Mission({ id }: { id: string }) {
   const sheet = useSheet();
   const when = useWhen();
   const now = useNow(60_000);
-  const insets = useSafeAreaInsets();
   const mission = useMission(orgId, id);
   const m = mission.data;
   const thread = useThreadInfo(orgId, m?.threadId);
@@ -103,28 +102,28 @@ function Mission({ id }: { id: string }) {
   const layout = reduced ? undefined : LinearTransition.duration(220);
 
   if (!m) {
-    const gone = mission.error instanceof ApiError && mission.error.status === 404;
+    const gone = isGone(mission.error);
     return (
-      <View style={[styles.screen, { backgroundColor: c.grouped }]}>
-        <PushedHeader title={t("mobile.mission.kind")} solid={false} grouped />
-        <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.scroll}>
+      <PaperScreen title={t("mobile.mission.kind")}>
+        <View style={styles.scroll}>
           {gone ? (
             <EmptyState size="page" icon="target" title={t("mobile.mission.notFound")} />
           ) : mission.isError ? (
-            <LoadFailed onRetry={() => void mission.refetch()} />
+            <LoadFailed error={mission.error} onRetry={() => void mission.refetch()} />
           ) : (
             // Loading: the rows' own shape, never a spinner.
             <SkeletonList rows={3} />
           )}
-        </ScrollView>
-      </View>
+        </View>
+      </PaperScreen>
     );
   }
 
   const agent = dir.agentById.get(m.agentId);
   const color = agentLook(agent).color;
   const progress = planProgress(m);
-  const proposed = m.status === "proposed" ? (progress ? "ready" : "planning") : null;
+  // Retired (ADR 0029): a proposal waits on nobody any more, its status alone is said.
+  const proposed = m.status === "proposed" && !MISSIONS_RETIRED ? (progress ? "ready" : "planning") : null;
   const hours = hoursSince(m.startedAt, now);
   const sessions = liveSessions(tasks.data, m.id);
   const waiting = m.canAct ? waitingCards(reviews.data, decisions.data) : { reviews: [], decisions: [] };
@@ -142,76 +141,58 @@ function Mission({ id }: { id: string }) {
   const face = <AgentFace agentId={m.agentId} size={30} mode={m.status === "active" ? "run" : "idle"} />;
 
   return (
-    <View style={[styles.screen, { backgroundColor: c.grouped }]}>
-      {/* The kind in the bar, the mission's name as the page's heading under it (as a task's number and title). */}
-      <PushedHeader
-        title={t("mobile.mission.kind")}
-        solid={false}
-        grouped
-        {...(thread.data
-          ? {
-              actions: [
-                {
-                  icon: "more" as const,
-                  sf: "ellipsis" as const,
-                  label: t("mobile.chat.options"),
-                  onPress: () => {
-                    const info = thread.data;
-                    if (info) sheet.open(<ThreadOptions thread={info} mission={m} />);
-                  },
+    <PaperScreen
+      title={m.title}
+      subtitle={[
+        channelName ? `#${channelName}` : null,
+        agent ? t("mobile.mission.owner", { name: agent.name }) : null,
+        m.startedAt ? t("mobile.mission.since", { when: when.short(m.startedAt) }) : null,
+        hours !== null && hours > 0 ? t("mobile.mission.hours", { count: hours }) : null,
+        // A proposed mission's state is its card's chip alone.
+        m.status === "active" || proposed
+          ? null
+          : m.status === "proposed"
+            ? t("missions.status.proposed")
+            : t(`mobile.mission.status.${m.status}`),
+      ]
+        .filter(Boolean)
+        .join(" · ")}
+      {...(thread.data
+        ? {
+            actions: [
+              {
+                icon: "more" as const,
+                sf: "ellipsis" as const,
+                label: t("mobile.chat.options"),
+                onPress: () => {
+                  const info = thread.data;
+                  if (info) sheet.open(<ThreadOptions thread={info} mission={m} />);
                 },
-              ],
-            }
-          : {})}
-      />
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
-        refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
-        contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 32 }]}
-      >
-        <View style={styles.head}>
-          {/* Where it lives: the bar already says it is a mission. */}
-          {channelName ? (
-            <View style={styles.row}>
-              <Icon name="target" size={15} color={c.muted} />
-              <Text variant="small" tone="muted" style={[styles.bold, styles.shrink]}>
-                {`#${channelName}`}
+              },
+            ],
+          }
+        : {})}
+      pull={pull}
+    >
+      <View style={styles.scroll}>
+        {m.branch ? (
+          <View style={[styles.head, styles.row, styles.baseline]}>
+            <Text variant="caption" style={[styles.mono, styles.shrink, { color: c.muted }]} numberOfLines={1}>
+              {m.branch}
+            </Text>
+            {m.baseBranch ? (
+              <Text variant="small" tone="muted">
+                {t("mobile.mission.base", { base: m.baseBranch })}
               </Text>
-            </View>
-          ) : null}
-          <Text variant="display2" accessibilityRole="header" style={styles.title} maxFontSizeMultiplier={1.4}>
-            {m.title}
-          </Text>
-          <Text variant="body" tone="muted">
-            {[
-              agent ? t("mobile.mission.owner", { name: agent.name }) : null,
-              m.startedAt ? t("mobile.mission.since", { when: when.short(m.startedAt) }) : null,
-              hours !== null && hours > 0 ? t("mobile.mission.hours", { count: hours }) : null,
-              // A proposed mission's state is its card's chip alone.
-              m.status !== "active" && !proposed ? t(`mobile.mission.status.${m.status}`) : null,
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-          </Text>
-          {m.branch ? (
-            <View style={[styles.row, styles.baseline]}>
-              <Text style={[styles.mono, styles.shrink, { color: c.muted }]} numberOfLines={1}>
-                {m.branch}
-              </Text>
-              {m.baseBranch ? (
-                <Text variant="small" tone="muted">
-                  {t("mobile.mission.base", { base: m.baseBranch })}
-                </Text>
-              ) : null}
-            </View>
-          ) : null}
-        </View>
+            ) : null}
+          </View>
+        ) : null}
 
         {proposed || progress || hasStatus ? (
           <Card style={styles.progCard}>
             <View style={styles.prog}>
               {proposed ? (
-                <View style={styles.progHead}>
+                <View style={[styles.progHead, styles.middle]}>
                   <View style={styles.grow}>
                     <Chip
                       icon={proposed === "ready" ? "clock" : "doc"}
@@ -334,7 +315,7 @@ function Mission({ id }: { id: string }) {
                         : t("mobile.mission.minutes", { count: sessionMinutes(s, now) })}
                     </Text>
                     {s.branch ? (
-                      <Text style={[styles.mono, { color: c.faint }]} numberOfLines={1}>
+                      <Text variant="caption" style={[styles.mono, { color: c.faint }]} numberOfLines={1}>
                         {s.branch}
                       </Text>
                     ) : null}
@@ -377,8 +358,8 @@ function Mission({ id }: { id: string }) {
             </Card>
           </Section>
         ) : null}
-      </ScrollView>
-    </View>
+      </View>
+    </PaperScreen>
   );
 }
 
@@ -394,30 +375,25 @@ function MissionAi({ missionId }: { missionId: string }) {
   return (
     <Section title={t("mobile.aiHub.missionAi")}>
       <AiChoiceFields target={{ kind: "mission", missionId }} lockAccount={!brain.data.canSetBrain} />
-      {brain.data.canSetBrain ? null : (
-        <Text variant="footnote" tone="muted" style={styles.aiNote}>
-          {t("mobile.aiHub.missionLocked")}
-        </Text>
-      )}
+      {brain.data.canSetBrain ? null : <GroupedFooter>{t("mobile.aiHub.missionLocked")}</GroupedFooter>}
     </Section>
   );
 }
 
 const styles = StyleSheet.create({
-  aiNote: { paddingHorizontal: 16, paddingTop: 6 },
-  screen: { flex: 1 },
-  scroll: { paddingTop: 4 },
-  head: { paddingHorizontal: SCREEN_X, gap: 4 },
+  scroll: {},
+  head: { paddingHorizontal: PAGE_X },
   progCard: { marginHorizontal: 16, marginTop: 16 },
   row: { flexDirection: "row", alignItems: "center", gap: 8 },
   // Two sizes of text on one line: they share a baseline.
   baseline: { alignItems: "baseline" },
-  title: { marginTop: 4 },
   bold: { fontWeight: "600" },
   grow: { flex: 1 },
   shrink: { flexShrink: 1 },
   prog: { padding: CARD_PAD, gap: 10 },
   progHead: { flexDirection: "row", alignItems: "baseline", gap: 8 },
+  // A chip and a face have no baseline to share.
+  middle: { alignItems: "center" },
   chips: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 6, marginTop: 2 },
   // A column: the lone main action takes the page's width (in a row its `wide` stretched it only in height).
   btn: { paddingHorizontal: 16, marginTop: 16 },
@@ -428,7 +404,7 @@ const styles = StyleSheet.create({
   portrait: { alignSelf: "center" },
   caret: { width: 2, height: 12 },
   meta: { alignItems: "flex-end", gap: 4, maxWidth: 110 },
-  mono: { fontFamily: MONO, fontSize: 12 },
+  mono: { fontFamily: MONO },
   dec: { flexDirection: "row", alignItems: "flex-start", gap: 12, paddingHorizontal: 14, paddingVertical: 12 },
   decText: { fontWeight: "500" },
 });

@@ -6,16 +6,18 @@ import {
   driveFilters,
   driveKinds,
   driveListFilters,
-  driveView,
+  driveShows,
   folderSteps,
+  foldersShown,
   keepsLooking,
   matchesType,
+  typesInMenu,
 } from "../../src/features/drive/logic";
 
 const item = (kind: Artifact["kind"], title: string) => ({ kind, title });
 
-describe("the Drive's type chips", () => {
-  test("each chip narrows the list on the server to the kinds that can hold its type", () => {
+describe("the Drive's types", () => {
+  test("each one narrows the list on the server to the kinds that can hold it", () => {
     expect(driveKinds("all")).toBeUndefined();
     expect(driveKinds("documents")).toEqual(["document", "file"]);
     expect(driveKinds("images")).toEqual(["file"]);
@@ -26,7 +28,7 @@ describe("the Drive's type chips", () => {
     expect(driveFilters("plano", "documents")).toEqual({ q: "plano", kinds: ["document", "file"] });
   });
 
-  test("a screen lists its folder while browsing; words or a chip look through the whole Drive", () => {
+  test("a screen lists its folder while browsing; words or a type look through the whole Drive", () => {
     expect(driveListFilters("", "all", "f1")).toEqual({ folderId: "f1" });
     expect(driveListFilters("plano", "all", "f1")).toEqual({ q: "plano" });
     expect(driveListFilters("", "documents", "f1")).toEqual({ kinds: ["document", "file"] });
@@ -34,7 +36,18 @@ describe("the Drive's type chips", () => {
     expect(driveListFilters("", "all", null)).toEqual({ folderId: null });
   });
 
-  test("whatever the server sends for a chip, the phone keeps only the files its name says are of the type", () => {
+  test("the menu holds the types with no word over the list, only those the Drive has files of, and the one chosen", () => {
+    expect(typesInMenu({ document: 3, slides: 2, diff: 0 }, "all")).toEqual(["presentations"]);
+    // Uploaded files are one kind whatever they hold: any of them may be a deck or a table.
+    expect(typesInMenu({ file: 1 }, "all")).toEqual(["presentations", "tables"]);
+    // Its last file deleted, the one chosen stays there to be left.
+    expect(typesInMenu({}, "diffs")).toEqual(["diffs"]);
+    expect(typesInMenu({}, "images")).toEqual([]);
+    // With the counts not in yet, all of them.
+    expect(typesInMenu(null, "all")).toEqual(["presentations", "canvases", "tables", "diffs"]);
+  });
+
+  test("whatever the server sends for a type, the phone keeps only the files whose name says they are of it", () => {
     for (const type of DRIVE_TYPES) {
       const kinds = driveKinds(type);
       // Every match is of a kind the server was asked for.
@@ -65,15 +78,15 @@ describe("the Drive's type chips", () => {
     expect(keepsLooking({ ...at, failed: true })).toBe(false);
   });
 
-  test("a chip with nothing found yet shows the rows' shape while it looks, then says nothing matched", () => {
+  test("a type with nothing found yet shows the rows' shape while it looks, then says nothing matched", () => {
     const at = { loading: false, failed: false, matched: 0, hasNextPage: true, placeholder: false, filtered: true };
-    expect(driveView(at)).toBe("loading");
-    expect(driveView({ ...at, hasNextPage: false, placeholder: true })).toBe("loading");
-    expect(driveView({ ...at, hasNextPage: false })).toBe("noMatch");
-    expect(driveView({ ...at, hasNextPage: false, filtered: false })).toBe("empty");
-    expect(driveView({ ...at, matched: 2 })).toBe("grid");
-    expect(driveView({ ...at, loading: true })).toBe("loading");
-    expect(driveView({ ...at, failed: true })).toBe("failed");
+    expect(driveShows(at)).toBe("loading");
+    expect(driveShows({ ...at, hasNextPage: false, placeholder: true })).toBe("loading");
+    expect(driveShows({ ...at, hasNextPage: false })).toBe("noMatch");
+    expect(driveShows({ ...at, hasNextPage: false, filtered: false })).toBe("empty");
+    expect(driveShows({ ...at, matched: 2 })).toBe("files");
+    expect(driveShows({ ...at, loading: true })).toBe("loading");
+    expect(driveShows({ ...at, failed: true })).toBe("failed");
   });
 });
 
@@ -83,7 +96,13 @@ describe("a Drive with nothing and a folder's path", () => {
     expect(driveBare("empty", 2)).toBe(false);
     expect(driveBare("noMatch", 0)).toBe(false);
     expect(driveBare("loading", 0)).toBe(false);
-    expect(driveBare("grid", 0)).toBe(false);
+    expect(driveBare("files", 0)).toBe(false);
+  });
+
+  test("many folders open with the first ones, and never leave only one or two behind the line that shows the rest", () => {
+    const folders = (many: number) => Array.from({ length: many }, (_, i) => i);
+    expect(foldersShown(folders(8))).toHaveLength(8);
+    expect(foldersShown(folders(9))).toEqual([0, 1, 2, 3, 4, 5]);
   });
 
   test("the path names the folders above, never the folder its title names, and nothing right under the Drive", () => {

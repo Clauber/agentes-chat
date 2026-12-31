@@ -55,6 +55,8 @@ export const RESET_KEEPS = [
   "organization_settings",
   "org_sandbox_settings",
   "organization_members",
+  // Who blocked whom (ADR 0347) is between people, who stay.
+  "person_blocks",
   "presence_connections",
   "organization_member_roles",
   "org_roles",
@@ -279,8 +281,10 @@ export const RESET_ERASES = [
   "run_tool_tokens",
   "search_documents",
   "secret_requests",
+  "skill_changes",
   "skill_files",
   "skill_uses",
+  "skill_versions",
   "skills",
   "surface_deliveries",
   "team_action_checks",
@@ -293,7 +297,9 @@ export const RESET_ERASES = [
   "video_requests",
   "voice_clips",
   "wiki_folder_audiences",
+  "wiki_folders",
   // Keep the team connector, but remove the schedule and comparisons so Git cannot repopulate the reset wiki.
+  "wiki_git_runs",
   "wiki_git_sync_files",
   "wiki_git_syncs",
   "wiki_links",
@@ -486,6 +492,7 @@ export async function resetWorkspace(
     return true;
   });
   if (!done) return false;
+  invalidateOrg(orgId);
 
   // ponytail: bytes go after the commit, best effort; a crash between leaves them with no row naming them.
   for (const file of files) {
@@ -499,7 +506,6 @@ export async function resetWorkspace(
       ?.call(profile.machineId, { op: "browser.profile.delete", profile: { id: profile.id } }, { timeoutMs: 30_000 })
       .catch(() => undefined);
   }
-  invalidateOrg(orgId);
   await publishOrgEvent(deps.pubsub, { type: "org.broadcast", orgId, event: { type: "org.reset", orgId } });
   await publishAgentsChanged(deps.pubsub, orgId);
   await publishChannelsChanged(deps.pubsub, orgId);

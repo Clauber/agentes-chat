@@ -31,6 +31,19 @@ export const WithAction: Story = {
   },
 };
 
+/** A side offer: words alone, so the notice is as tall as without them. They go under a sentence that fills its line. */
+export const SideOffer: Story = {
+  name: "Side offer",
+  args: {
+    title: "Ada won't reply because they have no AI connected.",
+    action: (
+      <Button variant="link" onClick={fn()}>
+        Ask João
+      </Button>
+    ),
+  },
+};
+
 /** A failure whose words take several lines: the action goes under them, the icon stays on the title's line. */
 export const Failure: Story = {
   args: {

@@ -1022,15 +1022,19 @@ const HOLD_LEAD = {
   team: "standing.billing.teamReady",
 } as const;
 
+/** What the phone says comes next on a billing hold: where the plan is chosen, that an email has it, or who can. */
+export type PlanNextKey = "connectAi.billingWeb" | "connectAi.billingEmail" | "standing.billing.askAdmin";
+
+/** `said`, then what comes next, when there is something to say. */
+export const withPlanNext = (t: TFunction, said: string, next: PlanNextKey | null) =>
+  next ? t("common.joinSentences", { a: said, b: t(next) }) : said;
+
 /**
  * The phone's words for what a billing hold stops: paying has no button or link there (ADR 0079 §6, App Store 3.1.1),
  * so whoever pays reads where, and anyone else who can.
  */
-export const planHoldPhoneLine = (t: TFunction, mayPay: boolean, lead: keyof typeof HOLD_LEAD = "plan") =>
-  t("common.joinSentences", {
-    a: t(HOLD_LEAD[lead]),
-    b: t(mayPay ? "connectAi.billingWeb" : "standing.billing.askAdmin"),
-  });
+export const planHoldPhoneLine = (t: TFunction, next: PlanNextKey | null, lead: keyof typeof HOLD_LEAD = "plan") =>
+  withPlanNext(t, t(HOLD_LEAD[lead]), next);
 
 /** The longest a plan's panel shows its sign-in loading while the agent's view is asked again (`catchUp`). */
 const CATCH_UP_MS = 8000;

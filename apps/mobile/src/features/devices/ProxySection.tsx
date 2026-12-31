@@ -11,12 +11,22 @@ import { upperFirst } from "@agenteschat/client/lib/format";
 import { can } from "@agenteschat/client/lib/permissions";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { StyleSheet, TextInput } from "react-native";
 import { useOrg } from "@/providers/org";
-import { fieldText, GROUPED_ROW, GroupedFooter, GroupedHeader, GroupedList, GroupedRow, useToast } from "@/ui";
+import {
+  CODE_INPUT,
+  confirmAction,
+  GroupedFooter,
+  GroupedHeader,
+  GroupedList,
+  GroupedRow,
+  GroupedTextField,
+  SkeletonList,
+  useToast,
+} from "@/ui";
 import { router } from "@/ui/navigation";
 import { Gap, SettingsPage, useUnsavedGuard } from "../settings/parts";
-import { useColors, useOrgId } from "../shared/hooks";
+import { LoadFailed } from "../shared/FirstUse";
+import { useOrgId } from "../shared/hooks";
 
 /** The proxy's screen: one computer's (`machineId`) or, with none, the workspace's. */
 export const openProxy = (machineId: string | null) =>
@@ -47,7 +57,6 @@ export function useProxyWord(machineId: string | null): string | undefined {
 export function ProxyScreen({ machineId }: { machineId: string | null }) {
   const { t, i18n } = useTranslation();
   const { orgId, org } = useOrg();
-  const c = useColors();
   const toast = useToast();
   const proxies = useAgentProxies(orgId);
   const machines = useMachines(orgId);
@@ -93,6 +102,16 @@ export function ProxyScreen({ machineId }: { machineId: string | null }) {
       )
     : "";
   const order = { name: t("common.about", { label: t("agentProxy.title") }), text: t("agentProxy.order") };
+  if (!proxies.data)
+    return (
+      <SettingsPage title={t("agentProxy.title")}>
+        {proxies.isError ? (
+          <LoadFailed error={proxies.error} onRetry={() => void proxies.refetch()} />
+        ) : (
+          <SkeletonList rows={2} />
+        )}
+      </SettingsPage>
+    );
   // With no proxy and nothing tested, the empty field says it: no "Now" group over it to say "No proxy" again.
   const showNow = Boolean(now || test || !may);
   return (
@@ -127,27 +146,23 @@ export function ProxyScreen({ machineId }: { machineId: string | null }) {
             {t(own ? "agentProxy.replace" : "agentProxy.address")}
           </GroupedHeader>
           <GroupedList>
-            <TextInput
+            <GroupedTextField
+              headed
               value={url}
               onChangeText={setUrl}
-              autoCapitalize="none"
-              autoCorrect={false}
-              spellCheck={false}
+              {...CODE_INPUT}
               keyboardType="url"
               returnKeyType="done"
               onSubmitEditing={save}
               editable={!busy}
               placeholder={t("agentProxy.example")}
-              placeholderTextColor={c.faint}
-              accessibilityLabel={t(own ? "agentProxy.replace" : "agentProxy.address")}
-              style={[styles.field, fieldText("body"), { color: c.ink }]}
+              label={t(own ? "agentProxy.replace" : "agentProxy.address")}
             />
           </GroupedList>
           <Gap />
           <GroupedList>
             <GroupedRow
               label={act.test.isPending ? t("mobile.settings.machine.proxyTesting") : t("agentProxy.test")}
-              accent
               disabled={busy || (!typed && !own)}
               onPress={runTest}
             />
@@ -156,23 +171,26 @@ export function ProxyScreen({ machineId }: { machineId: string | null }) {
                 label={t("mobile.settings.machine.proxyRemove")}
                 danger
                 disabled={busy}
-                onPress={() => {
-                  setTest(null);
-                  act.remove.mutate(machineId, { onError: fail });
-                }}
+                onPress={() =>
+                  confirmAction({
+                    title: t("agentProxy.removeAsk.title"),
+                    text: t("agentProxy.removeAsk.text"),
+                    action: t("agentProxy.remove"),
+                    onConfirm: () => {
+                      setTest(null);
+                      act.remove.mutate(machineId, { onError: fail });
+                    },
+                  })
+                }
               />
             ) : null}
           </GroupedList>
         </>
       ) : null}
+      {/* Whose computer it is says whether they may set its proxy. */}
+      {machineId !== null && !may && machines.isError && !machines.data ? (
+        <LoadFailed error={machines.error} onRetry={() => void machines.refetch()} />
+      ) : null}
     </SettingsPage>
   );
 }
-
-const styles = StyleSheet.create({
-  field: {
-    minHeight: GROUPED_ROW.minHeight,
-    paddingHorizontal: GROUPED_ROW.padX,
-    paddingVertical: GROUPED_ROW.tallPadY,
-  },
-});

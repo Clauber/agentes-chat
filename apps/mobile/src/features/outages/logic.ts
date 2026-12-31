@@ -91,7 +91,7 @@ export function namesText(t: TFunction, names: readonly string[]): string {
  * The notice: "O MacBook Air desconectou" and "Ada e Theo esperam por ele" (how many tasks wait is the sheet's to
  * say, per agent). On the Cloud the
  * workspace's computer isn't answering, and it is being looked after: nothing to do there. Work we do on a computer
- * (an update, a move) has no notice (`OutageNotices`).
+ * (an update, a move) has no notice (`useOutageNotices`).
  */
 export function noticeText(t: TFunction, o: OutageLike, cloud = false) {
   const n = outageNotice(o);

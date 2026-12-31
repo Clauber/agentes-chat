@@ -71,6 +71,7 @@ describe("a key in the words asks first, whatever they leave with", () => {
     expect(draft()).toStartWith("use");
     expect(draft()).not.toContain(KEY);
     await say(`use ${KEY}`);
+    await press("More options");
     await press("Send anyway");
     await pass();
     expect([sent(state), draft()]).toEqual([[`use ${KEY}`], ""]);
@@ -120,7 +121,7 @@ test("files not sent yet wait in their conversation while another is open", asyn
 });
 
 describe("what I send while my files go up", () => {
-  test("goes after them, in the order sent: words, more files, a GIF, a summary, what another app shared", async () => {
+  test("goes after them, in the order sent: words, more files, a GIF, what another app shared", async () => {
     let uploads: ReturnType<typeof holdUploads> = [];
     const { state } = await openChat({ server: (api) => (uploads = holdUploads(api)) });
     await attach("first.txt");
@@ -130,12 +131,9 @@ describe("what I send while my files go up", () => {
     await say("with the second");
     await press("Send a GIF or a sticker");
     await press("GIF: thank you");
-    await press("Attach and more");
-    await pass();
-    await press("Sum up the chat");
     handShare({ channelId: ENG_ID, files: [], text: "from another app" });
     await pass();
-    const order = ["with the first", "words behind", "with the second", "Sum up", "from another app"];
+    const order = ["with the first", "words behind", "with the second", "from another app"];
     inOrder(...order);
     expect([sent(state), uploads.map((u) => u.name)]).toEqual([[], ["first.txt"]]);
     let answer = () => {};
@@ -164,14 +162,7 @@ describe("what I send while my files go up", () => {
     inOrder(...order);
     await uploads[1]?.up();
     await pass(200);
-    expect(sent(state)).toEqual([
-      "with the first",
-      "words behind",
-      "with the second",
-      "",
-      "Sum up the chat for me: what happened while I was away?",
-      "from another app",
-    ]);
+    expect(sent(state)).toEqual(["with the first", "words behind", "with the second", "", "from another app"]);
     expect(post(state, 3).media).toMatchObject({ kind: "gif" });
     inOrder(...order);
   });

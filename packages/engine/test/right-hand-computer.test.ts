@@ -6,6 +6,7 @@ import {
   computerDriving,
   deletedAgentIds,
   desktopStatus,
+  diskHabit,
   ensureRightHand,
   insertMessage,
   listMachines,
@@ -302,9 +303,15 @@ test("a computer that runs every agent as one user gives each person a place the
   expect((await runCode(hers)).isError).toBeFalsy();
   expect(ran.map((r) => r.agent)).toEqual([await seatId(f.owner.id), await seatId(bia.id)]);
   // Its prompt is told the place is only a folder of the one user every agent shares.
-  expect(await seatPlace(f.db, { ...mine, id: mine.runId })).toEqual({ state: "seat", oneUser: true });
+  expect(await seatPlace(f.db, { ...mine, id: mine.runId })).toMatchObject({
+    state: "seat",
+    oneUser: true,
+    machine: { id: expect.any(String) },
+    asks: false,
+  });
   expect(rightHandTools("seat", true)).toContain("only a folder and a browser profile of that user");
   expect(rightHandTools("none", true)).not.toContain("only a folder");
+  expect(rightHandTools("seat", false, diskHabit(false))).toContain("when a task is over delete the copies");
 
   // A channel works in the shared seat, as on a computer that keeps users apart.
   const channel = await lodiRun(lodi.id, f.owner.id, { channelId: f.general.id });

@@ -3,20 +3,23 @@ import type {
   AgentAccess,
   AgentBrainLine,
   AgentForYouItem,
-  AgentGroup,
   AgentStatusLine,
   AgentUsage,
-  Approval,
+  ApprovalRule,
   ApprovalsLevel,
-  DirectMessage,
-  MediaKind,
   Memory,
   OrgSummary,
-  PreviewMeta,
   Proposal,
 } from "@agenteschat/client";
-import { asksAt, type Level, levelOf, resourcesOf } from "@agenteschat/client/lib/access-levels";
-import { agentSections } from "@agenteschat/client/lib/agent-groups";
+import {
+  type AccessResource,
+  asksAt,
+  type Level,
+  type LevelState,
+  levelOf,
+  resourcesOf,
+  rulesAt,
+} from "@agenteschat/client/lib/access-levels";
 import { ownsAgentAs } from "@agenteschat/client/lib/agent-owner";
 import { dateFormat, formatPercent, lowerFirst, numberFormat } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
@@ -24,11 +27,10 @@ import { planLabel, planOfAccount } from "@agenteschat/client/lib/no-ai";
 import { can } from "@agenteschat/client/lib/permissions";
 import { planMeterText, usageShown } from "@agenteschat/client/lib/plan-usage";
 import { isOutOfOffice } from "@agenteschat/client/lib/presence";
-import { type ChangeState, changeState, removalOf, reviewWords } from "@agenteschat/client/lib/proposals";
+import { type ChangeState, changeState, proposalWhy, removalOf, reviewWords } from "@agenteschat/client/lib/proposals";
 import { isAuto, makerName } from "@agenteschat/client/lib/providers";
-import { splitPinned } from "@agenteschat/client/lib/sidebar-view";
 import { breaksAfterAt } from "@agenteschat/client/lib/text";
-import { type WorkItem, workByAgent } from "@agenteschat/client/lib/working";
+import type { WorkItem } from "@agenteschat/client/lib/working";
 import { planLine } from "@agenteschat/ui/plan-state";
 import type { TFunction } from "i18next";
 import { latestFirst } from "../chats/logic";
@@ -46,130 +48,6 @@ export const busyAgents = (work: WorkItem[]) => new Set(work.map((w) => w.agentI
 
 /** Conversations where an agent is on something now (an agent DM shows "trabalhando…"). */
 export const busyChannels = (work: WorkItem[]) => new Set(work.map((w) => w.channelId));
-
-/** One agent on Agentes: what waits on you, what it is on (working) or its last conversation (free). */
-export interface TeamLine {
-  agent: Agent;
-  /** What it is on now; null when free, or at work where you don't read (its line says the bare state). */
-  work: WorkItem | null;
-  /** Waiting on you: the request asked first (the exact item), and how many there are. */
-  approval: Pick<Approval, "id" | "title" | "createdAt"> | null;
-  waitingCount: number;
-  /** Waiting: since it asked. Working: since when. Free: its DM's last message. */
-  at: string | null;
-  /** Free: the last message of its DM (one line), else null. */
-  preview: string | null;
-  /** Free: that message's body was written by the server; show it in the reader's language (`previewBody`). */
-  previewMeta?: PreviewMeta | null;
-  /** Free: that message was a GIF or a sticker with no text (ADR 0091): its word stands for it. */
-  previewMedia?: MediaKind | null;
-  /** Its brain's computer is offline and it waits for it ("Esperando o MacBook Air"): the computer's name. */
-  computer?: string;
-}
-
-/**
- * Agentes: "Esperando você" (agents with a request you may decide, the one asked
- * first; `waiting` as `waitingApprovals` gives it), "Trabalhando agora" (in `workByAgent` order:
- * missions, then the newest runs, then those at work where you don't read, `atWork`) and "Livres" (the latest
- * conversation first, then by name), each agent once.
- */
-export function teamLines(
-  agents: Agent[],
-  work: WorkItem[],
-  dms: Pick<DirectMessage, "with" | "lastMessage">[],
-  waitingOnYou: Pick<Approval, "id" | "agentId" | "title" | "createdAt">[] = [],
-  /** Agents waiting for an offline computer (`waitingComputerByAgent`): never "working", listed first in Livres. */
-  offline: ReadonlyMap<string, { name: string }> = new Map(),
-  /**
-   * Agents at work by their work for you (`AgentStatus.work`, ADR 0084 addendum), with since when: also work in places
-   * you don't read, which `work` leaves out. A routine's is not "working" (the agent is out on it).
-   */
-  atWork: ReadonlyMap<string, string> = new Map(),
-): { waiting: TeamLine[]; working: TeamLine[]; free: TeamLine[] } {
-  const byId = new Map(agents.map((a) => [a.id, a]));
-  const waiting: TeamLine[] = [];
-  const counts = new Map<string, number>();
-  for (const a of waitingOnYou) counts.set(a.agentId, (counts.get(a.agentId) ?? 0) + 1);
-  const firstWork = new Map(workByAgent(work).map((w) => [w.agentId, w]));
-  for (const a of waitingOnYou) {
-    const agent = byId.get(a.agentId);
-    if (!agent || waiting.some((l) => l.agent.id === a.agentId)) continue;
-    waiting.push({
-      agent,
-      work: firstWork.get(a.agentId) ?? null,
-      approval: { id: a.id, title: a.title, createdAt: a.createdAt },
-      waitingCount: counts.get(a.agentId) ?? 1,
-      at: a.createdAt,
-      preview: null,
-    });
-  }
-  const asking = new Set(waiting.map((l) => l.agent.id));
-  const working: TeamLine[] = [];
-  for (const w of workByAgent(work)) {
-    const agent = byId.get(w.agentId);
-    if (agent && !asking.has(agent.id) && !offline.has(agent.id))
-      working.push({ agent, work: w, approval: null, waitingCount: 0, at: w.since, preview: null });
-  }
-  for (const [id, since] of atWork) {
-    const agent = byId.get(id);
-    if (agent && !asking.has(id) && !offline.has(id) && !firstWork.has(id))
-      working.push({ agent, work: null, approval: null, waitingCount: 0, at: since, preview: null });
-  }
-  const busy = new Set([...asking, ...working.map((l) => l.agent.id)]);
-  const lastOf = new Map<string, NonNullable<DirectMessage["lastMessage"]>>();
-  for (const d of dms) {
-    if (d.with.type !== "agent" || !d.lastMessage) continue;
-    const prev = lastOf.get(d.with.id);
-    if (!prev || d.lastMessage.createdAt > prev.createdAt) lastOf.set(d.with.id, d.lastMessage);
-  }
-  const free = agents
-    .filter((a) => !busy.has(a.id))
-    .map((agent): TeamLine => {
-      const last = lastOf.get(agent.id);
-      return {
-        agent,
-        work: null,
-        approval: null,
-        waitingCount: 0,
-        at: last?.createdAt ?? null,
-        preview: last ? previewOf(last.body) || null : null,
-        ...(last?.meta ? { previewMeta: last.meta } : {}),
-        ...(last?.mediaKind ? { previewMedia: last.mediaKind } : {}),
-        ...(offline.has(agent.id) ? { computer: offline.get(agent.id)?.name ?? "" } : {}),
-      };
-    })
-    .sort((a, b) => {
-      if (a.computer !== undefined || b.computer !== undefined) {
-        if (a.computer === undefined) return 1;
-        if (b.computer === undefined) return -1;
-      }
-      if (a.at && b.at) return latestFirst(a.at, b.at);
-      if (a.at) return -1;
-      if (b.at) return 1;
-      return a.agent.name.localeCompare(b.agent.name);
-    });
-  return { waiting, working, free };
-}
-
-/**
- * Livres by the workspace's groups of agents (ADR 0083), as the web sidebar shows them: the agents in no group
- * (`group` null), in Livres' order, then each group with its free agents in the group's order, each section with its
- * pinned ones first (`pinned`, in their order; `pinnedCount` of them). Empty ones are left out, so with no groups
- * this is Livres alone.
- */
-export function freeSections(
-  free: TeamLine[],
-  groups: readonly AgentGroup[] | undefined,
-  pinned: readonly string[] = [],
-): { group: AgentGroup | null; lines: TeamLine[]; pinnedCount: number }[] {
-  const { ungrouped, groups: grouped } = agentSections(free, groups, (l) => l.agent.id);
-  return [{ group: null, items: ungrouped }, ...grouped]
-    .map(({ group, items }) => {
-      const { top, rest } = splitPinned(items, pinned, (l) => l.agent.id);
-      return { group, lines: [...top, ...rest], pinnedCount: top.length };
-    })
-    .filter((s) => s.lines.length > 0);
-}
 
 /** "há 4 min": how long ago, in the largest whole unit (under a minute: now). */
 export type Ago = { unit: "now" } | { unit: "minutes" | "hours" | "days"; count: number };
@@ -219,7 +97,10 @@ export const profileFormats = (locale: string) => ({
   month: dateFormat(locale, { month: "long", timeZone: "UTC" }),
 });
 
-/** The account and the month's usage each have a destination and the full text column on the profile. */
+/**
+ * What thinks for an agent and the month's use of it, as its profile's rows: the model and, on a plan, the account
+ * under it, read whole; the use a line for each thing that pays.
+ */
 export function profileAiRows(
   t: TFunction,
   { locale, money }: ReturnType<typeof profileFormats>,
@@ -258,11 +139,16 @@ export function profileAiRows(
   ]
     .filter(Boolean)
     .join("\n");
-  const row = (label: string, sub: string | null) => ({ label, labelLines: 0, ...(sub ? { sub, subLines: 0 } : {}) });
+  // The account is known even before the computer reports a usage window.
+  const account = brain?.account ? breaksAfterAt(brain.account) : null;
+  const model = brain?.account ? (isAuto(brain.model) ? t("brain.auto.label") : brain.model) : fallback;
   return {
-    // The account is known even before the computer reports a usage window.
-    thinks: row(t("mobile.intentAgents.thinks"), brain?.account ? breaksAfterAt(brain.account) : fallback),
-    usage: row(t("agentPage.tabs.usage"), usage),
+    thinks: {
+      label: t("mobile.intentAgents.thinks"),
+      ...(model ? { value: model, wholeValue: true } : {}),
+      ...(account ? { sub: account, subLines: 0 } : {}),
+    },
+    usage: { label: t("agentPage.tabs.usage"), ...(usage ? { value: usage, wholeValue: true } : {}) },
   };
 }
 
@@ -314,16 +200,17 @@ export function plainRole(instructions: string | null | undefined): string | nul
 }
 
 /**
- * Whether the profile shows the agent's status card under what it is on now (ADR 0084), so each thing is said once:
- * its own words always, and out of office always (it says when it is back); a line the server picked for its work
- * only while no running job's row says it; a wait unless it is the request already shown as a card.
+ * Whether an agent's page shows its status in a row of its own (ADR 0084), so each thing is said once: its own words
+ * unless the card of its work says them (`told`), and out of office always (it says when it is back); a line the server
+ * picked for its work only while no running job's row says it; a wait unless it is the request already shown as a card.
  */
 export function statusCardShown(
   line: Pick<AgentStatusLine, "by" | "kind"> | null | undefined,
-  now: { working: boolean; asking: boolean },
+  now: { working: boolean; asking: boolean; told: boolean },
 ): boolean {
   if (!line) return false;
-  if (line.by === "self" || isOutOfOffice(line)) return true;
+  if (isOutOfOffice(line)) return true;
+  if (line.by === "self") return !now.told;
   if (line.by === "wait") return !(now.asking && line.kind === "waiting_approval");
   return !now.working;
 }
@@ -511,7 +398,7 @@ export function didLines(items: AgentForYouItem[] | undefined): DidLine[] {
   });
 }
 
-/** "O que pode usar": each app or built-in area with a level, in plain words; whether any action still asks. */
+/** "O que pode usar": each app or built-in area with a level, in plain words. */
 export interface UseLine {
   key: string;
   /** An app's own name (GitHub), or a built-in area to say in the app's words (drive, issues…). */
@@ -523,24 +410,34 @@ export interface UseLine {
   levels: readonly Level[];
   /** The viewer's own personal connection (the agent's tree holds no one else's): it works only when they ask. */
   personal: boolean;
+  /** How many of its actions ask first, and how many run there without asking ("Aprovar sempre"). */
+  asks: number;
+  runs: number;
 }
 
+/** Levels picked and still on their way to the server, by resource (`useQuickLevels`). */
+type Asked = Readonly<Record<string, Level>>;
+
+/** The level a resource shows: what was asked for as soon as it is, never the old one while that saves. */
+const shownLevel = (r: AccessResource, asked: Asked): LevelState => asked[r.id] ?? levelOf(r);
+
 /**
- * What the agent uses, the team's first and then the viewer's own personal connections (ADR 0099 addendum), and whether
- * any of it asks at the agent's approvals level (`approvals`, ADR 0173).
+ * What the agent uses, the team's first and then the viewer's own personal connections (ADR 0099 addendum), and how
+ * much of each asks at the agent's approvals level (`approvals`, ADR 0173) with what is approved for good (`rules`, null
+ * while unread: nothing is said to ask that a rule may approve).
  */
 export function usesOf(
   access: AgentAccess | null | undefined,
   approvals?: ApprovalsLevel | null,
-): { lines: UseLine[]; asks: boolean } {
-  if (!access) return { lines: [], asks: false };
+  asked: Asked = {},
+  rules: readonly ApprovalRule[] | null = [],
+): UseLine[] {
+  if (!access) return [];
   const lines: UseLine[] = [];
   const personal = new Set(access.connectors.filter((c) => c.ownerUserId).map((c) => c.connectionId));
-  let asks = false;
   for (const r of resourcesOf(access)) {
-    const level = levelOf(r);
+    const level = shownLevel(r, asked);
     if (level === "none") continue;
-    if (asksAt(r, level, approvals).length > 0) asks = true;
     lines.push({
       key: r.id,
       label: r.kind === "connector" || !r.area ? { text: r.label } : { area: r.area },
@@ -548,18 +445,11 @@ export function usesOf(
       level: level === "custom" ? "some" : level,
       levels: r.levels,
       personal: r.connectionId !== null && personal.has(r.connectionId),
+      asks: asksAt(r, level, approvals, rules).length,
+      runs: (approvals ?? "risky") === "risky" && r.connectionId ? rulesAt(r, level, rules ?? []).length : 0,
     });
   }
-  return { lines: lines.sort((a, b) => Number(a.personal) - Number(b.personal)), asks };
-}
-
-/**
- * A line as it shows while a level picked in its row saves: the level asked for, so the row never shows the old one
- * in between. "No access" keeps the row until the save is done (it leaves the list then).
- */
-export function lineAsked(line: UseLine, asked: Record<string, Level> | undefined): UseLine {
-  const level = asked?.[line.key];
-  return level && level !== "none" ? { ...line, level } : line;
+  return lines.sort((a, b) => Number(a.personal) - Number(b.personal));
 }
 
 /** One of the workspace's apps the agent doesn't use yet, for "Add an app". */
@@ -573,11 +463,11 @@ export interface FreeApp {
 }
 
 /** The workspace's apps (the viewer's own personal ones after the team's) the agent has no access to yet. */
-export function freeAppsOf(access: AgentAccess | null | undefined): FreeApp[] {
+export function freeAppsOf(access: AgentAccess | null | undefined, asked: Asked = {}): FreeApp[] {
   if (!access) return [];
   const personal = new Set(access.connectors.filter((c) => c.ownerUserId).map((c) => c.connectionId));
   return resourcesOf(access)
-    .filter((r) => r.kind === "connector" && levelOf(r) === "none")
+    .filter((r) => r.kind === "connector" && shownLevel(r, asked) === "none")
     .sort((a, b) => Number(personal.has(a.connectionId ?? "")) - Number(personal.has(b.connectionId ?? "")))
     .map((r) => ({
       key: r.id,
@@ -719,6 +609,8 @@ export interface ChangeBubbleWords {
   each: boolean;
   /** How the whole change stands, in the foot line ("Reviewing…", "Left out: why"), when the rows agree. */
   state: string | null;
+  outside: string | null;
+  outsideWaiting: boolean;
   /** Each row's words on its own line; a made row says who made it. */
   rows: (string | null)[];
 }
@@ -744,6 +636,7 @@ export function changeBubbleWords(
   });
   const settings = rows.some((p) => !changesText(p));
   const each = rows.length > 1 && (said.some((w) => w !== said[0]) || (settings && !deleting));
+  const outsideRow = rows.find((p) => p.whyCode === "outside");
   return {
     states,
     asking,
@@ -752,6 +645,8 @@ export function changeBubbleWords(
     deleting,
     each,
     state: each ? null : (said[0] ?? null),
+    outside: outsideRow ? proposalWhy(t, outsideRow) : null,
+    outsideWaiting: rows.some((p, i) => p.whyCode === "outside" && (states[i] === "ask" || states[i] === "waiting")),
     rows: rows.map((p, i) => said[i] ?? (states[i] === "made" ? proposalOutcome(t, p, meId).words : null)),
   };
 }

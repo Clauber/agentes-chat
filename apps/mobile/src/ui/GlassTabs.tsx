@@ -8,7 +8,7 @@ import Animated, {
   withSpring,
 } from "react-native-reanimated";
 import { Count } from "./Count";
-import { FADE_OUT, POP_IN } from "./entrances";
+import { FADE_IN_LATE, FADE_OUT, POP_IN } from "./entrances";
 import { Glass } from "./Glass";
 import { haptics } from "./haptics";
 import { Pressable } from "./Pressable";
@@ -54,6 +54,10 @@ export interface GlassTabsProps<K extends string = string> {
   items: readonly GlassTab<K>[];
   value: K;
   onChange: (key: K) => void;
+  /** A hold on a word: what may be done to what it names, as a menu. */
+  hold?: { label: string; onHold: (key: K) => void } | undefined;
+  /** They are part of a page, not over a list: on its paper, with no glass on any system. */
+  flat?: boolean;
   /** Beside the capsule, at the row's end (the list's view menu, `RowMenu`'s `float`). */
   end?: ReactNode;
 }
@@ -66,9 +70,17 @@ export interface GlassTabsProps<K extends string = string> {
  * of its own: the words say what is there, and how many is one glance more. Where they don't fit (large text, high
  * counts) they scroll, the one in effect always whole in sight.
  */
-export function GlassTabs<K extends string>({ label, items, value, onChange, end }: GlassTabsProps<K>) {
+export function GlassTabs<K extends string>({
+  label,
+  items,
+  value,
+  onChange,
+  hold,
+  flat = false,
+  end,
+}: GlassTabsProps<K>) {
   const { colors, reducedMotion } = useTheme();
-  const glass = useFieldGlass();
+  const glass = useFieldGlass() && !flat;
   const [boxes, setBoxes] = useState<Record<string, TabBox>>({});
   const at = boxes[value];
   return (
@@ -78,18 +90,22 @@ export function GlassTabs<K extends string>({ label, items, value, onChange, end
           <SideScroll
             {...(glass ? { fade: null } : {})}
             reveal={at}
+            keyboardShouldPersistTaps="handled"
             alwaysBounceHorizontal={false}
             style={[styles.strip, glass ? styles.inGlass : null]}
             contentContainerStyle={styles.words}
           >
             <View style={styles.tabs} {...(ANDROID ? { accessibilityRole: "tablist", accessibilityLabel: label } : {})}>
-              {at ? <Plate at={at} color={colors.tonal} /> : null}
+              {at ? <SlidingPlate at={at} color={colors.tonal} /> : null}
               {items.map((item) => {
                 const on = item.key === value;
                 return (
                   // The clip keeps a ripple inside the plate's round ends, the slop reaches a finger's target past it.
                   <Animated.View
                     key={item.key}
+                    // A word that comes among them is read once the others are off its place.
+                    entering={reducedMotion ? undefined : FADE_IN_LATE}
+                    exiting={reducedMotion ? undefined : FADE_OUT}
                     layout={reducedMotion ? undefined : SHIFTS}
                     hitSlop={VERTICAL_SLOP}
                     style={[styles.clip, glass ? styles.shares : null]}
@@ -106,6 +122,16 @@ export function GlassTabs<K extends string>({ label, items, value, onChange, end
                         haptics.selection();
                         onChange(item.key);
                       }}
+                      {...(hold
+                        ? {
+                            onLongPress: () => {
+                              haptics.medium();
+                              hold.onHold(item.key);
+                            },
+                            accessibilityActions: [{ name: "menu", label: hold.label }],
+                            onAccessibilityAction: () => hold.onHold(item.key),
+                          }
+                        : {})}
                       accessibilityRole="tab"
                       accessibilityLabel={item.count ? `${item.label}, ${item.count}` : item.label}
                       accessibilityState={{ selected: on }}
@@ -168,10 +194,10 @@ function Bed({ glass, children }: { glass: boolean; children: ReactNode }) {
   );
 }
 
-type TabBox = { x: number; width: number };
+export type TabBox = { x: number; width: number };
 
-/** The one plate, under the words: it starts on its word and slides to the next one picked. */
-function Plate({ at, color }: { at: TabBox; color: string }) {
+/** The one plate, under the words: it starts on its word and slides to the next one picked. As tall as what holds it. */
+export function SlidingPlate({ at, color }: { at: TabBox; color: string }) {
   const { reducedMotion } = useTheme();
   const from = useRef(at.x);
   const left = useSharedValue(at.x);

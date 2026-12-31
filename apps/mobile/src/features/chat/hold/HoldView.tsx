@@ -1,4 +1,5 @@
-import { usePinMessage, useResolveComment, useToggleReaction } from "@agenteschat/client";
+import { usePinMessage, useResolveComment, useTakesReports } from "@agenteschat/client";
+import { messageUsage, usageLine } from "@agenteschat/client/lib/chat";
 import {
   BlendMode,
   Canvas,
@@ -58,10 +59,11 @@ import {
 import { BarFade } from "@/ui/BarFade";
 import { withAlpha } from "@/ui/palette";
 import { RowPressable } from "@/ui/RowPressable";
-import { ANDROID_MENU_CORNER } from "@/ui/rhythm";
+import { ANDROID_MENU_CORNER, SPACE } from "@/ui/rhythm";
 import { useSaveAll } from "../../files/actions";
 import { useOrgId } from "../../shared/hooks";
 import { QUICK_REACTIONS } from "../logic";
+import { useReact } from "../row-reactions";
 import { type MessageAction, messageActionsOf, reactionToggleOf } from "../sheets";
 import { PILL_EMOJI_X } from "./flight";
 import {
@@ -112,8 +114,8 @@ const REACTIONS = ANDROID
   : { height: 52, pad: 6, size: 42, apart: 2, plus: 36, plusApart: 4, plusIcon: 22 };
 /**
  * The menu as each system draws its own: iOS's (24 corners, 7 above and under its rows of 44, the icon 18 in and 13
- * from its words, a hairline 18 in with 6 around it) and Material 3's (16 corners, 8 above and under its rows of 48,
- * 12 in and between, a full-width divider with 8 around it).
+ * from its words, a hairline 18 in with 6 around it) and the app's own on Android (`ComposeMenu`'s corners,
+ * 8 above and under its rows of 48, 12 in and between, a full-width divider with 8 around it).
  */
 const MENU = ANDROID
   ? {
@@ -239,14 +241,14 @@ function giveBack(
  * above and its menu under it need; a tap outside, Back or a pick closes it, and it lands back in its row.
  */
 export function HoldView({ held }: { held: Held }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { colors, scheme, reducedMotion, shadows } = useTheme();
   const insets = useSafeAreaInsets();
   const toast = useToast();
   const qc = useQueryClient();
   const orgId = useOrgId();
   const m = held.context.message;
-  const toggle = useToggleReaction(orgId, m.id).mutate;
+  const toggle = useReact(m.id);
   // Asked of the promise: the menu is gone before either is answered.
   const pin = usePinMessage(orgId).mutateAsync;
   const resolve = useResolveComment(orgId).mutateAsync;
@@ -348,6 +350,9 @@ export function HoldView({ held }: { held: Held }) {
   });
   useEffect(() => () => settling.current.forEach(clearTimeout), []);
 
+  const reports = useTakesReports();
+  // The model, the tokens and who paid for a reply, as the web says behind its time.
+  const usage = m.author.type === "agent" ? messageUsage(m) : null;
   const actions = messageActionsOf(held.context, close, {
     t,
     orgId,
@@ -358,6 +363,7 @@ export function HoldView({ held }: { held: Held }) {
     toggle,
     pin,
     resolve,
+    reports,
   });
   // The album's own, first under Reply: see them all (its screen, or the lightbox for two or three), save them all.
   const album = held.album;
@@ -872,6 +878,7 @@ export function HoldView({ held }: { held: Held }) {
       {more && place && area ? (
         <MoreCard
           rows={moreRows}
+          foot={usage ? usageLine(t, i18n.language, usage) : null}
           title={t("mobile.chat.hold.more")}
           at={morePlace}
           widest={widest}
@@ -1124,7 +1131,7 @@ function MenuCard({
         style={[
           styles.card,
           { borderRadius: MENU.radius, paddingVertical: MENU.pad },
-          ANDROID ? { backgroundColor: colors.chrome } : null,
+          ANDROID ? { backgroundColor: colors.lift } : null,
         ]}
       >
         {ANDROID ? null : (
@@ -1156,6 +1163,7 @@ function MenuCard({
  */
 function MoreCard({
   rows,
+  foot,
   title,
   at,
   widest,
@@ -1167,6 +1175,8 @@ function MoreCard({
   onRun,
 }: {
   rows: Lit[];
+  /** A quiet line under the rows: what the reply spent. */
+  foot: string | null;
   title: string;
   at: { x: number; y: number } | null;
   widest: number;
@@ -1203,6 +1213,14 @@ function MoreCard({
           {rows.map((it) => (
             <MenuRow key={it.key} item={it} onPress={() => onRun(it.key)} />
           ))}
+          {foot ? (
+            <>
+              <Rule />
+              <Text variant="footnote" tone="muted" maxFontSizeMultiplier={CHROME_MAX_SCALE} style={styles.foot}>
+                {foot}
+              </Text>
+            </>
+          ) : null}
         </ScrollView>
       </MenuCard>
     </Animated.View>
@@ -1302,7 +1320,9 @@ function Reaction({
   const { colors, reducedMotion } = useTheme();
   const pop = reducedMotion ? undefined : POPS[order];
   const grown = useAnimatedStyle(() => ({
-    transform: [{ scale: withSpring(holdHover.value === hoverKey ? GROWN : 1, { damping: 18, stiffness: 320 }) }],
+    transform: [
+      { scale: withSpring(holdHover.value === hoverKey ? GROWN : 1, { damping: 18, stiffness: 320, mass: 1 }) },
+    ],
   }));
   return (
     <Animated.View onLayout={onLayout} style={[{ marginLeft: apart }, grown]}>
@@ -1340,6 +1360,7 @@ const styles = StyleSheet.create({
   shrink: { flexShrink: 1 },
   row: { flexDirection: "row", alignItems: "center" },
   label: { flexShrink: 1 },
+  foot: { paddingVertical: SPACE[2], paddingLeft: MENU.start, paddingRight: MENU.end },
   end: { marginStart: "auto" },
   strong: { fontWeight: "600" },
   preview: {

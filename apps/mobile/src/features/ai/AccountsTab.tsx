@@ -11,12 +11,14 @@ import {
   leadLogin,
   usesButton,
 } from "@agenteschat/client/lib/ai-hub";
+import { computerNameOf } from "@agenteschat/client/lib/computer";
 import { joinNames } from "@agenteschat/client/lib/format";
 import { hasAiToAdd } from "@agenteschat/client/lib/no-ai";
 import { accountName, accountWhose, planMeterText } from "@agenteschat/client/lib/plan-usage";
 import { planName, planOf } from "@agenteschat/client/lib/plans";
 import { isRightHand } from "@agenteschat/client/lib/right-hand";
 import { whoName } from "@agenteschat/client/lib/who-uses";
+import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
 import { planLine } from "@agenteschat/ui/plan-state";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
@@ -76,7 +78,7 @@ export function AccountsTab() {
   const hub = ai.data?.hub ?? null;
   const keyRows = useKeyRows({ theirs: hub?.keys ?? [], uses: hub !== null });
   if (ai.isPending || planUsage.isPending || status.isPending || keyRows.loading) return <SkeletonList rows={4} />;
-  if (!ai.data) return <LoadFailed onRetry={() => void ai.refetch()} />;
+  if (!ai.data) return <LoadFailed error={ai.error} onRetry={() => void ai.refetch()} />;
   // One box: its groups keep the headers' own space, never the page's gap over it.
   return (
     <View>
@@ -130,10 +132,10 @@ function Accounts({
     return (
       <GroupedRow
         key={a.id}
-        leading={<ProviderLogo id={a.provider ?? a.kind} size="row" off={a.status !== "active"} />}
+        logo={<ProviderLogo id={a.provider ?? a.kind} size="row" off={a.status !== "active"} />}
         label={hubTitle(t, a)}
         labelLines={0}
-        sub={accountFacts(t, a)}
+        sub={accountFacts(t, a, undefined, computerNameOf(t, org?.name ?? "", a.computer, isPersonal(org)))}
         subLines={0}
         below={stop ? <StateLine {...stop} /> : meter(newestUsage(logins))}
         {...(button ? { action: { ...button, onPress: () => openWhoUses({ account: a.id }) } } : {})}
@@ -151,7 +153,7 @@ function Accounts({
     return (
       <GroupedRow
         key={u.key}
-        leading={<ProviderLogo id={u.provider ?? u.kind} size="row" off={u.signedOut} />}
+        logo={<ProviderLogo id={u.provider ?? u.kind} size="row" off={u.signedOut} />}
         label={accountName(t, u)}
         labelLines={0}
         sub={[u.plan ? planName(u.plan) : null, u.mine ? null : accountWhose(t, u)].filter(Boolean).join(" · ")}
@@ -285,13 +287,7 @@ function AtTheLimit({ hub }: { hub: AiHub }) {
       <GroupedHeader>{t("aiFlow.limit.title")}</GroupedHeader>
       <GroupedList>
         {hub.order.length > 0 ? (
-          <GroupedRow
-            label={t("aiFlow.limit.next")}
-            labelLines={0}
-            sub={t("mobile.aiHub.order")}
-            chevron
-            onPress={openAccountOrder}
-          />
+          <GroupedRow label={t("mobile.aiHub.order")} labelLines={0} chevron onPress={openAccountOrder} />
         ) : null}
         <GroupedRow
           label={label}

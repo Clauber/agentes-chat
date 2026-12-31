@@ -1,6 +1,7 @@
 import { and, asc, eq, inArray, isNull, or, schema } from "@agenteschat/db";
 import { agentsByHandle } from "../agents";
 import { deleteBrowserProfile, renameBrowserProfile, setBrowserProfileAgents } from "../browser/profiles";
+import { knowsOfSql } from "../connectors/audience";
 import { moveConnectionToTeam, renameConnection, revokeConnection } from "../connectors/connections";
 import { saveCustomTools, type ToolDecision } from "../connectors/custom";
 import { removeOwnOAuthClient } from "../connectors/own-client";
@@ -40,6 +41,7 @@ async function connectionNamed(ctx: Ctx, person: string, name: string) {
       and(
         activeService(ctx.orgId),
         or(isNull(connectorConnections.ownerUserId), eq(connectorConnections.ownerUserId, person)),
+        knowsOfSql(person),
       ),
     );
   return oneNamed(rows, name, "connected app");
@@ -257,7 +259,7 @@ const connectorToolsAction: WorkspaceAction = {
     // A tool never classified before goes back to off: nothing puts one back to "not reviewed".
     await saveCustomTools(connectorDeps(deps), actorId, a.orgId, a.targetId, {
       label: await connectionLabel(deps, a.targetId),
-      tools: rows.map((r) => ({ name: r.name, access: want[r.name] ?? "off", label: r.label, confirmed: false })),
+      tools: rows.map((r) => ({ name: r.name, access: want[r.name] ?? "off", label: r.label })),
     });
     return undefined;
   },

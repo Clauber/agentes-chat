@@ -27,7 +27,8 @@ export function leaveAnimated(nodes: (Element | null | undefined)[]) {
       el.removeAttribute("id");
       el.removeAttribute("data-dirty");
     }
-    (node.parentElement ?? document.body).append(copy);
+    // In its place, so what stands over the pane (a call's small window) stands over its exit.
+    node.after(copy);
     const inside = copy.querySelectorAll("*");
     for (const [i, top] of scrolled) inside[i]?.scrollTo({ top });
     return copy;

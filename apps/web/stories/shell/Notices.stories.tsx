@@ -58,6 +58,28 @@ export const Suspended: StoryObj = {
   tags: ["long-text", "narrow"],
 };
 
+/** The workspace's owner asks everybody for two-step sign-in and this person has none. */
+export const AsksForTwoStep: StoryObj = {
+  ...screen(path, {
+    state: edited((s) => {
+      if (!s.me) return;
+      s.me.user = { ...s.me.user, twoStep: false };
+      for (const org of s.me.organizations) org.twoStepRequired = true;
+    }),
+  }),
+  tags: ["long-text", "narrow"],
+};
+
+/** Two-step sign-in goes off by itself in some days: somebody signing in said the app and the codes are lost. */
+export const TwoStepEnding: StoryObj = {
+  ...screen(path, {
+    state: edited((s) => {
+      if (s.me) s.me.user = { ...s.me.user, twoStep: true, twoStepOffAt: "2027-01-05T18:00:00.000Z" };
+    }),
+  }),
+  tags: ["long-text", "narrow"],
+};
+
 /** The workspace's deletion is scheduled; its owner can restore it. */
 export const DeletionPending: StoryObj = screen(path, {
   state: edited((s) => {
@@ -172,6 +194,21 @@ export const IslandClosed: StoryObj = screen(path, {
   },
 });
 IslandClosed.name = "Notice island closed";
+
+/** Over an agent's page in the side panel: a card of its own, with no soft edge to cut across the panel. */
+export const IslandOverPanel: StoryObj = {
+  ...screen(`${path}?agent=${ADA_ID}`, {
+    play: async () => {
+      await waitFor(() => expect(document.querySelector(".thread-panel")).toBeVisible(), { timeout: 5000 });
+      arrive(reply());
+      const card = (await pill()).closest(".ni") as HTMLElement;
+      await expect(getComputedStyle(card.parentElement as HTMLElement, "::before").content).toBe("none");
+      await expect(getComputedStyle(card).boxShadow).not.toBe("none");
+    },
+  }),
+  tags: ["narrow"],
+};
+IslandOverPanel.name = "Notice island over a panel";
 
 /** Hover near either edge must stay inside the notice as the list opens. Measure the rendered bounds. */
 const hoverIsland = async () => {

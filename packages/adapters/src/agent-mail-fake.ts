@@ -13,6 +13,7 @@ interface FakeInbox {
   address: string;
   fromName: string | null;
   kind: string;
+  receiving: "enabled" | "disabled";
   safety: Record<string, unknown>;
 }
 
@@ -45,7 +46,7 @@ interface FakeReceived {
   reasons: string[];
   authentication: { spf: string; dkim: string; dmarc: string };
   headers: Record<string, string>;
-  attachments: { id: string; name: string; contentType: string; data: Uint8Array }[];
+  attachments: { id: string; name: string; contentType: string; contentId: string | null; data: Uint8Array }[];
   virus: boolean;
 }
 
@@ -55,6 +56,7 @@ interface FakeFile {
   /** Base64. */
   content: string;
   content_type: string;
+  content_id?: string;
 }
 
 /** An email that left, as whoever got it would see it. */
@@ -68,6 +70,7 @@ export interface FakeSentEmail {
   bcc: string[];
   subject: string;
   text: string;
+  html: string | null;
   attachments: FakeFile[];
   /** Sent as a draft, so past MillionSend's own rules. */
   approved: boolean;
@@ -86,6 +89,7 @@ interface FakeDraft {
   bcc: string[];
   subject: string | null;
   text: string | null;
+  html: string | null;
   attachments: FakeFile[];
   status: "draft" | "pending_approval" | "sent" | "rejected" | "expired";
   reasons: string[];
@@ -119,7 +123,7 @@ export interface FakeDelivery {
   authentication?: Partial<FakeReceived["authentication"]>;
   /** Lower-case names. */
   headers?: Record<string, string>;
-  attachments?: { name: string; contentType?: string; data: Uint8Array }[];
+  attachments?: { name: string; contentType?: string; contentId?: string; data: Uint8Array }[];
   virus?: boolean;
   at?: Date;
 }
@@ -214,6 +218,8 @@ export function createFakeMillionSend(options: { domain?: string; baseUrl?: stri
     holdsAgain: false,
     /** The most it extracts of an email, said in `extracted.truncated`; null: a server that doesn't say. */
     extracts: null as number | null,
+    /** Inboxes have `receiving`; false: an older server, which passes over it. */
+    hasReceiving: true,
   };
 
   const wireInbox = (i: FakeInbox) => ({
@@ -223,6 +229,7 @@ export function createFakeMillionSend(options: { domain?: string; baseUrl?: stri
     email_address: i.address,
     from_name: i.fromName,
     kind: i.kind,
+    ...(state.hasReceiving ? { receiving: i.receiving } : {}),
   });
   const wireDraft = (d: FakeDraft) => ({
     object: "inbox_draft",
@@ -231,7 +238,7 @@ export function createFakeMillionSend(options: { domain?: string; baseUrl?: stri
     cc: d.cc,
     bcc: d.bcc,
     subject: d.subject,
-    html: null,
+    html: d.html,
     text: d.text,
     thread_id: d.threadId,
     reply_to_email_id: d.answers,
@@ -279,6 +286,7 @@ export function createFakeMillionSend(options: { domain?: string; baseUrl?: stri
       id: a.id,
       filename: a.name,
       content_type: a.contentType,
+      content_id: a.contentId,
       size: a.data.byteLength,
     })),
   });
@@ -310,6 +318,7 @@ export function createFakeMillionSend(options: { domain?: string; baseUrl?: stri
       bcc: [],
       subject: null,
       text: null,
+      html: null,
       attachments: [],
       status: "draft",
       reasons: [],
@@ -376,12 +385,14 @@ export function createFakeMillionSend(options: { domain?: string; baseUrl?: stri
         bcc: strings(call.body?.bcc),
         subject: String(call.body?.subject ?? `Re: ${email.subject}`),
         text: String(call.body?.text ?? ""),
+        html: typeof call.body?.html === "string" ? call.body.html : null,
+        attachments: (call.body?.attachments as FakeFile[] | undefined) ?? [],
       };
       if (state.holdReplies.length > 0) {
         const draft = unsentAnswer(inbox, emailId) ?? newDraft(inbox, { answers: emailId });
         return { draft: Object.assign(draft, fields, { status: "pending_approval", reasons: [...state.holdReplies] }) };
       }
-      return { sent: leave(inbox, { ...fields, attachments: [], approved: false }) };
+      return { sent: leave(inbox, { ...fields, approved: false }) };
     });
   }
 
@@ -402,6 +413,7 @@ export function createFakeMillionSend(options: { domain?: string; baseUrl?: stri
         bcc: draft.bcc,
         subject: draft.subject ?? "",
         text: draft.text ?? "",
+        html: draft.html,
         attachments: draft.attachments,
         approved: true,
       });
@@ -430,6 +442,7 @@ export function createFakeMillionSend(options: { domain?: string; baseUrl?: stri
     for (const field of ["to", "cc", "bcc"] as const) if (field in body) draft[field] = strings(body[field]);
     if ("subject" in body) draft.subject = body.subject === null ? null : String(body.subject);
     if ("text" in body) draft.text = body.text === null ? null : String(body.text);
+    if ("html" in body) draft.html = body.html === null ? null : String(body.html);
     if ("attachments" in body) draft.attachments = (body.attachments as FakeFile[] | null) ?? [];
   }
 
@@ -441,10 +454,15 @@ export function createFakeMillionSend(options: { domain?: string; baseUrl?: stri
         inboxes.delete(inbox.id);
         return answer(200, { object: "inbox", id: inbox.id, deleted: true });
       }
+      const receiving = state.hasReceiving ? body.receiving : undefined;
+      if (body.from_name === undefined && receiving === undefined) {
+        return refusal(422, "validation_error", "Provide at least one field to change");
+      }
       if (typeof body.from_name === "string") {
         if (!isFromName(body.from_name)) return refusal(422, "validation_error", "from_name must be a plain name");
         inbox.fromName = body.from_name;
       }
+      if (receiving === "enabled" || receiving === "disabled") inbox.receiving = receiving;
       return answer(200, wireInbox(inbox));
     }
     const replied = /^\/threads\/([^/]+)\/emails\/([^/]+)\/reply$/.exec(rest);
@@ -635,6 +653,7 @@ export function createFakeMillionSend(options: { domain?: string; baseUrl?: stri
       address,
       fromName,
       kind: String(body.kind ?? "agent"),
+      receiving: "enabled",
       safety: (body.safety as Record<string, unknown>) ?? {},
     };
     inboxes.set(inbox.id, inbox);
@@ -763,11 +782,16 @@ export function createFakeMillionSend(options: { domain?: string; baseUrl?: stri
       }
     },
 
-    /** An email from outside; the webhooks MillionSend would send for it come back, one per inbox. */
+    /**
+     * An email from outside; the webhooks MillionSend would send for it come back, one per inbox. Refused for an inbox
+     * that isn't receiving, and thrown when no other takes it.
+     */
     deliver(email: FakeDelivery) {
       const addresses = strings(email.to).map((a) => a.toLowerCase());
-      const reached = [...inboxes.values()].filter((i) => addresses.includes(i.address));
-      if (reached.length !== addresses.length) throw new Error(`no inbox for ${addresses.join(", ")}`);
+      const found = [...inboxes.values()].filter((i) => addresses.includes(i.address));
+      if (found.length !== addresses.length) throw new Error(`no inbox for ${addresses.join(", ")}`);
+      const reached = found.filter((i) => i.receiving === "enabled");
+      if (reached.length === 0) throw new Error("550 5.2.1 mailbox disabled");
       const row: FakeReceived = {
         id: randomUUID(),
         inboxes: reached.map((i) => ({
@@ -792,6 +816,7 @@ export function createFakeMillionSend(options: { domain?: string; baseUrl?: stri
           id: randomUUID(),
           name: a.name,
           contentType: a.contentType ?? "application/octet-stream",
+          contentId: a.contentId ?? null,
           data: a.data,
         })),
         virus: email.virus ?? false,

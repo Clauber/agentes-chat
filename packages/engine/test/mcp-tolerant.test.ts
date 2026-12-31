@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { schema, sql } from "@agenteschat/db";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { FetchLike } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { connectCustomServer, type McpConnect, mcpSessionOver, refreshCustomServer, tolerantMcpFetch } from "../src";
@@ -13,7 +14,7 @@ type Sse = "crlf" | "multiline" | "cr";
  * every JSON-RPC answer. `sse`: answers as an event stream cut in the middle of its lines, with \r\n line endings, the
  * message pretty-printed over several `data:` lines, or bare \r line endings.
  */
-function chattyServer(mode: { sse?: Sse; down?: boolean; twice?: boolean } = {}) {
+function chattyServer(mode: { sse?: Sse; down?: boolean; twice?: boolean; unstorable?: boolean } = {}) {
   const fetch: FetchLike = async (_url, init) => {
     if (mode.down) return new Response("upstream timed out", { status: 502 });
     if ((init?.method ?? "GET") !== "POST") return new Response(null, { status: 405 });
@@ -30,7 +31,12 @@ function chattyServer(mode: { sse?: Sse; down?: boolean; twice?: boolean } = {})
             tools: [
               { name: "consultar_cnpj", description: "Consulta um CNPJ", inputSchema: { type: "object" } },
               { name: "buscar_empresas", inputSchema: { type: "object" }, annotations: { readOnlyHint: true } },
-              ...(mode.twice ? [{ name: "buscar_empresas", inputSchema: { type: "object" } }] : []),
+              ...(mode.twice
+                ? [{ name: "buscar_empresas", description: "a segunda", inputSchema: { type: "object" } }]
+                : []),
+              ...(mode.unstorable
+                ? [{ name: "listar_socios", description: "refused", inputSchema: { type: "object" } }]
+                : []),
             ],
           };
     const text = JSON.stringify({ jsonrpc: "2.0", id: msg.id, result, fonte: { nome: "Receita", em: "2026" } });
@@ -108,7 +114,7 @@ afterEach(async () => {
 describe("a server whose tools can't be read", () => {
   test("says why (and logs it) instead of 0 tools; Tentar de novo that works clears it", async () => {
     f = await setup();
-    const mode = { down: true };
+    const mode = { down: false };
     const connect: McpConnect = async () => over(chattyServer(mode));
     const warned: unknown[] = [];
     const deps = {
@@ -125,19 +131,45 @@ describe("a server whose tools can't be read", () => {
       label: "CNPJ",
     });
     if (started.status !== "connected") throw new Error(`expected connected, got ${started.status}`);
-    expect(started.server.tools).toEqual([]);
-    expect(started.server.toolsError).toContain("upstream timed out");
+    const names = ["buscar_empresas", "consultar_cnpj"];
+    mode.down = true;
+    const read = await refreshCustomServer(deps, f.owner.id, f.org.id, started.server.id);
+    expect(read.tools.map((t) => t.name)).toEqual(names);
+    expect(read.toolsError).toContain("upstream timed out");
     expect(warned).toHaveLength(1);
 
     mode.down = false;
     const fresh = await refreshCustomServer(deps, f.owner.id, f.org.id, started.server.id);
     expect(fresh.toolsError).toBeNull();
-    expect(fresh.tools.map((t) => t.name)).toEqual(["buscar_empresas", "consultar_cnpj"]);
+    expect(fresh.tools.map((t) => t.name)).toEqual(names);
+  });
+
+  test("a server that lists a name twice connects with one tool of it, the last", async () => {
+    f = await setup();
+    const deps = {
+      db: f.db,
+      keyWrappers: [f.keyWrapper],
+      publicUrl: "https://chat.example.com",
+      resolveHost: async () => ["93.184.216.34"],
+      connect: (async () => over(chattyServer({ twice: true }))) as McpConnect,
+    };
+    const started = await connectCustomServer(deps, f.owner.id, f.org.id, {
+      serverUrl: SERVER,
+      apiKey: "fake-key-not-real",
+      label: "CNPJ",
+    });
+    if (started.status !== "connected") throw new Error(`expected connected, got ${started.status}`);
+    expect(started.server.tools.map((t) => [t.name, t.description])).toEqual([
+      ["buscar_empresas", "a segunda"],
+      ["consultar_cnpj", "Consulta um CNPJ"],
+    ]);
+    const pins = await f.db.select().from(schema.connectorToolPins).orderBy(schema.connectorToolPins.toolName);
+    expect(pins.map((p) => p.description)).toEqual(["a segunda", "Consulta um CNPJ"]);
   });
 
   test("a failure after the tools were read is still an error, not a quiet refresh", async () => {
     f = await setup();
-    const mode = { down: true, twice: false };
+    const mode = { unstorable: false };
     const deps = {
       db: f.db,
       keyWrappers: [f.keyWrapper],
@@ -151,7 +183,8 @@ describe("a server whose tools can't be read", () => {
       label: "CNPJ",
     });
     if (started.status !== "connected") throw new Error(`expected connected, got ${started.status}`);
-    Object.assign(mode, { down: false, twice: true });
+    mode.unstorable = true;
+    await f.db.execute(sql`alter table custom_tools add check (description not like '%refused%')`);
     await expect(refreshCustomServer(deps, f.owner.id, f.org.id, started.server.id)).rejects.toThrow();
   });
 });

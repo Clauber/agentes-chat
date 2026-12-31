@@ -426,3 +426,17 @@ amendment above.
   the work step says why with a toast when its save fails. Once the first delivery is armed, the work and the agent's
   steps are never offered again (ADR 0264, addendum of 2026-11-28).
 
+## Amended 2026-12-29: the first step says what a month costs
+
+Nothing before the plan step, the last one, said that agentes.chat Cloud is paid, nor that the AI is the person's own:
+someone could make an agent and connect an app before reading it. Under the two answers of the first question, one
+line now says what a month costs from and that agents think with the Claude or ChatGPT plan the person already has.
+
+- The figure is the price of the plan the billing service's list recommends for the answer picked (`usePlanOffer`), so
+  it follows the answer. This server still names no plan or price. While the list is on its way the same sentence
+  keeps the line's room, unseen, with a stand-in figure, so nothing moves when the price comes. A list that
+  can't be read leaves the figure out: that sentence is longer, and may take one row more.
+- Nothing where no billing service runs, and nothing for whoever joins by an invitation: their onboarding is another.
+- Nothing for whoever may not make a workspace there (sign-up by invitation): their Continue is off, and the note under
+  it says why.
+- The phone keeps its first question as it is: it names no price (ADR 0079 §6).

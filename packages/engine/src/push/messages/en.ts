@@ -112,7 +112,7 @@ export interface PushStrings {
    */
   deviceFolderTitle: (a: string, f: string, d: string) => string;
   deviceFolderBody: string;
-  /** `admin_ask`: `a` asks who may do it (`what`: channel_agent, create_agents, webhook, voice; `l` the channel or service). */
+  /** `admin_ask`: `a` asks who may do it (`what`: channel_agent, create_agents, webhook, voice, agent_ai; `l` the channel, service or agent). */
   adminAskTitle: (a: string, what: string, l: string) => string;
   deviceWaitingTitle: (person: string, device: string) => string;
   deviceWaitingBody: string;
@@ -183,9 +183,9 @@ export const en: PushStrings = {
   routinePausedTitle: "A routine was paused",
   routinePausedBody: "Tap to see why.",
   rightHandPausedTitle: (name) => `${name} stopped approving for you`,
-  rightHandPausedBody: "You undid 3 of its decisions this week. Tap to review.",
+  rightHandPausedBody: "You undid 3 of their decisions this week. Tap to review.",
   agentUnreachedTitle: (agent) => `A routine couldn't call ${agent}`,
-  agentUnreachedBody: "Only the people the agent works with can talk to it. Tap to let it.",
+  agentUnreachedBody: "The agent answers only the people they work with. Tap to allow the routine.",
   routineStalledTitle: "A routine is waiting for its computer",
   routineStalledBody: (c) => `It runs when ${c} is back.`,
   routinesStalledTitle: (n) => `${n} routines are waiting for their computer`,
@@ -216,7 +216,7 @@ export const en: PushStrings = {
   widgetFailedTitle: (w) => (w ? `“${w}” didn't update` : "A widget didn't update"),
   widgetFailedReasons: {
     no_update: "The last update ended without data.",
-    budget_exceeded: "The agent reached its budget for the month.",
+    budget_exceeded: "The agent reached their budget for the month.",
     waiting_computer: "The agent's computer is away.",
     waiting_plan: "The agent's plan is at its limit.",
     waiting_budget: "The agent's budget is at its limit.",
@@ -259,21 +259,23 @@ export const en: PushStrings = {
   talkRequestTitle: (p, a) => `${p} wants to talk to ${a}`,
   talkRequestBody: "Let them talk this once, always, or not now.",
   deviceToolTitle: (a, d) => `${a} asks you to turn on a tool on your ${d}`,
-  deviceToolBody: "Tap to turn it on in one click.",
+  deviceToolBody: "Tap to turn it on.",
   deviceCliTitle: (a, d) => `${a} asks you to install a program on your ${d}`,
-  deviceCliBody: "Tap to install it in one click.",
+  deviceCliBody: "Tap to install it.",
   deviceFolderTitle: (a, f, d) => (f ? `${a} asks for ${f} on your ${d}` : `${a} asks for a folder on your ${d}`),
   deviceFolderBody: "Allow it in the app on that computer.",
   adminAskTitle: (a, what, l) =>
-    what === "voice"
-      ? `${a} asks you to turn on voice messages`
-      : what === "channel_agent"
-        ? `${a} asks you to add an agent to #${l}`
-        : what === "create_agents"
-          ? `${a} asks to be able to create agents`
-          : `${a} asks you to set up the ${l} webhook for routines`,
+    what === "agent_ai"
+      ? `${a} asks for an AI for ${l}, who can't answer now`
+      : what === "voice"
+        ? `${a} asks you to turn on voice messages`
+        : what === "channel_agent"
+          ? `${a} asks you to add an agent to #${l}`
+          : what === "create_agents"
+            ? `${a} asks to be able to create agents`
+            : `${a} asks you to set up the ${l} webhook for routines`,
   deviceWaitingTitle: (p, d) => `${p}'s agent is waiting for your ${d}`,
-  deviceWaitingBody: "It starts when it's back.",
+  deviceWaitingBody: "The agent starts when it's back.",
   teamWeekReady: "Your team's week is ready",
   teamDayReady: "Your day's summary is ready",
   machineConnectedTitlePersonal: "A new computer was connected",

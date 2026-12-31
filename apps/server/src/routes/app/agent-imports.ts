@@ -1,6 +1,7 @@
 import { connectorOAuthApps } from "@agenteschat/config";
 import {
   ARTIFACT_LIMITS,
+  AUDIENCE_MODES,
   applyImport,
   attachmentDisposition,
   copyImportedFile,
@@ -114,6 +115,18 @@ const Bundle = z
             description:
               "Its department's name. A new agent goes to the workspace's department of that name, else to one made with it, only for who manages agents.",
           }),
+          // Whatever is said and can't be read as one of these is nobody but the importer, never a refused import.
+          access: z
+            .union([z.enum(["everyone", "private"]), z.array(z.string().max(500)).max(10_000)])
+            .nullish()
+            .catch("private")
+            .openapi({
+              // Said here: the document can't read a schema through its catch.
+              type: ["string", "array", "null"],
+              items: { type: "string", maxLength: 500 },
+              description:
+                "Who could use it there: `everyone`, `private`, or the people's emails; anything else said is `private`. A new agent takes it only with `keepAccess`. For an agent that is here already it is always read, to mark it `wider`.",
+            }),
         }),
       )
       .max(IMPORT_LIMITS.agents),
@@ -169,7 +182,14 @@ const Bundle = z
       )
       .max(1000),
     leftOut: z
-      .array(z.object({ kind: z.string().max(40), label: z.string().max(500), reason: z.string().max(40).optional() }))
+      .array(
+        z.object({
+          kind: z.string().max(40),
+          label: z.string().max(500),
+          reason: z.string().max(40).optional(),
+          agent: Key.optional(),
+        }),
+      )
       .max(100_000),
   })
   .openapi("MigrationBundle");
@@ -195,6 +215,7 @@ const ImportPlan = z
             "invalid",
             "failed",
             "too_many_routines",
+            "wider_here",
           ])
           .optional()
           .openapi({
@@ -211,6 +232,17 @@ const ImportPlan = z
         department: z.string().optional().openapi({
           description:
             "The department a new agent goes to: the workspace's own of the bundle's name, else one made with it.",
+        }),
+        access: z
+          .object({ mode: z.enum(AUDIENCE_MODES), people: z.array(z.string()), missing: z.array(z.string()) })
+          .optional()
+          .openapi({
+            description:
+              "With `keepAccess`, who will be able to use a new agent: `owner` is only the importer, `people` the ones named and the importer. `missing`: who the bundle lists and isn't here. None: only the importer. On an update, always: who can use the agent here now.",
+          }),
+        wider: z.literal(true).optional().openapi({
+          description:
+            "On an update: somebody who can use the agent here isn't among those the bundle says, who would get its new instructions, or its routines and notes alone. Applied only when `acceptWider` names it, else skipped (`wider_here`) with its routines and notes.",
         }),
       }),
     ),
@@ -297,7 +329,7 @@ export function agentImportRoutes(deps: AppDeps) {
       security,
       summary: "Read the files behind a GitHub link to import (nothing is saved)",
       description:
-        "A file link reads that file. A folder link reads, relative to the folder: its Markdown/JSON/YAML, `agents/` (one level of folders), `skills/` (SKILL.md and other Markdown), `cron/jobs.json` and `memory/*.md` (newest first), up to 200 files and 8 MB (4 MB per file). A private repository (github.com answers 404) is read through the workspace's GitHub for who edits any agent: the GitHub App's token for it, else the GitHub connection's, never sent to the app. `github.repo_missing` says in `connection` how the GitHub connection fared (`none`, `refused`, `ok`) and in `app` whether the GitHub App is installed on some account for the workspace.",
+        "A file link reads that file. A folder link reads, relative to the folder: its Markdown/JSON/YAML, `agents/` (one level of folders), `skills/` (SKILL.md and other Markdown), `cron/jobs.json` and `memory/*.md` (newest first), up to 200 files and 8 MB (4 MB per file). A private repository (github.com answers 404) is read through the workspace's GitHub for who edits any agent: the GitHub App's token for it, else the GitHub connection's, never sent to the app. `github.repo_missing` says in `connection` how the GitHub connection fared (`none`, `refused`, `ok`) and in `app` whether the GitHub App is installed on some account for the workspace. `connector.not_for_you`: the workspace's GitHub is only for some people, and not for who asks.",
       request: {
         params: OrgParams,
         body: body(
@@ -348,6 +380,13 @@ export function agentImportRoutes(deps: AppDeps) {
               .max(20_000)
               .optional()
               .openapi({ description: "`kind:key` of the items to apply; default every item." }),
+            keepAccess: z.boolean().optional().openapi({
+              description:
+                "New agents take who could use them from the bundle (`access`), as the plan says. Default false: only the importer uses them.",
+            }),
+            acceptWider: z.array(z.string().max(300)).max(IMPORT_LIMITS.agents).optional().openapi({
+              description: "`agent:key` of the `wider` agents the person chose to update all the same.",
+            }),
           }),
         ),
       },

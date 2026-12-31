@@ -18,7 +18,8 @@ import { formatDuration } from "@agenteschat/client/lib/work";
 import { Button, Chip, CloseButton, GroupHeading, PixelStop } from "@agenteschat/ui";
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { AgentAvatar } from "@/components/AgentAvatar";
+import { AgentAvatar, namedStopper, withAgentFaces } from "@/components/AgentAvatar";
+import { AiWayOutButton } from "@/components/AiWayOut";
 import { ErrorState, LoadingList } from "@/components/Loading";
 import { MetaLine } from "@/components/MetaLine";
 import { OpensAgent } from "@/components/OpensAgent";
@@ -96,8 +97,11 @@ export function TaskPanel({
   const stopper: EndedTask["stoppedBy"] =
     ended?.stoppedBy ?? (stopping ? { userId: me.user.id, name: me.user.name } : null);
   const who = stopper ? stopperOf({ byUserId: stopper.userId, byAgentId: stopper.agentId }, me.user.id) : null;
-  const stopSentence =
-    stopLine(t, name, who, { agent: nameOf, person: () => stopper?.name }) ?? t("taskManager.state.stopped");
+  const stopNames = { agent: nameOf, person: () => stopper?.name };
+  const stopSentence = withAgentFaces(stopLine(t, name, who, stopNames) ?? t("taskManager.state.stopped"), [
+    ...namedStopper(who, stopNames),
+    { name, agentId: source.agentId },
+  ]);
   const reason = said;
   const doing: Activity = task?.now
     ? toolActivity(task.now.tool, task.now.connector, task.now.detail, task.now)
@@ -196,6 +200,9 @@ export function TaskPanel({
           <p className="tm-panel__note">
             {t("taskManager.delegated.stopNote", { name: nameOf(task.delegation.agentId) ?? "" })}
           </p>
+        )}
+        {(ended?.stopped === "credit" || (task?.held === "plan" && task.wait?.code === "plan_limit")) && (
+          <AiWayOutButton agentId={source.agentId} />
         )}
         {opensInChat({ ...source, delegation: last?.delegation }) && (
           <Button size="sm" variant="ghost" icon="message" onClick={() => openTask(source)}>

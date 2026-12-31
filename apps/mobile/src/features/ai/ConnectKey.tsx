@@ -199,7 +199,7 @@ function KeyForm({ f, draft, save: s }: { f: Flow; draft: KeyDraft; save: Return
         <Locked when={s.saving}>
           <GroupedList>
             <GroupedRow
-              leading={<ProviderLogo id={custom ? CUSTOM_PROVIDER : provider} size="row" />}
+              logo={<ProviderLogo id={custom ? CUSTOM_PROVIDER : provider} size="row" />}
               label={custom ? t("endpoint.option") : providerLabel(provider)}
               menu
               onPress={() => void pickMaker()}
@@ -276,7 +276,7 @@ function KeyForm({ f, draft, save: s }: { f: Flow; draft: KeyDraft; save: Return
   );
 }
 
-const makerLead = (id: string) => ({ kind: "node" as const, node: <ProviderLogo id={id} size="row" /> });
+const makerLead = (id: string) => ({ kind: "logo" as const, logo: <ProviderLogo id={id} size="row" /> });
 
 /**
  * An endpoint saved for nobody in particular, none of whose models passed its test: saved and no more, so nobody is

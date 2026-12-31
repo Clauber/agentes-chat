@@ -1,7 +1,8 @@
 /**
  * Each place's session cookie in memory (`auth.ts`), apart from Better Auth so it can be tested: read from storage
  * once, then kept, so a request never waits on the Keychain. `refresh` reads it again (a new session stored, a request
- * refused); `forget` empties it as a sign-out starts.
+ * refused); `forget` empties it as a sign-out starts. A storage that can't be read (a locked phone) rejects and changes
+ * nothing: no cookie at all would send the request as a stranger's, and its refusal reads as a session that ended.
  */
 export function createCookieCache(read: (place: string) => Promise<string>) {
   const cookies = new Map<string, string>();
@@ -23,20 +24,28 @@ export function createCookieCache(read: (place: string) => Promise<string>) {
   /** Reads a place's cookie from storage again and keeps it. */
   function refresh(place: string): Promise<string> {
     const generation = nextGeneration(place);
+    /** The answer of a newer read, or of a sign-out, that overtook this one. */
+    const overtaken = () =>
+      generations.get(place) === generation ? undefined : (reading.get(place) ?? cookies.get(place));
     const pending = Promise.resolve()
       .then(() => read(place))
-      .catch(() => "")
-      .then((cookie): string | Promise<string> => {
-        if (generations.get(place) === generation) {
+      .then(
+        (cookie) => {
+          const newer = overtaken();
+          if (newer !== undefined) return newer;
           const before = cookies.get(place);
           cookies.set(place, cookie);
           reading.delete(place);
           if (before !== cookie) changed();
           return cookie;
-        }
-        // A newer read, or a sign-out, overtook this one: its answer instead.
-        return reading.get(place) ?? cookies.get(place) ?? "";
-      });
+        },
+        (error: unknown) => {
+          const newer = overtaken();
+          if (newer !== undefined) return newer;
+          reading.delete(place);
+          throw error;
+        },
+      );
     reading.set(place, pending);
     return pending;
   }

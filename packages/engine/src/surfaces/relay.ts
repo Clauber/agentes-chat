@@ -4,14 +4,16 @@ import type { AppLocale } from "@agenteschat/i18n/locale";
 import { can, getMembership } from "../organizations";
 import { personLocale } from "../requester";
 import { lodiFor } from "../right-hand-proactive";
-import { surfaceAllowed, surfaceOn } from "./config";
+import { surfaceAllowed } from "./config";
 import { insertReply } from "./deliveries";
-import { activeLinkOf } from "./links";
+import { activeLinkOf, type SurfaceLinkRow } from "./links";
 import { NUDGE_RECENT_MS } from "./nudge";
 
 /**
  * A message the right hand sends a teammate with `send_dm`'s `outside_chat` (ADR 0187 §13): asked for in so many words,
- * it also goes to the teammate's linked outside chat, as an unprompted delivery the service lists as `relay`.
+ * it also goes to the teammate's linked outside chat, as an unprompted delivery the service lists as `relay`. What a
+ * person asked to be told on their own chat (§17) goes the same way, and no daily limit here holds or counts it: the
+ * limits keep other people's messages few, and the service bounds what its sending costs.
  */
 
 const { surfaceDeliveries, surfaceLinks, messages, users } = schema;
@@ -31,9 +33,34 @@ export type RelayRefusal = "unlinked" | "requester" | "pair_limit" | "recipient_
 export type RelayPlan = { linkId: string; locale: AppLocale } | { refused: RelayRefusal; locale: AppLocale };
 
 /**
+ * How the person's own outside chat stands for the right hand of a workspace: `ready` (it may write there now),
+ * `silent` (linked, but not written from within `NUDGE_RECENT_MS`, as nudges require), `none` (no active link) or
+ * `closed` (their account may not use the surface, or this right hand may not talk to them).
+ */
+export async function outsideChatOf(
+  db: Database,
+  orgId: string,
+  userId: string,
+): Promise<{ state: "ready" | "silent" | "none" | "closed"; link: SurfaceLinkRow | null }> {
+  const [person] = await db.select({ email: users.email }).from(users).where(eq(users.id, userId));
+  if (
+    !person ||
+    !surfaceAllowed(person.email) ||
+    !(await getMembership(db, userId, orgId)) ||
+    !(await lodiFor(db, orgId, userId))
+  )
+    return { state: "closed", link: null };
+  const link = await activeLinkOf(db, userId);
+  if (!link) return { state: "none", link: null };
+  const recent = link.lastSeenAt !== null && link.lastSeenAt.getTime() > Date.now() - NUDGE_RECENT_MS;
+  return { state: recent ? "ready" : "silent", link };
+}
+
+/**
  * Whether a message from `requesterId` to `recipientId` may also go to the recipient's outside chat: their active link
  * on an account allowed to use the surface, the right hand allowed to talk to them, the requester one who may write
- * to them in the app, and the day's limits not reached. Every refusal leaves the message in the app, as without it.
+ * to them in the app, and the day's limits not reached (none on what they asked to hear themselves). Every refusal
+ * leaves the message in the app, as without it.
  * The link must be in use, written from within `NUDGE_RECENT_MS` as nudges require: anyone can get a person to type a
  * code, and a link nobody chose was never written from, as only the account its chat talks to takes a message. One
  * the chat chose and then left for another account still gets it, labelled with its workspace and account.
@@ -44,25 +71,15 @@ export async function planSurfaceRelay(
 ): Promise<RelayPlan> {
   const locale = await personLocale(db, input.recipientId);
   const refused = (why: RelayRefusal): RelayPlan => ({ refused: why, locale });
-  const link = surfaceOn() ? await activeLinkOf(db, input.recipientId) : null;
-  const [person] = link
-    ? await db.select({ email: users.email }).from(users).where(eq(users.id, input.recipientId))
-    : [];
   const requester = await getMembership(db, input.requesterId, input.orgId);
   if (!requester || !can(requester, "post")) return refused("requester");
-  if (
-    !link?.lastSeenAt ||
-    link.lastSeenAt.getTime() <= Date.now() - NUDGE_RECENT_MS ||
-    !person ||
-    !surfaceAllowed(person.email) ||
-    !(await getMembership(db, input.recipientId, input.orgId)) ||
-    !(await lodiFor(db, input.orgId, input.recipientId))
-  ) {
-    return refused("unlinked");
-  }
-  const over = await relayLimit(db, link, input.recipientId, input.requesterId);
+  const { state, link } = await outsideChatOf(db, input.orgId, input.recipientId);
+  if (state !== "ready" || !link) return refused("unlinked");
+  const over = toOneself(input) ? null : await relayLimit(db, link, input.recipientId, input.requesterId);
   return over ? refused(over) : { linkId: link.id, locale };
 }
+
+const toOneself = (relay: { requesterId: string; recipientId: string }) => relay.requesterId === relay.recipientId;
 
 type RelayChat = { surface: string; externalId: string };
 
@@ -75,6 +92,7 @@ async function relayLimit(
 ): Promise<RelayRefusal | null> {
   // Every relay queued in the last day, from any workspace, sent or not: to the recipient on any link of theirs, or to
   // the same chat on any account it is linked to (up to `ACCOUNTS_PER_SENDER`); and every one the requester asked for.
+  // What a person asked to hear themselves (`own`) takes none of the room other people's messages have.
   const toChat = sql`(${surfaceLinks.userId} = ${recipientId} or (${surfaceLinks.surface} = ${chat.surface} and ${surfaceLinks.externalId} = ${chat.externalId}))`;
   const byRequester = sql`${messages.meta} -> 'surfaceRelay' ->> 'byUserId' = ${requesterId}`;
   const [sent] = await db
@@ -100,7 +118,7 @@ async function relayLimit(
         eq(surfaceDeliveries.kind, "reply"),
         isNull(surfaceDeliveries.inReplyTo),
         gt(surfaceDeliveries.createdAt, new Date(Date.now() - DAY_MS)),
-        sql`${messages.meta} ? 'surfaceRelay'`,
+        sql`${messages.meta} ? 'surfaceRelay' and not coalesce(${messages.meta} -> 'surfaceRelay' ? 'own', false)`,
       ),
     );
   if (Number(sent?.pair ?? 0) >= RELAY_PER_PAIR_DAY) return "pair_limit";
@@ -140,7 +158,7 @@ export async function queueSurfaceRelay(
     );
     // Always taken after the chat's, and no other lock after it, so two relays never wait on each other.
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`surface-relay-by:${input.requesterId}`}))`);
-    const over = await relayLimit(tx, chat, input.recipientId, input.requesterId);
+    const over = toOneself(input) ? null : await relayLimit(tx, chat, input.recipientId, input.requesterId);
     if (over) return { refused: over };
     return {
       deliveryId: await insertReply(tx, {

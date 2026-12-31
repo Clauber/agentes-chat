@@ -9,6 +9,7 @@ import {
   connectCustomServer,
   connectorIconFile,
   createOrganization,
+  enableCaches,
   iconCandidates,
   imageDimensions,
   type McpConnect,
@@ -19,12 +20,14 @@ import {
   refreshCustomServer,
   refreshServerIcon,
 } from "../src";
+import { rgbaPng } from "../src/site-icon-picture";
 import { addUser, type Fixture, setup } from "./fixtures";
 
 let f: Fixture;
 afterEach(async () => {
   const current = f;
   f = undefined as unknown as Fixture;
+  enableCaches(false);
   await current?.close();
 });
 
@@ -204,6 +207,27 @@ describe("a custom server's own icon", () => {
     const file = iconUrl?.split("/").pop() ?? "";
     const served = await connectorIconFile({ db: f.db, blobs }, f.owner.id, f.org.id, id, file);
     expect(served.contentType).toBe("image/png");
+    // A mark that would vanish on a dark tile comes turned for it, and as its server drew it on a light one.
+    const at = `orgs/${f.org.id}/connector-icons/${id}/${file}`;
+    const see = [0, 0, 0, 0];
+    const black = rgbaPng(
+      Uint8Array.from(Array.from({ length: 256 }, (_, i) => (i % 3 ? see : [0, 0, 0, 255])).flat()),
+      16,
+      16,
+    );
+    const before = await blobs.get(at);
+    await blobs.put(at, black, { contentType: "image/png" });
+    const on = (surface: "dark" | "light") =>
+      connectorIconFile({ db: f.db, blobs }, f.owner.id, f.org.id, id, file, surface);
+    enableCaches();
+    const [first, second] = await Promise.all([on("dark"), on("dark")]);
+    expect(first.contentType).toBe("image/webp");
+    // Drawn once, for asks at the same time and for later ones.
+    expect(second.body).toBe(first.body);
+    expect((await on("dark")).body).toBe(first.body);
+    expect(Buffer.from((await on("light")).body)).toEqual(Buffer.from(black));
+    enableCaches(false);
+    if (before) await blobs.put(at, before.body, { contentType: "image/png" });
     const outsider = await addUser(f.db, "zed");
     await createOrganization(f.db, outsider.id, { name: "Other" });
     await expect(connectorIconFile({ db: f.db, blobs }, outsider.id, f.org.id, id, file)).rejects.toBeInstanceOf(

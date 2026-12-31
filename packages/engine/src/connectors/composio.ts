@@ -53,6 +53,10 @@ export interface ComposioConnectors {
   client: ComposioClient;
 }
 
+/** Whether Composio itself runs the server at this address: its host alone says so, never a name or a tool's. */
+export const composioRuns = (serverUrl: string | null | undefined): boolean =>
+  /^https:\/\/(?:[a-z0-9-]+\.)*composio\.dev(?:[/?]|$)/i.test(serverUrl ?? "");
+
 /** The preset and its Composio way a toolkit's address names, else null. */
 export function composioServiceOf(
   serverUrl: string | null | undefined,

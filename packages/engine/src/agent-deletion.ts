@@ -7,7 +7,7 @@ import { notifyBrowser, revokeAgentBrowsers } from "./browser/devices";
 import { invalidateOrg } from "./cache";
 import { stopOrgWork } from "./cancel";
 import { NotFoundError } from "./errors";
-import { publishAgentsChanged, publishChannelsChanged, publishOrgEvent } from "./events";
+import { publishAgentsChanged, publishChannelsChanged, publishOrgEvent, publishVaultChanged } from "./events";
 import { unassignGone } from "./issues";
 import { announceReleasedAccounts, releaseAgentLogin } from "./machine-accounts";
 import { publishMachineAgentsChanged } from "./machines";
@@ -19,9 +19,9 @@ import { removeAgentPlugins } from "./plugins/installs";
 import { refuseRightHand } from "./right-hand";
 import { deleteAgentRoutines, type RoutineDeps } from "./routines";
 import { removeAgentSecrets } from "./secrets";
+import { deleteServerKeysOf, tellServerKeysGone } from "./vault/server-keys";
 
 const {
-  agentBudgetPeriods,
   agentNotebookVersions,
   agentRepositories,
   agentScopes,
@@ -101,7 +101,7 @@ export async function eraseAgent(deps: AgentDeletionDeps, actorId: string, orgId
   );
 
   const now = new Date();
-  const { released, dms, browsers } = await db.transaction(async (tx) => {
+  const { released, dms, browsers, serverKeys } = await db.transaction(async (tx) => {
     const released = await releaseAgentLogin(tx, orgId, agentId);
     // Only its name, role and look stay: every other setting goes back to its default.
     const [gone] = await tx
@@ -174,13 +174,13 @@ export async function eraseAgent(deps: AgentDeletionDeps, actorId: string, orgId
       agentRepositories,
       mailAgentPolicies,
       dbAgentPolicies,
-      agentBudgetPeriods,
       budgetReservations,
       channelMembers,
     ]) {
       await tx.delete(table).where(and(eq(table.orgId, orgId), eq(table.agentId, agentId)));
     }
     await eraseAgentMail(tx, orgId, agentId, now);
+    const serverKeys = await deleteServerKeysOf(tx, orgId, agentId);
     // Out of every channel, it is responsible for none.
     await tx
       .update(channels)
@@ -215,7 +215,7 @@ export async function eraseAgent(deps: AgentDeletionDeps, actorId: string, orgId
     });
     await recordOperatorEvent(tx, { type: "agent.deleted", orgId, userId: actorId, data: { agentId } });
     const browsers = await revokeAgentBrowsers(tx, orgId, agentId);
-    return { released, dms, browsers };
+    return { released, dms, browsers, serverKeys };
   });
   invalidateOrg(orgId);
   await Promise.all(browsers.map((browser) => notifyBrowser(deps, browser)));
@@ -241,6 +241,10 @@ export async function eraseAgent(deps: AgentDeletionDeps, actorId: string, orgId
     );
   for (const { groupKey } of waiting) await resolveNotifications(deps, orgId, { groupKey });
   await resolveNotifications(deps, orgId, { groupKey: unansweredGroup(agentId) });
+  if (serverKeys.length > 0) {
+    await publishVaultChanged(deps.pubsub, orgId);
+    await tellServerKeysGone(deps, { orgId, agentId, name: agent.name }, serverKeys);
+  }
   await announceReleasedAccounts(deps, released, { wakeWaits: false });
   for (const dm of dms) await publishOrgEvent(deps.pubsub, { type: "channel.archived", orgId, channelId: dm.id });
   await publishAgentsChanged(deps.pubsub, orgId);

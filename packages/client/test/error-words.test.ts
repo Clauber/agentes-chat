@@ -252,7 +252,7 @@ describe("a failed request in the person's words (errorText)", () => {
   });
 
   test("a budget or a missing key in the person's words, naming the provider when the server does", () => {
-    expect(errorText(pt, new ApiError(402, "budget_exceeded", "This agent has used its monthly budget"))).toBe(
+    expect(errorText(pt, new ApiError(402, "budget_exceeded", "This agent has used their monthly budget"))).toBe(
       "agentPage.activity.errors.budget_exceeded",
     );
     const missing = "Add an API key for OpenAI in the workspace settings";
@@ -365,6 +365,9 @@ describe("a failed request in the person's words (errorText)", () => {
     expect(errorText(lang("en"), refused("That column does not exist"))).toBe("That column does not exist");
     // Something gone says so plainly in English too: the server's "Agent not found" says nothing to do.
     expect(errorText(lang("en"), new ApiError(404, "not_found", "Agent not found"))).toBe(enStrings.errors.said.gone);
+    const noSuchRoute = new ApiError(404, "not_found", "Route not found");
+    expect(errorText(lang("en"), noSuchRoute)).toBe(enStrings.errors.said.oldServer);
+    expect(errorText(lang("pt-BR"), noSuchRoute)).toBe(ptBR.errors.said.oldServer);
   });
 
   test("Better Auth's refusals a person meets on sign-up say what happened, never the plain line", () => {
@@ -599,6 +602,7 @@ const PLAIN_LINE = new Set([
   // A name an agent was asked aloud to invite: only the voice service meets these, and the agent says the line.
   "call.invitee_ambiguous",
   "call.invitee_not_found",
+  "call.not_named",
   "call.already_in",
   // Recording a call: the recorder and the voice service meet the token, upload, size and agent-computer codes on
   // their own routes; `recording.already` is adopted by the app as the live recording; a stopped one is gone from the
@@ -860,7 +864,12 @@ const PLAIN_LINE = new Set([
   "skill.auto_update_owner_gone",
   "skill.duplicate_path",
   "skill.no_dismissed_update",
+  // The apps let only who made a change take it back, and offer no access list on a personal skill.
+  "skill.not_author",
   "skill.nothing_to_undo",
+  "skill.personal_access",
+  // One list picks who approves: an agent or a role.
+  "skill.two_approvers",
   "speech_key_invalid",
   "stale_cursor",
   "start.channel_unknown",

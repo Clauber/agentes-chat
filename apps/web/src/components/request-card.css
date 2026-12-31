@@ -132,10 +132,11 @@
   --rq-end: 16px;
 }
 /* A close at the line's end (a choice card's ×): its 32 square centred on the 22 line without making it taller, its ×
-   on the card's padding line (`.ac-acts`). */
+   on the card's padding line (`.ac-acts`), its plate 8 from the words before it. */
 .rq__close {
   height: 22px;
   margin-inline-start: auto;
+  padding-inline-start: var(--space-2);
 }
 .rq__kind {
   min-width: 0;
@@ -242,6 +243,10 @@
   border-radius: 0;
   background: none;
   box-shadow: none;
+}
+/* A site with no icon: its letter, with no paper under it here, in the color of the words beside it. */
+.rq__where-mark .brw-site-icon--letter {
+  color: inherit;
 }
 .rq__where-mark :is(.connector-icon__mark, .connector-icon__img) {
   width: 100%;
@@ -510,6 +515,13 @@ html:not([data-pointer]) .rq__more:focus-visible {
   border-radius: var(--radius-md);
   background: var(--sunken);
 }
+/* An email question's (its line on who wrote stands over them) are words alone. Away from its conversation (the dock, the
+   inbox) nothing sets a well apart, so they read on the edge of the words over them. */
+.rq[data-ask-kind="question"]:not(.rq--titled) > .rq__why ~ .rq__details {
+  margin-inline: 0;
+  padding-inline: 0;
+  background: none;
+}
 /* A decided run's requests, listed in its well: each one's why, "Detalhes" at its first line's end, hairlines between. */
 .rq__runs {
   display: flex;
@@ -663,6 +675,9 @@ html:not([data-pointer]) .rq__more:focus-visible {
 .rq__field .ac-input {
   width: 100%;
 }
+.rq--ended .rq__field {
+  opacity: 0.5;
+}
 .rq__note {
   gap: 6px;
   margin: 8px 0 0;
@@ -730,13 +745,54 @@ html:not([data-pointer]) .rq__more:focus-visible {
   .rq__foot > :is(.ap-more, .ac-more, .rq__end) {
     flex: none;
   }
-  .rq__foot:has(> :is(.ap-more, .ac-more)) > :not(.ap-more, .ac-more) {
+  .rq__foot:not(.rq__foot--told):has(> :is(.ap-more, .ac-more, .rq__end)) > :not(.ap-more, .ac-more, .rq__end) {
     flex-basis: 0;
   }
   /* In the inbox a time can follow the only action: on a line of its own, at its end. */
   .rq__foot > .rq__end:not(:has(button, a, input)) {
     flex: 1 1 100%;
     justify-content: flex-end;
+  }
+}
+/*
+ * A note's one line and its decision (an `.ac-actline`): the buttons 8 from the card's edges, the words centred on them.
+ * Under the words, when they don't fit, they start at the words' edge, 12 below; on a phone they fill the card, as every
+ * decision does. After `.rq__foot`'s rules, some of which these turn back.
+ */
+.rq > .rq__line {
+  column-gap: var(--space-2);
+  margin-block: calc(var(--space-2) - var(--rq-y));
+  margin-inline: 0 calc(var(--space-2) - var(--rq-x));
+}
+.rq > .rq__line > :first-child {
+  margin: 0;
+  padding-inline-end: calc(var(--rq-x) - var(--space-2));
+  padding-block: var(--space-1);
+}
+.rq > .rq__line > .rq__foot {
+  margin: 0;
+}
+@media (max-width: 640px) {
+  .rq > .rq__line {
+    margin-inline-start: calc(var(--space-2) - var(--rq-x));
+  }
+  .rq > .rq__line > :first-child {
+    /* All the room beside the buttons, which grow only on a row of their own. */
+    flex-grow: 9999;
+    padding-inline-start: calc(var(--rq-x) - var(--space-2));
+  }
+  .rq > .rq__line > .rq__foot {
+    flex-grow: 1;
+  }
+}
+/*
+ * A note with no words is as wide as its button and the 8 around it, not a card's width of nothing beside it. A size
+ * container has no width of its own content. On a phone the button fills the card, as its siblings' do.
+ */
+@media (min-width: 641px) {
+  .rq--note:has(> .rq__foot:first-child) {
+    container-type: normal;
+    width: fit-content;
   }
 }
 /* What an agent asks with no title of its own (a question, the browser it needs you in): its words are the title. */
@@ -784,7 +840,7 @@ html:not([data-pointer]) .rq__more:focus-visible {
   transition: background-color 0.12s;
 }
 .rq__choice:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--ink) 6%, var(--sunken));
+  background: color-mix(in srgb, var(--ink) calc(6% + var(--tint-lift)), var(--sunken));
 }
 .rq__choice:disabled {
   cursor: default;
@@ -816,7 +872,7 @@ html:not([data-pointer]) .rq__choice:focus-visible {
   transition: background-color 0.12s;
 }
 .rq__choice-linked:has(> .rq__choice:enabled):hover {
-  background: color-mix(in srgb, var(--ink) 6%, var(--sunken));
+  background: color-mix(in srgb, var(--ink) calc(6% + var(--tint-lift)), var(--sunken));
 }
 .rq__choice-linked > .rq__choice,
 .rq__choice-linked > .rq__choice:hover:not(:disabled) {
@@ -875,11 +931,59 @@ html:not([data-pointer]) .rq__choice-linked > .rq__choice:focus-visible::after {
   box-shadow: none;
   background: none;
 }
-/* The answer picked before, back on its question (a choice card's steps): its key filled. */
-.rq__choice[aria-pressed="true"] .rq__key {
+/* The chosen answer, the kit's chosen row (`.ac-optrow`): held down inside an ink outline, a tick in its key. Its words
+   gain weight by their stroke, which takes no room: a bolder face could wrap them, and the card would grow at the click. */
+.rq__choice[data-chosen],
+.rq__choice-linked:has(> .rq__choice[data-chosen]) {
+  background: var(--chosen-bg);
+  box-shadow:
+    var(--chosen-press),
+    inset 0 0 0 1.5px var(--ink);
+}
+.rq__choice-linked > .rq__choice[data-chosen] {
+  background: transparent;
+  box-shadow: none;
+}
+.rq__choice[data-chosen] > .rq__choice-text {
+  -webkit-text-stroke: 0.35px currentColor;
+}
+.rq__choice[data-chosen] .rq__choice-detail {
+  -webkit-text-stroke: 0;
+}
+.rq__choice[data-chosen] .rq__key {
   background: var(--ink);
   box-shadow: none;
   color: var(--raised);
+}
+.rq__choice--written {
+  cursor: default;
+  white-space: pre-line;
+}
+/* A question's answer in one's own words, on the room its field took: two lines of it, as far under the list. */
+.rq[data-ask-kind="question"] .rq__choice--written {
+  align-items: flex-start;
+  min-height: calc(2 * 22px + 2 * 10px + 2px);
+  line-height: 22px;
+}
+.rq[data-ask-kind="question"] :is(li + .rq__choice--written, li + li > .rq__choice--written) {
+  margin-top: var(--space-2);
+}
+/* Answered, or for someone else to answer: the others stay to read, quiet. */
+.rq__choices[data-readonly] .rq__choice:not([data-chosen]) {
+  color: var(--muted);
+}
+.rq__choices[data-readonly]
+  :is(li > .rq__choice:not([data-chosen], .rq__choice--other), .rq__choice-linked:not(:has([data-chosen]))) {
+  background: color-mix(in srgb, var(--sunken) 50%, transparent);
+}
+.rq__choices[data-readonly] .rq__choice-linked > .rq__choice {
+  background: transparent;
+}
+.rq__choice-told {
+  display: flex;
+  align-items: center;
+  min-height: var(--control-h-md);
+  padding-inline: calc(var(--rq-x) - var(--space-2));
 }
 .rq__end {
   display: inline-flex;
@@ -942,12 +1046,6 @@ html:not([data-pointer]) .rq__choice-linked > .rq__choice:focus-visible::after {
 .rq__result-line b {
   font-weight: 600;
 }
-/* A person's answer, in their words: the text's own ink at the line's weight, after who answered in the line's color
-   (a long answer in bold green read as one heavy block). */
-.rq__result-line .rq__answer {
-  font-weight: inherit;
-  color: var(--ink);
-}
 .rq__result[data-tone="ok"] > .rq__result-line {
   color: var(--ok);
 }
@@ -965,50 +1063,20 @@ html:not([data-pointer]) .rq__choice-linked > .rq__choice:focus-visible::after {
 .rq--titled .rq__result[data-tone] > .rq__result-line {
   color: var(--muted);
 }
-/*
- * An answered card folded to one line in a conversation (`receipt`): the whole line is its button, how it ended and
- * when in the outcome's quiet tone, the chevron at its end 8 from the card's edge, as the title line's.
- */
-.rq--receipt {
-  padding: 0;
-}
-.rq__receipt {
-  display: flex;
+/* An answered card that keeps its size: who answered and when, or whom it waits for, on the buttons' own row, its words
+   on the card's edge and the steps of several questions still at its end. */
+.rq__foot--told {
+  flex-flow: row wrap;
   align-items: center;
-  gap: var(--space-2);
-  width: 100%;
-  min-height: var(--control-h-md);
-  margin: 0;
-  padding: var(--space-2) var(--space-2) var(--space-2) var(--rq-x);
-  border: 0;
-  border-radius: inherit;
-  background: none;
-  font: inherit;
-  font-size: var(--text-sm);
-  line-height: 20px;
-  color: var(--muted);
-  text-align: start;
-  cursor: pointer;
+  min-height: var(--control-h-sm);
+  padding-inline-start: calc(var(--rq-x) - var(--space-2));
 }
-.rq__receipt:hover {
-  background: var(--plate);
-}
-html:not([data-pointer]) .rq__receipt:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
-}
-.rq__receipt-words {
-  flex: 1;
+.rq__foot--told > :first-child {
+  flex: 1 1 auto;
   min-width: 0;
-  overflow-wrap: anywhere;
 }
-.rq__receipt .rq__answer {
-  font-weight: inherit;
-  color: var(--ink);
-}
-.rq__receipt-chev {
-  flex: none;
-  color: var(--muted);
+:is(.rq__foot--told, .rq__choice-told) > .rq__result {
+  margin: 0;
 }
 /* When, with its dot, is one fact: "· 14 Oct" never splits across lines. */
 .rq__result-time {
@@ -1039,6 +1107,8 @@ html:not([data-pointer]) .rq__receipt:focus-visible {
 /* Keep action text on the bubble's text edge and leave room on both sides of the hover background. */
 .rq--bubble .rq__result-acts {
   --ghost-plate: calc(var(--rq-x) - var(--action-clear));
+  /* A plate 8 from the words of the button beside it, the plates being narrower here. */
+  column-gap: calc(var(--ghost-plate) + var(--action-clear));
 }
 /* A ghost at the card's end reads as a line of text: its button's air stands in for the room over and under it. */
 :not(.rq__item) > .rq__result > .rq__result-acts:has(.ac-btn--ghost) {
@@ -1091,6 +1161,17 @@ html:not([data-pointer]) .rq__receipt:focus-visible {
   font-size: var(--text-sm);
   color: var(--ink-muted);
   overflow-wrap: anywhere;
+}
+.offer__held {
+  display: contents;
+  visibility: hidden;
+}
+/* An offer's reason starts where its line does: in Bolhas its tab's room in. */
+.offer > .rq-open__below {
+  padding-inline: 0;
+}
+.ac-msg[data-look="bubbles"] .offer > .rq-open__below {
+  padding-inline: var(--action-clear);
 }
 .rq-open__below p {
   margin: 0;
@@ -1477,6 +1558,8 @@ html:not([data-pointer]) .rq__receipt:focus-visible {
 @media (prefers-reduced-motion: no-preference) {
   .rq > .rq__result,
   .rq > .ac-locked > .rq__result,
+  .rq__foot--told > .rq__result,
+  .rq__choice-told > .rq__result,
   .rq__form > .ac-locked > .rq__result {
     animation: rq-answer-in 0.22s var(--out) both;
   }

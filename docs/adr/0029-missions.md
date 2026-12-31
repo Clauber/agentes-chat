@@ -1,6 +1,6 @@
 # 0029. Missions: long work driven by the executor on the agent's computer
 
-- Status: Proposed. Superseded in part by ADR 0077 (2026-10-28): the `cloud_computer` reason and missions on the agent's cloud computer. Amended 2026-10-31: §8 (the computer is named only where the workspace has more than one)
+- Status: Proposed. Superseded in part by ADR 0077 (2026-10-28): the `cloud_computer` reason and missions on the agent's cloud computer. Amended 2026-10-31: §8 (the computer is named only where the workspace has more than one). Retired 2026-12-29: no mission opens any more (last addendum)
 - Date: 2026-10-16
 - Extends: ADR 0025 (connected computers and the runner), ADR 0015 (tools, approvals, resumable runs), ADR 0008 (agent runs)
 
@@ -338,3 +338,40 @@ its own history and could act on their folders (#2091).
 3. **The agent's own task, told apart.** `isAgentTask` (an agent's own task, not a mission item's session) reads
    such a session too: the row's own id, or, for a resumed task, the id of a task whose session is its own id. Rows
    from before keep the thread's id and read as before. Mission item sessions keep the mission's ids.
+
+## Addendum (2026-12-29): missions are retired, and Threads is the person's own list
+
+Two decisions. Long work now happens in ordinary conversations: a background task with its own session, a routine, a
+connected coding app. A mission was a second way to ask for the same thing, with its own list, count and vocabulary.
+And the Threads screen listed every thread the person could read, so the ones that were theirs drowned.
+
+**1. No new mission opens. The ones that exist stay readable.** One constant holds it on each side: `MISSIONS_RETIRED`
+in `packages/engine/src/missions-retired.ts` and in `packages/client/src/lib/missions-retired.ts`. No code or data is deleted.
+
+- **The server refuses.** Creating a mission and starting a proposed one answer 409 `mission.retired`, for an app
+  installed before this too. Every read keeps working.
+- **Agents aren't offered one.** `propose_mission` is not listed on any brain and no prompt speaks of missions. The
+  tools of a mission that exists stay, only in its own runs.
+- **The apps don't offer, list or count them.** No Missions tab or section, "Turn into a mission", `/mission`, count in
+  the menu or row on Home, on the web and the phone. `useMissionList` answers with none and asks the server nothing.
+- **An open mission goes on as a thread.** It is in its owner's Threads like any other, and the thread says it waits on
+  them while a decision, a review, a command or the delivery does (`missionWaitsSql`), since no list of missions says
+  so any more. An old link opens it with its plan and its cards, and whoever could pause, resume, stop, conclude or
+  cancel it still can. Work running or queued finishes and reports, and a person's message there still puts the agent
+  to work. What is gone is what it did by itself: it no longer wakes up to keep going (`mission.keep_going` does
+  nothing). A mission still proposed can only be read and canceled.
+- **The permission says what is left of it.** `assign_work` ("Give agents missions") now only decides who deletes a
+  task an agent or an app created, so Roles calls it "Delete agents' tasks". Its key and who holds it stay.
+
+**2. Threads lists the threads that are mine.** Over every channel, `GET …/threads` returns the threads the person
+follows, the ones with a message that mentions them and the ones where something waits on them (`mineSql` in
+`packages/engine/src/threads.ts`), in every tab and in the search. A thread the person chose to stop following leaves
+the list, even one that mentions them, except while something there waits on them. The count beside Threads
+(`countWaitingThreads`, `unread-threads`) follows the same rule, so it never points at a thread the list doesn't show.
+
+- **Installed apps get the rule with the calls they already make.** Without `channelId` the list is always the
+  person's, and `mine=true`, which the phone sends, means the same. With `channelId` it is every thread of that
+  channel, and `mine=true` narrows it: a channel's own list of threads didn't change.
+- The filter "Mine" is gone from the web: it is what the screen is now. This replaces the list of every readable thread
+  in section 11.
+- No migration: mentions are read from the messages of the threads the person can already read.

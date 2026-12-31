@@ -17,8 +17,8 @@ const LODI = `/org/${ORG_ID}/agents/${LODI_ID}`;
 export const HowItWorks: StoryObj = screen(LODI, {
   state: (s) => withRightHand(s),
   play: async () => {
-    await press(/^How it works/);
-    await dialogOpen("How it works");
+    await press(/^How they work/);
+    await dialogOpen("How they work");
   },
 });
 

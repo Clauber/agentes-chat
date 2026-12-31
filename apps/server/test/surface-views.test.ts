@@ -776,6 +776,8 @@ test("a connect page: the provider's return lands on /v/connect with what it sen
   expect(await refusedAs({ returnTo: "desktop:/settings" })).toEqual([404, "not_found"]);
   expect(await refusedAs({ returnTo: "app:connectors" })).toEqual([404, "not_found"]);
   expect(await refusedAs({ returnTo: "view:", userId: other?.id ?? "" })).toEqual([404, "not_found"]);
+  expect((await page("/connect/complete", { session, json: { state, code: "c".repeat(3000) } })).status).toBe(404);
+  expect((await page("/connect/complete", { session, json: { state, code: "c".repeat(8001) } })).status).toBe(400);
   await t.db
     .update(schema.oauthStates)
     .set({ userId: user?.id ?? "" })

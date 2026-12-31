@@ -42,7 +42,7 @@ export const CONFIDENTIAL_OUTBOUND = "confidential.outbound";
  * or provider (its transcript holds the words), or another agent's run there. Either would hand the words on.
  */
 export const CONFIDENTIAL_AI_CHANGED =
-  "This conversation holds confidential text, which stays with the AI that first read it. This agent thinks with another one now, so it stopped here. Ask again in a new message.";
+  "This conversation holds confidential text, which stays with the AI that first read it. This agent thinks with another one now, so they stopped here. Ask again in a new message.";
 
 /**
  * How long a confidential thread's words are kept.
@@ -238,7 +238,9 @@ export async function markThreadConfidential(
   // are handed; the nightly sweep writes the week's again without the thread).
   await tx
     .update(notifications)
-    .set({ latest: sql`${notifications.latest} - 'text' - 'title' - 'quote' - 'suggestions' - 'meta' - 'context'` })
+    .set({
+      latest: sql`${notifications.latest} - 'text' - 'title' - 'quote' - 'suggestions' - 'meta' - 'context' - 'email'`,
+    })
     .where(
       and(
         eq(notifications.orgId, thread.orgId),

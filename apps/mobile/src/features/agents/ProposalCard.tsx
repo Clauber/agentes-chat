@@ -12,20 +12,24 @@ import {
   useDenyAgentProposal,
   useMembers,
   useModelLabel,
+  useNewAgentsStartPrivate,
   useRoles,
 } from "@agenteschat/client";
 import {
   agentProposalEnd,
   agentProposalOf,
+  madeDraft,
   type ProposalLine,
   proposalLines,
   proposalStatus,
+  proposedAudience,
+  proposedOwner,
   routineLeft,
   settingKey,
   suggestedAiText,
 } from "@agenteschat/client/lib/action-cards";
 import { delegateLine, delegateUndoLine } from "@agenteschat/client/lib/approval-words";
-import { createsRoutinesFor } from "@agenteschat/client/lib/audience";
+import { audiencePatch, createsRoutinesFor, startingAudience } from "@agenteschat/client/lib/audience";
 import { connectedItems, itemName } from "@agenteschat/client/lib/connected";
 import { can } from "@agenteschat/client/lib/permissions";
 import { sentToText, settingLineText } from "@agenteschat/client/lib/proposals";
@@ -40,20 +44,25 @@ import { router } from "@/ui/navigation";
 import { openConnectAi } from "../ai/NoAiCard";
 import { ASK_FACE, type AskAnswer, AskButtons, AskCard, AskFoot, useAskStore } from "../chat/asks";
 import { requestComposerText } from "../chat/composer-request";
+import { useChipLine } from "../chat/look";
 import { ConnectorIcon } from "../connectors/ConnectorIcon";
 import { chatHref } from "../links/logic";
 import { useFailed } from "../routines/hooks";
 import { proposedRoutineWhen } from "../routines/rule";
+import { withAgentFaces } from "../shared/Face";
 import { useDirectory, useMeId, useWhen } from "../shared/hooks";
+import { showActionSheet } from "../shared/PickerSheet";
 import { fullLook } from "./edit";
+import { NewAudienceLine, usePickedAudience } from "./NewAudience";
 import { useDelegateUndoAction } from "./RightHandDelegate";
 
 /**
  * An agent's proposal of a new agent (ADR 0081): while it is open, the request card (the agent's reason, the draft
- * in the well with its role, and under "O que Ada recebe" the AI it would think with and what it gets, a line each with
- * who gives a line the viewer can't). Criar makes it as it is in one tap, Revisar opens "Criar agente" filled in with
- * it, Recusar says no, for who may create agents. Then one line with what was decided; the lines it got stay under
- * "O que Ada recebe" and, once created, the way to the new agent's page.
+ * in the well with their role, and under "O que Ada recebe" the AI they would think with and what they get, a line each
+ * with who gives a line the viewer can't, and who will talk to them, to change there). Criar makes them as drafted in
+ * one tap, Revisar opens "Criar agente" filled in with the draft and that pick, Recusar says no, for who may create
+ * agents. Then one line with what was decided; the lines they got stay under "O que Ada recebe" and, once created, the
+ * way to the new agent's page.
  *
  * The right hand's (ADR 0137) reads Criar e testar, full width, when it comes with a first task (created, the task goes
  * from the tapper in their DM with it, which opens), then Editar antes and Descartar; a newer one for the same agent
@@ -89,7 +98,10 @@ export function AgentProposalView({
   const roles = useRoles(orgId).data?.roles ?? [];
   const failed = useFailed();
   const asks = useAskStore();
-  const { draft, why } = card.params;
+  const { why } = card.params;
+  const draft = madeDraft(card);
+  const [picked, pickAudience] = usePickedAudience(messageId);
+  const picksAudience = useNewAgentsStartPrivate();
   const status = proposalStatus(card);
   const decides = status === "open" && can(org, "create_agents");
   const agent = proposerId ? dir.agentById.get(proposerId) : undefined;
@@ -109,7 +121,12 @@ export function AgentProposalView({
           card.askedAt,
         )
       : null;
-  const lines = proposalLines(card, { userId: meId ?? "", admin: can(org, "manage_agents") });
+  // Who talks to them is chosen on the card itself while the viewer decides, never said twice; an older server takes no
+  // choice there, so what the proposal says stays among the lines.
+  const lines = proposalLines(
+    { ...card, params: { ...card.params, draft } },
+    { userId: meId ?? "", admin: can(org, "manage_agents") },
+  ).filter((l) => !(decides && picksAudience && l.key === "setting:audience:"));
   // The right hand looked at it for the person it is for (ADR 0139): its line, Desfazer and "Por quê?".
   const delegate = card.delegate;
   const delegateUndo = useDelegateUndoAction(delegate, card.agentId);
@@ -122,6 +139,7 @@ export function AgentProposalView({
         dir.agentById.get(delegate.agentId)?.name ?? "",
       )
     : null;
+  const footnote = useChipLine("footnote");
   const byRightHand =
     status === "created" && delegated && (delegate?.state === "approved" || delegate?.state === "undone");
   const outcome =
@@ -133,7 +151,7 @@ export function AgentProposalView({
   const busy = create.isPending || deny.isPending;
   const createIt = () =>
     create.mutate(
-      { messageId, test },
+      { messageId, test, audience: picked && audiencePatch(picked) },
       {
         onSuccess: ({ agent: made, ai, testChannelId }) => {
           asks?.settle(messageId);
@@ -210,74 +228,60 @@ export function AgentProposalView({
         },
       }}
       body={
-        delegated && open ? (
-          <Text variant="footnote" tone="muted">
-            {delegated}
-          </Text>
+        decides || (delegated && open) ? (
+          <>
+            {decides ? (
+              <NewAudienceLine
+                value={picked ?? startingAudience(card, meId ?? "", proposedAudience(draft))}
+                onChange={pickAudience}
+                owner={proposedOwner(draft, meId ?? "")}
+                disabled={busy}
+              />
+            ) : null}
+            {delegated && open ? (
+              <Text variant="footnote" tone="muted">
+                {withAgentFaces(
+                  delegated,
+                  [{ name: dir.agentById.get(delegate?.agentId ?? "")?.name ?? "", agentId: delegate?.agentId }],
+                  footnote,
+                )}
+              </Text>
+            ) : null}
+          </>
         ) : undefined
+      }
+      menu={
+        decides
+          ? {
+              label: t("common.more"),
+              disabled: busy,
+              onPress: () => showActionSheet(draft.name, [{ label: t("rightHand.card.dismiss"), onPress: dismiss }]),
+            }
+          : null
       }
       foot={
         <AskFoot>
-          {decides && rightHand ? (
-            <>
-              <Button
-                variant="primary"
-                size="card"
-                wide
-                icon={test ? "bolt" : undefined}
-                label={test ? t("rightHand.card.createTest") : t("newAgent.create", { name: draft.name })}
-                disabled={busy}
-                onPress={createIt}
-              />
-              <AskButtons
-                primary={
-                  <Button
-                    variant="secondary"
-                    size="card"
-                    wide
-                    label={t("rightHand.card.editFirst")}
-                    disabled={busy}
-                    onPress={edit}
-                  />
-                }
-                secondary={
-                  <Button
-                    variant="ghost"
-                    size="card"
-                    wide
-                    label={t("rightHand.card.dismiss")}
-                    disabled={busy}
-                    onPress={dismiss}
-                  />
-                }
-              />
-            </>
-          ) : decides ? (
-            <>
-              <AskButtons
-                primary={
-                  <Button
-                    variant="primary"
-                    size="card"
-                    wide
-                    label={t("newAgent.create", { name: draft.name })}
-                    disabled={busy}
-                    onPress={createIt}
-                  />
-                }
-                secondary={
-                  <Button
-                    variant="secondary"
-                    size="card"
-                    wide
-                    label={t("actionCard.agentProposal.review")}
-                    disabled={busy}
-                    onPress={edit}
-                  />
-                }
-              />
-              <Button variant="ghost" size="card" wide label={t("approval.refuse")} disabled={busy} onPress={dismiss} />
-            </>
+          {decides ? (
+            <AskButtons
+              primary={
+                <Button
+                  variant="primary"
+                  size="ask"
+                  label={test ? t("rightHand.card.createTest") : t("newAgent.create", { name: draft.name })}
+                  disabled={busy}
+                  onPress={createIt}
+                />
+              }
+              secondary={
+                <Button
+                  variant="secondary"
+                  size="ask"
+                  label={t(rightHand ? "rightHand.card.editFirst" : "actionCard.agentProposal.review")}
+                  disabled={busy}
+                  onPress={edit}
+                />
+              }
+            />
           ) : sent ? (
             <View style={styles.sent}>
               <LineIcon variant="small" name="send" size={15} color={colors.muted} />
@@ -290,7 +294,6 @@ export function AgentProposalView({
               variant="primary"
               size="card"
               wide
-              icon="send"
               label={t("rightHand.card.askAdmin")}
               loading={ask.isPending}
               onPress={() => ask.mutate(messageId, { onError: failed })}

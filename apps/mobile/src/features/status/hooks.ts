@@ -225,7 +225,7 @@ export const channelNameIn = (names: Readonly<Record<string, string>>, id: strin
   Object.hasOwn(names, id) ? names[id] : undefined;
 
 /**
- * An agent's work for this person in a list's words (ADR 0084 addendum of 2026-11-13): "ajudando a Ada · 22 min",
+ * An agent's work for this person in a list's words (ADR 0084 addendum of 2026-11-13): "a pedido da Ada · 22 min",
  * "#vendas", "aqui" (in `here`), "esperando você", ticking once a minute; null with none. The web's lists say the same.
  */
 export function useAgentWorkLine(agentId: string | null | undefined, here?: string | null): WorkLine | null {
@@ -291,7 +291,7 @@ export function useDmLine(
 
 export interface AgentProfileStatus {
   presence: AgentFace;
-  /** "Trabalhando · ajudando a Ada", "Esperando você · sua aprovação", "Disponível". */
+  /** "Trabalhando · a pedido da Ada", "Esperando você · sua aprovação", "Disponível". */
   line: string;
   /** Its line in full, with who wrote it; null: none. */
   card: (AgentLineShown & { note: string }) | null;
@@ -301,7 +301,7 @@ export interface AgentProfileStatus {
 
 /**
  * An agent's presence on its profile (ADR 0084 and its addendum): the badge's face, a line with why ("Trabalhando ·
- * ajudando a Ada", "Esperando você · sua aprovação", "Disponível", "Offline · Sem IA conectada") and its status for the
+ * a pedido da Ada", "Esperando você · sua aprovação", "Disponível", "Offline · Sem IA conectada") and its status for the
  * card: the line, and who wrote it (its own, with when it clears) or that it is what it does now. Null while the
  * statuses load.
  */

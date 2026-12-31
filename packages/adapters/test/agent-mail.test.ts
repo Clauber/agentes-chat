@@ -7,6 +7,7 @@ import {
   EXTRACTED_MAX,
   FileTooLargeError,
   MailAuthError,
+  signaturePictureName,
 } from "../src";
 
 const ADA = "ada@acme.agents.example.com";
@@ -68,6 +69,32 @@ describe("inboxes", () => {
     expect([taken.code, taken.retryable]).toEqual(["address_taken", true]);
   });
 
+  test("an inbox that isn't receiving refuses email, found by its id or its address, until one takes it over", async () => {
+    const { ms, mail, inboxId } = await setup();
+    const fromNames = ["Ada"];
+    const write = () => ms.deliver({ from: "Rui <rui@example.net>", to: ADA });
+    for (const ref of [inboxId, ADA]) {
+      await mail.updateInbox(ref, { fromNames, receiving: false });
+      expect(write).toThrow("550 5.2.1");
+      await mail.updateInbox(ref, { fromNames, receiving: true });
+      expect(write().webhooks).toHaveLength(1);
+    }
+    await mail.updateInbox(ADA, { fromNames, receiving: false });
+    expect(await mail.createInbox({ address: ADA, fromNames })).toEqual({ inboxId });
+    expect(write().webhooks).toHaveLength(1);
+    const calls = ms.calls.length;
+    await mail.updateInbox(`no-${ADA}`, { fromNames, receiving: false });
+    expect(ms.calls.slice(calls).map((c) => c.method)).toEqual(["GET"]);
+  });
+
+  test("a server that has no such field takes the change for its name, and goes on taking the email", async () => {
+    const { ms, mail, inboxId } = await setup();
+    ms.state.hasReceiving = false;
+    await mail.updateInbox(inboxId, { fromNames: ["Grace"], receiving: false });
+    expect(ms.inboxes.get(inboxId)?.fromName).toBe("Grace");
+    expect(ms.deliver({ from: "Rui <rui@example.net>", to: ADA }).webhooks).toHaveLength(1);
+  });
+
   test("an address is on the domain or one label under it, and nowhere else", async () => {
     const { mail } = createFakeMillionSend();
     for (const host of ["agents.example.com", "globex.agents.example.com"]) {
@@ -84,9 +111,12 @@ describe("inboxes", () => {
     const names = ["Ada, AI agent at acme.example", "Ada, AI agent", "AI agent"];
     const { inboxId } = await ms.mail.createInbox({ address: ADA, fromNames: names });
     expect(ms.inboxes.get(inboxId)?.fromName).toBe("Ada, AI agent");
-    await ms.mail.renameInbox(inboxId, ["Ada +55 11 5555 0100", "a@example.com", "AI agent"]);
+    await ms.mail.updateInbox(inboxId, {
+      fromNames: ["Ada +55 11 5555 0100", "a@example.com", "AI agent"],
+      receiving: true,
+    });
     expect(ms.inboxes.get(inboxId)?.fromName).toBe("AI agent");
-    const refused = await failure(ms.mail.renameInbox(inboxId, ["a@example.com"]));
+    const refused = await failure(ms.mail.updateInbox(inboxId, { fromNames: ["a@example.com"], receiving: true }));
     expect([refused.code, refused.retryable]).toEqual(["validation_error", false]);
   });
 
@@ -586,6 +616,29 @@ describe("drafts", () => {
     const next = await mail.createDraft({ inboxId, ...content, answers, attachments: [file("b.txt"), file("c.txt")] });
     await mail.sendDraft({ inboxId, draftId: next.draftId, key: "2" });
     expect(ms.sent.map((s) => s.attachments)).toEqual([[wire("a.txt")], [wire("b.txt"), wire("c.txt")]]);
+  });
+
+  test("a picture goes beside its HTML by its content id, and neither stays on a draft without them", async () => {
+    const { ms, mail, answer, inboxId, threadId, emailId } = await setup();
+    const name = signaturePictureName("0".repeat(64));
+    const data = new TextEncoder().encode("pixels");
+    const picture = { filename: `${name}.png`, contentType: "image/png", data, contentId: `${name}@agentes` };
+    const html = `<p>Hi</p><img src="cid:${picture.contentId}">`;
+    await mail.reply({ ...answer, text: "Hi", html, attachments: [picture], key: "1" });
+    const file = {
+      filename: picture.filename,
+      content_type: "image/png",
+      content: btoa("pixels"),
+      content_id: picture.contentId,
+    };
+    expect(ms.calls[0]?.body).toEqual({ text: "Hi", html, attachments: [file] });
+    expect(ms.sent[0]).toMatchObject({ text: "Hi", html, attachments: [file] });
+
+    ms.state.holdReplies = ["private_code"];
+    await mail.reply({ ...answer, text: "Old words", html, attachments: [picture], key: "old" });
+    const next = await mail.createDraft({ inboxId, ...content, answers: { threadId, emailId } });
+    await mail.sendDraft({ inboxId, draftId: next.draftId, key: "2" });
+    expect(ms.sent[1]).toMatchObject({ text: "Hello", html: null, attachments: [] });
   });
 
   test("the unsent draft that already answers an email gets this one's words and recipients", async () => {

@@ -273,6 +273,7 @@ function finish(d: Draft, app: ImportSource, files: ImportFile[]): ParsedPackage
       role: clean(a.role, name),
       instructions: clean(a.instructions, name),
       ...(a.department ? { department: shortLabel(clean(a.department, name)) } : {}),
+      ...(Array.isArray(a.access) ? { access: a.access.map(shortLabel) } : {}),
       skills: a.skills.filter((k) => skillKeys.has(k)),
     };
   });
@@ -404,9 +405,13 @@ function finish(d: Draft, app: ImportSource, files: ImportFile[]): ParsedPackage
     notes: notes.slice(0, LIMITS.notes),
     todo,
     leftOut: leftOut
-      .map((l) => ({ kind: l.kind, label: shortLabel(l.label) }))
+      .map((l) => ({
+        kind: l.kind,
+        label: shortLabel(l.label),
+        ...(l.agent && agentKeys.has(l.agent) ? { agent: l.agent } : {}),
+      }))
       .filter((l) => {
-        const k = `${l.kind}\u0000${l.label}`;
+        const k = `${l.kind}\u0000${l.label}\u0000${l.agent ?? ""}`;
         if (seen.has(k)) return false;
         seen.add(k);
         return true;
@@ -460,6 +465,8 @@ export const LEFT_OUT_ORDER: LeftOutKind[] = [
   "model",
   "task",
   "team",
+  "owner",
+  "role",
   "preset",
   "picture",
   "secret",

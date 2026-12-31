@@ -9,7 +9,16 @@ import { planKeyFallbackOn } from "./ai-accounts/fallback";
 import { accountDisplayName, accountNameColumns } from "./ai-accounts/name";
 import { accountServesSql } from "./ai-accounts/serves";
 import { recordAudit } from "./audit";
-import { accountablePerson, fedByRoutine, fedByWebhook, mailFed, personOfMessage, runAuthorityById } from "./authority";
+import {
+  accountablePerson,
+  actsForNobody,
+  fedByRoutine,
+  fedByWebhook,
+  mailFed,
+  personOfMessage,
+  runAuthorityById,
+  watchFed,
+} from "./authority";
 import type { BrainUnavailability, ModelScope } from "./brains/select";
 import { isComputerBrain } from "./brains/types";
 import { caches } from "./cache";
@@ -20,7 +29,7 @@ import type { NoAiCardReason } from "./no-ai";
 import { personBehindCall } from "./requester";
 import type { RoutineBrief } from "./routine-brief";
 import { runnerUpdateWay } from "./runner-update";
-import { type AgentRun, isCliFailure } from "./runs";
+import { type AgentRun, askedByRunOf, isCliFailure } from "./runs";
 import { SANDBOX_FILES_SCOPE, SANDBOX_SCOPE } from "./sandbox-scope";
 import { scrubSignIns } from "./tool-detail";
 import { outsideFed } from "./tools/run-policy";
@@ -222,7 +231,7 @@ export const rightHandPermanent = (what: string) =>
 
 /** 403 `agent.right_hand_name`: its name and handle stay as they are (ADR 0137, addendum of 2026-12-21). */
 export const rightHandNameFixed = () =>
-  new ForbiddenError("The team's right hand keeps its name and handle", "agent.right_hand_name");
+  new ForbiddenError("The team's right hand keeps the same name and handle", "agent.right_hand_name");
 
 /**
  * What may change on it, as on any agent and by whoever may (ADR 0137, addendum of 2026-12-02): its instructions, AI
@@ -302,17 +311,20 @@ export async function scrubRightHandReply(
 /**
  * Who a run of the right hand reads for (ADR 0137 §13): the person behind it, in their own DM with it. A routine's own
  * run reads for its creator where only they read what it says (`readByCreatorAlone`): only they set what it does
- * (`updateRoutine`), unless a webhook's calls feed it (`fedByWebhook`). Null anywhere else, since others read a reply in
+ * (`updateRoutine`), unless it acts for nobody (`actsForNobody`). Null anywhere else, since others read a reply in
  * a channel, and for any other agent.
  */
 export async function rightHandReader(
-  ctx: Pick<ToolContext, "orgId" | "agentId" | "channelId" | "runId" | "triggerMessageId"> & { db: Executor },
+  ctx: Pick<ToolContext, "orgId" | "agentId" | "channelId" | "runId" | "bridge" | "triggerMessageId"> & {
+    db: Executor;
+  },
 ): Promise<string | null> {
   if (!(await isRightHandId(ctx.db, ctx.orgId, ctx.agentId))) return null;
   const behind = await personBehindCall(ctx);
   if (behind) return (await readsAlone(ctx.db, ctx.channelId, behind, ctx.agentId)) ? behind : null;
-  const authority = ctx.runId ? await runAuthorityById(ctx.db, ctx.orgId, ctx.runId) : null;
-  const creator = authority && !fedByWebhook(authority) ? accountablePerson(authority) : null;
+  const runId = askedByRunOf(ctx);
+  const authority = runId ? await runAuthorityById(ctx.db, ctx.orgId, runId) : null;
+  const creator = authority && !actsForNobody(authority) ? accountablePerson(authority) : null;
   if (!creator) return null;
   if (await readsAlone(ctx.db, ctx.channelId, creator, ctx.agentId)) return creator;
   const brief = authority?.kind === "routine" ? authority.brief : null;
@@ -375,7 +387,9 @@ export const seesSharedSeat = async (db: Executor, orgId: string, channelId: str
 
 /** The right hand anywhere but a person's own DM with it: what only reads or writes for that person stays out. */
 export async function rightHandAway(
-  ctx: Pick<ToolContext, "orgId" | "agentId" | "channelId" | "runId" | "triggerMessageId"> & { db: Executor },
+  ctx: Pick<ToolContext, "orgId" | "agentId" | "channelId" | "runId" | "bridge" | "triggerMessageId"> & {
+    db: Executor;
+  },
 ) {
   return (await isRightHandId(ctx.db, ctx.orgId, ctx.agentId)) && !(await rightHandReader(ctx));
 }
@@ -404,8 +418,10 @@ export type TurnLock = "chat" | "files" | null;
 /**
  * Whether a computer turn is locked to our tools (`RIGHT_HAND_TURN`): the right hand's; one of a run text from outside
  * the team feeds (`outsideFed`: an integration app's message, ADR 0252, or a plain webhook's calls, with every run it
- * asks or mentions), where the CLI's own shell and files would act on the computer, unasked, for someone outside; and a computer-brain agent's whose "Run code" (`sandbox:run`) is off, or on a computer whose Commands switch
- * is off (ADR 0252 addendum), so either switch means no shell for every brain. A computer-brain agent at "Files only"
+ * asks or mentions; `watchFed`: a watched page's words, ADR 0341 §6), where the CLI's own shell and files would act on
+ * the computer, unasked, for someone outside; and a computer-brain agent's whose "Run code" (`sandbox:run`) is off, or
+ * on a computer whose Commands switch is off (ADR 0252 addendum), so either switch means no shell for every brain. A
+ * computer-brain agent at "Files only"
  * (`sandbox:files` without `sandbox:run`) is locked to `files`: no shell, its CLI's file tools kept where the brain
  * can be held to them (the caller's to downgrade to `chat` where it can't). Grants are read fresh, never cached.
  * `turn.computer` marks a turn known to think on a computer: a model agent's mission turn runs Claude Code there, so the
@@ -416,7 +432,9 @@ export async function turnLock(
   agent: { id: string; builtin?: string | null; brain?: string | null; machineId?: string | null } | null | undefined,
   turn: { orgId: string; runId: string; machineId?: string | null; computer?: boolean },
 ): Promise<TurnLock> {
-  if (isRightHand(agent) || outsideFed(await runAuthorityById(db, turn.orgId, turn.runId))) return "chat";
+  if (isRightHand(agent)) return "chat";
+  const authority = await runAuthorityById(db, turn.orgId, turn.runId);
+  if (outsideFed(authority) || watchFed(authority)) return "chat";
   if (!agent || !(turn.computer ?? isComputerBrain(agent.brain))) return null;
   const machineId = turn.machineId ?? agent.machineId;
   const [grants, [machine]] = await Promise.all([

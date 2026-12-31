@@ -1,4 +1,5 @@
 import { type BrandLook, brandRandom } from "@agenteschat/client/lib/brand-look";
+import { PAINT_ATTRS } from "@agenteschat/ui";
 import { useEffect, useRef } from "react";
 
 type Rgb = [number, number, number];
@@ -206,7 +207,7 @@ export function BrandArt({
     const sized = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(draw);
     sized?.observe(canvas);
     const themed = new MutationObserver(draw);
-    themed.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "class", "style"] });
+    themed.observe(document.documentElement, { attributes: true, attributeFilter: [...PAINT_ATTRS, "class", "style"] });
     return () => {
       cancelAnimationFrame(frame);
       sized?.disconnect();

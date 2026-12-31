@@ -1,6 +1,8 @@
 import { redactCommon } from "@agenteschat/adapters";
 import type { schema } from "@agenteschat/db";
+import type { CodingMode } from "@agenteschat/providers/coding";
 import type { McpCallResult } from "../connectors/mcp";
+import { ConflictError } from "../errors";
 import { validBranch } from "../git/branches";
 import type { ToolDefinition } from "../tools/types";
 import type { ListedSession } from "./source";
@@ -37,8 +39,21 @@ export interface CodingModelQuestion {
 
 /** Only a known refusal can be distinguished from a lost reply. Never relay an MCP error body. */
 export class CodingLaunchRejected extends Error {
-  constructor(readonly reason: "worktree" | "missingModel" | "parameters") {
+  constructor(readonly reason: "worktree" | "missingModel" | "mode" | "parameters") {
     super("The coding app rejected the launch");
+  }
+}
+
+/**
+ * The app answered no, so nothing changed there and another try ends the same way. A lost reply is anything else.
+ * The message is ours, for the agent and the API: never the app's own words.
+ */
+export class CodingRefused extends ConflictError {}
+
+/** The app's answer to a change was lost, so it may have made it. */
+export class CodingUnconfirmed extends ConflictError {
+  constructor() {
+    super("The coding app did not confirm this change. Refresh before trying again");
   }
 }
 
@@ -74,6 +89,8 @@ export interface CodingProvider {
     prompt: string;
     requestId: string;
     modelSelection?: { instanceId: string; model: string };
+    /** The agent's mode as applied (`codingModeApplied`). Only apps that take one read it; absent is `ask`. */
+    mode?: CodingMode;
   }): Promise<CodingSession>;
   read(session: CodingSession): Promise<CodingSession>;
   send(session: CodingSession, prompt: string, requestId: string): Promise<CodingSession>;

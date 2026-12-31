@@ -39,6 +39,12 @@ export const notifications = pgTable(
     doneAt: timestamp({ withTimezone: true }),
     doneByUser: boolean().notNull().default(false),
     snoozedUntil: timestamp({ withTimezone: true }),
+    /**
+     * When it last was news to the person's devices: written, a reminder, a snooze's wake, a call missed again. What
+     * merges into it leaves it. Null: it only waits in the inbox (`quiet`, they were in a call, or they chose not to
+     * hear of it), or an older row.
+     */
+    alertedAt: timestamp({ withTimezone: true }),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },

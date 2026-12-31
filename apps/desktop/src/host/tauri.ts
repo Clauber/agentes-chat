@@ -186,6 +186,7 @@ export function createTauriHost(): Host {
     requestScreenAccess: () => invoke<boolean>("screen_request"),
     diskAccess: () => invoke<boolean>("disk_access"),
     accessibilityAccess: () => invoke<boolean>("accessibility_access"),
+    requestAccessibilityAccess: () => invoke<boolean>("accessibility_request"),
     askLocalNetwork: () => invoke<void>("network_ask"),
     openPrivacy: (pane) => invoke<void>("privacy_open", { pane }),
     setupState: () => invoke<SetupState | null>("setup_state_get"),

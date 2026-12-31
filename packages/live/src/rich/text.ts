@@ -23,6 +23,30 @@ export function isRichHref(value: unknown): value is string {
   return typeof value === "string" && value.length <= 2048 && SAFE_HREF.test(value);
 }
 
+/**
+ * Whether these letters are somebody's email address: words, one "@", and words with a dot among them. Looked at by hand:
+ * an expression that says it goes over a long text once for each of its dots.
+ */
+function isMailbox(value: string): boolean {
+  const at = value.indexOf("@");
+  if (at < 1 || value.includes("@", at + 1) || /[\s/]/.test(value)) return false;
+  const dot = value.indexOf(".", at + 2);
+  return dot > 0 && dot < value.length - 1;
+}
+
+/** An address as typed ("acme.com", "ada@acme.com") as a link a run may carry, or null. */
+export function normalizeHref(text: string): string | null {
+  const value = text.trim();
+  if (!value) return null;
+  if (isRichHref(value)) return value;
+  if (isMailbox(value)) return `mailto:${value}`;
+  if (/^[^\s:/]+\.[^\s:]+/.test(value)) {
+    const https = `https://${value}`;
+    return isRichHref(https) ? https : null;
+  }
+  return null;
+}
+
 function sameMarks(a: Marks, b: Marks): boolean {
   return (
     a.bold === b.bold &&

@@ -7,6 +7,7 @@ import {
   setCliReleaseState,
   watchedReleases,
 } from "@agenteschat/engine";
+import { codeReadyFor, type PinCli } from "@agenteschat/providers/cli-pins";
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
 import { errorResponse } from "../http/errors";
 import { body, json } from "../routes/app/context";
@@ -30,6 +31,10 @@ const Release = z
     state: z.enum(["canary", "fleet", "held", "replaced"]),
     foundAt: Instant,
     stateAt: Instant,
+    agentsAt: Instant.nullable().openapi({
+      description:
+        "Since when the agents of system-mode computers run it too, not their image's copy; null: they run the image's.",
+    }),
     confirmedAt: Instant.nullable().openapi({ description: "When its hash held; null: sent to no computer yet." }),
     reason: z.string().nullable().openapi({ description: "Why it was held or is waiting, in the server's words." }),
     turns: Turns.nullable(),
@@ -43,6 +48,8 @@ const releaseOut = (row: CliReleaseRow, turns: ReleaseTurns | null) => ({
   state: row.state,
   foundAt: row.foundAt.toISOString(),
   stateAt: row.stateAt.toISOString(),
+  agentsAt:
+    (row.state === "fleet" && codeReadyFor(row.cli as PinCli, row.version) && row.agentsAt?.toISOString()) || null,
   confirmedAt: row.confirmedAt?.toISOString() ?? null,
   reason: row.reason,
   turns,
@@ -56,7 +63,7 @@ export function registerOperatorClis(api: OpenAPIHono, deps: OperatorDeps) {
       path: "/clis/releases",
       tags,
       summary: "The coding CLIs' vendor releases and where each went",
-      description: `How this server follows the coding CLIs' vendor releases (ADR 0327), and the ${RELEASES_LISTED} newest it found: \`canary\` is found and goes to no computer yet (its hash waits for a second download; one confirmed goes to every computer within the hour), \`fleet\` goes to every computer, \`held\` to no computer that doesn't have it, \`replaced\` is one a newer release went to every computer before. There is no canary stage or soak. A computer that has a release keeps it whatever its state.`,
+      description: `How this server follows the coding CLIs' vendor releases (ADR 0327), and the ${RELEASES_LISTED} newest it found: \`canary\` is found and goes to no computer yet (its hash waits for a second download; one confirmed goes to every computer within the hour), \`fleet\` goes to every computer, \`held\` to no computer that doesn't have it, \`replaced\` is one a newer release went to every computer before. There is no canary stage or soak. A computer that has a release keeps it whatever its state. On a computer whose image installs the CLIs (system mode), its agents run a CLI's image copy until a person sends a release of it for the first time (\`agentsAt\`), and then every later release by itself; where the image has no copy, or one too old for any turn, they run every release sent.`,
       responses: {
         200: json(
           z
@@ -101,7 +108,7 @@ export function registerOperatorClis(api: OpenAPIHono, deps: OperatorDeps) {
       tags,
       summary: "Hold a coding CLI's release, or send it to every computer",
       description:
-        "`held`: no computer that doesn't have it gets it, and the hourly job never moves it on. Holding a release whose hash isn't confirmed yet (`confirmedAt` null) is final: the job stops checking its hash, so it can't be confirmed, and `fleet` then answers 409 `unconfirmed`. Held after it went to every computer, it stops reaching more computers: a computer that has it keeps it, since its runner never switches to an older version, so this is no rollback. `fleet`: every computer is sent it at once (each downloads it within its own 30 minutes), as a held one again, and it is watched for a rise for 7 days. 404: no such release. 409 `unconfirmed`: `fleet` for a release whose hash never held.",
+        "`held`: no computer that doesn't have it gets it, and the hourly job never moves it on. Holding a release whose hash isn't confirmed yet (`confirmedAt` null) is final: the job stops checking its hash, so it can't be confirmed, and `fleet` then answers 409 `unconfirmed`. Held after it went to every computer, it stops reaching more computers: a computer that has it keeps it, since its runner never switches to an older version, so this is no rollback. `fleet`: every computer is sent it at once (each downloads it within its own 30 minutes), as a held one again, and it is watched for a rise for 7 days. In system mode a person's `fleet`, also for a release the job already sent, has the agents run it in place of the image's copy, and from then on every later release of that CLI, with nobody naming it again; `held` takes every computer's agents off that one at once, back to the release before where that was theirs and is still on the computer, else to the image's copy (with none there, they stay on it), until the CLI's next release. A version this server's own code isn't ready for goes to none of those agents (`agentsAt` null) until a server update that is; a `fleet` sent before then counts from there. 404: no such release. 409 `unconfirmed`: `fleet` for a release whose hash never held.",
       request: {
         params: z.object({ cli: z.string().max(40), version: z.string().max(80) }),
         body: body(z.object({ state: z.enum(["held", "fleet"]) })),

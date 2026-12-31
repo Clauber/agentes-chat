@@ -1,9 +1,11 @@
 import type { ChatStyle } from "@agenteschat/client/lib/chat-look";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, waitFor, within } from "storybook/test";
+import { expect, userEvent, waitFor, within } from "storybook/test";
 import { type FakeState, seedDm, withChatPrefs } from "../../test/fake-api";
+import { emailQuestion } from "../../test/fakes/email-question";
 import { emailToReadFirst, pagesToReadFirst } from "../../test/fakes/read-first-sample";
 import { ADA_ID, ENG_ID, NOW, ORG_ID, screen, storyI18n } from "../app";
+import { answeredCards, serveCards } from "./answered-cards";
 import { codingConversation } from "./coding-task";
 import { said } from "./said";
 
@@ -232,6 +234,9 @@ export const DockedInBubbles: StoryObj = screen(`/org/${ORG_ID}/dm/agent/${ADA_I
   },
 });
 
+/** Every card an agent asks with, answered: each keeps its size, its answers and what was chosen. */
+export const Answered: StoryObj = screen(`/org/${ORG_ID}/c/${ENG_ID}`, { state: answeredCards, prepare: serveCards });
+
 /** One open question over the composer, with bold words: its tray follows the field, its stub reads without the marks. */
 export const DockedQuestion: StoryObj = screen(`/org/${ORG_ID}/dm/agent/${ADA_ID}`, {
   state(s) {
@@ -278,6 +283,41 @@ export const DockedQuestion: StoryObj = screen(`/org/${ORG_ID}/dm/agent/${ADA_ID
     );
   },
 });
+
+/** A question asked for an outsider's email, its Details open: the subject and the agent's reason. */
+const emailQuestionStory = (
+  dockRequests: boolean,
+  asked: Partial<Parameters<typeof emailQuestion>[0]> = {},
+): StoryObj =>
+  screen(`/org/${ORG_ID}/dm/agent/${ADA_ID}`, {
+    state(s) {
+      const channelId = seedDm(s, { type: "agent", id: ADA_ID }, { ago: 5, body: "How can I help?" });
+      s.approvals = s.approvals.filter((a) => a.agentId !== ADA_ID);
+      s.messages.push(emailQuestion({ agentId: ADA_ID, channelId, createdAt: ago(1), ...asked }).message);
+      return withChatPrefs(s, { dmStyle: "bubbles", dockRequests });
+    },
+    async play() {
+      const page = within(document.body);
+      await userEvent.click(await page.findByRole("button", { name: "Request details" }, { timeout: 5000 }));
+      await page.findByText(/^Subject:/);
+    },
+  });
+export const EmailQuestion: StoryObj = emailQuestionStory(true);
+/** At its worst: a sender whose name and address each fill a line, choices of a sentence each. */
+export const LongEmailQuestion: StoryObj = {
+  ...emailQuestionStory(false, {
+    from: `Maximiliana Fernanda de Albuquerque Cavalcanti <${"longmailboxname".repeat(4)}@departments.north.example.net>`,
+    subject: "Re: Fwd: pallets and customs papers for the second order. ".repeat(3).trim(),
+    text: "Can the forty pallets of the second order leave the northern warehouse before the customs papers of the first one arrive?",
+    why: "The order's page says both. ".repeat(12).trim(),
+    choices: [
+      "Yes, they leave on Monday with the papers to follow",
+      "No, everything waits for the papers",
+      "Ask me again on Friday",
+    ],
+  }),
+  tags: ["long-text"],
+};
 
 /** A first read needs access that will outlast it. Both the scope and the intended use precede the decision. */
 export const ConnectorAccess: StoryObj = screen(`/org/${ORG_ID}/dm/agent/${ADA_ID}`, {

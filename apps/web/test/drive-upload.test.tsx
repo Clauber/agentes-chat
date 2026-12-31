@@ -99,6 +99,32 @@ test("one file stops without a word and the next goes; one that failed stays, to
   expect(card()).toBeNull();
 });
 
+test("several files: nothing is said over the card while they go, then one line says how many are in", async () => {
+  const { api, sent } = slowUploads();
+  await renderApp(`/org/${ORG_ID}/drive`, { api });
+  await settle(8);
+  await pick(driveInput(), [sized("um.mp4", GB), sized("dois.mp4", GB), sized("tres.mp4", GB)]);
+  await settle(2);
+  const toasts = () => [...document.querySelectorAll(".ac-toast")].map((el) => el.textContent);
+  await act(async () => sent[0]?.done());
+  await settle(6);
+  await act(async () => sent[1]?.done());
+  await settle(6);
+  expect(sent).toHaveLength(3);
+  expect(toasts()).toEqual([]);
+  await act(async () => sent[2]?.done());
+  await settle(6);
+  expect(toasts()).toEqual(["3 arquivos estão no Drive."]);
+});
+
+test("files dragged over the Drive cover the work's sheet, not the page that scrolls in it", async () => {
+  await renderApp(`/org/${ORG_ID}/drive`, { api: createFakeApi(seedState()) });
+  await settle(8);
+  const drag = { dataTransfer: { types: ["Files"], items: [], files: [] } };
+  await act(async () => void fireEvent.dragEnter(document.querySelector(".drive-drop") as Element, drag));
+  expect(document.querySelector(".drive-dropzone")?.parentElement?.className).toBe("shell__pages");
+});
+
 test("a file taken out of the message stops going up", async () => {
   const { api, sent } = slowUploads();
   await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });

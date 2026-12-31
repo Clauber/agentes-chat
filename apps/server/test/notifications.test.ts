@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { schema } from "@agenteschat/db";
 import { grantScopes, notify, type ToolSource } from "@agenteschat/engine";
-import { browser, createTestServer, seedOrg, signUp, type TestServer } from "./harness";
+import { browser, createTestServer, joinByInvitation, seedOrg, signUp, type TestServer } from "./harness";
 
 let t: TestServer;
 afterEach(() => t?.close());
@@ -307,6 +307,21 @@ test("notification prefs: every category with its default, one switched per call
   expect(await mentions("", false)).toEqual([false, false]);
   expect(await mentions("", true)).toEqual([true, true]);
   expect(await mentions("?all=1", false)).toEqual([false, true]);
+  // An app that knows them all sees the split ones, which the older app's switches carried along.
+  const whole = async () => {
+    const view = (await (await api("/notification-prefs?all=3")).json()) as Prefs & { level: string | null };
+    const on = (id: string) => view.categories.find((c) => c.id === id)?.on;
+    return [on("directMessages"), on("agentMessages"), on("routineReports"), view.level];
+  };
+  expect(await whole()).toEqual([false, true, true, null]);
+  expect((await api("/notification-prefs?all=3", { method: "PUT", json: { level: "people" } })).status).toBe(200);
+  expect(await whole()).toEqual([true, false, false, "people"]);
+  // Whose, by name: kept as sent, and only while no level is chosen.
+  const from = { allPeople: true, allAgents: false, roleIds: [], userIds: [], agentIds: [] };
+  const named = await api("/notification-prefs?all=3", { method: "PUT", json: { from } });
+  expect(await named.json()).toMatchObject({ level: "chosen", from });
+  const levelled = await api("/notification-prefs?all=3", { method: "PUT", json: { level: "all" } });
+  expect(await levelled.json()).toMatchObject({ level: "all", from });
   const bad = await api("/notification-prefs", { method: "PUT", json: { category: "everything", on: true } });
   expect(bad.status).toBe(400);
   // Not a member: refused, as for the inbox.
@@ -314,4 +329,27 @@ test("notification prefs: every category with its default, one switched per call
   const other = browser(t);
   await signUp(other, "other@example.com");
   expect((await other(`/api/app/organizations/${orgId}/notification-prefs`)).status).toBe(403);
+});
+
+test("an ask to connect a service goes by its name or its address, from who can't connect it to who can", async () => {
+  t = await createTestServer();
+  const owner = browser(t);
+  await signUp(owner, "owner@example.com");
+  const { orgId } = await seedOrg(owner);
+  const member = await joinByInvitation(t, owner, orgId, "bia@example.com");
+  const path = `/api/app/organizations/${orgId}/admin-asks`;
+  const connector = "https://mcp.tickets.example.com/mcp";
+  const sent = await member(path, { json: { what: "connector", connector } });
+  expect([sent.status, await sent.json()]).toEqual([200, { sent: 1 }]);
+  const inbox = (await (await owner(`/api/app/organizations/${orgId}/notifications`)).json()) as {
+    items: { kind: string; source: Record<string, unknown> }[];
+  };
+  expect(inbox.items.find((n) => n.kind === "admin_ask")?.source).toEqual({
+    connector,
+    label: "mcp.tickets.example.com",
+  });
+  // Naming nothing, or something no server is at.
+  for (const json of [{ what: "connector" }, { what: "connector", connector: "tickets" }])
+    expect((await member(path, { json })).status).toBe(400);
+  expect((await owner(path, { json: { what: "connector", connector } })).status).toBe(409);
 });

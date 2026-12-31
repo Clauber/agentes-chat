@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { type FileHandle, open, readFile, stat } from "node:fs/promises";
 import path from "node:path";
-import type { MachineReplies } from "@agenteschat/adapters/machine-protocol";
+import type { MachineReplies, PartAddress } from "@agenteschat/adapters/machine-protocol";
 import { RunnerError } from "./errors";
 import { closedToRead, hiddenIn, type Resolved, resolveInWorkspace } from "./paths";
 import { zipFolder } from "./zip";
@@ -111,6 +111,79 @@ export function pushStep(step: string): { method: "POST" | "PUT"; path: string }
 /** Worth another try: no answer, or a server or proxy that may be back in a moment. */
 const mayPass = (status: number) => status === 408 || status === 429 || status >= 500;
 
+/** On a part's request to our server: its bytes may go straight to the server's bucket (`withDirectParts`). */
+export const PUSH_DIRECT_HEADER = "x-agentes-upload-direct";
+/** A bucket that doesn't answer a first word in this time isn't reachable from here. */
+const BUCKET_HELLO_MS = 5000;
+/** One part's time to the bucket; past it there is still time for the server to take it. */
+const BUCKET_PART_MS = 2 * 60 * 1000;
+/** Whether this computer reaches the bucket, or not, is believed this long. */
+const BUCKET_KNOWN_MS = 60 * 60 * 1000;
+
+/**
+ * `http`, with each part marked `PUSH_DIRECT_HEADER` sent by this computer straight to the server's bucket (ADR 0328):
+ * the server signs the request for that part's bytes alone. Whatever goes wrong there, the part goes to the server as
+ * any other; where the bucket can't be reached, or refuses, so do the next ones for an hour. The machine token never
+ * goes to the bucket. In system mode this is root's: the request takes the host's own route, and no agent sees the
+ * address.
+ */
+export function withDirectParts(http: FetchLike, now: () => number = Date.now): FetchLike {
+  let reachedUntil = 0;
+  let avoidUntil = 0;
+
+  async function toBucket(url: string, init: RequestInit, headers: Record<string, string>): Promise<boolean> {
+    const within = (ms: number) => AbortSignal.any([AbortSignal.timeout(ms), ...(init.signal ? [init.signal] : [])]);
+    const asked = await http(`${url}/address`, {
+      method: "POST",
+      headers: { authorization: headers.authorization ?? "", "content-type": "application/json" },
+      body: JSON.stringify({ sha256: headers["x-agentes-sha256"] }),
+      signal: init.signal,
+    });
+    if (!asked.ok) return false;
+    const { address } = (await asked.json()) as { address: PartAddress | null };
+    if (!address?.url.startsWith("https://")) return false;
+    try {
+      if (now() >= reachedUntil) {
+        const hello = await http(new URL(address.url).origin, {
+          method: "HEAD",
+          redirect: "manual",
+          signal: within(BUCKET_HELLO_MS),
+        });
+        await hello.body?.cancel();
+        reachedUntil = now() + BUCKET_KNOWN_MS;
+      }
+      const res = await http(address.url, {
+        method: "PUT",
+        headers: address.headers,
+        body: init.body,
+        redirect: "manual",
+        signal: within(BUCKET_PART_MS),
+      });
+      await res.body?.cancel();
+      // A bucket names each part it keeps. A 200 with no name is something in between (a filter's page): nothing was kept.
+      if (res.ok && res.headers.has("etag")) return true;
+      // 404: this upload is over, which the server says better. The bucket itself is fine.
+      if (res.status === 404 || mayPass(res.status)) return false;
+    } catch {
+      if (init.signal?.aborted) return false;
+    }
+    reachedUntil = 0;
+    avoidUntil = now() + BUCKET_KNOWN_MS;
+    return false;
+  }
+
+  return async (url, init) => {
+    const { [PUSH_DIRECT_HEADER]: direct, ...headers } = init.headers as Record<string, string>;
+    if (direct && now() >= avoidUntil && (await toBucket(url, init, headers).catch(() => false))) {
+      return new Response(null, { status: 204 });
+    }
+    return http(url, { ...init, headers });
+  };
+}
+
+/** What a runner that has no supervisor sends its files with. */
+const ownFetch = withDirectParts((url, init) => fetch(url, init));
+
 /** A file's bytes as its parts ask for them: it is never whole in memory here. */
 const readFrom = (handle: FileHandle) => async (at: number, length: number) => {
   const bytes = new Uint8Array(length);
@@ -129,7 +202,7 @@ async function pushParts(
   file: { name: string; size: number; read: (at: number, length: number) => Promise<Uint8Array> },
 ): Promise<MachineReplies["push"]> {
   const contentType = contentTypeFor(file.name);
-  const doFetch: FetchLike = opts.fetch ?? ((to, init) => fetch(to, init));
+  const doFetch: FetchLike = opts.fetch ?? ownFetch;
   const wait = opts.wait ?? ((ms: number) => new Promise((done) => setTimeout(done, ms)));
   const canceled = () => new RunnerError("internal", "Canceled");
 
@@ -170,7 +243,8 @@ async function pushParts(
   const started = await send("start", new TextEncoder().encode(JSON.stringify(start)), {
     "content-type": "application/json",
   });
-  const { partSize, parts } = (await started.json()) as { partSize: number; parts: number };
+  // `direct`: the server's bucket takes parts from here; a server from before it was there says nothing.
+  const { partSize, parts, direct } = (await started.json()) as { partSize: number; parts: number; direct?: boolean };
   const whole = createHash("sha256");
   for (let n = 1; n <= parts; n++) {
     const at = (n - 1) * partSize;
@@ -179,6 +253,7 @@ async function pushParts(
     const res = await send(String(n), bytes, {
       "content-type": "application/octet-stream",
       "x-agentes-sha256": createHash("sha256").update(bytes).digest("hex"),
+      ...(direct === true ? { [PUSH_DIRECT_HEADER]: "1" } : {}),
     });
     await res.body?.cancel().catch(() => {});
   }
@@ -191,7 +266,7 @@ async function pushParts(
 }
 
 /**
- * Sends a file (or a folder, zipped in memory) straight to our upload URL, a large file in parts.
+ * Sends a file (or a folder, zipped in memory) to our upload URL, a large file in parts (`withDirectParts`).
  * The bytes never pass through the WebSocket or the model.
  */
 export async function pushPath(opts: PushOptions): Promise<MachineReplies["push"]> {

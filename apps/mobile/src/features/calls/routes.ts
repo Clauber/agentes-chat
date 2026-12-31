@@ -22,8 +22,8 @@ export interface AgentVoicePatch {
 
 /** The calls routes (`/api/app/organizations/{orgId}/…`, ADR 0297). */
 export interface CallsApi {
-  /** `guests`: people outside a direct conversation may be invited into its call. Absent from an older server: no. */
-  available(orgId: string): Promise<{ available: boolean; guests?: boolean; ownAi?: boolean }>;
+  /** As `CallsAvailability` in packages/client/src/calls/types.ts: what an older server leaves out is a no. */
+  available(orgId: string): Promise<{ available: boolean; guests?: boolean; visits?: boolean; ownAi?: boolean }>;
   live(orgId: string): Promise<CallView[]>;
   /** Who is in a live call now; the call's channel only where I may see it (never a DM). */
   presence(orgId: string): Promise<CallPresence[]>;
@@ -31,8 +31,11 @@ export interface CallsApi {
   /** Starts the conversation's call, or joins the one already live there. */
   start(orgId: string, channelId: string, clientId: string): Promise<CallStart>;
   token(orgId: string, callId: string): Promise<CallJoin>;
-  /** `ago`: how long since the person left, where it is told again: a seat a device of theirs took since stays. */
-  leave(orgId: string, callId: string, ago?: number): Promise<void>;
+  /**
+   * `ago`: how long since the person left, where it is told again: a seat a device of theirs took since stays. `failed`:
+   * this device couldn't join or stay connected, nobody hung up: a direct call goes on for who is left in it.
+   */
+  leave(orgId: string, callId: string, ago?: number, failed?: boolean): Promise<void>;
   decline(orgId: string, callId: string): Promise<void>;
   /**
    * What rings me now, in any workspace of mine; `over`: how the ring asked about ended, null while it goes on. A server
@@ -57,7 +60,6 @@ export interface CallsApi {
   /** Turns a person's microphone off for everyone (owners and admins); they turn it back on themselves. */
   mutePerson(orgId: string, callId: string, userId: string): Promise<unknown>;
   transcript(orgId: string, callId: string): Promise<{ items: TranscriptItem[] }>;
-  makeTasks(orgId: string, callId: string): Promise<unknown>;
   voices(orgId: string): Promise<VoiceOption[]>;
   /** The address of a voice's short sample (audio) at a speaking pace, fetched with the session. */
   previewUrl(orgId: string, voiceId: string, lang: string, pace: CallPace): string;
@@ -78,8 +80,12 @@ export function callsOver(request: Requester, base: string): CallsApi {
     start: (orgId, channelId, clientId) =>
       request(`${org(orgId)}/channels/${enc(channelId)}/call`, { method: "POST", json: { clientId } }),
     token: (orgId, callId) => request(`${call(orgId, callId)}/token`, { method: "POST", json: {} }),
-    leave: (orgId, callId, ago) =>
-      request(`${call(orgId, callId)}/leave`, { method: "POST", json: {}, query: { ago } }),
+    leave: (orgId, callId, ago, failed) =>
+      request(`${call(orgId, callId)}/leave`, {
+        method: "POST",
+        json: {},
+        query: { ago, failed: failed ? "true" : undefined },
+      }),
     decline: (orgId, callId) => request(`${call(orgId, callId)}/decline`, { method: "POST", json: {} }),
     ringing: (ringId) => request(`/api/app/calls/ringing${ringId ? `?ring=${enc(ringId)}` : ""}`),
     activity: (orgId, callId) => request(`${call(orgId, callId)}/activity`, { method: "POST", json: {} }),
@@ -100,7 +106,6 @@ export function callsOver(request: Requester, base: string): CallsApi {
     mutePerson: (orgId, callId, userId) =>
       request(`${call(orgId, callId)}/people/${enc(userId)}/mute`, { method: "POST", json: {} }),
     transcript: (orgId, callId) => request(`${call(orgId, callId)}/transcript`),
-    makeTasks: (orgId, callId) => request(`${call(orgId, callId)}/recap/tasks`, { method: "POST", json: {} }),
     voices: (orgId) => request(`${org(orgId)}/voices`),
     previewUrl: (orgId, voiceId, lang, pace) =>
       `${base}${org(orgId)}/voices/${enc(voiceId)}/preview?lang=${enc(lang)}&pace=${pace}`,

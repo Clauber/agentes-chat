@@ -43,8 +43,9 @@ export class Trackpad {
 
   constructor(
     private readonly on: PadHandlers,
-    private readonly schedule: (run: () => void, ms: number) => Timer = setTimeout,
-    private readonly unschedule: (id: Timer) => void = clearTimeout,
+    // Called as this object's own, the browser's timers refuse ("Illegal invocation"): each is called by itself.
+    private readonly schedule: (run: () => void, ms: number) => Timer = (run, ms) => setTimeout(run, ms),
+    private readonly unschedule: (id: Timer) => void = (id) => clearTimeout(id),
   ) {}
 
   /** How many fingers are on the pad, and whether the button is held: what the pad draws. */

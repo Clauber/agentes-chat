@@ -4,7 +4,7 @@ import { managesAgent } from "@agenteschat/client/lib/audience";
 import { maintenanceNamed, maintenanceOf } from "@agenteschat/client/lib/computer-maintenance";
 import { awayText } from "@agenteschat/client/lib/computer-queue";
 import { errorText } from "@agenteschat/client/lib/errors";
-import { joinNames, timeAgo } from "@agenteschat/client/lib/format";
+import { joinNames, namesText, timeAgo } from "@agenteschat/client/lib/format";
 import { planDroppedText } from "@agenteschat/client/lib/machine-outages";
 import { computerKind } from "@agenteschat/client/lib/machines";
 import {
@@ -19,6 +19,7 @@ import {
 } from "@agenteschat/client/lib/outages";
 import { can } from "@agenteschat/client/lib/permissions";
 import {
+  AvatarStack,
   Button,
   Checkbox,
   Chip,
@@ -128,9 +129,9 @@ function OutageNotice({
     const timer = setInterval(() => setNow(Date.now()), 30_000);
     return () => clearInterval(timer);
   }, []);
-  const names = joinNames(
-    o.agents.map((a) => a.name),
+  const names = namesText(
     t,
+    o.agents.map((a) => a.name),
   );
   const sub = [
     cloud ? t("outage.cloudSub") : null,
@@ -161,6 +162,11 @@ function OutageNotice({
         </b>
         <span>{sub}</span>
       </span>
+      <AvatarStack className="outage__crew">
+        {o.agents.slice(0, 4).map((a) => (
+          <AgentAvatar key={a.agentId} agentId={a.agentId} name={a.name} size="sm" state="idle" expression="closed" />
+        ))}
+      </AvatarStack>
       {/* On this very computer reconnecting is the way out: the rest waits behind ⋯. */}
       {here ? (
         <span className="outage__acts">

@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import type { ManagedTask, RunStep } from "@agenteschat/client";
 import { fakeMachinesOf } from "../../../web/test/fake-api";
+import { emailToReadFirst } from "../../../web/test/fakes/read-first-sample";
 import { ADA_ID, ATLAS_ID, asked, controls, ENG_ID, press, pressable, seedState, show, type, words } from "../render";
 import { approval, managedTask } from "./fixtures";
 
@@ -93,6 +94,21 @@ test("a task shows its own request, not another agent's that waits too", async (
   expect(asked(state, "approvals.approve").map((args) => args[1])).toEqual(["merge"]);
 });
 
+test("an email to several people names them all over its words, one to a single person only in its title", async () => {
+  for (const cc of [["billing@example.com"], []]) {
+    const state = seedState();
+    const task = managedTask({ agentId: ADA_ID, channelId: ENG_ID, status: "waiting_approval" });
+    state.taskManager = { tasks: [task], ended: [], activity: {} };
+    const email = Object.assign(emailToReadFirst(state), { readFirst: false, runId: "r1", agentId: ADA_ID });
+    if (email.email)
+      Object.assign(email.email, { to: ["ana@example.com"], cc, bcc: [], subject: "October", body: "Hi." });
+    state.approvals = [email];
+    await show(<TaskScreen runId="r1" />, { state });
+    expect(words()).toContain("October");
+    expect(words().includes("ana@example.com, billing@example.com")).toBe(cc.length > 0);
+  }
+});
+
 test("a task being stopped isn't offered to be stopped again", async () => {
   const state = seedState();
   state.taskManager = { tasks: [managedTask({ agentId: ADA_ID, channelId: ENG_ID })], ended: [], activity: {} };
@@ -103,15 +119,8 @@ test("a task being stopped isn't offered to be stopped again", async () => {
     },
   });
   await press("Stop task");
-  await press("Stop");
   expect(words()).toContain("Check the invoices");
   expect(controls()).not.toContain("Stop task");
-});
-
-test("stopping a task that asked other agents says they stop with it", async () => {
-  await open({ helpers: 2 });
-  await press("Stop task");
-  expect(words()).toContain("they are all told");
 });
 
 test("stopping every task of an agent stops the agents they asked too", async () => {

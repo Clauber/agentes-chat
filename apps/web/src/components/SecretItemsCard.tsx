@@ -46,7 +46,7 @@ export function AskSecretAgain({ request, title }: { request: SecretRequest; tit
  * through them, one a step ("2 of 3"), with Back and Skip. Each value is kept in their Vault as they save it, shared
  * with the agent that asked, which never sees it. What the Vault already shared with the agent isn't asked; what the
  * person keeps there but hasn't shared with it is offered first, as on the card for one. Everyone else sees who was
- * asked.
+ * asked. Over, it keeps its size and its steps, each saying what was done with it, never a value.
  */
 export function SecretItemsCard({ request, runId = null }: { request: SecretRequest; runId?: string | null }) {
   const { t, i18n } = useTranslation();
@@ -164,10 +164,10 @@ export function SecretItemsCard({ request, runId = null }: { request: SecretRequ
       mine={mine}
       waitingFor={t("ask.waitingFor", { name: person })}
       answer={how}
-      lead={pending ? current.purpose : undefined}
-      // While it is asked, the step's item and where it stands ("2 of 3 · site"); closed, what it asked for.
+      lead={current.purpose}
+      // The step's item and where it stands ("2 of 3 · site").
       heading={
-        pending && item
+        item
           ? {
               mark: host ? <SiteIcon host={host} /> : undefined,
               title: itemLabel,
@@ -176,7 +176,7 @@ export function SecretItemsCard({ request, runId = null }: { request: SecretRequ
           : { title: label }
       }
       body={
-        mine && pending && item ? (
+        mine && item ? (
           <>
             <p className="rq__note">
               {item.purpose}
@@ -205,8 +205,10 @@ export function SecretItemsCard({ request, runId = null }: { request: SecretRequ
                 />
               </>
             )}
-            {item.state ? (
-              <p className="rq__note">{t(item.state === "saved" ? "secret.items.saved" : "secret.items.skipped")}</p>
+            {item.state === "saved" ? (
+              <RequestChoices choices={[]} other={{ label: t("secret.items.saved"), picked: true }} readOnly />
+            ) : item.state ? (
+              <p className="rq__note">{t("secret.items.skipped")}</p>
             ) : (
               typing && (
                 <div className="rq__field">
@@ -239,7 +241,9 @@ export function SecretItemsCard({ request, runId = null }: { request: SecretRequ
                 {error}
               </p>
             )}
-            <p className="rq__note">{t("secret.items.where", { agent: agentName })}</p>
+            {(pending || item.state === "saved") && (
+              <p className="rq__note">{t("secret.items.where", { agent: agentName })}</p>
+            )}
           </>
         ) : undefined
       }
@@ -287,11 +291,26 @@ export function SecretItemsCard({ request, runId = null }: { request: SecretRequ
           >
             {t(answered ? "secret.items.stop" : "secret.decline")}
           </Button>
+        ) : mine && steps.length > 1 ? (
+          <>
+            <Button type="button" size="sm" variant="ghost" disabled={step === 0} onClick={() => setStep(step - 1)}>
+              {t("secret.items.back")}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              disabled={step === steps.length - 1}
+              onClick={() => setStep(step + 1)}
+            >
+              {t("secret.items.next")}
+            </Button>
+          </>
         ) : undefined
       }
       what={label}
       onSubmit={mine && pending ? save : undefined}
-      locked={busy}
+      locked={busy || !pending}
     />
   );
 }

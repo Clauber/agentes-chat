@@ -30,7 +30,7 @@ mock.module("expo-file-system", () => {
     constructor(...parts: unknown[]) {
       this.uri = parts.map(String).join("/");
     }
-    write() {}
+    writeSync() {}
   }
   return { Directory, File, Paths: { cache: "cache", document: "docs" } };
 });

@@ -10,6 +10,10 @@ export { textOfBytes } from "@agenteschat/tokens/files";
  */
 export const cutText = (text: string, max: number) => text.slice(0, max).replace(/[\uD800-\uDBFF]$/, "");
 
+/** About how many Latin letters' room `text` takes: Chinese, Japanese and Korean letters take two. */
+export const widthOf = (text: string) =>
+  text.length + (text.match(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/gu)?.length ?? 0);
+
 /** `cutText` for an item in a prompt that opens whole by its id: the cut says how, never passing for the whole. */
 export const cutExpandable = (text: string, max: number) =>
   text.length > max ? `${cutText(text, max)}… [more with expand]` : text;
@@ -56,6 +60,77 @@ export const plainWords = (s: string) =>
     .replace(/\p{M}/gu, "")
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
+
+/** Words a yes opens with, in the languages the app speaks. */
+const YES = (
+  "yes,yeah,yep,yup,sure,ok,okay,please,alright,all right,absolutely,definitely,of course,go ahead,go for it,do it," +
+  "sounds good,sim,claro,pode,isso,beleza,blz,bora,aham,uhum,com certeza,por favor,quero,ta bom,fechado,si,dale,vale," +
+  "bueno,adelante,hazlo,por supuesto,oui,ouais,d'accord,bien sûr,vas y,allez y,volontiers,ja,jo,klar,gerne,bitte,genau," +
+  "natürlich,certo,va bene,volentieri,d'accordo,graag,prima,goed,natuurlijk,zeker,tak,jasne,pewnie,dobrze,proszę,poproszę," +
+  "да,ага,давай,давайте,конечно,хорошо,ладно,можно,evet,tamam,olur,tabii,lütfen,peki,ya,iya,boleh,oke,baik,silakan,tentu"
+).split(",");
+/** The same in scripts written without spaces, where the words that follow stand against it. */
+const YES_UNSPACED =
+  "はい,うん,ええ,お願い,いいよ,いいですよ,どうぞ,ぜひ,네,예,응,그래,좋아,부탁,好,是的,可以,行,嗯,对,当然,没问题".split(
+    ",",
+  );
+
+/** What may follow it in the same answer: its own ending, politeness, or the order to bring someone in. */
+const WITH_YES = (
+  "thanks,thank you,very much,call,bring,get,invite,add,let,and,him,her,them,in,him now,her now,in now,right now," +
+  "right away,that would be great,that's fine,that's right,let's do that,let's do it,good idea,great,perfect,you can," +
+  "obrigado,obrigada,valeu,chama,chame,chamar,chamá lo,chamá la,traz,traga,trazer,convida,convide,convidar,deixa ele entrar,deixa ela entrar,manda," +
+  "entrar,ele,ela,ele agora,ela agora,aqui,pra cá,ser,mesmo,perfeito,ótimo,ótima,boa,ideia," +
+  "gracias,llámalo,llámala,tráelo,tráela,invítalo,invítala,llama,llamar,puedes,que venga,que entre,está bien,perfecto," +
+  "buena idea,de acuerdo,ahora mismo," +
+  "merci,s'il te plaît,s'il vous plaît,fais le,fais la,faites le,faites la,venir,appelle le,appelle la,appelez le," +
+  "appelez la,invite le,invite la,invitez le,invitez la,parfait,avec plaisir,bonne idée,je veux bien,tu peux,vous pouvez," +
+  "tout de suite," +
+  "danke,gern,sehr gern,sehr gerne,hol ihn,hol sie,holen sie ihn,holen sie sie,ruf ihn,ruf sie,rufen sie ihn,rufen sie sie," +
+  "dazu,rein,herein,her,mach das,machen sie das,auf jeden fall,unbedingt,gute idee,perfekt,super,sofort," +
+  "grazie,per favore,per piacere,prego,chiamalo,chiamala,chiama,fallo,falla,entrare,venire,invitalo,invitala,pure," +
+  "perfetto,buona idea,benissimo,con piacere,subito," +
+  "alsjeblieft,alstublieft,dank je,dank u,bedankt,haal hem,haal haar,roep hem,roep haar,erbij,er maar bij,binnen,doe maar,ga je gang," +
+  "is goed,goed idee,hoor,laat hem komen,laat haar komen,meteen," +
+  "dziękuję,dzięki,zawołaj go,zawołaj ją,zaproś go,zaproś ją,dodaj go,dodaj ją,oczywiście,jak najbardziej,dobry pomysł," +
+  "świetnie,zrób to,możesz,niech wejdzie,niech dołączy,od razu," +
+  "пожалуйста,спасибо,позови его,позови её,позовите его,позовите её,пригласи его,пригласи её,пригласите его," +
+  "пригласите её,зови,зовите,сюда,отлично,хорошая идея,можешь,пусть зайдёт,пусть подключится,прямо сейчас," +
+  "teşekkürler,teşekkür ederim,onu,çağır,çağırın,çağırabilirsin,çağırabilirsiniz,davet et,davet edin,ekle,ekleyin,getir," +
+  "ki,elbette,iyi olur,iyi fikir,harika,gelsin,katılsın,hemen," +
+  "tolong,terima kasih,makasih,panggil,panggilkan,undang,ajak,masukkan,dia,saja,masuk,ke sini,ide bagus,bagus,dong," +
+  "sekarang juga"
+).split(",");
+const WITH_YES_UNSPACED = (
+  "します,いたします,致します,です,ですね,ね,呼んで,呼びましょう,入れて,招待して,連れてきて,ください,下さい,彼を,彼女を,もちろん," +
+  "いいですね,そうして,今すぐ,すぐに,ありがとう,ございます," +
+  "요,습니다,해,해요,합니다,드려요,드립니다,불러,줘,주세요,초대,그렇게,하세요,물론이죠,당연하죠,그럼요,바로,고마워," +
+  "감사합니다," +
+  "的,啊,呀,吧,谢谢,请,麻烦你,叫他,叫她,请他,请她,让他,让她,邀请他,邀请她,拉他,拉她,进来,过来,加入,马上"
+).split(",");
+
+/** One of these at the start, the longest that fits; a spaced one as whole words. */
+const oneOf = (spaced: string[], unspaced: string[]) => {
+  const longestFirst = (words: string[]) =>
+    words
+      .map(plainWords)
+      .sort((a, b) => b.length - a.length)
+      .join("|");
+  return new RegExp(
+    `^ ?(?:(?:${longestFirst(spaced)})(?![\\p{Script=Latin}\\p{Script=Cyrillic}\\p{N}])|${longestFirst(unspaced)})`,
+    "u",
+  );
+};
+const YES_START = oneOf(YES, YES_UNSPACED);
+const YES_GOES_ON = oneOf([...YES, ...WITH_YES], [...YES_UNSPACED, ...WITH_YES_UNSPACED]);
+
+/** Whether what someone said is a yes and nothing else: no question, and no other subject after it. */
+export const saysYes = (text: string) => {
+  let rest = plainWords(text);
+  if (/[?？]/.test(text) || !YES_START.test(rest)) return false;
+  for (let said = YES_START.exec(rest); said; said = YES_GOES_ON.exec(rest)) rest = rest.slice(said[0].length);
+  return rest === "";
+};
 
 /**
  * Whether `text` holds `quote` as whole sentences or lines of its own, in a row, as `plainWords` compares them: never as
@@ -203,6 +278,10 @@ export function dropRestated(text: string): string {
 
 /** A person's first name, from their whole name. */
 export const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? "";
+
+const GRAPHEMES = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+/** A text's graphemes: a cut never splits a letter from its accent, an emoji or a surrogate pair. */
+export const graphemes = (text: string): string[] => Array.from(GRAPHEMES.segment(text), (x) => x.segment);
 
 const WORDS = new Intl.Segmenter(undefined, { granularity: "word" });
 /** How many words `text` has, in any script: Chinese, Japanese or Thai, written without spaces, count theirs too. */
@@ -523,21 +602,22 @@ export const withoutEmbedded = (text: string) => text.replace(EMBEDDED_PICTURE, 
  * when it has none). What this takes for code is for looks only: there a link stays as typed, its joint pulled apart.
  */
 export function inertLinks(text: string): string {
-  return (
-    text
-      .split(/(```[\s\S]*?```|`[^`\n]+`)/)
-      .map((part, i) =>
-        i % 2 ? part : part.replace(LINK, (_, words: string, address: string) => words.trim() || address),
-      )
-      .join("")
-      .replace(/https?:\/\//gi, "")
-      // What dropping a scheme put together again ("hthttps://tps://"), and any other scheme: pulled apart, which
-      // only adds a space and so puts nothing together.
-      .replace(/:\/\/(?=\S)/g, ":// ")
-      // Last: a scheme dropped between "]" and "(" makes a joint.
-      .replaceAll("](", "] (")
-  );
+  const dropped = text
+    .split(/(```[\s\S]*?```|`[^`\n]+`)/)
+    .map((part, i) =>
+      i % 2 ? part : part.replace(LINK, (_, words: string, address: string) => words.trim() || address),
+    )
+    .join("")
+    .replace(/https?:\/\//gi, "");
+  // Last: what dropping a scheme put together again ("hthttps://tps://", "]https://(").
+  return apartLinks(dropped);
 }
+
+/**
+ * The links in a text pulled apart, whatever their scheme, and nothing taken out of it: for one that has to stay whole,
+ * as an email address does. It only adds spaces, and so puts nothing together.
+ */
+export const apartLinks = (text: string) => text.replace(/:\/\/(?=\S)/g, ":// ").replaceAll("](", "] (");
 
 /** A JSON value with every string in it made inert (`inertLinks`). */
 export const inertJson = <T>(value: T): T =>

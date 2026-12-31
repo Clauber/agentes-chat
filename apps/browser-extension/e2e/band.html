@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8" />
+<title>Piano</title>
+<style>
+  body {
+    margin: 0;
+    font: 14px system-ui;
+  }
+  nav {
+    display: flex;
+    gap: 8px;
+    padding: 12px;
+  }
+  #keys {
+    position: relative;
+    height: 220px;
+    margin: 60px 20px;
+  }
+  piano-key {
+    position: absolute;
+    top: 0;
+    width: 36px;
+    height: 220px;
+  }
+  piano-key[black] {
+    z-index: 1;
+    width: 22px;
+    height: 130px;
+    margin-left: -11px;
+  }
+</style>
+<nav>
+  <button id="sound">Som</button>
+  <button>Gravar</button>
+</nav>
+<div id="keys"></div>
+<script>
+  // Each key is a button in a shadow tree of its own, and a black one has no name. On /clique they answer a click alone.
+  const NAMES = ["C", "", "D", "", "E", "F", "", "G", "", "A", "", "B"];
+  const [LOWEST, KEYS] = [48, 36];
+  const clicks = location.pathname === "/clique";
+  const heard = [];
+  /** Every note: when it began, its key, and how long that was held. */
+  window.heard = () => heard;
+  customElements.define(
+    "piano-key",
+    class extends HTMLElement {
+      connectedCallback() {
+        const note = Number(this.getAttribute("note"));
+        const name = NAMES[note % 12];
+        const button = document.createElement("button");
+        button.setAttribute("aria-label", name ? `${name}${Math.floor(note / 12) - 1}` : "None");
+        const paint = (on) => {
+          const color = on ? "#e0375c" : name ? "#fff" : "#111";
+          button.style.cssText = `width: 100%; height: 100%; padding: 0; border: 1px solid #999; background: ${color}`;
+        };
+        let begun;
+        const down = () => {
+          begun = [performance.now(), note, 0];
+          heard.push(begun);
+          paint(true);
+        };
+        const up = () => {
+          if (begun) begun[2] = performance.now() - begun[0];
+          begun = undefined;
+          paint(false);
+        };
+        if (clicks) button.onclick = down;
+        else button.onmousedown = down;
+        button.onmouseup = up;
+        paint(false);
+        this.attachShadow({ mode: "open" }).append(button);
+      }
+    },
+  );
+  let left = 0;
+  for (let note = LOWEST; note < LOWEST + KEYS; note++) {
+    const key = document.createElement("piano-key");
+    key.setAttribute("note", note);
+    key.toggleAttribute("black", !NAMES[note % 12]);
+    key.style.left = `${left}px`;
+    if (NAMES[note % 12]) left += 36;
+    document.querySelector("#keys").append(key);
+  }
+</script>
+</html>

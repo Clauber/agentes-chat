@@ -15,6 +15,7 @@ import {
 import { humanize } from "./custom-tools";
 import { formatShortDate, formatTime, isUuid, lowerFirst, relativeDay } from "./format";
 import { agentGrammar } from "./grammar";
+import { linkedName } from "./table";
 import { sentLine, sentText } from "./text";
 import { catalogLabel, labelIsName, toolKey } from "./tool-labels";
 import { firstVerb, nameWords, partsOf, toolName } from "./tool-review";
@@ -49,7 +50,11 @@ const OWN_TITLES = new Set([
   "delete_branches",
   BRANCH_PUSH,
   "vault_make_password",
+  "vault_make_server_key",
 ]);
+
+/** What an agent does to a session in a connected coding app (ADR 0320), said with the session's name. */
+const CODING_TITLES = new Set(["start_coding_task", "send_coding_message", "stop_coding_task"]);
 
 /** GitHub's actions whose server title says what they touch (engine `connectors/catalog.ts`), by their own name. */
 const GITHUB_TITLES = new Set([
@@ -61,6 +66,9 @@ const GITHUB_TITLES = new Set([
 
 /** What `request_approval` was asked for (mission tools): `approval.titles.request_approval.*`. */
 const ASKED_ACTIONS = new Set(["merge", "deploy", "rollback"]);
+
+/** What the person's own browser stops for (`BROWSER_RISKS`): `approval.titles.personal_browser.*`. */
+const BROWSER_ASKS = new Set(["payment", "access", "destruction", "disclosure"]);
 
 const say = (v: unknown) => (typeof v === "string" || typeof v === "number" ? String(v) : "");
 
@@ -309,8 +317,14 @@ function wordedTitle(t: TFunction, approval: TitledApproval): string | null {
   // A command that takes a certificate (engine `certificateTitle`): among its `keys`, only that title says which is one.
   const certificate = approval.tool === "run_code" ? /^Use the certificate (.+)$/.exec(approval.title)?.[1] : null;
   if (certificate) return t("approval.titles.certificate", { name: certificate });
-  if (codingToolBaseName(approval.tool) === "import_coding_project")
+  const coding = codingToolBaseName(approval.tool);
+  if (coding === "import_coding_project")
     return p.repository ? t("approval.titles.clone_coding_project") : t("toolNames.label.import_coding_project");
+  if (CODING_TITLES.has(coding)) {
+    // Which session: a thread can hold several. The server's title names it after its app.
+    const name = quoted(p.title ?? approval.title.split(": ").slice(1).join(": "));
+    if (name) return t(`approval.titles.${coding}`, { name, defaultValue: approval.title });
+  }
   if (OWN_TITLES.has(plainGitTool(approval.tool)))
     return t(`approval.titles.${plainGitTool(approval.tool)}`, {
       language: say(p.language),
@@ -323,6 +337,25 @@ function wordedTitle(t: TFunction, approval: TitledApproval): string | null {
       ...(Array.isArray(p.branches) ? { count: p.branches.length } : {}),
       defaultValue: approval.title,
     });
+  if (approval.tool === "send_file_to_url" && !approval.connector) {
+    // Where a file goes: its name, and the host whole, which no cut may shorten.
+    const { name, host } = (p.snapshot ?? {}) as Record<string, unknown>;
+    if (say(name) && say(host))
+      return t("approval.titles.send_file_to_url", {
+        name: quoted(name),
+        host: say(host),
+        defaultValue: approval.title,
+      });
+  }
+  if (approval.tool === "personal_browser") {
+    // What stopped the plan in the person's own browser (ADR 0341 §3), and the control as its page names it.
+    const { risk, target } = (p.snapshot ?? {}) as Record<string, unknown>;
+    if (typeof risk === "string" && BROWSER_ASKS.has(risk))
+      return t(`approval.titles.personal_browser.${risk}${say(target) ? "Named" : ""}`, {
+        target: quoted(target),
+        defaultValue: approval.title,
+      });
+  }
   if (approval.tool === "request_approval") {
     // A mission's request names its action and its target (`mission-tools.ts`): "Merge PR #42".
     const target = say(p.target).trim();
@@ -497,6 +530,9 @@ export function approvalReadsOnly(
 
 /** Where a connector's send or reply call carries the message's text. */
 const BODY_KEYS = ["text", "body", "html", "message", "content"] as const;
+/** A link of an HTML text: its address between any quotes, and what it is on. Bounded, so no odd text reads slowly. */
+const HTML_LINK =
+  /<a\s[^<>]{0,2000}?\bhref\s{0,9}=\s{0,9}["']?([^"'\s>]{1,4000})(?=["'\s>])[^<>]{0,2000}>([\s\S]{0,2000}?)<\/a\s{0,9}>/gi;
 const LETTER_VERB = /(^|_)(send|reply|forward|draft)(_|$)/i;
 
 /**
@@ -519,7 +555,11 @@ export function approvalLetter(
   const text = (v: unknown) => (typeof v === "string" ? v.trim() : "");
   const key = BODY_KEYS.find((k) => text(params[k]));
   if (!key) return null;
-  const body = key === "html" ? text(params[key]).replace(/<[^>]+>/g, " ") : text(params[key]);
+  const words = text(params[key]);
+  const body =
+    key === "html"
+      ? words.replace(HTML_LINK, (_, href: string, name: string) => linkedName(name, href)).replace(/<[^>]+>/g, " ")
+      : words;
   const to = Array.isArray(params.to) ? params.to.filter((v) => typeof v === "string").join(", ") : text(params.to);
   return {
     subject: sentLine(text(params.subject)),
@@ -611,6 +651,8 @@ function readValues(
   const walk = (obj: Record<string, unknown>, top: boolean, inside = "") => {
     for (const [k, v] of Object.entries(obj)) {
       if (top && ran && k === "name" && !long) continue;
+      // The file's name and the host, which the title says, and the version a yes is for.
+      if (top && k === "snapshot" && approval.tool === "send_file_to_url" && !approval.connector) continue;
       if (top && titles && k === "artifact_ids") {
         out.push([sentLine(humanize("files")), long || titles.length <= 60 ? titles : `${titles.slice(0, 59)}…`]);
         continue;

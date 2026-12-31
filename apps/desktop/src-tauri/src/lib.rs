@@ -27,12 +27,14 @@ mod dock;
 mod graphics;
 mod health;
 mod host_sync;
+mod listening;
 mod local_server;
 mod main_window;
 mod menus;
 mod notch;
 mod notices;
 mod oauth_relay;
+mod outside;
 mod ownership;
 mod prepare;
 mod problem_report;
@@ -47,6 +49,7 @@ mod servers;
 mod sign_in_sheet;
 #[cfg(target_os = "windows")]
 mod snap;
+mod sound;
 mod tailscale;
 mod title_bar;
 mod tray;
@@ -67,7 +70,6 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, Url, WindowEvent};
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt as _};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
-use tauri_plugin_opener::OpenerExt;
 use tauri_plugin_positioner::{Position, WindowExt};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
@@ -218,18 +220,6 @@ fn stop_children(app: &AppHandle) {
     let _ = server.join();
 }
 
-/// A program the app starts opens no console window of its own on Windows (the runner, the server and the
-/// tools they call are console programs, and the app has no console to lend them). Nothing elsewhere.
-pub(crate) fn no_console(command: &mut std::process::Command) -> &mut std::process::Command {
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        command.creation_flags(CREATE_NO_WINDOW);
-    }
-    command
-}
-
 /// How a program the app waited on ended: its exit code (None when the app ended it), what it printed (1 MB of
 /// each at most), and why the app ended it, if it did.
 pub(crate) struct Ran {
@@ -273,7 +263,7 @@ pub(crate) fn run_watched(
     wait: Duration,
     watch: &mut dyn FnMut(&str) -> Watch,
 ) -> io::Result<Ran> {
-    let mut child = no_console(command)
+    let mut child = outside::program(command)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -402,6 +392,9 @@ fn relaunch(app: &AppHandle, behind: bool) {
             return;
         }
     }
+    // An AppImage is started by the system's own `env` (outside.rs).
+    #[cfg(target_os = "linux")]
+    outside::appimage::leave();
     app.restart();
 }
 
@@ -482,7 +475,7 @@ pub(crate) fn open_link(app: &AppHandle, url: &str) -> Result<(), String> {
         || is_phone_store(url)
         || programs::is_program_page(url)
     {
-        return app.opener().open_url(url, None::<&str>).map_err(|e| e.to_string());
+        return outside::open(app, url);
     }
     let page: Url = url.parse().map_err(|_| "not a URL")?;
     main_window::show_url(app, page)
@@ -496,7 +489,7 @@ async fn reveal_folder(app: AppHandle, path: String) -> Result<(), String> {
         if !folder.is_absolute() || !folder.is_dir() {
             return Err("not a folder".to_string());
         }
-        app.opener().open_path(path.as_str(), None::<&str>).map_err(|e| e.to_string())
+        outside::open(&app, &path)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -548,7 +541,7 @@ fn bring_forward(app: &AppHandle) {
 fn bring_forward(_app: &AppHandle) {}
 
 #[tauri::command]
-fn set_tray_state(app: AppHandle, state: String) -> Result<(), String> {
+async fn set_tray_state(app: AppHandle, state: String) -> Result<(), String> {
     tray::set_state(&app, &state)
 }
 
@@ -988,6 +981,10 @@ pub fn run() {
     vitals::started();
     // Before any thread starts: WebKitGTK reads how to draw once.
     graphics::choose();
+    // The AppImage's GStreamer hook asks for a process per plugin, and an AppImage reads its plugins again at each
+    // opening: the first clip on screen held the page for seconds. One process reads them all.
+    #[cfg(target_os = "linux")]
+    std::env::remove_var("GST_REGISTRY_REUSE_PLUGIN_SCANNER");
     // Taken once: a later reopen for an update keeps a start at login in the background.
     let reopened = std::env::var_os(REOPENED_VAR).is_some() || std::env::args().any(|a| a == REOPENED_ARG);
     std::env::remove_var(REOPENED_VAR);
@@ -1029,6 +1026,7 @@ pub fn run() {
         .manage(main_window::Notices::default())
         .manage(ring::Ringing::default())
         .manage(workspaces::Workspaces::default())
+        .manage(listening::Listening::default())
         .manage(app_layer::Layer::default())
         .manage(main_window::HealthPublished::default())
         .manage(menus::Zoom::default())
@@ -1136,6 +1134,7 @@ pub fn run() {
             prepare::screen_request,
             prepare::disk_access,
             prepare::accessibility_access,
+            prepare::accessibility_request,
             prepare::network_ask,
             prepare::privacy_open,
             prepare::setup_state_get,

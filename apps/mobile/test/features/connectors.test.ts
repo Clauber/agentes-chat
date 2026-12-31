@@ -33,13 +33,13 @@ import type { TFunction } from "i18next";
 import {
   accountActions,
   authAnswerOf,
-  brandOf,
   capabilityLines,
   catalogShelves,
   codingTiles,
   connectHow,
   connectionBrand,
   connectionOf,
+  connectsViaComposio,
   doneFinishing,
   galleryTiles,
   iconUri,
@@ -52,12 +52,12 @@ import {
   packageHandoffLink,
   searchStore,
   serviceFacts,
-  shelfColumns,
+  shelfState,
   shownMailboxes,
   stateOf,
   storeDetails,
   suggestionsOf,
-  tileConnected,
+  tilesAcross,
 } from "../../src/features/connectors/logic";
 import { connectorsHref } from "../../src/features/connectors/nav";
 import { translator } from "./fixtures";
@@ -132,7 +132,7 @@ describe("coding apps in the store", () => {
     expect(catalogShelves(apps).map(({ key, defs }) => [key, defs.map((d) => d.label)])).toEqual([
       ["dev", ["T3 Code", "Orca", "Maestri"]],
     ]);
-    expect(apps.some(tileConnected)).toBe(false);
+    expect(apps.map(shelfState)).toEqual([null, null, null]);
     const t = await translator("pt-BR");
     const search = (query: string) =>
       searchStore(
@@ -217,9 +217,11 @@ describe("coding apps in the store", () => {
     const [app] = codingTiles({ ...base, servers, pair: false });
     expect(app?.targets).toEqual([{ id: t3.id, name: t3.label, reconnect: true }]);
     expect(app?.connected).toBe(false);
+    // The store shows it as one that waits for the person, not as an app nobody connected yet.
+    expect(app && shelfState(app)).toBe("reconnect");
     expect(
       codingTiles({ ...base, servers: [personal, t3] })
-        .filter(tileConnected)
+        .filter(shelfState)
         .map((d) => d.id),
     ).toEqual(["coding:t3"]);
   });
@@ -234,7 +236,7 @@ describe("coding apps in the store", () => {
     ];
     expect(codingTiles({ ...base, team: false, devices })[0]?.connected).toBe(false);
     const existing = codingTiles({ ...base, team: false, pair: false, devices: [...devices, orca] });
-    expect(existing.filter(tileConnected).map((d) => d.targets)).toEqual([[{ id: orca.id, name: orca.name }]]);
+    expect(existing.filter(shelfState).map((d) => d.targets)).toEqual([[{ id: orca.id, name: orca.name }]]);
   });
 
   test("a Wire pairing is separate from Orca, and a pairing ID never opens the computer's settings", () => {
@@ -243,7 +245,7 @@ describe("coding apps in the store", () => {
       devices: [computer({ orca: "1" })],
       pairings: { maestri: [{ id: "link", label: "My laptop" }] },
     };
-    const listed = codingTiles(data).filter(tileConnected);
+    const listed = codingTiles(data).filter(shelfState);
     expect(listed.map((app) => [app.provider, app.targets[0]?.id])).toEqual([
       ["orca", "mac-1"],
       ["maestri", "link"],
@@ -285,9 +287,21 @@ describe("connectors gallery", () => {
       ["payments", ["stripe"]],
     ]);
     expect(catalogShelves([])).toEqual([]);
-    // Columns of three, sliding sideways.
-    expect(shelfColumns([1, 2, 3, 4, 5, 6, 7])).toEqual([[1, 2, 3], [4, 5, 6], [7]]);
-    expect(shelfColumns([])).toEqual([]);
+  });
+
+  test("the store's apps never touch one another, nor their names, from the narrowest phone to a tablet", () => {
+    const tile = 70;
+    const apart = [false, true].flatMap((large) =>
+      Array.from({ length: 1024 - 320 + 1 }, (_, i) => {
+        const inner = 320 + i - 40;
+        const { across, room } = tilesAcross(inner, tile, large);
+        return (inner - across * tile) / (across - 1) - 2 * room;
+      }),
+    );
+    expect(Math.min(...apart)).toBeGreaterThanOrEqual(4);
+    // As a phone's own home screen: four to a row, three where the letters are large.
+    expect([350, 390].map((inner) => tilesAcross(inner, tile, false).across)).toEqual([4, 4]);
+    expect(tilesAcross(350, tile, true).across).toBe(3);
   });
 
   test("'Em breve': a vendor that hasn't approved agentes.chat yet is last, greyed with a lock, and opens nothing", () => {
@@ -330,6 +344,25 @@ describe("connectors gallery", () => {
     expect(items[0]?.account).toBeNull();
   });
 
+  test("Meta Ads through Composio until the server's own Meta app is approved, then that app, with the account from before kept", () => {
+    const url = "https://backend.composio.dev/api/v3.1/toolkits/metaads";
+    const before = { ...server(url), label: "Meta Ads (Acme Ads)", via: "composio" as const, preset: "meta-ads" };
+    const waiting = def("meta-ads", { kind: "remote_mcp", via: "composio", auth: ["oauth"], serverUrl: url });
+    expect(galleryTiles([waiting], []).map((x) => [x.opens, x.locked])).toEqual([[true, false]]);
+    expect(connectsViaComposio({ def: waiting, item: undefined })).toBe(true);
+    expect(galleryTiles([waiting], connectedItems([], [before], [waiting])).map((x) => x.connected)).toEqual([true]);
+
+    const own = def("meta-ads", { auth: ["oauth"], serverUrl: "https://graph.facebook.com" });
+    const [item] = connectedItems([], [before], [own]);
+    if (!item) throw new Error("the account from before is gone");
+    // The store offers the server's own app; the account from before signs in again where it was made.
+    expect(galleryTiles([own], [item]).map((x) => [x.opens, x.connected])).toEqual([[true, false]]);
+    expect(connectsViaComposio({ def: own, item: undefined })).toBe(false);
+    expect([item.label, accountActions(item).includes("reconnect")]).toEqual(["Meta Ads (Acme Ads)", true]);
+    expect(connectsViaComposio({ def: item.def, item })).toBe(true);
+    expect(connectionBrand(item)).toMatchObject({ id: "meta-ads", iconUrl: own.iconUrl });
+  });
+
   test("a vendor that keeps services like agentes.chat out, and a sign-in back from another server: said plainly, in the phone's words", async () => {
     const closed = new ApiError(400, "connector.closed_to_gateways", "HeyGen doesn't let gateways sign in", {
       name: "HeyGen",
@@ -360,25 +393,22 @@ describe("connectors gallery", () => {
 
   test("a server whose OAuth only lets in apps it approved says so; one with no sign-in just asks for a key", async () => {
     const pt = await translator("pt-BR");
-    expect(needsKeyText(pt, { status: "needs_key", reason: "not_approved" }, "Asana")).toBe(
-      "Asana só deixa entrar apps que aprovou, e o agentes.chat ainda não foi aprovado. Se ele te der uma chave de API, dá para conectar com ela.",
+    const refused = {
+      status: "needs_key",
+      reason: "not_approved",
+      detail: "invalid_redirect_uri: not allowed",
+    } as const;
+    expect(needsKeyText(pt, refused, "Asana")).toBe(
+      "Asana só deixa entrar apps que aprovou, e o agentes.chat ainda não foi aprovado. Um admin pode conectar com um app do próprio workspace.",
     );
     expect(needsKeyText(pt, { status: "needs_key" }, "Asana")).toBe("Esse servidor pede uma chave.");
+    // Who may give the workspace its own app is pointed there, and to that app once its sign-in was closed.
     const en = await translator("en");
-    expect(needsKeyText(en, { status: "needs_key", reason: "not_approved" }, "Asana")).toBe(
-      "Asana only lets apps it approved sign in, and agentes.chat isn't approved yet. If it gives you an API key, you can connect with that.",
+    expect(needsKeyText(en, refused, "Meta Ads", { ownApp: true })).toBe(
+      "Meta Ads lets in only apps it approved, and agentes.chat isn't one yet. Make an app of your own there, once for the whole workspace.",
     );
-    // The server's own words under ours: which one refused and why.
-    const said = { status: "needs_key", reason: "not_approved", detail: "invalid_redirect_uri: not allowed" } as const;
-    expect(needsKeyText(pt, said, "Asana")).toBe(
-      "Asana só deixa entrar apps que aprovou, e o agentes.chat ainda não foi aprovado. Se ele te der uma chave de API, dá para conectar com ela.\nO servidor respondeu: invalid_redirect_uri: not allowed",
-    );
-    expect(needsKeyText(en, said, "Asana").split("\n")[1]).toBe(
-      "The server answered: invalid_redirect_uri: not allowed",
-    );
-    // Who may give the workspace its own OAuth app is pointed there, the server's words still under ours.
-    expect(needsKeyText(en, said, "Meta Ads", false, true)).toBe(
-      "Meta Ads only lets in apps it approved, and agentes.chat isn't one yet. You can connect it with your own app there.\nThe server answered: invalid_redirect_uri: not allowed",
+    expect(needsKeyText(en, refused, "Meta Ads", { ownApp: true, back: true })).toBe(
+      "Meta Ads didn't connect. If its page showed an error, check the address and the ID in your app there.",
     );
   });
 
@@ -574,8 +604,6 @@ test("icons only from our own path; brand colors only as #rrggbb; https addresse
   expect(ownMarkUri("https://app.agentes.chat", "/connectors/github.svg")).toBeNull();
   expect(ownMarkUri("https://app.agentes.chat", "/brands/../x.svg")).toBeNull();
   expect(ownMarkUri("https://app.agentes.chat", "https://evil.example/brands/x.svg")).toBeNull();
-  expect(brandOf("#1a2b3c")).toBe("#1a2b3c");
-  expect(brandOf("red")).toBeNull();
   expect(isHttpsUrl("https://mcp.acme.dev/sse")).toBe(true);
   expect(isHttpsUrl("http://mcp.acme.dev")).toBe(false);
   // A custom server's address may be http:// too: a self-hosted server reaches one on a host its operator listed.

@@ -11,6 +11,7 @@ import {
   followMySeat,
   giveUpMySeat,
   holdMySeat,
+  leaveUnanswered,
   presenceWithoutMySeat,
   releaseMySeat,
   withoutMySeat,
@@ -181,4 +182,23 @@ test("on my way in, the call read by itself keeps my seat, as my own tile there"
   expect(states(callsWithoutMySeat([both()]))).toEqual(["joao in, me left"]);
   expect(states([withoutMySeat(both())])).toEqual(["joao in, me in"]);
   release();
+});
+
+test("a start hung up on before its answer gives back the seat on its way there, never my other device's nor a later one", async () => {
+  const left: unknown[][] = [];
+  let people = [person("me", "in"), person("ana", "ringing")];
+  const calls = {
+    live: async () => [call("elsewhere", [person("me", "joining")]), call("dm", people)],
+    leave: async (...args: unknown[]) => void left.push(args),
+  };
+  const seat = { orgId: "o", channelId: "dm", meId: "me" };
+  await leaveUnanswered(seat, calls)();
+  expect(left).toEqual([]);
+  people = [person("me", "joining"), person("ana", "ringing")];
+  const leave = leaveUnanswered(seat, calls);
+  await new Promise((r) => setTimeout(r, 5));
+  await leave();
+  // How long ago I hung up: the server keeps a seat this device took since, calling again.
+  expect(left).toEqual([["o", "call-dm", expect.any(Number), false]]);
+  expect(left[0]?.[2]).toBeGreaterThan(0);
 });

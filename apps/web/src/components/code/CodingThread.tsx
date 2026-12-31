@@ -133,7 +133,7 @@ export function CodingNextAction({
       <div className="coding-next" role="status">
         <span>{t("coding.connectionLost", { app })}</span>
         {refresh && (
-          <Button size="sm" icon="refresh" loading={act.isPending} onClick={() => act.mutate({ action: "refresh" })}>
+          <Button variant="link" loading={act.isPending} onClick={() => act.mutate({ action: "refresh" })}>
             {t("coding.checkConnection")}
           </Button>
         )}

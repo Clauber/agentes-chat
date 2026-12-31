@@ -24,11 +24,13 @@ import {
   type ScreenActOutcome,
   type ScreenImage,
   type ScreenObservation,
+  type ScreenStep,
   type ScreenSurface,
   screenDigest,
   screenOverview,
   screenRef,
 } from "../src";
+import { JevOffError } from "../src/jev-off";
 
 const ids = { orgId: "o", agentId: "a", runId: "r" };
 
@@ -760,6 +762,27 @@ describe("plans", () => {
     expect(text.summary).not.toContain("[ref=e21]");
   });
 
+  test("a server with no judge: words on the screen check a step, and a read brings the text and goes on", async () => {
+    const off: Judge = { name: "jev", ask: () => Promise.reject(new JevOffError()) };
+    const run = (steps: ScreenStep[]) =>
+      runPlan({ judge: off, ...ids, surface: fakeSurface(PAGES, "login"), scope: "a", expectGraceMs: 0 }, steps);
+    const whole = await run([
+      { do: "read", find: "how to sign in" },
+      { do: "click", target: "Sign in", expect: "Dashboard" },
+      { do: "read", find: "where the orders are" },
+    ]);
+    expect(whole.stopped).toBeUndefined();
+    const text = formatPlanReport(whole);
+    expect(text.summary).toContain('✓ "Dashboard"');
+    expect(text.screen).toContain('The page\'s text, to find "where the orders are" in:\n- heading "Dashboard"');
+    // Words of its own nobody here can judge: it learns which check always works.
+    const own = await run([{ do: "click", target: "Sign in", expect: "the person is signed in" }]);
+    expect(formatPlanReport(own).summary).toContain("text the screen shows, in quotes");
+    // In quotes and not there: said so, with no judge to ask.
+    const missing = await run([{ do: "click", target: "Sign in", expect: '"Order saved"' }]);
+    expect(formatPlanReport(missing).summary).toContain("the page doesn't show");
+  });
+
   test("a person taking over stops the plan before the next step", async () => {
     const surface = fakeSurface(PAGES, "login");
     let steps = 0;
@@ -906,5 +929,33 @@ describe("the judge with images", () => {
     await expect(
       judge.ask({ ...ids, kind: "screen_locate", state: {}, questions: { where: { type: "box", instructions: "x" } } }),
     ).rejects.toThrow("images and boxes need Jev");
+  });
+});
+
+test("a remembered target lets its screen's text go", async () => {
+  const cache = createTargetCache();
+  const shelf = '- text "A shelf of maps"\n';
+  const chars = 400_000;
+  const remember = (i: number) => {
+    const text = `- form "Loan ${i} of the town library"\n  - button "Renew the loan number ${i}" [ref=e1]\n${shelf.repeat(chars / shelf.length)}`;
+    const [button] = observeSnapshot({ text }).elements;
+    if (button) cache.set(`target ${i}`, { role: button.role, name: button.name, context: button.context });
+  };
+  const outsideCells = async () => {
+    for (let i = 0; i < 4; i++) {
+      await Bun.sleep(10);
+      Bun.gc(true);
+    }
+    return process.memoryUsage().external;
+  };
+  remember(40);
+  const before = await outsideCells();
+  for (let i = 0; i < 40; i++) remember(i);
+  // Whole texts still in memory, of the 40 read.
+  expect(((await outsideCells()) - before) / chars).toBeLessThan(10);
+  expect(cache.get("target 7")).toEqual({
+    role: "button",
+    name: "Renew the loan number 7",
+    context: ['form "Loan 7 of the town library"'],
   });
 });

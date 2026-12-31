@@ -6,7 +6,18 @@ import { compareStack } from "../fractional";
 import { type LiveGroup, readGroupMap } from "../groups";
 import { LIVE_LIMITS } from "../limits";
 import { readRich } from "../rich/yjs";
-import { type Box, center, isBoxEnd, isPoint, type Point, rotatedBounds, union } from "./geometry";
+import {
+  ARROW_AIR,
+  arrowPath,
+  type Box,
+  center,
+  isBoxEnd,
+  isPoint,
+  type Point,
+  rotatedBounds,
+  type Segment,
+  union,
+} from "./geometry";
 import {
   ARROW_ROUTES,
   type ArrowEnd,
@@ -388,6 +399,13 @@ export function resolveEnd(end: ArrowEnd | undefined, byId: ReadonlyMap<string, 
     return shape && shape.type !== "arrow" ? { x: shape.x, y: shape.y, w: shape.w, h: shape.h } : null;
   }
   return end;
+}
+
+/** An arrow's line as the apps draw it: a little off the shapes it is tied to, which it follows. Null: one is gone. */
+export function arrowLine(arrow: ShapeView, byId: ReadonlyMap<string, ShapeView>): Segment | null {
+  const from = resolveEnd(arrow.from, byId);
+  const to = resolveEnd(arrow.to, byId);
+  return from && to ? arrowPath(from, to, ARROW_AIR) : null;
 }
 
 /** The axis-aligned box a shape covers (rotation included; an arrow's from its ends when they resolve). */

@@ -33,6 +33,9 @@ const Dm = z
         mediaKind: MediaKind,
         createdAt: z.string(),
         authorType: z.string(),
+        authorId: z.string().nullable().openapi({
+          description: "Who wrote it: in an agent's DM, not always that agent (a colleague's report of handed work).",
+        }),
         mine: z.boolean().openapi({ description: 'You wrote it: the lists say "You:" before it.' }),
       })
       .nullable()
@@ -92,7 +95,7 @@ export function dmRoutes(deps: AppDeps) {
       security,
       summary: "Open (or create) a direct conversation with a person or an agent",
       description:
-        "`dm`: the conversation as `GET …/dms` lists it, so an app shows it there without asking again; none while it isn't in that list yet (an empty one the other person opened). While the workspace is being deleted, a conversation it has opens as it is and a new one is refused (`org.deleting`). A new one with an agent is refused with `audience.no_dm` (403) when the person's roles lack `dm_agents` (their right hand aside); one already there opens to read, and writing in it is refused the same way.",
+        "`dm`: the conversation as `GET …/dms` lists it, so an app shows it there without asking again; none while it isn't in that list yet (an empty one the other person opened). While the workspace is being deleted, a conversation it has opens as it is and a new one is refused (`org.deleting`). A new one with an agent is refused with `audience.no_dm` (403) when the person's roles lack `dm_agents` (their right hand aside); one already there opens to read, and writing in it is refused the same way. One already there with an archived agent opens to read too, and writing in it is refused with `dm.agent_archived` (403).",
       request: {
         params: OrgParams,
         body: body(z.union([z.object({ userId: z.string() }), z.object({ agentId: z.uuid() })])),
@@ -102,7 +105,10 @@ export function dmRoutes(deps: AppDeps) {
     async (c) => {
       const userId = c.get("user").id;
       const { orgId } = c.req.valid("param");
-      const channel = await openDm(db, userId, orgId, c.req.valid("json"), { pubsub: adapters.pubsub });
+      const channel = await openDm(db, userId, orgId, c.req.valid("json"), {
+        pubsub: adapters.pubsub,
+        archived: true,
+      });
       const [dm] = await listDms(db, userId, orgId, channel.id);
       return c.json({ channelId: channel.id, ...(dm ? { dm: dmView(dm) } : {}) }, 200);
     },

@@ -421,7 +421,7 @@ export function AiAccountsTab({ keys, notes }: { keys?: ReactNode; notes?: React
         mark={a.provider ?? a.kind}
         off={a.status !== "active"}
         title={name.title}
-        sub={accountFacts(t, a)}
+        sub={accountFacts(t, a, undefined, computerNameOf(t, org.name, a.computer, isPersonal(org)))}
         state={<AccountState a={{ ...a, usage: newestUsage(logins) }} />}
         onOpen={() => setOpen(a.id)}
       >
@@ -668,7 +668,7 @@ function AccountDialog({ logins, onClose }: { logins: readonly AiHubAccount[]; o
       open
       onOpenChange={(o) => !o && onClose()}
       title={pageTitle}
-      subtitle={main ? accountFacts(t, a, true) : title}
+      subtitle={main ? accountFacts(t, a, true, computerNameOf(t, org.name, a.computer, isPersonal(org))) : title}
       description={page === "manage" || page === "use" || page === "reply" ? hint(page) : undefined}
       // A page opened from a row: its title, the account under it, the way back before them; Esc goes back too.
       leading={

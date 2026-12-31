@@ -72,7 +72,7 @@ export async function checkWatchable(
     !(await watchesFor(db, orgId, agentId, account, creatorId))
   ) {
     throw new ValidationError(
-      "Let the agent read this mailbox before it can watch it",
+      "Let the agent read this mailbox before they can watch it",
       "routine.mail_agent_cannot_read",
     );
   }

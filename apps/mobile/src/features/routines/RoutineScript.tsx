@@ -3,23 +3,24 @@ import { useRoutineScript } from "@agenteschat/client";
 import { highlightCode } from "@agenteschat/client/lib/code";
 import { formatShortDate } from "@agenteschat/client/lib/format";
 import { habitShown, habitStatus, routineScriptWords, runScriptLine } from "@agenteschat/client/lib/routine-script";
-import { useMemo, useState } from "react";
+import { toolWords } from "@agenteschat/client/lib/work";
+import { type ReactNode, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, StyleSheet, View } from "react-native";
 import {
   CARD_PAD,
+  confirmAction,
   GroupedList,
   GroupedRow,
   LineIcon,
   type RowMenuItem,
   Sheet,
-  SheetBar,
+  SheetTitle,
   SkeletonList,
   Text,
 } from "@/ui";
 import { SPACE } from "@/ui/rhythm";
 import { CodeText, CopyButton } from "../chat/CodeCard";
-import { confirmAction } from "../settings/parts";
 import { LoadFailed } from "../shared/FirstUse";
 import { useColors, useOrgId } from "../shared/hooks";
 import type { useRoutineControls } from "./hooks";
@@ -31,45 +32,58 @@ const SEND_BACK = {
   undo: { title: "routines.script.undoTitle", body: "routines.script.undoBody" },
 } as const;
 
-/** The same setting on the routine and in the edit form. The entire row changes one value. */
+/**
+ * "Pode virar hábito", the same setting on the routine and in the edit form: the entire row changes one value. `record`:
+ * what its habit has done, under it, where the page says it (`RoutineScriptRecord`).
+ */
 export function RoutineHabitPermission({
   routine,
   agent,
   allowed = routine.scriptsAllowed,
   disabled = false,
+  record = null,
   onChange,
 }: {
   routine: Routine;
   agent: string;
   allowed?: boolean;
   disabled?: boolean;
+  record?: ReactNode;
   onChange: (allowed: boolean) => void;
 }) {
   const { t, i18n } = useTranslation();
   const shown = habitShown(routine);
-  if (!shown?.toggle || allowed === undefined) return null;
-  const { script } = shown;
+  const switches = shown?.toggle && allowed !== undefined;
+  if (!switches && !record) return null;
+  const script = shown?.script ?? null;
   const stopping = script && script.status !== "retired" && !allowed;
   return (
     <View style={styles.habit}>
       <GroupedList>
-        <GroupedRow
-          label={t("routines.script.allow")}
-          sub={
-            stopping ? t("routines.script.stopWhenOff", { name: agent }) : habitStatus(t, script, agent, i18n.language)
-          }
-          labelLines={0}
-          subLines={0}
-          toggle={allowed}
-          disabled={disabled}
-          onPress={() => onChange(!allowed)}
-        />
+        {switches ? (
+          <GroupedRow
+            key="allow"
+            label={t("routines.script.allow")}
+            sub={
+              stopping
+                ? t("routines.script.stopWhenOff", { name: agent })
+                : // Its record under it says how it is going.
+                  habitStatus(t, record ? null : script, agent, i18n.language)
+            }
+            labelLines={0}
+            subLines={0}
+            toggle={allowed}
+            disabled={disabled}
+            onPress={() => onChange(!allowed)}
+          />
+        ) : null}
+        {record}
       </GroupedList>
     </View>
   );
 }
 
-/** The record and its actions live with the runs the habit handled. */
+/** What its habit has done, with its code and the way back to its agent. */
 export function RoutineScriptRecord({
   routine: r,
   title,
@@ -99,7 +113,6 @@ export function RoutineScriptRecord({
           title: t(SEND_BACK[back].title, { name: title }),
           text: t(SEND_BACK[back].body, { agent }),
           action: t(`routines.script.${back}`),
-          cancel: t("common.cancel"),
           destructive: false,
           onConfirm: () => controls.undoScript(back === "stopTest"),
         }),
@@ -144,30 +157,28 @@ function ScriptCode({
   open: boolean;
   onClose: () => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const code = useRoutineScript(useOrgId(), r.id, open);
   const text = code.data?.code ?? null;
   const lines = useMemo(() => (text === null ? [] : highlightCode(text, "js")), [text]);
   return (
-    <Sheet
-      open={open}
-      onClose={onClose}
-      header={<SheetBar onClose={onClose} {...(text !== null ? { trailing: <CopyButton text={text} plate /> } : {})} />}
-    >
-      {/* The title on a row of its own under the bar: a routine's name is never cut beside the close. */}
-      <Text variant="title" accessibilityRole="header">
-        {t("routines.script.codeTitle", { name: title })}
-      </Text>
-      {summary ? <Text tone="muted">{summary}</Text> : null}
+    <Sheet open={open} onClose={onClose}>
+      <SheetTitle
+        title={t("routines.script.codeTitle", { name: title })}
+        subtitle={summary ?? undefined}
+        trailing={text !== null ? <CopyButton text={text} soft /> : undefined}
+      />
       {code.isError ? (
-        <LoadFailed onRetry={() => void code.refetch()} />
+        <LoadFailed error={code.error} onRetry={() => void code.refetch()} />
       ) : code.data === undefined ? (
         <SkeletonList rows={3} />
       ) : code.data ? (
         <>
           {code.data.tools.length > 0 ? (
             <Text variant="footnote" tone="muted">
-              {t("routines.script.reads", { tools: code.data.tools.join(", ") })}
+              {t("routines.script.reads", {
+                tools: code.data.tools.map((tool) => toolWords(t, tool, i18n.language)).join(", "),
+              })}
             </Text>
           ) : null}
           <GroupedList>

@@ -154,9 +154,9 @@ const isHintNamed = (h: unknown): h is { name: string; text: ReactNode } =>
 /**
  * The one settings row of web and desktop: an optional face or logo, its title (with an ⓘ, or a line under it), a
  * state line, a value, and its control or actions at the end, centred on each other. Too narrow for both, the end goes
- * under the words on the same side. A row with a `Switch` is the switch's label: a press anywhere on it toggles. With
- * `onOpen` the row is a button with a chevron. `under` holds what belongs to the row at its full width. In a card,
- * rows go in `SettingRows` (hairlines between, each the card's width).
+ * under the words, from their start edge. A row with a `Switch` is the switch's label: a press anywhere on it toggles.
+ * With `onOpen` the row is a button with a chevron. `under` holds what belongs to the row at its full width. In a
+ * card, rows go in `SettingRows` (hairlines between, each the card's width).
  */
 export function SettingRow({
   id,

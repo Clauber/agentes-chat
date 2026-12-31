@@ -66,8 +66,21 @@ test("a routine's own model: offered from its agent's AI, saved, refused when it
   expect(await (await api(`/${routine.id}/model`)).json()).toMatchObject({ brain: "model", provider: "anthropic" });
   const set = (model: unknown) => api(`/${routine.id}`, { method: "PATCH", json: { model } });
   expect(await (await set("claude-haiku-5-5")).json()).toMatchObject({ model: { value: "claude-haiku-5-5" } });
+  await api(`/${routine.id}/run`, { json: {} });
+  await t.drain();
   expect((await set("no-such-model")).status).toBe(400);
   expect(await (await set(null)).json()).toMatchObject({ model: null });
+  expect(await (await api(`/${routine.id}/runs`)).json()).toMatchObject({
+    runs: [{ models: ["claude-haiku-5-5"] }],
+  });
+  expect(await (await api("")).json()).toMatchObject({
+    routines: [
+      expect.objectContaining({
+        id: routine.id,
+        recentRuns: [expect.objectContaining({ models: ["claude-haiku-5-5"] })],
+      }),
+    ],
+  });
 });
 
 test("webhooks: signature checked; a GitHub PR opened fires the routine listening to it", async () => {

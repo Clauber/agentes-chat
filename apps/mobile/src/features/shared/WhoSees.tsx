@@ -1,4 +1,3 @@
-import { useIssue, useIssueAction, useWikiAction, useWikiPage } from "@agenteschat/client";
 import { can } from "@agenteschat/client/lib/permissions";
 import {
   type AudienceChoice,
@@ -7,233 +6,190 @@ import {
   audienceOfKind,
   pickedOf,
   whoSeesLabel,
-  wikiAudienceOf,
 } from "@agenteschat/client/lib/who-sees";
-import { useState } from "react";
+import { modeKey } from "@agenteschat/client/lib/workspace-mode";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { View } from "react-native";
 import { useOrg } from "@/providers/org";
-import { GROUPED_ROW, GroupedFooter, GroupedList, GroupedRow, Locked } from "@/ui";
-import { router } from "@/ui/navigation";
+import { Button, GroupedFooter, GroupedList, GroupedRow, Locked, SheetFoot, SheetTitle, useSheetWay } from "@/ui";
 import { useFailed } from "../routines/hooks";
-import { Face } from "./Face";
-import { useColors, useDirectory, useMeId, useOrgId } from "./hooks";
-import { goBack, PushedHeader, successHaptic } from "./parts";
+import { usePersonalView } from "../settings/hooks";
+import { useUnsavedGuard } from "../settings/parts";
+import { useHoldWhileBusy } from "./hold-screen";
+import { useDirectory, useMeId } from "./hooks";
+import { pickSeveral } from "./PickerSheet";
+import { successHaptic } from "./parts";
+import { personOptions } from "./pick-options";
 
-const KINDS: { kind: AudienceKind; icon: "globe" | "lock" | "person"; label: string }[] = [
-  { kind: "everyone", icon: "globe", label: "whoSees.everyone" },
-  { kind: "me", icon: "lock", label: "whoSees.me" },
-  { kind: "people", icon: "person", label: "whoSees.people" },
-];
+/** Who sees something, as it comes: everyone here, or a list of people. */
+type Sees = { mode: "everyone" | "people"; userIds?: readonly string[] };
 
 /** The setting in a few words, from the directory's names. */
 export function useWhoSeesLabel() {
   const { t } = useTranslation();
+  const { org } = useOrg();
   const dir = useDirectory();
   const meId = useMeId();
-  return (a: { mode: "everyone" | "people"; userIds?: readonly string[] }) =>
-    whoSeesLabel(t, a, meId ?? "", (id) => dir.memberById.get(id)?.name);
+  return (a: Sees) => whoSeesLabel(t, a, meId ?? "", (id) => dir.memberById.get(id)?.name, org);
 }
 
-/** What the three options hold while someone chooses. */
-export function useWhoSeesDraft(
-  value: { mode: "everyone" | "people"; userIds?: readonly string[] },
-  /** Others stay on a list (a page's roles): it opens as a list, even of me alone. */
-  listed = false,
-) {
+/**
+ * What the three options hold while someone chooses, told at each touch (`told`). `listed`: others stay on a list (a
+ * page's roles), so it is a list even of me alone.
+ */
+export function useWhoSeesDraft(value: Sees, listed = false, told?: (choice: AudienceChoice) => void) {
   const meId = useMeId() ?? "";
-  const [kind, setKind] = useState<AudienceKind>(() => {
-    const now = audienceKind(value, meId);
-    return now === "me" && listed ? "people" : now;
+  const alone = listed ? "people" : "me";
+  const [now, setNow] = useState<{ kind: AudienceKind; picked: string[] }>(() => {
+    const kind = audienceKind(value, meId);
+    return { kind: kind === "me" ? alone : kind, picked: [...pickedOf(value, meId)] };
   });
-  const [picked, setPicked] = useState<ReadonlySet<string>>(() => pickedOf(value, meId));
-  const toggle = (id: string) =>
-    setPicked((now) => {
-      const next = new Set(now);
-      if (!next.delete(id)) next.add(id);
-      return next;
-    });
-  const choice: AudienceChoice = audienceOfKind(kind, [...picked], meId);
-  return { kind, setKind, picked, toggle, choice, ready: kind !== "people" || picked.size > 0 };
+  const set = (kind: AudienceKind, picked: string[]) => {
+    setNow({ kind, picked });
+    told?.(audienceOfKind(kind, picked, meId));
+  };
+  return {
+    ...now,
+    choice: audienceOfKind(now.kind, now.picked, meId),
+    pick: (kind: AudienceKind) => set(kind, now.picked),
+    /** The people it is for. With nobody else in it, it is for me: a list never names nobody. */
+    pickPeople: (ids: string[]) => (ids.some((id) => id !== meId) ? set("people", ids) : set(alone, [meId])),
+  };
 }
 
-/** "Quem vê" (ADR 0151), the web's three options as rows, the people under them when it's some of them. */
+/**
+ * "Quem vê" (ADR 0151), the web's three options as rows. The people of the third are picked on the sheet's next page,
+ * each touch counting at once, and stand under its name.
+ */
 export function WhoSeesRows({ draft }: { draft: ReturnType<typeof useWhoSeesDraft> }) {
   const { t } = useTranslation();
+  const { org } = useOrg();
   const dir = useDirectory();
-  const meId = useMeId();
-  const stays = !can(useOrg().org, "administrator");
+  const meId = useMeId() ?? "";
+  const says = useWhoSeesLabel();
+  // Anyone but an administrator stays on a list they make, so they aren't among the ones to pick.
+  const stays = !can(org, "administrator");
+  const { kind, picked } = draft;
+  const some = picked.some((id) => id !== meId);
+  const choosePeople = () => {
+    if (some && kind !== "people") draft.pick("people");
+    void pickSeveral({
+      title: t("whoSees.people"),
+      options: personOptions(
+        [...dir.memberById.values()].filter((m) => !stays || m.userId !== meId),
+        (m) => m.email,
+      ),
+      values: picked.filter((id) => !stays || id !== meId),
+      apply: (ids) => draft.pickPeople(stays ? [meId, ...ids] : ids),
+    });
+  };
+  return (
+    <GroupedList>
+      <GroupedRow
+        icon="globe"
+        label={t(modeKey(org, "whoSees.everyone"))}
+        checked={kind === "everyone"}
+        onPress={() => draft.pick("everyone")}
+      />
+      <GroupedRow icon="lock" label={t("whoSees.me")} checked={kind === "me"} onPress={() => draft.pick("me")} />
+      <GroupedRow
+        icon="person"
+        label={t("whoSees.people")}
+        {...(kind === "people" && some ? { sub: says(draft.choice), subLines: 0 } : {})}
+        checked={kind === "people"}
+        onPress={choosePeople}
+      />
+    </GroupedList>
+  );
+}
+
+/** Who sees it whatever is picked: administrators, unless nobody else is here (ADR 0159). `more`: what else is true. */
+function SeesNote({ more }: { more?: string | undefined }) {
+  const { t } = useTranslation();
+  const { org } = useOrg();
+  const { solo } = usePersonalView();
+  const said = [more, solo ? undefined : t(modeKey(org, "whoSees.admins"))].filter((words) => words !== undefined);
+  const [a, b] = said;
+  return a ? <GroupedFooter>{b ? t("common.joinSentences", { a, b }) : a}</GroupedFooter> : null;
+}
+
+/** Who will see what is being made, in a tray: a touch counts at once, there is nothing to save yet. */
+export function WhoWillSeeTray({
+  title,
+  value,
+  apply,
+}: {
+  title: string;
+  value: AudienceChoice;
+  apply: (choice: AudienceChoice) => void;
+}) {
+  const draft = useWhoSeesDraft(value, false, apply);
   return (
     <>
-      <GroupedList>
-        {KINDS.map((k) => (
-          <GroupedRow
-            key={k.kind}
-            icon={k.icon}
-            label={t(k.label as "whoSees.everyone")}
-            checked={draft.kind === k.kind}
-            onPress={() => draft.setKind(k.kind)}
-          />
-        ))}
-      </GroupedList>
-      {draft.kind === "people" ? (
-        <GroupedList>
-          {[...dir.memberById.values()].map((m) => (
-            <GroupedRow
-              key={m.userId}
-              label={m.name}
-              leading={<Face who={{ type: "person", id: m.userId }} size={GROUPED_ROW.lead} live={false} />}
-              checked={draft.picked.has(m.userId) || (stays && m.userId === meId)}
-              many
-              onPress={stays && m.userId === meId ? undefined : () => draft.toggle(m.userId)}
-            />
-          ))}
-        </GroupedList>
-      ) : null}
+      <SheetTitle title={title} />
+      <View>
+        <WhoSeesRows draft={draft} />
+        <SeesNote />
+      </View>
     </>
   );
 }
 
-/** The screen: a task's (`number`) or a wiki page's (`slug`) "Quem vê", saved from the bar. */
-export function WhoSeesScreen({ number, slug }: { number?: number; slug?: string }) {
-  const orgId = useOrgId();
-  const issue = useIssue(orgId, number ?? 0, number !== undefined);
-  const page = useWikiPage(orgId, slug ?? null);
-  if (number !== undefined) {
-    const i = issue.data;
-    return i ? (
-      <IssueForm key={i.id} id={i.id} audience={i.audience ?? { mode: "everyone", userIds: [], channelId: null }} />
-    ) : null;
-  }
-  const p = page.data;
-  if (!p) return null;
-  return (
-    <PageForm
-      key={p.id}
-      slug={p.slug}
-      roleIds={p.audience?.roleIds ?? []}
-      value={p.audience ? { mode: "people", userIds: p.audience.userIds } : { mode: "everyone" }}
-    />
-  );
-}
-
-function IssueForm({
-  id,
-  audience,
-}: {
-  id: string;
-  audience: { mode: "everyone" | "people"; userIds: string[]; channelId: string | null };
-}) {
-  const { t } = useTranslation();
-  const failed = useFailed();
-  const action = useIssueAction(useOrgId());
-  const draft = useWhoSeesDraft(audience);
-  const save = () =>
-    action.mutate(
-      { type: "audience", id, audience: draft.choice },
-      {
-        onSuccess: () => {
-          successHaptic();
-          goBack();
-        },
-        onError: failed,
-      },
-    );
-  return (
-    <Form
-      title={t("whoSees.taskTitle")}
-      note={audience.channelId ? t("whoSees.tied") : undefined}
-      draft={draft}
-      saving={action.isPending}
-      onSave={save}
-    />
-  );
-}
-
-function PageForm({
-  slug,
-  roleIds,
-  value,
-}: {
-  slug: string;
-  roleIds: string[];
-  value: { mode: "everyone" | "people"; userIds?: readonly string[] };
-}) {
-  const { t } = useTranslation();
-  const failed = useFailed();
-  const { org } = useOrg();
-  const action = useWikiAction(useOrgId());
-  const draft = useWhoSeesDraft(value, roleIds.length > 0);
-  const save = () =>
-    action.mutate(
-      { type: "who", slug, audience: wikiAudienceOf(draft.choice, roleIds, draft.kind) },
-      {
-        onSuccess: () => {
-          successHaptic();
-          goBack();
-        },
-        onError: failed,
-      },
-    );
-  return (
-    <Form
-      title={t("whoSees.pageTitle")}
-      note={roleIds.length > 0 && draft.kind === "people" ? t("whoSees.rolesToo") : undefined}
-      draft={draft}
-      saving={action.isPending}
-      onSave={save}
-      onMore={
-        can(org, "manage_roles") ? () => router.replace({ pathname: "/wiki-audience", params: { slug } }) : undefined
-      }
-    />
-  );
-}
-
-function Form({
+/** Who sees what is there already, in a tray: kept by its button, as one change. */
+export function WhoSeesTray({
   title,
+  value,
+  listed = false,
   note,
-  draft,
+  more,
   saving,
-  onSave,
-  onMore,
+  save,
 }: {
   title: string;
-  note?: string;
-  draft: ReturnType<typeof useWhoSeesDraft>;
+  value: Sees;
+  /** Others than people stay on its list (`useWhoSeesDraft`). */
+  listed?: boolean;
+  /** What else is true of it with this choice, said before the administrators' line. */
+  note?: string | ((kind: AudienceKind) => string | undefined);
+  /** What the three choices don't hold, after them. */
+  more?: ReactNode;
   saving: boolean;
-  onSave: () => void;
-  onMore?: () => void;
+  save: (choice: AudienceChoice, kind: AudienceKind) => Promise<unknown>;
 }) {
   const { t } = useTranslation();
-  const c = useColors();
+  const failed = useFailed();
+  const { close } = useSheetWay();
+  const draft = useWhoSeesDraft(value, listed);
+  const now = JSON.stringify([draft.kind, draft.choice]);
+  const [opened] = useState(now);
+  const changed = now !== opened;
+  const leave = useUnsavedGuard(changed);
+  const saved = useHoldWhileBusy(saving);
+  const keep = () =>
+    void save(draft.choice, draft.kind).then(() => {
+      successHaptic();
+      leave();
+      saved(close);
+    }, failed);
   return (
-    <View style={[styles.screen, { backgroundColor: c.grouped }]}>
-      <PushedHeader
-        title={title}
-        solid={false}
-        grouped
-        action={{ label: t("common.save"), disabled: saving || !draft.ready, onPress: onSave }}
-      />
-      <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.in}>
-        <Locked when={saving} style={styles.fields}>
-          {/* No "Who sees it" over the rows: the bar's title asks it already ("Who sees this task"). */}
-          <View>
-            <WhoSeesRows draft={draft} />
-            {note ? <GroupedFooter>{note}</GroupedFooter> : null}
-          </View>
-          {onMore ? (
-            <GroupedList>
-              <GroupedRow label={t("whoSees.moreOptions")} chevron onPress={onMore} />
-            </GroupedList>
-          ) : null}
-        </Locked>
-      </ScrollView>
-    </View>
+    <>
+      <SheetTitle title={title} />
+      <Locked when={saving}>
+        <WhoSeesRows draft={draft} />
+        <SeesNote more={typeof note === "function" ? note(draft.kind) : note} />
+        {more}
+      </Locked>
+      <SheetFoot>
+        <Button
+          variant="primary"
+          wide
+          label={t("common.save")}
+          loading={saving}
+          disabled={!saving && !changed}
+          onPress={keep}
+        />
+      </SheetFoot>
+    </>
   );
 }
-
-const styles = StyleSheet.create({
-  screen: { flex: 1 },
-  in: { padding: 16, paddingBottom: 40 },
-  fields: { gap: 16 },
-});

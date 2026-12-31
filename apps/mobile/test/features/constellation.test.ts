@@ -17,7 +17,8 @@ import {
   strongest,
   wikiMap,
 } from "../../src/features/constellation/logic";
-import { agentFilters, justLearned, mostUsed, searchMemories } from "../../src/features/memory/logic";
+import { agentFilters, memoryGroups, memoryNote, searchMemories } from "../../src/features/memory/logic";
+import { firstOf } from "../../src/features/shared/logic";
 
 const NOW = Date.UTC(2026, 10, 1, 12);
 const agents = [
@@ -201,7 +202,8 @@ describe("drawing it", () => {
   });
 });
 
-describe("the lists under the sky", () => {
+describe("what the agents learned", () => {
+  const nameOf = (id: string) => ({ ada: "Ada", atlas: "Atlas" })[id] ?? "";
   const list = [
     memory({ id: "m1", agentId: "ada", uses: 2, text: "Deploy depois das 18h", updatedAt: "2026-10-30T10:00:00.000Z" }),
     memory({ id: "m2", agentId: "ada", uses: 0, updatedAt: "2026-10-31T10:00:00.000Z" }),
@@ -216,20 +218,47 @@ describe("the lists under the sky", () => {
     ]);
   });
 
-  test("newest, most used (what was never used stays out), and search", () => {
-    expect(justLearned(list).map((m) => m.id)).toEqual(["m2", "m1", "m3"]);
-    expect(mostUsed(list).map((m) => m.id)).toEqual(["m3", "m1"]);
-    expect(searchMemories(list, "DEPLOY").map((m) => m.id)).toEqual(["m1"]);
+  test("each goes with what is of its kind, the newest first, and a page shows the first ones", () => {
+    const groups = memoryGroups([
+      ...list,
+      memory({ id: "r1", agentId: "ada", kind: "rule", updatedAt: "2026-10-01T10:00:00.000Z" }),
+      memory({ id: "p1", agentId: "ada", kind: "preference", updatedAt: "2026-10-02T10:00:00.000Z" }),
+      memory({ id: "s1", agentId: "ada", kind: "lesson", updatedAt: "2026-10-03T10:00:00.000Z" }),
+      memory({ id: "h1", agentId: "ada", kind: "lesson", howTo: true }),
+    ]);
+    const ids = (of: typeof groups) => of.map((g) => [g.key, ...g.items.map((m) => m.id)]);
+    expect(ids(groups)).toEqual([
+      ["rules", "r1"],
+      ["ways", "s1", "p1"],
+      ["facts", "m2", "m1", "m3"],
+      ["howTo", "h1"],
+    ]);
+    expect(ids(firstOf(groups, 4))).toEqual([
+      ["rules", "r1"],
+      ["ways", "s1", "p1"],
+      ["facts", "m2"],
+    ]);
   });
 
-  test("search finds a memory by its plain summary too", () => {
+  test("a row says who else sees it only where that isn't everyone", () => {
+    const origin = { by: "agent" as const, name: null, channel: "vendas", at: "2026-10-30T10:00:00.000Z" };
+    const note = (agentId: string, more: Partial<Memory>) => memoryNote(memory({ id: "m", agentId, ...more }), "lodi");
+    expect(note("lodi", { onlyYou: true, origin })).toBe("onlyYou");
+    expect(note("lodi", { origin })).toEqual({ channel: "vendas" });
+    expect(note("ada", { origin })).toBeNull();
+    expect(note("ada", { disputed: true, onlyYou: true })).toBe("disputed");
+  });
+
+  test("search finds a memory by its words, its agent's name and its plain summary", () => {
+    expect(searchMemories(list, "DEPLOY", nameOf).map((m) => m.id)).toEqual(["m1"]);
+    expect(searchMemories(list, "atlas", nameOf).map((m) => m.id)).toEqual(["m3"]);
     const summed = memory({
       id: "m9",
       agentId: "ada",
       text: "supabase secrets set KEY",
       summary: "Gravar senhas sem expô-las",
     });
-    expect(searchMemories([...list, summed], "senhas").map((m) => m.id)).toEqual(["m9"]);
+    expect(searchMemories([...list, summed], "senhas", nameOf).map((m) => m.id)).toEqual(["m9"]);
   });
 });
 

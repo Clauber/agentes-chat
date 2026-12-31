@@ -3,9 +3,10 @@ import { setupDom } from "@agenteschat/ui/testing/dom";
 
 setupDom();
 
+import { steerStore } from "@agenteschat/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { ADA_ID, createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
-import { renderApp, screen, settle } from "./render";
+import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
+import { renderApp, saidIn, screen, settle } from "./render";
 
 afterEach(() => cleanup());
 
@@ -105,11 +106,10 @@ describe("while it works the conversation's last row says it, as a reply on its 
     expect(tail().querySelectorAll(".ac-avatar")).toHaveLength(1);
     expect(tail().textContent).not.toContain("João");
     expect(tail().querySelector(".ac-avatar--person, .ac-typing__dots")).toBeNull();
-    // He is the line above the composer: dots and words, no face.
+    // He is the line above the composer: the dots, his face and his words.
     expect(bar().dataset.typing).toBe("true");
-    expect(bar().querySelector(".ac-typing__text")?.textContent).toBe("João está digitando…");
+    expect(saidIn(bar().querySelector(".ac-typing__text"))).toBe("João está digitando…");
     expect(bar().querySelector(":scope > .ac-typing__dots")).not.toBeNull();
-    expect(bar().querySelector(".ac-typing__tok, .ac-avatar")).toBeNull();
   });
 
   test("reading the web: how many sites it reads, their names under the line, and both stay until it answers", async () => {
@@ -158,6 +158,100 @@ describe("while it works the conversation's last row says it, as a reply on its 
     expect(tail().querySelectorAll(".working-tail__line")).toHaveLength(1);
     expect(line().classList.contains("ac-captop")).toBe(false);
   });
+});
+
+test("under my new message, work on somebody else's request says so, then that it reads mine next, then its step", async () => {
+  steerStore.reset();
+  const { ev } = await open();
+  await ev({
+    type: "agent.run",
+    ...ids,
+    status: "running",
+    triggerMessageId: "m-1",
+    startedAt: new Date(Date.now() - 20 * 60_000).toISOString(),
+  });
+  await ev({ type: "agent.tool", ...ids, tool: "read_file", toolUseId: "t1" });
+  await ev({
+    type: "message.created",
+    messageId: "mine",
+    message: {
+      id: "mine",
+      channelId: ENG_ID,
+      threadId: null,
+      author: { type: "person", id: "u-walter" },
+      body: "Alguém revisa o texto da página de entregas?",
+      mentionedAgentIds: [],
+      agentRunId: null,
+      createdAt: new Date().toISOString(),
+    },
+  });
+  await settle(3);
+  const words = () => line().querySelector(".ac-typing__text")?.textContent;
+  const clock = () => line().querySelector(".run-tail__clock")?.textContent;
+  expect([words(), clock()]).toEqual(["Ada em outro pedido", "20 min"]);
+  await ev({ type: "agent.run.steered", ...ids, messageId: "mine" });
+  await settle(3);
+  expect([words(), clock()]).toEqual(["Ada lê na próxima pausa", ""]);
+  await ev({ type: "agent.run.read", ...ids, messageIds: ["mine"] });
+  await settle(3);
+  expect([words(), clock()]).toEqual(["Ada mexendo nos arquivos do PC…", ""]);
+});
+
+const arrives = (ev: (event: Record<string, unknown>) => Promise<void>, id: string, by: string) =>
+  ev({
+    type: "message.created",
+    messageId: id,
+    message: {
+      id,
+      channelId: ENG_ID,
+      threadId: null,
+      author: { type: "person", id: by },
+      body: "",
+      mentionedAgentIds: [],
+      agentRunId: null,
+      createdAt: new Date().toISOString(),
+    },
+  });
+const sentence = () => line().querySelector(".ac-typing__text")?.textContent;
+
+test("my request, started by an agent's message, keeps its step while others write and after an aside of mine", async () => {
+  steerStore.reset();
+  const { ev } = await open();
+  await ev({
+    type: "agent.run",
+    ...ids,
+    status: "running",
+    triggerMessageId: "a-reply-not-loaded",
+    askedById: "u-walter",
+    startedAt: new Date(Date.now() - 20 * 60_000).toISOString(),
+  });
+  await ev({ type: "agent.tool", ...ids, tool: "read_file", toolUseId: "t1" });
+  await arrives(ev, "chat", "u-joao");
+  await settle(3);
+  expect(sentence()).toBe("Ada mexendo nos arquivos do PC…");
+  await arrives(ev, "aside", "u-walter");
+  await ev({ type: "agent.run.steered", ...ids, messageId: "aside" });
+  await ev({ type: "agent.run.released", ...ids, messageId: "aside" });
+  await settle(3);
+  expect(sentence()).toBe("Ada mexendo nos arquivos do PC…");
+});
+
+test("two agents on my request, both handed what I add: the row says both read it next", async () => {
+  steerStore.reset();
+  const { ev } = await open();
+  const runs = [ids, { threadId: null, runId: "r-atlas", agentId: ATLAS_ID }];
+  for (const run of runs)
+    await ev({
+      type: "agent.run",
+      ...run,
+      status: "running",
+      askedById: "u-walter",
+      startedAt: new Date(Date.now() - 20 * 60_000).toISOString(),
+    });
+  await arrives(ev, "more", "u-walter");
+  for (const run of runs) await ev({ type: "agent.run.steered", ...run, messageId: "more" });
+  await settle(3);
+  expect(sentence()).toBe("Ada e Atlas leem na próxima pausa…");
 });
 
 test("the composer's own stop is there too while the row speaks", async () => {

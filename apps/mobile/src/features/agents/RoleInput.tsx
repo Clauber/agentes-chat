@@ -33,7 +33,7 @@ export function RoleInput({
           placeholder={placeholder}
           placeholderTextColor={c.faint}
           accessibilityLabel={t("agent.roleLabel")}
-          style={[styles.row, fieldText("body"), { color: c.ink }]}
+          style={[fieldText("body"), styles.row, { color: c.ink }]}
         />
       </GroupedList>
     </>

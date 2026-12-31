@@ -4,7 +4,8 @@
  *
  * - `MailConnector.open` gives a `MailProvider` for one account: Gmail and
  *   Outlook through Composio (`via = composio`), anything else over IMAP/SMTP
- *   (`via = imap`).
+ *   (`via = imap`); a server without Composio also reaches Gmail that way, with
+ *   an app password (ADR 0038 addendum of 2026-11-20).
  * - `MailPoller` (IMAP) lists messages that arrived since the last check.
  * - `ComposioClient` is the Composio-specific part (connect links, connected
  *   accounts, triggers, webhooks).
@@ -42,6 +43,8 @@ export interface MailSummary {
   subject: string;
   /** ISO 8601. */
   date: string;
+  /** When the server got it, ISO 8601: `date` may be only what its sender wrote. Absent where the server doesn't say. */
+  receivedAt?: string;
   /** Up to ~200 characters of plain text. */
   snippet: string;
   unread: boolean;

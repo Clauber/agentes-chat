@@ -20,6 +20,7 @@ import {
   finishWhatYouStart,
   insertMessage,
   isSayNow,
+  isWorkCall,
   linesSaid,
   loadReplyPolicy,
   type MachineStatus,
@@ -47,6 +48,7 @@ import {
 } from "../src";
 import { AGENT_MEDIA_JOB, replySkip } from "../src/agent-media";
 import { renderSteered, SAY_HOW_YOU_TAKE_IT } from "../src/live-steer";
+import { computerAgent, statusOf } from "./engine-brains-fixtures";
 import { type Fixture, setup } from "./fixtures";
 import { pairMachine } from "./machine-fixtures";
 
@@ -323,6 +325,9 @@ describe("the line", () => {
     expect(isSayNow(`mcp__agentes__${SAY_NOW_TOOL}`)).toBe(true);
     expect(isSayNow("say_now_later")).toBe(false);
     expect(isSayNow("react")).toBe(false);
+    // Neither its talk nor a pass is work; another server's tool of that name is.
+    for (const name of [SAY_NOW_TOOL, "pass", "mcp__agentes__pass"]) expect(isWorkCall(name)).toBe(false);
+    for (const name of ["react", "mcp__linear__pass"]) expect(isWorkCall(name)).toBe(true);
   });
 
   test("it rides the turn's effects, from the loop and from the bridge alike", () => {
@@ -972,4 +977,90 @@ describe("the prompt", () => {
     expect(system).toContain(finishWhatYouStart(false));
     expect(system).not.toContain(SAY_NOW_LINE);
   });
+});
+
+test("a slow first DM turn gets an acknowledgement before its own calls, with no second opening or repeated reply", async () => {
+  const opening = "Vou conferir o build.";
+  const pause = Promise.withResolvers<void>();
+  f = await setup({ sayNow: true, openingLineMs: 10 });
+  await computerAgent(f, { brain: "codex" });
+  const brain: Brain = {
+    kind: "codex",
+    async *run(_turn, io) {
+      await pause.promise;
+      const input = { text: LINE };
+      const executed = await io.executeTool({ id: "say-1", name: SAY_NOW_TOOL, input });
+      yield { type: "tool_call", id: "say-1", name: SAY_NOW_TOOL, input, executed };
+      yield { type: "done", text: BUILT };
+    },
+  };
+  const handlers = createJobHandlers({
+    ...f.jobDeps,
+    brains: { codex: () => brain },
+    machines: {
+      status: async (id) =>
+        statusOf(id, {
+          protocol: MACHINE_PROTOCOL_VERSION,
+          executors: { codex: { version: "codex-cli 0.166.0" }, detectedAt: new Date().toISOString() },
+        }),
+    },
+  });
+  f.context.intents = {
+    write: async (input) => (input.direct ? { line: "conferindo o build", acknowledgement: opening } : null),
+  };
+  const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
+  await post(dm.id, "roda o build");
+  const drain = drainOutbox(f.db, handlers);
+  try {
+    for (let i = 0; i < 100 && !(await lines()).length; i++) await Bun.sleep(20);
+    expect(await agentSaid(dm.id)).toEqual([opening]);
+  } finally {
+    pause.resolve();
+    await drain;
+  }
+  expect(await agentSaid(dm.id)).toEqual([opening, BUILT]);
+});
+
+test("a quick DM answer cancels its pending opening", async () => {
+  f = await setup({ sayNow: true, openingLineMs: 150, reply: () => ({ chunks: [BUILT] }) });
+  f.context.intents = { write: async () => ({ line: "conferindo o build", acknowledgement: LINE }) };
+  const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
+  await post(dm.id, "como ficou o build?");
+  await drainOutbox(f.db, f.handlers);
+  await Bun.sleep(180);
+  expect(await agentSaid(dm.id)).toEqual([BUILT]);
+});
+
+test("beside a page a slow first turn gets no opening: they watch the agent begin there", async () => {
+  // Longer than the opening waits.
+  f = await setup({ sayNow: true, openingLineMs: 10, reply: () => ({ chunks: [BUILT], hold: Bun.sleep(200) }) });
+  const opening = { line: "conferindo o build", acknowledgement: LINE };
+  f.context.intents = { write: async ({ direct }) => (direct ? opening : opening.line) };
+  const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
+  const ask = async (body: string, meta: Record<string, unknown> = {}) => {
+    await postPersonMessage(deps(), f.owner.id, f.org.id, dm.id, { body, meta });
+    await drainOutbox(f.db, f.handlers);
+    return agentSaid(dm.id);
+  };
+  expect(await ask("roda o build")).toEqual([LINE, BUILT]);
+  const pages = [{ url: "https://build.example.com/", title: "Build", tab: "1" }];
+  expect(await ask("e roda o desta página", { pages })).toEqual([LINE, BUILT, BUILT]);
+});
+
+test("the opening line is dropped once the run has posted, as an answer that went out while it was on its way", async () => {
+  f = await setup({ sayNow: true });
+  const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
+  const run = await runOver(dm.id);
+  await insertMessage(f.db, {
+    orgId: f.org.id,
+    channelId: dm.id,
+    author: { type: "agent", agentId: f.agent.id, runId: run.id, hop: run.hop },
+    body: BUILT,
+  });
+  await tools().invoke(
+    { ...ctxOf(run), openingLine: true },
+    { toolUseId: `opening_${run.id}`, name: SAY_NOW_TOOL, input: { text: LINE } },
+  );
+  expect(await lines()).toEqual([]);
+  expect(await agentSaid(dm.id)).toEqual([BUILT]);
 });

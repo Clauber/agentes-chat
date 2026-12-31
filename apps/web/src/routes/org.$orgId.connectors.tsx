@@ -5,8 +5,8 @@ const text = (v: unknown, max: number) => (typeof v === "string" && v && v.lengt
 /**
  * The address the app store had as a page of its own, kept for the links that still name it (ADR 0016 addendum of
  * 2026-12-13): Settings › Apps with the store open over it. `?service=` opens a service's page there (a plugin's sign-in
- * back from X, `?service=plugin:x-api`), `?address=` the connect dialog for a server by that address, through the
- * computer (the phone's link, ADR 0299). A sign-in started on the old page comes back with `?connected`: Settings › Apps
+ * back from X, `?service=plugin:x-api`), `?address=` the connect dialog for a server by that address (the phone's
+ * link, ADR 0299). A sign-in started on the old page comes back with `?connected`: Settings › Apps
  * reads it itself.
  */
 export const Route = createFileRoute("/org/$orgId/connectors")({

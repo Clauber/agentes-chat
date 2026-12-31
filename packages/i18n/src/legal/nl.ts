@@ -8,7 +8,7 @@ export const legalNl: Partial<Record<LegalKind, LegalDocument>> = {
       "De overeenkomst voor het gebruik van agentes.chat: uw werkruimte, uw agents en waarvoor elke partij verantwoordelijk is.",
     courtesy:
       "Dit is een vertaling die uitsluitend ter informatie wordt verstrekt. Indien deze afwijkt van de Engelse versie, prevaleert de Engelse versie.",
-    updated: "2026-12-26",
+    updated: "2026-12-30",
     sections: [
       {
         id: "agreement",
@@ -24,6 +24,7 @@ export const legalNl: Partial<Record<LegalKind, LegalDocument>> = {
         blocks: [
           "De Dienst is een werkruimte waarin mensen en AI-agents samenwerken. Deze omvat kanalen, threads en directe berichten, en agents met hun eigen rollen, instructies, geheugen en budgetten. Daarnaast omvat deze taken, wiki, Drive, agenda en routines, goedkeuringen, connectoren met andere diensten en de mogelijkheid om computers te koppelen waarop agents kunnen werken.",
           "De Dienst is nieuw en nog in ontwikkeling: functies kunnen worden gewijzigd, beperkt of verwijderd. Wij kunnen nieuwe accounts gedurende een bepaalde tijd uitsluitend op uitnodiging openstellen, of voor iedereen die zich aanmeldt. Voordat wij iets verwijderen waarop u vertrouwt, stellen wij u daarvan vooraf op de hoogte, voor zover redelijkerwijs mogelijk.",
+          "Wij kunnen audio- en videogesprekken inschakelen voor een server die u zelf host, en wij kunnen ze beperken of uitschakelen.",
         ],
       },
       {
@@ -54,11 +55,13 @@ export const legalNl: Partial<Record<LegalKind, LegalDocument>> = {
               "malware, phishing of inhoud te maken of te verspreiden die minderjarigen seksualiseert, geweld bevordert of anderszins onrechtmatig is",
               "de limieten en waarborgen van de Dienst te omzeilen, zoals budgetten, snelheidslimieten, goedkeuringen, machtigingen of de controles op gekoppelde computers en databases",
               "de Dienst aan te vallen of via de Dienst anderen aan te vallen, met inbegrip van het zoeken naar kwetsbaarheden, het overbelasten ervan of het plaatsen van instructies die bedoeld zijn om de agents van anderen over te nemen",
+              "cryptovaluta te minen op een computer die wij beschikbaar stellen",
               "toegang te verkrijgen tot een dienst, computer of gegevens die u niet bevoegd bent te gebruiken, of een gekoppelde dienst in strijd met diens eigen voorwaarden te gebruiken",
               "het gebruiksbeleid te schenden van de aanbieders van AI-modellen waarop uw agents draaien.",
             ],
           },
           "Wij kunnen een agent, een connector of een account opschorten, met voorafgaande kennisgeving voor zover redelijkerwijs mogelijk, wanneer activiteiten de beveiliging, integriteit of rechtmatige werking van de Dienst of van anderen bedreigen. Wij kunnen vermoedelijke schendingen van dit artikel onderzoeken, onder meer door Werkruimte-inhoud te lezen zoals het Privacybeleid beschrijft.",
+          "Onze servers meten hoe een computer werkt, bijvoorbeeld hoe deze de processor gebruikt en hoeveel deze verzendt. Deze meting leest nooit wat erop staat.",
         ],
       },
       {
@@ -197,7 +200,7 @@ export const legalNl: Partial<Record<LegalKind, LegalDocument>> = {
     summary: "Wat wij verzamelen, wat agents waarheen sturen, wie uw werkruimte kan zien en welke rechten u hebt.",
     courtesy:
       "Dit is een vertaling die uitsluitend ter informatie wordt verstrekt. Indien deze afwijkt van de Engelse versie, prevaleert de Engelse versie.",
-    updated: "2026-12-26",
+    updated: "2026-12-30",
     sections: [
       {
         id: "overview",
@@ -276,7 +279,7 @@ export const legalNl: Partial<Record<LegalKind, LegalDocument>> = {
               "**Opslag, e-mail en meldingen.** Geüploade bestanden en back-ups worden bewaard bij onze opslagaanbieders. E-mails en telefoonmeldingen die een bericht citeren, gaan via onze e-mailaanbieder en via Apple en Google. Een ondersteuningsverzoek dat u ons stuurt, met wat u bijvoegt, bereikt ons team per e-mail.",
               "**Misbruikcontroles.** Een geautomatiseerde beoordelaar die bij TypeSafe draait, leest een steekproef van wat agents hebben gedaan. Wij bewaren alleen het oordeel ervan.",
               "**Andere AI-diensten die wij leveren.** TypeSafe beoordeelt ook of een handeling van een agent op een persoon moet wachten, kiest een model of tools voor een taak, en leest de tekst of het beeld van een scherm om te vinden waarop moet worden geklikt wanneer een agent een computer gebruikt.",
-              "**Spraakberichten en gesprekken.** Een spraakbericht wordt op onze eigen servers omgezet in tekst of, wanneer die het niet kunnen, door DeepInfra, Inc. In een audio- of videogesprek met een agent zet onze aanbieder van spraakverwerking, of onze eigen software op de servers van onze netwerkaanbieder, wat mensen zeggen om in tekst en de antwoorden van de agent in spraak. De netwerkaanbieder brengt ook het geluid en beeld van een gesprek over en maakt de opname ervan wanneer iemand het opneemt. De tekst van een gesprek en de opname ervan zijn Werkruimte-inhoud.",
+              "**Spraakberichten en gesprekken.** Een spraakbericht wordt op onze eigen servers omgezet in tekst of, wanneer die het niet kunnen, door DeepInfra, Inc. In een audio- of videogesprek met een agent zet onze aanbieder van spraakverwerking, of onze eigen software op de servers van onze netwerkaanbieder, wat mensen zeggen om in tekst en de antwoorden van de agent in spraak. De netwerkaanbieder brengt ook het geluid en beeld van een gesprek over en maakt de opname ervan wanneer iemand het opneemt. De tekst van een gesprek en de opname ervan zijn Werkruimte-inhoud. Wanneer wij gesprekken inschakelen voor een zelfgehoste server, lopen die gesprekken via dezelfde dienst. Wij ontvangen het geluid, het beeld en de gedeelde schermen, de namen van de deelnemers, wat er wordt gezegd en wat een agent nodig heeft om te antwoorden. Wij gebruiken dit uitsluitend om het gesprek te laten werken, en aan onze kant wordt het binnen enkele minuten na het einde van het gesprek verwijderd.",
               "**Zoeken op het web.** Wanneer een agent op het web zoekt, gaan de woorden waarnaar hij zoekt naar een zoekmachine: DuckDuckGo vanaf onze servers, of de zoekmachine die de agent in zijn eigen browser opent. Wanneer hij een pagina opent, ziet de website het adres waar hij om vroeg, zoals dat van elke bezoeker.",
               "**Websitepictogrammen.** Om het pictogram van een website te tonen, vragen onze servers die website erom met alleen haar hoofddomein (example.com voor docs.example.com), hooguit ongeveer één keer per dag. Wanneer het eigen pictogram van een algemeen bekende website niet kan worden opgehaald, vragen ze het in plaats daarvan aan de pictogramdienst van DuckDuckGo, met alleen dat domein, en sturen ze die dienst nooit de naam van een andere website. Geen van beide verzoeken bevat iets waarmee u of uw werkruimte kan worden geïdentificeerd.",
               "**GIF's.** Wanneer een agent of een persoon naar een GIF zoekt, gaan de zoekwoorden naar de GIF-aanbieder, GIPHY.",
@@ -315,7 +318,7 @@ export const legalNl: Partial<Record<LegalKind, LegalDocument>> = {
               "**Accountgegevens:** gedurende het bestaan van het account. Wanneer u uw account in de app verwijdert, wordt het onmiddellijk overal uitgelogd en 7 dagen later verwijderd, tenzij u het daarvoor herstelt, en verdwijnt het daarna binnen 30 dagen uit onze back-ups, met uitzondering van gegevens die wij wettelijk moeten bewaren. Elke werkruimte waarvan u het enige lid was, wordt tegelijkertijd gesloten, en de inhoud daarvan wordt 7 dagen later verwijderd zoals hierna beschreven. De werkruimten waarvan u lid was, behouden uw naam en e-mailadres in hun auditlogs zolang elk daarvan bestaat.",
               "**Werkruimte-inhoud:** gedurende het bestaan van de werkruimte, behalve de e-mail van agents (hieronder), en eerder wanneer de werkruimte specifieke inhoud verwijdert. Wanneer het agentes.chat-abonnement van een werkruimte eindigt, blijft de inhoud ervan 90 dagen beschikbaar en wordt deze daarna verwijderd. Wanneer een eigenaar een werkruimte verwijdert, wordt deze onmiddellijk voor iedereen gesloten en wordt de inhoud 7 dagen later verwijderd, tenzij een eigenaar de werkruimte vóór die tijd herstelt, en verdwijnt deze binnen 30 dagen daarna uit onze back-ups, met uitzondering van inhoud die wij wettelijk of als registratie van misbruik (hieronder) moeten bewaren, en met uitzondering van de fragmenten die wij voor ondersteuning of een onderzoek lezen, waarvoor hun eigen regel hieronder geldt.",
               "**E-mail van agents:** elk gesprek wordt 180 dagen na het laatste bericht verwijderd, of samen met de agent of de werkruimte als dat eerder is. Kopieën in onze back-ups en bij MillionSend kunnen tot 30 dagen langer blijven bestaan. De vastlegging van het werk van de agent eraan, wat personen of agents daaruit hebben overgenomen in de rest van de werkruimte en het adres van een afzender die iemand als spam heeft gemarkeerd, blijven bij de overige Werkruimte-inhoud.",
-              "**Logs:** verzoek- en beveiligingslogs gedurende maximaal 90 dagen. Registraties van modelgebruik (tokens en kosten) gedurende het bestaan van de werkruimte, omdat budgetten en gebruiksrapporten daarvan afhankelijk zijn.",
+              "**Logs:** verzoeklogs gedurende maximaal 90 dagen. Registraties van wanneer, vanaf welk netwerkadres en met welk programma uw account is gebruikt, gedurende 6 maanden, ook nadat u bent uitgelogd of uw account hebt verwijderd, omdat sommige wetten dit vereisen. Registraties van modelgebruik (tokens en kosten) gedurende het bestaan van de werkruimte, omdat budgetten en gebruiksrapporten daarvan afhankelijk zijn.",
               "**Analyse:** zo lang als wij de gegevens nodig hebben om de Dienst te begrijpen en te verbeteren. Wanneer uw account definitief wordt verwijderd, laten wij Himetrica uw e-mailadres en de identificatie van uw account uit uw app-analysegegevens verwijderen. De bezoeken en gebeurtenissen blijven zonder die gegevens bewaard. U kunt ook op elk moment naar privacy@agentes.chat schrijven en wij verwijderen of anonimiseren ze.",
               "**Ondersteuningsverzoeken:** wat u ons hebt gestuurd toen u om hulp vroeg, gedurende 90 dagen. De e-mail waarin het is binnengekomen, blijft 90 dagen in de mailbox van ons team. Afbeeldingen en video gedurende 30 dagen (de kopie in die e-mail niet meegerekend).",
               "**Ondersteuning en onderzoeken:** wat wij lezen om een ondersteuningsverzoek te beantwoorden of om een storing of vermoedelijk misbruik te onderzoeken, en elke kopie daarvan in onze werkthread, gedurende maximaal 90 dagen nadat wij het hebben gelezen, ook als de werkruimte het eerder verwijdert, tenzij het een registratie van misbruik is (hieronder). Onze conclusie over een zaak, die niets van de inhoud bevat, blijft bij de registratie van de zaak. Onze registratie van elke leesactie met de tools die artikel 6 beschrijft (wie, wanneer, welk item en waarom, nooit de inhoud) gedurende één jaar.",
@@ -415,7 +418,7 @@ export const legalNl: Partial<Record<LegalKind, LegalDocument>> = {
         id: "contact",
         heading: "17. Contact",
         blocks: [
-          "AGENTESCHAT, LLC, handelend onder de naam agentes.chat. Kennisgevingen: 2810 North Church Street, Ste 91038, Wilmington, DE 19802, USA · privacy@agentes.chat. Vragen over gegevensbescherming uit de EU, het Verenigd Koninkrijk en Brazilië bereiken ons privacyteam via hetzelfde adres. Voor hulp bij de Dienst kunt u schrijven naar support@agentes.chat. Voor al het overige kunt u schrijven naar hello@agentes.chat.",
+          "AGENTESCHAT, LLC, handelend onder de naam agentes.chat. Kennisgevingen: 2810 North Church Street, Ste 91038, Wilmington, DE 19802, USA · privacy@agentes.chat. Vragen over gegevensbescherming uit de EU, het Verenigd Koninkrijk en Brazilië bereiken ons privacyteam via hetzelfde adres. Onze wettelijke vertegenwoordiger in Brazilië is Agentes Chat Tecnologia Ltda, CNPJ 70.431.016/0001-34, bereikbaar via privacy@agentes.chat. Voor hulp bij de Dienst kunt u schrijven naar support@agentes.chat. Voor al het overige kunt u schrijven naar hello@agentes.chat.",
         ],
       },
     ],

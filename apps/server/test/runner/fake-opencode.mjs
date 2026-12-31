@@ -4,14 +4,15 @@
 // env that matters to $FAKE_OPENCODE_LOG (one JSON line), and so does each request it gets.
 //
 // Sessions are kept in its data folder (`XDG_DATA_HOME`), as OpenCode's are: one that isn't there fails
-// `session/resume`. What the prompt says decides the turn: by default a paragraph, a shell call of its own (none with `*`
-// denied: OpenCode hides its tools then), a call to
+// `session/resume`. What the prompt says decides the turn: by default a paragraph, a shell call of its own (none when
+// its shell is denied: OpenCode hides it then), a call to
 // our bridge and the answer, with tokens. "LIMIT": a provider's limit; "BADKEY": a refused key; "SILENT": no answer at
 // all; "SLEEP": a tool that runs until `session/cancel`; "OWNTOOL": a tool of its own that waits to be stopped; "ASK":
 // a permission request (2.x then ends the turn, 1.x goes on); "STEER": a tool running until `_session/steering` (2.x)
-// then a new step; "ENV": the shell printing $OPENCODE_API_KEY; "WORDS": no tool; "SLOW": no more than its first words. Once its input closes it exits, "LINGER" a moment
-// later (logged), "STUCK" never by itself, nor on SIGTERM.
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+// then a new step; "HOLD": no answer until the file $FAKE_OPENCODE_GO is there; "ENV": the shell printing $OPENCODE_API_KEY; "WORDS": no tool; "SLOW": no more than its first words. Once its input closes it exits, "LINGER" a moment
+// later (logged), "STUCK" never by itself, nor on SIGTERM. $FAKE_OPENCODE_STRICT: it refuses OpenCode 2's settings, as
+// 1.18.15 and older do. A session of 1.x logs the project settings it reads (`settingsFor`). $FAKE_OPENCODE_NO_AGENT: it has no agent of the config's. $FAKE_OPENCODE_READY_AT: it answers `initialize` once that file is there.
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 const args = process.argv.slice(2);
@@ -22,6 +23,7 @@ const log = (entry) => {
 };
 
 if (args[0] === "--version") {
+  log({ version: true, cwd: process.cwd() });
   process.stdout.write(v2 ? "opencode v2.2.7\n" : "1.19.5\n");
   process.exit(0);
 }
@@ -35,6 +37,13 @@ if (args[0] === "models") {
 if (args[0] !== "acp") {
   process.stderr.write(`unknown command ${args[0]}\n`);
   process.exit(1);
+}
+
+/** The `tsconfig.json` (or `jsconfig.json`) OpenCode's own program follows: the nearest one from where it starts up. */
+function tsconfigFrom(dir) {
+  const own = ["tsconfig.json", "jsconfig.json"].map((name) => path.join(dir, name)).find((file) => existsSync(file));
+  if (own) return readFileSync(own, "utf8");
+  return path.dirname(dir) === dir ? null : tsconfigFrom(path.dirname(dir));
 }
 
 const configDir = env.OPENCODE_CONFIG_DIR ?? "";
@@ -54,9 +63,38 @@ log({
   projectConfig: env.OPENCODE_DISABLE_PROJECT_CONFIG ?? null,
   lspDownload: env.OPENCODE_DISABLE_LSP_DOWNLOAD ?? null,
   claudeCode: env.OPENCODE_DISABLE_CLAUDE_CODE ?? null,
+  externalSkills: env.OPENCODE_DISABLE_EXTERNAL_SKILLS ?? null,
   pwd: env.PWD ?? null,
+  tsconfig: tsconfigFrom(process.cwd()),
   ghConfig: env.GH_CONFIG_DIR ?? null,
 });
+
+if (env.FAKE_OPENCODE_STRICT) {
+  const unknown = ["automations", "plugins", "websearch"].filter((k) => k in JSON.parse(env.OPENCODE_CONFIG_CONTENT));
+  if (unknown.length) {
+    process.stderr.write(
+      `Error: Configuration is invalid at OPENCODE_CONFIG_CONTENT\n↳ Unrecognized keys: ${unknown.join(", ")}\n`,
+    );
+    process.exit(1);
+  }
+}
+const there = async (file) => {
+  while (!existsSync(file)) await new Promise((resolve) => setTimeout(resolve, 20));
+};
+
+/**
+ * The project settings a session of 1.x finds from its folder's real path up. None in the global config folder, which
+ * it knows by its name alone (1.19.3, `locationIsGlobal`).
+ */
+const settingsFor = (cwd) => {
+  if (v2) return [];
+  const up = (dir) => [dir, ...(path.dirname(dir) === dir ? [] : up(path.dirname(dir)))];
+  const real = realpathSync(cwd);
+  if (real === path.resolve(configDir)) return [];
+  return up(real).flatMap((dir) =>
+    ["opencode.json", "opencode.jsonc", ".opencode"].map((name) => path.join(dir, name)).filter((at) => existsSync(at)),
+  );
+};
 
 // Each session with its own model, as OpenCode keeps them.
 const store = env.OPENCODE_DB ?? path.join(env.XDG_DATA_HOME || env.HOME || ".", "fake-opencode-sessions.json");
@@ -67,7 +105,9 @@ const keep = (id, model) => {
 };
 
 const config = JSON.parse(env.OPENCODE_CONFIG_CONTENT ?? "{}");
-const locked = config.permission?.["*"] === "deny";
+/** The agent the session runs as: it has the config's rules for it once `mode` names it. */
+let agent = null;
+const locked = () => config.agent?.[agent]?.permission?.["bas?"] !== "allow";
 let askId = 0;
 let lingerMs = 0;
 let stuck = false;
@@ -193,9 +233,10 @@ async function prompt(id, params) {
     content: { type: "text", text: "Let me check." },
   });
   if (said.includes("SLOW")) return;
+  if (said.includes("HOLD")) await there(env.FAKE_OPENCODE_GO);
   if (said.includes("WORDS")) return done("end_turn");
-  // With `*` denied OpenCode offers the model none of its own tools: only ours.
-  if (!locked) {
+  // With its shell denied too, OpenCode offers the model only our tools.
+  if (!locked()) {
     update(sid, {
       sessionUpdate: "tool_call",
       toolCallId: "call_1",
@@ -241,7 +282,7 @@ async function prompt(id, params) {
   done("end_turn");
 }
 
-function handle(m) {
+async function handle(m) {
   if (m.method === undefined && m.id !== undefined) {
     asked.get(m.id)?.(m.result ?? m.error);
     asked.delete(m.id);
@@ -253,6 +294,7 @@ function handle(m) {
   if (m.method !== "session/prompt") log({ method: m.method, params: m.params });
   switch (m.method) {
     case "initialize":
+      if (env.FAKE_OPENCODE_READY_AT) await there(env.FAKE_OPENCODE_READY_AT);
       return reply({
         protocolVersion: 1,
         agentCapabilities: {
@@ -269,6 +311,7 @@ function handle(m) {
       const id = `ses_fake${String(Object.keys(sessions()).length + 1).padStart(4, "0")}`;
       const model = config.model ?? "opencode/big-pickle";
       keep(id, model);
+      log({ settings: settingsFor(m.params.cwd) });
       return reply({ sessionId: id, configOptions: configOptions(model) });
     }
     case "session/resume":
@@ -278,8 +321,16 @@ function handle(m) {
           ? error(-32602, `Invalid params: session not found: ${m.params.sessionId}`, { sessionId: m.params.sessionId })
           : error(-32603, "Internal error: OpenCode service failure", { service: "session" });
       }
+      log({ settings: settingsFor(m.params.cwd) });
       return reply({ configOptions: configOptions(sessions()[m.params.sessionId]) });
     case "session/set_config_option":
+      if (m.params.configId === "mode") {
+        if (env.FAKE_OPENCODE_NO_AGENT || !config.agent?.[m.params.value]) {
+          return error(-32602, `Invalid params: mode not found: ${m.params.value}`);
+        }
+        agent = m.params.value;
+        return reply({ configOptions: configOptions(sessions()[m.params.sessionId]) });
+      }
       if (m.params.value === "opencode/missing") {
         return error(-32602, `Invalid params: model not found: ${m.params.value}`);
       }

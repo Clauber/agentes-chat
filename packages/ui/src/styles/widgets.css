@@ -63,26 +63,10 @@
   }
 }
 
-/* Folded tiles take just a header at the top. The grid packs the other cards on its usual tracks.
-   Organize restores all tiles to their saved places. */
-.wgrid:has(> .wb-cell[data-folded]) {
-  grid-template-rows: auto;
-}
-.wgrid:has(> .wb-cell[data-folded] ~ .wb-cell[data-folded]) {
-  grid-template-rows: auto auto;
-}
-.wgrid > .wb-cell[data-folded][data-w] {
-  grid-column: 1 / -1;
-  grid-row: 1;
-}
-.wgrid > .wb-cell[data-folded] ~ .wb-cell[data-folded] {
-  grid-row: 2;
-}
-
 /*
  * ── The widget ─────────────────────────────────────────────────────────
  * The app's raised card (white, its fine edge and short shadow, as every card in the app), and every card on Home
- * is one: widgets, the mural's tiles and Home's sections (ADR 0135); a hairline more under the pointer; 20px inside.
+ * is one, a widget or a panel (ADR 0135); a hairline more under the pointer; 20px inside.
  * The small muted title with when its data was read in its corner; how a number moved on its own line; a chart's unit
  * a quiet word; what the agent says in a balloon after the block, its face inside; a number's trend edge to edge
  * down to the card's bottom. The time, the numbers and the bars' ends close on one edge, 20px in.
@@ -186,6 +170,13 @@ html:not([data-pointer]) button.wg__title:focus-visible {
     --acts: calc(2 * var(--control-h-sm));
     mask-image: linear-gradient(to left, transparent var(--acts), #000 calc(var(--acts) + var(--space-4)));
   }
+  /* A narrow card shows no time, so the buttons come over its title too. */
+  @container (max-width: 260px) {
+    .wg:is(:hover, :focus-within, :has(.wg__acts [data-state="open"])) .wg__head:has(> .wg__acts) > .wg__title {
+      --acts: calc(2 * var(--control-h-sm));
+      mask-image: linear-gradient(to left, transparent var(--acts), #000 calc(var(--acts) + var(--space-4)));
+    }
+  }
 }
 /* Its menu open, focus and the pointer are in the menu, off the card: the buttons stay, so the time stays away too. */
 .wg:hover .wg__time,
@@ -227,6 +218,11 @@ html:not([data-pointer]) button.wg__title:focus-visible {
   transition:
     opacity 0.25s,
     filter 0.25s;
+}
+/* What failed to load fills its card, which is its frame: no dashed box in it. */
+.wg__body > .ac-empty:not([class*="ac-empty--"]) {
+  border: 0;
+  padding: var(--space-4) var(--space-2);
 }
 .wg__foot {
   display: flex;
@@ -1379,7 +1375,11 @@ body.wb-dragging * {
   min-width: 0;
   border-radius: var(--radius-section) var(--radius-section) var(--radius-section) 4px;
   background:
-    repeating-conic-gradient(color-mix(in srgb, var(--ink) 12%, transparent) 0 25%, transparent 0 50%) 0 0 / 4px 4px,
+    repeating-conic-gradient(
+      color-mix(in srgb, var(--ink) calc(12% + var(--tint-lift)), transparent) 0 25%,
+      transparent 0 50%
+    )
+    0 0 / 4px 4px,
     var(--sunken);
   box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ink) 18%, transparent);
   image-rendering: pixelated;
@@ -1434,47 +1434,6 @@ html:not([data-pointer]) :is(.wg__size, .wg__grip):focus-visible {
   box-shadow: var(--focus-ring);
 }
 
-/* Both the heading and its action stay reachable after folding. They wrap independently. */
-.wg--fixed {
-  --wg-inset: calc(var(--space-4) + var(--space-1));
-  min-height: 0;
-}
-.wg--fixed .wg__head {
-  padding-inline: var(--wg-inset);
-  flex-wrap: wrap;
-}
-.wg--fixed[data-folded] .wg__head {
-  padding-block: var(--space-2);
-}
-.wg--fixed .wg__title {
-  display: flex;
-  flex: 1 1 auto;
-  align-items: center;
-  gap: var(--space-2);
-  overflow: visible;
-}
-.wg__toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-height: var(--control-h-sm);
-  overflow-wrap: anywhere;
-}
-.wg__toggle:hover {
-  color: var(--ink);
-}
-html:not([data-pointer]) .wg__toggle:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
-  border-radius: var(--radius-sm);
-}
-.wg--fixed .wg__body {
-  padding: var(--space-1) 0 var(--space-2);
-}
-.wg--fixed .wg__body > .ac-empty--panel {
-  min-height: 100%;
-  --empty-surface: var(--wg-bg);
-}
 /* Faces stacked on a widget card are cut out of its own face, not the page's. */
 .wg {
   --stack-ring: var(--wg-bg);
@@ -1482,7 +1441,7 @@ html:not([data-pointer]) .wg__toggle:focus-visible {
 
 /*
  * On a board a card is as tall as its cells (ADR 0135 §23), whatever it holds: past them the body cuts, fades out and
- * "See more" opens it whole (`CardMore`). A fixed tile's horizon (`CardHorizon`) sits under the text, so the card is
+ * "See more" opens it whole (`CardMore`). A panel of Home has a horizon (`CardHorizon`) under its text, so the card is
  * its own stacking context.
  */
 .wg {
@@ -1501,15 +1460,6 @@ html:not([data-pointer]) .wg__toggle:focus-visible {
   position: relative;
   min-height: 0;
   overflow: hidden;
-}
-/* The tile whole, in its dialog: its rows reach the dialog's edges, as they reach the card's. */
-.wg-whole__title {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 8px;
-}
-.wg-whole__body > :is(ul, ol) {
-  margin-inline: calc(-1 * var(--dialog-pad));
 }
 
 /* ── A preview (New widget, Pin): the card alone, at the size chosen, as tall as its rows on a board ───── */

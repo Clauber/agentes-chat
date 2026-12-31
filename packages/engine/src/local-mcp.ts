@@ -12,7 +12,7 @@ import {
 import { and, type Database, eq, gt, like, schema, sql } from "@agenteschat/db";
 import { coveringRules } from "./approval-rules";
 import { NO_OWNER, OWNER_COLUMNS } from "./audience";
-import { fedByRoutine, fromApp, mailFed, runAuthorityById } from "./authority";
+import { fedByRoutine, fromApp, mailFed, runAuthorityById, watchFed } from "./authority";
 import { cutMarked } from "./format";
 import type { MachineCaller } from "./machine-hub";
 import { requestVaultKey } from "./machine-provider";
@@ -41,7 +41,7 @@ export interface OwnMcpWithheld {
   every?: true;
 }
 
-export type OwnMcpLeftOutReason = "app" | "webhook" | "not_lent" | "computer" | "vault_off" | "vault";
+export type OwnMcpLeftOutReason = "app" | "webhook" | "watch" | "not_lent" | "computer" | "vault_off" | "vault";
 
 type Refusal = Pick<OwnMcpWithheld, "why" | "reason">;
 
@@ -54,6 +54,7 @@ const FROM_MAIL =
   "an email to the agent's own address started this run, and such a run never drives the owner's servers";
 const FROM_WEBHOOK =
   "a webhook's call from outside the workspace feeds this run, and such a run never drives the owner's servers";
+const FROM_WATCH = "a watched page's words started this run, and such a run never drives the owner's servers";
 
 /**
  * The computer owner's MCP servers a Claude Code turn loads (ADR 0032, addendum 2026-12-02), as the turn's request
@@ -92,15 +93,17 @@ export async function ownMcpFields(
     return withheld.length > 0 ? { withheld } : {};
   };
   // A run outside text feeds (`outsideFed`: an app's message, ADR 0252, an email, or a plain webhook's calls, with
-  // every run that inherits it) loads none, whatever the approvals level: a person outside the workspace never drives
-  // the owner's servers.
+  // every run that inherits it) or a watched page woke loads none, whatever the approvals level: a person outside the
+  // workspace never drives the owner's servers.
   const authority = await runAuthorityById(deps.db, turn.orgId, turn.runId);
-  if (outsideFed(authority)) {
-    const outside = mailFed(authority)
-      ? { why: FROM_MAIL, reason: "app" as const }
-      : fromApp(authority)
-        ? { why: FROM_APP, reason: "app" as const }
-        : { why: FROM_WEBHOOK, reason: "webhook" as const };
+  if (outsideFed(authority) || watchFed(authority)) {
+    const outside = watchFed(authority)
+      ? { why: FROM_WATCH, reason: "watch" as const }
+      : mailFed(authority)
+        ? { why: FROM_MAIL, reason: "app" as const }
+        : fromApp(authority)
+          ? { why: FROM_APP, reason: "app" as const }
+          : { why: FROM_WEBHOOK, reason: "webhook" as const };
     return withhold(
       "personal" in own
         ? [{ name: "every server of the computer's owner", ...outside, every: true }]
@@ -322,10 +325,15 @@ export async function localToolPrompt(
       "hidden",
     );
   }
-  const level = await approvalsLevelOf(db, ctx.orgId, ctx.agentId);
-  // These tools say nothing of what they change, so on a run outside text feeds (`outsideFed`) each is a write: never
-  // run unasked, never covered by "Aprovar sempre", as a connected app's (`outsideWrite`).
-  const outside = outsideFed(await runAuthorityById(db, ctx.orgId, ctx.runId));
+  const [level, authority] = await Promise.all([
+    approvalsLevelOf(db, ctx.orgId, ctx.agentId),
+    runAuthorityById(db, ctx.orgId, ctx.runId),
+  ]);
+  // Woken by a page's words, it only answers (`answerOnlyPolicy`): these tools say nothing of what they change.
+  if (watchFed(authority)) return deny(REFUSALS.watchOnly, "outside");
+  // For the same reason, on a run outside text feeds (`outsideFed`) each is a write: never run unasked, never covered
+  // by "Aprovar sempre", as a connected app's (`outsideWrite`).
+  const outside = outsideFed(authority);
   if (level === "never") return outside ? deny(REFUSALS.outsideWrite, "outside") : allow();
   const rule = { orgId: ctx.orgId, agentId: ctx.agentId, connectionId: null };
   if (level === "risky" && !outside && (await coveringRules(db, rule, { tool: name, actions: [] }))) return allow();

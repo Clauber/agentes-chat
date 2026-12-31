@@ -1,3 +1,4 @@
+import { modelLabelOf } from "@agenteschat/providers/catalog";
 import type { TFunction } from "i18next";
 import type {
   ApiRule,
@@ -32,6 +33,10 @@ export interface Words {
 /** A run still at work: queued, running, or waiting for a person or the computer; not one waiting days for an AI. */
 export const isRunAtWork = (status: RoutineRunStatus, code?: string | null) =>
   (status === "queued" && code !== "waiting_ai_back") || status === "running" || status === "waiting";
+
+/** The run it has at work; undefined with none. A question about stopping one is over once this is another's id. */
+export const runAtWork = (r: Pick<Routine, "recentRuns">) =>
+  r.recentRuns.filter((x) => isRunAtWork(x.status, x.code)).at(-1)?.id;
 
 /** Parar, not "Rodar agora": a run working now, or one waiting on its plan or budget (it picks up again by itself). */
 export const isStoppable = (r: Pick<Routine, "state">) => r.state === "running" || r.state === "usage_paused";
@@ -82,6 +87,9 @@ export function runPixels(runs: readonly RoutineRun[]): { status: RunStatus; wei
 export const RUN_CODES = [
   "previous_running",
   "previous_waiting",
+  "previous_in_line",
+  "previous_paused",
+  "previous_outage",
   "waiting_computer",
   "waiting_ai",
   "waiting_plan",
@@ -134,6 +142,10 @@ export const RUN_CODES = [
   "account_missing",
   "our_error",
 ] as const;
+
+export function runModels(run: RoutineRun): string {
+  return run.models?.map((id) => modelLabelOf(id)).join(", ") ?? "";
+}
 
 /**
  * A run's outcome in plain words (`routines.outcome.<status>`, or `routines.code.<code>` for why it

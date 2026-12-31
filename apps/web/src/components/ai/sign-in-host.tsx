@@ -18,6 +18,8 @@ export interface SignInHost {
   agents: Pick<ApiClient["agents"], "addCredential" | "endpointModels">;
   /** The computer's system, read here in place of the workspace's list of computers. */
   os: string | null;
+  /** The page's own list of what the person already has holds a ChatGPT account (`signedInToChatGpt`). */
+  hasChatGpt: boolean;
 }
 
 export const SignInHostContext = createContext<SignInHost | null>(null);

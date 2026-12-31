@@ -112,7 +112,8 @@ export function selectionOf(
   const sel = state.selection;
   const $from = state.doc.resolve(sel.from);
   const top = $from.depth >= 1 ? $from.node(1) : sel instanceof NodeSelection ? sel.node : state.doc.firstChild;
-  const id = typeof top?.attrs.id === "string" ? top.attrs.id : undefined;
+  const idOf = (node: typeof top) => (typeof node?.attrs.id === "string" ? node.attrs.id : undefined);
+  const id = idOf(top);
   const block = id ? { block: id } : {};
   if (sel instanceof NodeSelection) {
     if (sel.node.type === N.image) return { label: words.image, ...block };
@@ -123,10 +124,15 @@ export function selectionOf(
   const text = state.doc.textBetween(sel.from, sel.to, " ", " ").replace(/\s+/g, " ").trim();
   if (!text) return null;
   const quote = text.length > QUOTE_CHARS ? `${text.slice(0, QUOTE_CHARS - 1)}…` : text;
-  return { label: words.text, text: quote, ...block };
+  // At the very start of a block it ends with the one before.
+  const $to = state.doc.resolve(sel.to);
+  const within = $to.depth > 0 && $to.pos > $to.start(1);
+  const last = idOf(within ? $to.node(1) : state.doc.resolve($to.depth > 0 ? $to.before(1) : sel.to).nodeBefore);
+  return { label: words.text, text: quote, ...block, ...(id && last && last !== id ? { toBlock: last } : {}) };
 }
 
-const selectionKeyOf = (s: LiveSelection | null) => (s ? `${s.label}|${s.block ?? ""}|${s.text ?? ""}` : "");
+const selectionKeyOf = (s: LiveSelection | null) =>
+  s ? `${s.label}|${s.block ?? ""}|${s.toBlock ?? ""}|${s.text ?? ""}` : "";
 
 /** What the editor's state is made with (the plugins' inputs). */
 export interface DocStateOptions {
@@ -553,8 +559,11 @@ export function DocumentEditor(props: LiveEditorProps) {
     const part = reveal.selection;
     const state = view.state;
     const block = part.block ? findBlock(state, part.block) : null;
+    const last = part.toBlock ? findBlock(state, part.toBlock) : null;
     let range: { from: number; to: number; block: boolean } | null = null;
-    if (part.text) {
+    if (block && last && last.pos > block.pos)
+      range = { from: block.pos, to: last.pos + last.node.nodeSize, block: true };
+    else if (part.text) {
       // In its block, else anywhere (the block may have been split since); a quote cut at 200 characters ends in "…".
       const words = part.text.replace(/…$/, "");
       let hit = block ? findText(block.node, block.pos, words) : null;
@@ -569,6 +578,8 @@ export function DocumentEditor(props: LiveEditorProps) {
     if (!range) return;
     const tr = state.tr.setMeta(revealKey, range);
     if (!range.block) tr.setSelection(TextSelection.create(state.doc, range.from, range.to));
+    else if (last && range.to > last.pos)
+      tr.setSelection(TextSelection.between(state.doc.resolve(range.from), state.doc.resolve(range.to)));
     else if (block && !block.node.isTextblock) tr.setSelection(NodeSelection.create(state.doc, block.pos));
     else tr.setSelection(TextSelection.create(state.doc, range.from + 1, range.to - 1));
     view.dispatch(tr.scrollIntoView());

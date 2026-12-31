@@ -29,24 +29,24 @@ describe("which sky a server gets", () => {
 describe("tones", () => {
   test("from the surface into the hour's light, four in all", () => {
     for (const hour of ["day", "dusk"] as const)
-      for (const surface of ["#f6f9fd", "#0d1015"]) {
+      for (const surface of ["#f3f4f7", "#000000"]) {
         const tones = workspaceTones(hour, surface);
         expect(tones).toHaveLength(4);
         expect(tones[0]).toBe(surface);
       }
-    expect(workspaceTones("day", "#f6f9fd")).not.toEqual(workspaceTones("dusk", "#f6f9fd"));
+    expect(workspaceTones("day", "#f3f4f7")).not.toEqual(workspaceTones("dusk", "#f3f4f7"));
   });
   test("a dark surface gets deeper tones and dimmer clouds", () => {
-    expect(isDarkSurface("#0d1015")).toBe(true);
-    expect(isDarkSurface("#f6f9fd")).toBe(false);
-    expect(workspaceInk("day", "#f6f9fd").bright).toBe("#ffffff");
-    expect(workspaceInk("day", "#0d1015").bright).not.toBe("#ffffff");
+    expect(isDarkSurface("#000000")).toBe(true);
+    expect(isDarkSurface("#f3f4f7")).toBe(false);
+    expect(workspaceInk("day", "#f3f4f7").bright).toBe("#ffffff");
+    expect(workspaceInk("day", "#000000").bright).not.toBe("#ffffff");
     // Over the header's faint field on a light surface: the sky's own deeper tones, thinned toward the surface.
-    const surface = parseColor("#f6f9fd");
+    const surface = parseColor("#f3f4f7");
     const away = (color: string) => parseColor(color).reduce((sum, c, i) => sum + Math.abs(c - (surface[i] ?? 0)), 0);
-    const ink = workspaceInk("dusk", "#f6f9fd", true);
+    const ink = workspaceInk("dusk", "#f3f4f7", true);
     expect(away(ink.bright)).toBeGreaterThan(0);
-    expect(away(ink.bright)).toBeLessThan(away(workspaceTones("dusk", "#f6f9fd")[3] ?? ""));
+    expect(away(ink.bright)).toBeLessThan(away(workspaceTones("dusk", "#f3f4f7")[3] ?? ""));
     expect(away(ink.dim)).toBeLessThan(away(ink.bright));
   });
 });

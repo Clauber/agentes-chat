@@ -37,7 +37,7 @@ export type CallParticipantView = {
   controlledBy?: string | null;
   /** Agents only: why its AI can't answer now; null while it can. */
   ai?: CallAgentAi | null;
-  /** People only: brought into a direct conversation's call from outside it. */
+  /** Brought into a direct conversation's call from outside it: a person, or an agent in another agent's (`visitedPerson`). */
   guest?: true;
 } & CallMediaView;
 
@@ -111,6 +111,18 @@ export type CallRoomEvent =
 
 export type CallOwner = { kind: "person" | "agent"; id: string };
 
+export type CallRecapItem = {
+  id: string;
+  text: string;
+  owner: CallOwner | null;
+  /** Who said they would do it, by the name an outside meeting showed: no proof of who they are, so never `owner`. */
+  ownerName?: string;
+  due: string | null;
+  taskNumber: number | null;
+  /** Since when someone's press is making its task (`makeRecapTasks`). */
+  making?: string;
+};
+
 /** `meta.callRecap` on the recap message the right hand posts in the call's channel when an agent took part. */
 export type CallRecapCard = {
   v: 1;
@@ -120,11 +132,14 @@ export type CallRecapCard = {
   endedAt: string;
   durationMs: number;
   participants: { kind: "person" | "agent"; id: string; name: string }[];
-  actionItems: { id: string; text: string; owner: CallOwner | null; due: string | null; taskNumber: number | null }[];
+  actionItems: CallRecapItem[];
   decisions: string[];
   sections: { title: string; text: string; atMs: number | null }[];
   words: number;
-  /** writing: posted as the call ended, its job still summing up; failed: the job gave up, the transcript stays. */
+  /**
+   * writing: posted as the call ended, its job still summing up; failed: the job gave up, the transcript stays;
+   * tasks_made: every step has its task.
+   */
   state: "writing" | "posted" | "tasks_made" | "failed";
   /** The call's recordings, each a card of its own in the conversation. */
   recordings?: { recordingId: string; messageId: string; artifactId: string | null; durationMs: number | null }[];
@@ -135,8 +150,12 @@ export type CallRecapCard = {
   ai?: CallAgentAi & { agentId: string };
   /** Of an outside meeting; absent: an ordinary call. */
   outside?: true;
-  /** People of that meeting nothing proved to be the workspace's, by the name it showed: they own nothing here. */
-  outsiders?: { name: string }[];
+  /**
+   * The other people of that meeting, by the name it showed: they own nothing here. `userId`: a member whose picture the
+   * card shows by that name, for the eyes alone, and no proof of who they are. `member`: the meeting's own service said
+   * they are that member, who then said nothing in it.
+   */
+  outsiders?: { name: string; userId?: string; member?: true }[];
 };
 
 /**

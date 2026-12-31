@@ -3,6 +3,7 @@ import type { RichDoc, RichRun } from "@agenteschat/live/rich";
 import {
   type DeckFonts,
   type ElementView,
+  roleFonts,
   type SlideBackground,
   type SlideTheme,
   shapeFill,
@@ -17,13 +18,16 @@ import { useTranslation } from "react-i18next";
 import { Text as RNText, StyleSheet, type TextStyle, View } from "react-native";
 import Svg, { Ellipse, G, Line, Polygon, Rect } from "react-native-svg";
 import { Icon, useTheme } from "@/ui";
+import { flat } from "@/ui/flat";
 import { ThemeColorsOverride } from "@/ui/theme";
 import { ChartView } from "../../chat/ChartCard";
 import { faceStyle, useNativeFaces } from "../shared/fonts";
+import { LaidWords, LINES } from "../shared/LaidWords";
 import {
   type DeckSize,
   drawnParagraphs,
   elementFrame,
+  hintSize,
   PARAGRAPH_GAP_EM,
   placeholderOf,
   runLook,
@@ -158,7 +162,7 @@ function Part({
     case "table":
       return el.table ? (
         <View style={[styles.abs, box]}>
-          <TableBody el={el} k={k} theme={theme} />
+          <TableBody el={el} k={k} theme={theme} fonts={fonts} />
         </View>
       ) : null;
     case "line":
@@ -168,20 +172,30 @@ function Part({
 
 // ── Text ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** Rich text in a box, in the theme's look for its role: paragraphs, lists, levels and marks as the web draws them. */
-export function RichBlock({
-  rich,
-  look,
-  k,
-  placeholder,
-  placeholderColor,
-}: {
+interface RichWordsProps {
   rich: RichDoc;
   look: ReturnType<typeof textLook>;
   k: number;
   placeholder?: string | null;
   placeholderColor?: string;
-}) {
+}
+
+/** Rich text in a box, in the theme's look for its role: paragraphs, lists, levels and marks as the web draws them. */
+export function RichBlock({ k, ...words }: RichWordsProps) {
+  const { size, valign } = words.look;
+  return (
+    <LaidWords size={size} k={k}>
+      {(at) => (
+        <View style={[styles.words, WORDS_STAND[valign]]}>
+          <RichWords k={at} {...words} />
+        </View>
+      )}
+    </LaidWords>
+  );
+}
+
+/** Its words alone, as tall as they are: for what measures them, or keeps them to a box itself. */
+export function RichWords({ rich, look, k, placeholder, placeholderColor }: RichWordsProps) {
   const size = Math.max(0.5, look.size * k);
   // Each face the text draws with (ADR 0220 §8): the box's own, and any a run names.
   const faces = useMemo(
@@ -234,15 +248,11 @@ export function RichBlock({
   const paragraphs = useMemo(() => drawnParagraphs(rich), [rich]);
   const empty = !rich.some((p) => p.runs.some((r) => r.text));
   return (
-    <View
-      style={[
-        styles.fill,
-        { justifyContent: look.valign === "middle" ? "center" : look.valign === "bottom" ? "flex-end" : "flex-start" },
-      ]}
-    >
+    <View>
       {empty ? (
         placeholder ? (
           <RNText
+            {...LINES}
             allowFontScaling={false}
             style={[base, styles.placeholder, { color: placeholderColor ?? look.color }]}
           >
@@ -269,6 +279,7 @@ export function RichBlock({
               </RNText>
             ) : null}
             <RNText
+              {...LINES}
               allowFontScaling={false}
               style={[
                 base,
@@ -307,13 +318,14 @@ function TextBody({
 }) {
   const { t } = useTranslation();
   const look = textLook(theme, el, fonts);
-  const hint = mode === "edit" ? placeholderOf(el) : null;
+  const empty = mode === "edit" ? placeholderOf(el) : null;
+  const hint = empty ? t(`mobile.live.slides.placeholder.${empty}`) : null;
   return (
     <RichBlock
       rich={el.text ?? []}
-      look={look}
+      look={hint ? { ...look, size: hintSize(look.size, hint, el.w) } : look}
       k={k}
-      placeholder={hint ? t(`mobile.live.slides.placeholder.${hint}`) : null}
+      placeholder={hint}
       placeholderColor={theme.colors.muted}
     />
   );
@@ -540,7 +552,7 @@ function ChartBody({ el, k, theme }: { el: DrawElement; k: number; theme: SlideT
         </RNText>
       ) : null}
       <View style={[styles.plot, { marginTop: head ? 16 * k : 0 }]}>
-        <View style={[styles.zoom, { width: plotW, height: plotH, transform: [{ scale: k * CHART_ZOOM }] }]}>
+        <View style={[styles.zoom, { width: plotW, height: plotH, transform: flat(k * CHART_ZOOM) }]}>
           <ThemeColorsOverride colors={colors}>
             <ChartView spec={chart as ChartSpec} accent={theme.colors.accent as HexColor} big still />
           </ThemeColorsOverride>
@@ -557,11 +569,31 @@ export function tableFontSize(theme: SlideTheme, el: Pick<ElementView, "style" |
   return Math.round(Math.max(18, Math.min(theme.sizes.body * 0.8, 36 - Math.max(0, rows - 6) * 1.5)));
 }
 
-function TableBody({ el, k, theme }: { el: DrawElement; k: number; theme: SlideTheme }) {
-  const table = el.table;
+interface TableProps {
+  el: DrawElement;
+  k: number;
+  theme: SlideTheme;
+  fonts: DeckFonts | undefined;
+}
+
+function TableBody({ k, ...table }: TableProps) {
+  return (
+    <LaidWords size={tableFontSize(table.theme, table.el)} k={k}>
+      {(at) => <TableDrawn k={at} thin={(StyleSheet.hairlineWidth * at) / k} {...table} />}
+    </LaidWords>
+  );
+}
+
+/** `thin`: the thinnest a line may be, at `k`. */
+function TableDrawn({ el, k, theme, fonts, thin }: TableProps & { thin: number }) {
+  const { body } = roleFonts(theme, fonts);
+  const words = { ref: body, weight: 400, italic: false };
+  const names = { ...words, weight: 700 };
+  const { table } = el;
+  useNativeFaces(table?.header ? [words, names] : [words]);
   if (!table) return null;
   const size = tableFontSize(theme, el) * k;
-  const border = Math.max(StyleSheet.hairlineWidth, 2 * k);
+  const border = Math.max(thin, 2 * k);
   return (
     <View style={[styles.fill, { borderColor: theme.colors.line, borderTopWidth: border, borderLeftWidth: border }]}>
       {table.rows.map((row, r) => (
@@ -589,12 +621,13 @@ function TableBody({ el, k, theme }: { el: DrawElement; k: number; theme: SlideT
               ]}
             >
               <RNText
+                {...LINES}
                 allowFontScaling={false}
                 style={{
                   fontSize: size,
                   lineHeight: size * 1.25,
                   color: theme.colors.text,
-                  fontWeight: table.header && r === 0 ? "700" : "400",
+                  ...faceStyle(table.header && r === 0 ? names : words),
                 }}
               >
                 {cell}
@@ -607,11 +640,24 @@ function TableBody({ el, k, theme }: { el: DrawElement; k: number; theme: SlideT
   );
 }
 
+/**
+ * Where words stand in their box, with all the height they take: more of them than it has room for go past its edges, as
+ * on the web. Kept to its height, the last line an iPhone had room for ran on to the box's side and was cut there, in the
+ * middle of a word, as nothing could go under it.
+ */
+const FAR = 10_000;
+const WORDS_STAND = {
+  top: { top: 0 },
+  middle: { top: -FAR, bottom: -FAR, justifyContent: "center" },
+  bottom: { bottom: 0 },
+} as const;
+
 const styles = StyleSheet.create({
   slide: { overflow: "hidden" },
   abs: { position: "absolute" },
   clip: { overflow: "hidden" },
   fill: { flex: 1 },
+  words: { position: "absolute", left: 0, right: 0 },
   center: { alignItems: "center", justifyContent: "center" },
   hint: { flexDirection: "row", alignItems: "center" },
   placeholder: { opacity: 0.42 },

@@ -10,6 +10,7 @@ import type { ErrorReportsConfig } from "@agenteschat/client";
 import { networkThrow, noAnswer } from "@agenteschat/client/lib/errors";
 import Constants from "expo-constants";
 import * as Device from "expo-device";
+import { File, Paths } from "expo-file-system";
 import { Platform } from "react-native";
 
 type Handler = (error: unknown, isFatal?: boolean) => void;
@@ -22,7 +23,24 @@ type RejectionTracker = (options: {
 /** Reports kept while the server hasn't said yet where they go, at most. */
 const MAX_WAITING = 20;
 
+/** A kept crash is forgotten only once it is on its way: how long that is waited for. */
+const FLUSH_MS = 10_000;
+
+/** The report of an error that closed the app, in the app's own documents until a later launch sends it. */
+const KEPT_CRASH = "unsent-crash.json";
+
+interface KeptCrash {
+  id: string;
+  tags: ErrorTags;
+  /** Where reports went when it happened; absent before the server had answered. */
+  dsn?: string;
+  name: string;
+  message: string;
+  stack?: string;
+}
+
 let reporter: ErrorReporter | null = null;
+let reportingTo: string | undefined;
 let waiting: { error: unknown; tags: ErrorTags; unhandled: boolean; id: string }[] = [];
 let scope: ErrorTags = {};
 const listeners = new Set<() => void>();
@@ -95,10 +113,64 @@ export function appVersionText(): string {
  */
 export function reportError(error: unknown, tags: ErrorTags = {}, unhandled = false): string {
   const id = newReportId();
-  const all = { ...scope, os: Platform.OS, error_id: shortErrorId(id), ...tags };
+  const all = tagsFor(id, tags);
   if (reporter) reporter.capture(error, all, unhandled, id);
   else if (waiting.length < MAX_WAITING) waiting.push({ error, tags: all, unhandled, id });
   return id;
+}
+
+const tagsFor = (id: string, tags: ErrorTags): ErrorTags => ({
+  ...scope,
+  os: Platform.OS,
+  error_id: shortErrorId(id),
+  ...tags,
+});
+
+/**
+ * A fatal error ends the app before its report is out (sending takes a request, or waits for the server's answer), so
+ * it is also written down, now and synchronously, for a later launch to send under the same id.
+ */
+function keepCrash(error: unknown, id: string) {
+  if (!reportsOn()) return;
+  try {
+    const e = error instanceof Error ? error : new Error(String(error));
+    const crash: KeptCrash = {
+      id,
+      tags: tagsFor(id, { fatal: true, crashed_in: appVersionText(), crashed_at: new Date().toISOString() }),
+      dsn: reportingTo,
+      name: e.name,
+      message: e.message,
+      stack: e.stack,
+    };
+    // `write` would only be queued, and the system closes the app as soon as this returns.
+    new File(Paths.document, KEPT_CRASH).writeSync(JSON.stringify(crash));
+  } catch {
+    // Nothing to keep it in: the crash goes on as before.
+  }
+}
+
+/**
+ * Sends the crash an earlier launch kept, then forgets it. Never to a project other than the one reports went to when
+ * it happened, if the app knew it by then, nor to none.
+ */
+async function sendKeptCrash(to: ErrorReporter, dsn: string | undefined) {
+  // Reports that couldn't start this time: it waits for a launch where they do.
+  if (dsn && to === noErrorReports) return;
+  try {
+    const file = new File(Paths.document, KEPT_CRASH);
+    if (!file.exists) return;
+    const text = file.textSync();
+    const crash = JSON.parse(text) as KeptCrash;
+    if (dsn && (!crash.dsn || crash.dsn === dsn)) {
+      const error = Object.assign(new Error(crash.message), { name: crash.name, stack: crash.stack });
+      to.capture(error, crash.tags, true, crash.id);
+      if (!(await to.flush(FLUSH_MS))) return;
+    }
+    // One kept while this went out is another crash, still to be sent.
+    if (file.textSync() === text) file.delete();
+  } catch {
+    // A file that can't be read is left for the next crash to write over.
+  }
 }
 
 /** Whether reports go anywhere: true until the server said nowhere (a code given before then is sent once it says). */
@@ -131,10 +203,12 @@ export async function startErrorReports(config: ErrorReportsConfig | null) {
       }).catch(() => noErrorReports)
     : noErrorReports;
   reporter = next;
+  reportingTo = config?.dsn;
   const kept = waiting;
   waiting = [];
   for (const w of kept) next.capture(w.error, w.tags, w.unhandled, w.id);
   for (const listener of listeners) listener();
+  await sendKeptCrash(next, reportingTo);
 }
 
 /**
@@ -151,7 +225,8 @@ export function catchGlobalErrors(release = !__DEV__) {
   if (errorUtils) {
     const next = errorUtils.getGlobalHandler();
     errorUtils.setGlobalHandler((error, isFatal) => {
-      reportError(error, { fatal: Boolean(isFatal) }, true);
+      const id = reportError(error, { fatal: Boolean(isFatal) }, true);
+      if (isFatal) keepCrash(error, id);
       next(error, isFatal);
     });
   }

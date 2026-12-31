@@ -4,7 +4,7 @@ import { expect, userEvent, waitFor, within } from "storybook/test";
 import { rememberPublicUrl } from "@/lib/public-origin";
 import { type FakeState, fakeAppsOf, OPENROUTER_KEY, OPENROUTER_MODELS } from "../../test/fake-api";
 import { ADA_ID, ATLAS_ID, ENG_ID, GENERAL_ID, NOW, ORG_ID } from "../app";
-import { dialogOpen, press, pressInRow } from "../plays";
+import { dialogOpen, keyFocus, press, pressInRow } from "../plays";
 import { settingsScreen } from "./page";
 
 const meta = {
@@ -211,27 +211,117 @@ export const ImportFromFile: StoryObj = settingsScreen(settings("import"), {
   },
 });
 
-/** Import › who comes: each agent's department at its row's end, the workspace's own with its mark. */
+/** An agent of another app's export. */
+type Exported = { name: string; role: string; department?: string; access?: string | string[] };
+/** Import › the file sheet given an export with these agents, on its first step: who comes. */
+async function bringTeam(agents: Exported[], leftOut: { kind: string; label: string; agent?: string }[] = []) {
+  await press("I have a file or link");
+  const bundle = {
+    format: "agenteschat.bundle",
+    version: 1,
+    source: { app: "claude", ref: "team", name: "Team" },
+    agents: agents.map((a) => ({ key: a.name, ...a })),
+    leftOut,
+  };
+  const file = new File([JSON.stringify(bundle)], "agentes-chat-export.json", { type: "application/json" });
+  const input = (await dialogOpen()).querySelector<HTMLInputElement>('input[type="file"]');
+  await userEvent.upload(input as HTMLInputElement, file);
+  // The page under the sheet says it too: the sheet's is the last.
+  const role = await page().findAllByText(new RegExp(agents[0]?.role ?? ""), {}, { timeout: 5000 });
+  await expect(role.at(-1)).toBeVisible();
+}
+const supportDepartment = edit((s) => {
+  s.agentGroups = [{ id: "g-support", name: "Support", agentIds: [ADA_ID], color: "green", icon: "message" }];
+});
+
+/**
+ * Import › who comes: each agent's department at its row's end, the workspace's own with its mark. The file says nothing
+ * of who could use them.
+ */
 export const ImportWhoComes: StoryObj = settingsScreen(settings("import"), {
+  state: supportDepartment,
+  play: () =>
+    bringTeam([
+      { name: "Remy", role: "Answers customers", department: "Support" },
+      { name: "Otis", role: "Reviews code", department: "Platform reliability and developer experience" },
+      { name: "Tess", role: "Writes the news" },
+    ]),
+});
+
+const SHARED_TEAM: Exported[] = [
+  { name: "Remy", role: "Answers customers", department: "Support", access: "everyone" },
+  { name: "Otis", role: "Reviews code", access: ["joao@example.com", "nina.albuquerque@example.com"] },
+  { name: "Tess", role: "Writes the news", access: "private" },
+  { name: "Juno", role: "Plans the week", access: ["theodora.vasconcellos@example.com"] },
+];
+
+/** Import › who comes, from a file that says who could use each agent: kept, with who isn't here yet and what stays. */
+export const ImportKeepsAccess: StoryObj = {
+  ...settingsScreen(settings("import"), {
+    state: supportDepartment,
+    play: async () => {
+      await bringTeam(SHARED_TEAM, [
+        { kind: "role", label: "Finance (Otis)", agent: "Otis" },
+        { kind: "owner", label: "Theodora (Juno)", agent: "Juno" },
+      ]);
+      await expect(await page().findByRole("switch", { name: "Keep who could use each agent" })).toBeChecked();
+    },
+  }),
+  tags: ["long-text"],
+};
+
+/** The same, its switch off: every agent is only the importer's. */
+export const ImportAccessOff: StoryObj = settingsScreen(settings("import"), {
+  state: supportDepartment,
+  play: async () => {
+    await bringTeam(SHARED_TEAM);
+    await press("Keep who could use each agent", "switch");
+    const sheet = within(await dialogOpen());
+    await expect((await sheet.findAllByText("Only you")).length).toBe(SHARED_TEAM.length);
+  },
+});
+
+/** The names behind "You and 1 person", on focus. */
+export const ImportAccessNames: StoryObj = settingsScreen(settings("import"), {
+  state: supportDepartment,
+  play: async () => {
+    await bringTeam(SHARED_TEAM);
+    const words = await within(await dialogOpen()).findByText("You and 1 person");
+    await keyFocus(words.closest<HTMLElement>("[tabindex]") ?? words);
+    await waitFor(() => expect(document.querySelector(".imp-who__tip")).toBeVisible());
+  },
+});
+
+/**
+ * Import › who comes, over agents an earlier import brought: the one everybody uses here is private in the file, so it
+ * starts unticked and says why.
+ */
+export const ImportWiderHere: StoryObj = settingsScreen(settings("import"), {
   state: edit((s) => {
-    s.agentGroups = [{ id: "g-support", name: "Support", agentIds: [ADA_ID], color: "green", icon: "message" }];
+    s.importedAgents = {
+      remy: { mode: "everyone", people: [], missing: [] },
+      otis: { mode: "people", people: ["João"], missing: [] },
+    };
   }),
   play: async () => {
-    await press("I have a file or link");
-    const agent = (name: string, role: string, department?: string) => ({ key: name, name, role, department });
-    const bundle = {
-      format: "agenteschat.bundle",
-      version: 1,
-      source: { app: "claude", ref: "team", name: "Team" },
-      agents: [
-        agent("Remy", "Answers customers", "Support"),
-        agent("Otis", "Reviews code", "Platform reliability and developer experience"),
-        agent("Tess", "Writes the news"),
-      ],
-    };
-    const file = new File([JSON.stringify(bundle)], "agentes-chat-export.json", { type: "application/json" });
-    const input = (await dialogOpen()).querySelector<HTMLInputElement>('input[type="file"]');
-    await userEvent.upload(input as HTMLInputElement, file);
-    await expect(await page().findByText("Reviews code", {}, { timeout: 5000 })).toBeVisible();
+    await bringTeam([
+      { name: "Remy", role: "Answers customers", access: "private" },
+      { name: "Otis", role: "Reviews code", access: "everyone" },
+      { name: "Tess", role: "Writes the news", access: "private" },
+    ]);
+    const sheet = within(await dialogOpen());
+    await expect(await sheet.findByRole("checkbox", { name: "Bring Remy" })).not.toBeChecked();
+    await expect(sheet.getByRole("checkbox", { name: "Bring Otis" })).toBeChecked();
+    await expect(sheet.getByText(/^The file leaves out people who use them now\. Check the agent/)).toBeVisible();
+  },
+});
+
+/** The page under the sheet: the full preview, with the same words and switch. */
+export const ImportPreviewAccess: StoryObj = settingsScreen(settings("import"), {
+  state: supportDepartment,
+  play: async () => {
+    await bringTeam(SHARED_TEAM);
+    await userEvent.keyboard("{Escape}");
+    await expect(await page().findByRole("heading", { name: "Team" })).toBeVisible();
   },
 });

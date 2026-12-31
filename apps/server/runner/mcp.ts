@@ -18,6 +18,7 @@ import os from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline";
 import { PassThrough } from "node:stream";
+import { wholeLines } from "@agenteschat/adapters/browser-script";
 import { COMMAND_MAX_SECONDS, TOOL_CALL_TIMEOUT_MS, toolCallTimeoutMs } from "@agenteschat/adapters/call-time";
 import {
   ASK_AFTER_TASK,
@@ -34,11 +35,16 @@ import {
   PUSH_ASK_RULES,
   SECRET_BASH_DENY_RULES,
   SECRET_READ_DENY_RULES,
+  SENSITIVE_ASK_RULES,
+  TOKEN_DENY_RULES,
   unaskedMessage,
 } from "@agenteschat/adapters/command-policy";
 import {
   isSafeRule,
+  MCP_ALWAYS_LOAD,
   MCP_ARGS_MAX_CHARS,
+  MCP_LIVE,
+  MCP_READ_ONLY,
   type McpToolInfo,
   MISSION_MCP_TOOLS,
   PERMISSION_POLL_MS,
@@ -49,6 +55,7 @@ import {
   type RunnerFrame,
   type ServerFrame,
 } from "@agenteschat/adapters/machine-protocol";
+import { AGY_ALWAYS_LOAD, agyUpFront } from "./agy-tools";
 import { commandApproval, lonePush, pushesOwnBranches, pushThroughProxy } from "./command-gate";
 import { RUNNER_VERSION } from "./errors";
 import { type LocalSpawn, serveLocal, toolPrefixOf } from "./local-mcp";
@@ -463,6 +470,44 @@ export interface IpcRequest {
   kind?: "call" | "list" | "session" | "local";
   /** `list`: the `rev` of the list the asker has. */
   have?: string;
+  /** A call: the model's own id for it, when the executor says it (Claude Code does). */
+  toolUseId?: string;
+}
+
+/** Our tools the server can start on while the model still writes them, once it says so of one (`MCP_LIVE`). */
+export const LIVE_TOOLS: ReadonlySet<string> = new Set(["personal_browser"]);
+
+/**
+ * One of those calls as the model writes it, at each line of it: the JSON of its input so far. `whole`: that is all of
+ * it. `cut`: the message ended midway, and the executor never makes the call.
+ */
+export interface WrittenCall {
+  id: string;
+  tool: string;
+  json: string;
+  /** The calls before it in its message whose result hasn't come: the executor makes them first. */
+  after: string[];
+  end?: "whole" | "cut";
+}
+
+const inputOf = (json: string) => {
+  try {
+    const input: unknown = JSON.parse(json);
+    return isRecord(input) ? input : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+/** The lines there are of a text field of an input still being written, up to its last whole one. */
+export function writtenLines(json: string, field: string): string {
+  const [start = ""] = new RegExp(`${JSON.stringify(field)}\\s*:\\s*"`).exec(json) ?? [];
+  if (!start) return "";
+  const rest = json.slice(json.indexOf(start) + start.length);
+  // Up to the quote that closes it, or as far as it got without a character cut in half.
+  const [text = ""] = /^(?:[^"\\]|\\u[\da-fA-F]{4}|\\[^u])*/.exec(rest) ?? [];
+  // A text of several lines waits for its end there: a secret in it is only known, and hidden, as a whole.
+  return wholeLines(JSON.parse(`"${text}"`) as string);
 }
 
 /**
@@ -564,6 +609,9 @@ const sameToken = (a: string, b: string) => {
   return x.length === y.length && timingSafeEqual(x, y);
 };
 
+/** How many calls that began as they were written are kept: far past what a computer's agents write at a time. */
+const BEGUN_KEPT = 100;
+
 /** Calls that may go again after a reconnect to any server (an older one answers them the same way twice). */
 const RESEND_SAFE = new Set<string>([PERMISSION_TOOL, "get_context", LIST]);
 
@@ -579,6 +627,30 @@ export const CLAUDE_TOOL_TIMEOUT_ENV = {
 /** A call sent before the connection dropped whose answer never came: the server may have run it, in part. */
 export const MCP_CUT_OFF =
   "The connection to agentes.chat dropped while this ran and no answer came: it may have run in part. Check before doing it again.";
+
+/** The model's message ended while it wrote a call that had begun already. */
+export const CUT_WHILE_WRITTEN =
+  "This call didn't run. Your last one of this tool was cut off while you wrote it, and the lines it had by then did run. This is what they did: go on from there, and don't do them again.";
+
+/** A call that began while the model still wrote it. */
+interface Begun {
+  frame: Extract<RunnerFrame, { type: "mcp.call" }>;
+  field: string;
+  reply: Promise<IpcReply>;
+  /** Its answer came. */
+  done?: true;
+  /** The executor asked for it, or the run was told what it did. */
+  asked?: true;
+}
+
+/**
+ * Whether a call the executor asks for is this one: it doesn't say the call's id, or the model wrote the whole of it
+ * again because its message failed after that. Cut midway, the call never is.
+ */
+function sameCall({ frame, field }: Begun, args: Record<string, unknown>) {
+  if (frame.open) return String(args[field] ?? "").startsWith(String(frame.args[field]));
+  return !frame.cut && JSON.stringify(frame.args) === JSON.stringify(args);
+}
 
 /**
  * The daemon's half: a local endpoint for the MCP processes of this
@@ -611,6 +683,8 @@ export class McpBridge {
   private readonly lists = new Map<string, { run: string; at: number; reply: IpcReply }>();
   /** The list each agent's brain run got last (`McpTaskInfo.agentId`), most recent last. */
   private readonly agentLists = new Map<string, IpcReply>();
+  /** Calls that began as the model wrote them, by brain process and the model's id: the executor's own ask joins one. */
+  private readonly begun = new Map<string, Begun>();
   /** Each MCP process's list on its way from the server, for the run it was asked for (`runList`). */
   private readonly listing = new Map<string, { run: string; reply: Promise<IpcReply> }>();
 
@@ -818,29 +892,124 @@ export class McpBridge {
       }
       args.paths = out;
     }
-    // Not connected right now (the runner restarting, a reconnect): the call waits for the
-    // connection, bounded by its own timeout, instead of being refused.
+    const left = this.unasked(info.runId ?? taskId, tool);
+    const begun = this.begun.get(`${taskId}:${req.toolUseId}`) ?? left.find((b) => sameCall(b, args));
+    if (begun) {
+      begun.asked = true;
+      this.more(begun, args, "whole");
+      return begun.reply;
+    }
+    if (left.length > 0) {
+      for (const b of left) {
+        b.asked = true;
+        this.more(b, b.frame.args, "cut");
+      }
+      const did = await Promise.all(left.map((b) => b.reply));
+      return { ok: false, error: [CUT_WHILE_WRITTEN, ...did.map((r) => (r.ok ? r.text : r.error))].join("\n") };
+    }
+    return this.call(taskId, info, tool, args).reply;
+  }
+
+  /**
+   * Not connected right now (the runner restarting, a reconnect): the call waits for the connection, bounded by its own
+   * timeout, instead of being refused.
+   */
+  private call(taskId: string, info: McpTaskInfo, tool: string, args: Record<string, unknown>, open?: true) {
     const callId = randomBytes(12).toString("hex");
-    const frame: RunnerFrame = {
+    const frame: Begun["frame"] = {
       type: "mcp.call",
       callId,
       taskId: info.runId ?? taskId,
       tool,
       args,
       ...(info.serverToken ? { token: info.serverToken } : {}),
+      ...(open ? { open } : {}),
     };
     this.opts.onCall?.(taskId, 1);
-    try {
-      const limitMs = toolCallTimeoutMs(tool, args, this.opts.callTimeoutMs);
-      const { runId } = info;
-      const over = () => {
-        const now = this.opts.task(taskId);
-        return !now?.running || now.runId !== runId;
-      };
-      return await this.relayAndWait(callId, tool, frame, limitMs, runId ? over : undefined);
-    } finally {
-      this.opts.onCall?.(taskId, -1);
+    const limitMs = toolCallTimeoutMs(tool, args, this.opts.callTimeoutMs);
+    const { runId } = info;
+    const over = () => {
+      const now = this.opts.task(taskId);
+      return !now?.running || now.runId !== runId;
+    };
+    const reply = this.relayAndWait(callId, tool, frame, limitMs, runId ? over : undefined).finally(() =>
+      this.opts.onCall?.(taskId, -1),
+    );
+    return { frame, reply };
+  }
+
+  /**
+   * A call the model of a brain process is writing (`ClaudeStreamParser.onWriting`). One of a tool the server can start
+   * on line by line (`MCP_LIVE`) goes there with its first whole line, and the rest follows as it is written.
+   */
+  writing(taskId: string, { id, tool, json, after, end }: WrittenCall) {
+    const info = this.opts.task(taskId);
+    const key = `${taskId}:${id}`;
+    const begun = this.begun.get(key);
+    const field = begun?.field ?? (info && this.liveField(taskId, info, tool));
+    // Its process went meanwhile: it ends at the lines it has.
+    if (begun && !info) return this.more(begun, begun.frame.args, end && "cut");
+    if (!info || !field) return;
+    const text = writtenLines(json, field);
+    const args = { [field]: info.redact ? info.redact(text) : text };
+    if (begun) {
+      const all = end === "whole" ? inputOf(json) : undefined;
+      if (all) return this.more(begun, info.redact ? (redactDeep(all, info.redact) as typeof all) : all, "whole");
+      // Cut midway, or no JSON at its end: the executor doesn't make the call.
+      return this.more(begun, args, end && "cut");
     }
+    // One written whole by now is about to be asked for.
+    if (end || !text || !info.running || !info.serverToken || this.calling(info, tool)) return;
+    // One after the other, as the executor would: a question to a person or a command written before it comes first.
+    const before = after.map((a) => this.begun.get(`${taskId}:${a}`));
+    if (before.some((b) => !b?.done)) return;
+    // One of a message that failed: the run hears what it did before anything else of the tool runs.
+    if (this.unasked(info.runId ?? taskId, tool).some((b) => !before.includes(b))) return;
+    const call: Begun = { field, ...this.call(taskId, info, tool, args, true) };
+    const [oldest] = this.begun.keys();
+    if (this.begun.size >= BEGUN_KEPT && oldest) this.begun.delete(oldest);
+    this.begun.set(key, call);
+    void call.reply.then(() => {
+      call.done = true;
+    });
+  }
+
+  /**
+   * The calls of a run that began as they were written and nobody asked for since: their message failed, or its process
+   * went. The executor never will, whichever process or turn the run goes on in.
+   */
+  private unasked(run: string, tool: string) {
+    return [...this.begun.values()].filter((b) => !b.asked && b.frame.taskId === run && b.frame.tool === tool);
+  }
+
+  /** All there is by now of a call that is being written. */
+  private more({ frame }: Pick<Begun, "frame">, args: Record<string, unknown>, end?: WrittenCall["end"]) {
+    if (!frame.open || (!end && JSON.stringify(args) === JSON.stringify(frame.args))) return;
+    frame.args = args;
+    if (end) delete frame.open;
+    if (end === "cut") frame.cut = true;
+    // Not sent yet, it goes with all it has. Answered already, nobody waits for the rest.
+    if (this.waiting.has(frame.callId) || !this.pending.has(frame.callId)) return;
+    try {
+      const { callId, open, cut } = frame;
+      this.send?.({ type: "mcp.more", callId, args, ...(open ? { open } : {}), ...(cut ? { cut } : {}) });
+    } catch {
+      // The socket broke while sending: the call goes again on the next connection, with all it has.
+    }
+  }
+
+  private calling(info: McpTaskInfo, tool: string) {
+    const { runId } = info;
+    return [...this.pending.values()].some(
+      ({ frame }) => frame.type === "mcp.call" && frame.taskId === runId && frame.tool === tool,
+    );
+  }
+
+  /** The field of a tool's input that the server acts on as it is written, if it said one in the run's list. */
+  private liveField(taskId: string, info: McpTaskInfo, tool: string) {
+    const list = this.lists.get(taskId)?.reply ?? (info.agentId ? this.agentLists.get(info.agentId) : undefined);
+    const field = list?.ok ? list.tools?.find((t) => t.name === tool)?._meta?.[MCP_LIVE] : undefined;
+    return typeof field === "string" ? field : undefined;
   }
 
   /**
@@ -894,6 +1063,8 @@ export class McpBridge {
     const more = (limitMs ?? base) - base;
     return new Promise<IpcReply>((resolve) => {
       const giveUp = () => {
+        // Its writing hung: the server hears that no more comes, or it would wait for the rest.
+        if (frame.type === "mcp.call") this.more({ frame }, frame.args, "cut");
         const cut = this.pending.get(callId)?.cut === true && !RESEND_SAFE.has(tool);
         const waited = this.waiting.has(callId);
         this.pending.delete(callId);
@@ -1080,9 +1251,11 @@ export const MCP_PROTOCOL_VERSION = "2025-06-18";
 /**
  * Our tools that only read (MCP `readOnlyHint`). Claude Code and Codex run the calls of one step at the same time only
  * for tools marked so; any other waits for the one before it, so ten pages would be read one by one (ADR 0109,
- * addendum of 2026-12-24).
+ * addendum of 2026-12-24). The server marks the rest of them in the list it sends (`MCP_READ_ONLY`); these are what an
+ * older server's list, and a mission's fixed one, hold.
  */
 const READ_ONLY_TOOLS = new Set(["get_context", "web_search", "web_fetch", "image_search"]);
+const readsOnly = (tool: McpToolInfo) => READ_ONLY_TOOLS.has(tool.name) || tool._meta?.[MCP_READ_ONLY] === true;
 
 /**
  * Our tools Claude Code always lists (`_meta` "anthropic/alwaysLoad"); the rest wait behind its ToolSearch, named in
@@ -1125,7 +1298,8 @@ export const ALWAYS_LOADED: ReadonlySet<string> = new Set([
 ]);
 
 type JsonRpcId = string | number | null;
-export type ToolCaller = (tool: string, args: Record<string, unknown>) => Promise<IpcReply>;
+/** `toolUseId`: the model's own id for the call. */
+export type ToolCaller = (tool: string, args: Record<string, unknown>, toolUseId?: string) => Promise<IpcReply>;
 /** The run's tools as the bridge knows them now (protocol 8). */
 export type ToolLister = () => Promise<readonly McpToolInfo[]>;
 
@@ -1301,7 +1475,11 @@ export async function handleMcpMessage(
       };
     case "ping":
       return { jsonrpc: "2.0", id, result: {} };
-    case "tools/list":
+    case "tools/list": {
+      const own: McpToolInfo[] = (list ? await list() : MISSION_MCP_TOOLS).filter(
+        (tool) => !delegated?.tools.some((t) => t.name === tool.name),
+      );
+      const upFront = agyUpFront(own);
       return {
         jsonrpc: "2.0",
         id,
@@ -1309,17 +1487,20 @@ export async function handleMcpMessage(
           // Read-only tools say so (Codex runs them without an approval even when told to ask).
           tools: [
             ...(delegated?.tools ?? []),
-            ...(list ? await list() : MISSION_MCP_TOOLS)
-              .filter((tool) => !delegated?.tools.some((t) => t.name === tool.name))
-              .map((tool) => ({
-                ...tool,
-                ...(names ? { name: names.shown(tool.name) } : {}),
-                ...(READ_ONLY_TOOLS.has(tool.name) ? { annotations: { readOnlyHint: true } } : {}),
-                ...(ALWAYS_LOADED.has(tool.name) ? { _meta: { "anthropic/alwaysLoad": true } } : {}),
-              })),
+            ...own.map((tool) => ({
+              ...tool,
+              ...(names ? { name: names.shown(tool.name) } : {}),
+              ...(readsOnly(tool) ? { annotations: { readOnlyHint: true } } : {}),
+              _meta: {
+                ...tool._meta,
+                ...(ALWAYS_LOADED.has(tool.name) ? { [MCP_ALWAYS_LOAD]: true } : {}),
+                ...(upFront.has(tool.name) ? { [AGY_ALWAYS_LOAD]: true } : {}),
+              },
+            })),
           ],
         },
       };
+    }
     case "tools/call": {
       const asked = typeof params.name === "string" ? params.name : "";
       const name = names?.called(asked) ?? asked;
@@ -1356,7 +1537,8 @@ export async function handleMcpMessage(
           result: { content: [{ type: "text", text: noArgumentsError(asked, required) }], isError: true },
         };
       }
-      const reply = await call(name, args);
+      const toolUseId = isRecord(params._meta) ? params._meta["claudecode/toolUseId"] : undefined;
+      const reply = await call(name, args, typeof toolUseId === "string" ? toolUseId : undefined);
       return {
         jsonrpc: "2.0",
         id,
@@ -1409,8 +1591,8 @@ type McpContext = PromptContext & {
 
 /**
  * Claude Code asks (`--permission-prompt-tool mcp__agentes__permission_prompt`)
- * when a command isn't on the task's allow list (every push does: `ask`), and
- * the runner asks the same for each of Codex's command and file approvals (ADR
+ * when a command isn't on the task's allow list (every push, merge and deploy
+ * does: `ask`), and the runner asks the same for each of Codex's command and file approvals (ADR
  * 0053 §3): one decision for both. First what the computer decides by itself
  * (`localVerdict`): deny-list commands and secrets are refused at once (never
  * shown to anyone; the server is told, for the run's steps); plain reads (`ls` of any folder, read-only git, a GET with
@@ -1563,11 +1745,14 @@ export async function runMcpServer(options: {
   const ipc = options.ipc ?? ((req: IpcRequest) => ipcCall(options.socketPath, req));
   // A background task outside a mission: the prompt is answered on this computer alone; with the server's token
   // (`agentTools`) the agent's own tools go to the server.
-  const relay: ToolCaller = (tool, args) => ipc({ taskId: options.taskId, token, tool, args });
+  const relay: ToolCaller = (tool, args, toolUseId) =>
+    ipc({ taskId: options.taskId, token, tool, args, ...(toolUseId ? { toolUseId } : {}) });
   const call: ToolCaller = !context.local
     ? relay
-    : async (tool, args) =>
-        context.agentTools && tool !== PERMISSION_TOOL ? relay(tool, args) : { ok: false, error: NOBODY_TO_ASK };
+    : async (tool, args, toolUseId) =>
+        context.agentTools && tool !== PERMISSION_TOOL
+          ? relay(tool, args, toolUseId)
+          : { ok: false, error: NOBODY_TO_ASK };
   // The run's tools, asked from the server through the daemon (cached here: one process per task or run). A list
   // that changed (a scope granted, a connector added, a mission thread, another run's groups): the executor re-reads
   // it (Claude Code 2.1.316 does, between the tool calls of a turn; Codex 0.165.0 doesn't, `brain-codex-app.ts`).
@@ -2044,7 +2229,7 @@ export const withHiddenTools = <T extends { permissions: { deny: string[] } }>(
     : settings;
 
 /**
- * Denied in every profile (Claude Code checks deny rules before allow rules):
+ * Denied in every profile but `work` (Claude Code checks deny rules before allow rules):
  * the deny list and credential stores (shell and read tools) (ADR 0053 §3).
  */
 export const ALWAYS_DENY_RULES: readonly string[] = [
@@ -2054,11 +2239,14 @@ export const ALWAYS_DENY_RULES: readonly string[] = [
 ];
 
 /**
- * A `work` turn's `ask` rules, which outrank allow rules: every push, and code given inline to an interpreter, which
- * `Bash(node *)`, `Bash(python3 *)` would otherwise allow. Both reach our prompt tool, so the server decides (a
- * mission's card; outside one, ordinary work).
+ * A `work` turn's `ask` rules, which outrank allow rules: every push, code given inline to an interpreter, which
+ * `Bash(node *)`, `Bash(python3 *)` would otherwise allow, and what a person approves first (merges, deploys,
+ * publishing). All reach our prompt tool: the server decides inline code (a mission's card; outside one, ordinary
+ * work), and the last are refused there with how to ask.
  */
-const WORK_ASK_RULES: readonly string[] = [...PUSH_ASK_RULES, ...INLINE_CODE_DENY_RULES];
+const WORK_ASK_RULES: readonly string[] = [...PUSH_ASK_RULES, ...INLINE_CODE_DENY_RULES, ...SENSITIVE_ASK_RULES];
+/** What a `work` turn denies: printed tokens and credential stores. */
+const WORK_DENY_RULES: readonly string[] = [...TOKEN_DENY_RULES, ...SECRET_BASH_DENY_RULES, ...SECRET_READ_DENY_RULES];
 
 /** What a `plan` turn never gets: edits. Reading the web is a read (ADR 0109). */
 const PLAN_DENY = ["Edit", "Write", "NotebookEdit"];
@@ -2070,9 +2258,9 @@ const PLAN_DENY = ["Edit", "Write", "NotebookEdit"];
  * `WebFetch`) and read-only shell commands (`ls`, `cat`, `head`, `git status`,
  * also `git -C <path> …`; Claude Code checks each part of a pipeline). `work`: edits (`acceptEdits`), the same
  * read-only commands, plain file work, git work, pull requests, tests and
- * builds. Merges, deploys and publishing are denied (deny rules win over
- * allow rules); every push and inline code is `ask` (`WORK_ASK_RULES`, which outrank allow
- * rules), so the prompt tool reads where it goes; `plan` and `chat` deny inline code.
+ * builds. Every push, inline code and what a person approves first (merges, deploys, publishing) is `ask`
+ * (`WORK_ASK_RULES`, which outrank allow rules), so the prompt tool reads where a push goes and says how to ask for
+ * the rest; `plan`, `chat` and `files` deny inline code, merges, deploys and publishing.
  */
 export function claudePermissionSettings(
   mode: "plan" | "work" | "chat" | "files",
@@ -2148,7 +2336,7 @@ export function claudePermissionSettings(
       permissions: {
         allow: ["mcp__agentes", ...shellReads, ...missionFolderRules(missionFolder, ["Read"])],
         ask: [...WORK_ASK_RULES],
-        deny: [...ALWAYS_DENY_RULES, ...homeDeny],
+        deny: [...WORK_DENY_RULES, ...homeDeny],
       },
     };
   }
@@ -2172,7 +2360,7 @@ export function claudePermissionSettings(
         ...missionAllow.filter(isSafeRule).slice(0, 100),
       ],
       ask: [...WORK_ASK_RULES],
-      deny: [...ALWAYS_DENY_RULES, ...homeDeny],
+      deny: [...WORK_DENY_RULES, ...homeDeny],
     },
   };
 }
@@ -2184,6 +2372,33 @@ export function claudePermissionSettings(
  */
 export function codexWritableRoots(dirs: string[]) {
   return `sandbox_workspace_write.writable_roots=${JSON.stringify(dirs)}`;
+}
+
+/**
+ * Codex's `-c` override for a session that reads only our own settings: every folder of its project, the one it works
+ * in and those above it, is named untrusted, and Codex reads a `.codex/` only in a project it trusts. It holds over
+ * what the Codex home says, and Codex then adds none itself. Codex reads no AGENTS.md of such a project either: a new
+ * thread gets it from us (`codexRepoInstructions`). Each folder goes by its name and its real path, as Codex looks up
+ * both, and on Windows in lower case too, as Codex writes it.
+ */
+export function codexOwnSettings(cwd: string, platform: NodeJS.Platform = process.platform) {
+  const real = () => {
+    try {
+      return realpathSync.native(cwd);
+    } catch {
+      return cwd;
+    }
+  };
+  const p = platform === "win32" ? path.win32 : path.posix;
+  const folders = new Set<string>();
+  for (const from of [p.resolve(cwd), real()]) {
+    for (let dir = from; ; dir = p.dirname(dir)) {
+      folders.add(dir);
+      if (platform === "win32") folders.add(dir.toLowerCase());
+      if (p.dirname(dir) === dir) break;
+    }
+  }
+  return `projects={${[...folders].map((dir) => `${JSON.stringify(dir)}={trust_level="untrusted"}`).join(",")}}`;
 }
 
 /**

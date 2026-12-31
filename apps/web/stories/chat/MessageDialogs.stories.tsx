@@ -1,7 +1,7 @@
-import type { Message } from "@agenteschat/client";
+import { ApiError, type Message } from "@agenteschat/client";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, within } from "storybook/test";
-import type { FakeState } from "../../test/fake-api";
+import { type FakeState, meWithRole } from "../../test/fake-api";
 import { ADA_ID, ATLAS_ID, ENG_ID, NOW, ORG_ID, screen } from "../app";
 import { filesScreen } from "../files/page";
 import { dialogOpen, keyFocus, onPage, press } from "../plays";
@@ -53,14 +53,26 @@ export const CorrectReply: StoryObj = screen(ENG, {
 });
 
 /** Save to wiki, from a message's menu: the message becomes a page. */
-export const SaveToWiki: StoryObj = filesScreen(ENG, {
+const saving = async () => {
+  const row = await hoverMessage(/login has been answering/);
+  await userEvent.click(await row.findByRole("button", { name: "More message actions" }, { timeout: 5000 }), {
+    pointerEventsCheck: 0,
+  });
+  await userEvent.click(await page().findByRole("menuitem", { name: "Save to wiki" }, { timeout: 5000 }));
+  return dialogOpen();
+};
+export const SaveToWiki: StoryObj = filesScreen(ENG, { play: async () => void (await saving()) });
+/** From a private channel into a page that more people read: it asks first. */
+export const SaveToWiderPage: StoryObj = filesScreen(ENG, {
+  prepare: (api) => {
+    api.wiki.append = async () => {
+      throw new ApiError(409, "wiki.wider_audience", "People who aren't in that channel see this page");
+    };
+  },
   play: async () => {
-    const row = await hoverMessage(/login has been answering/);
-    await userEvent.click(await row.findByRole("button", { name: "More message actions" }, { timeout: 5000 }), {
-      pointerEventsCheck: 0,
-    });
-    await userEvent.click(await page().findByRole("menuitem", { name: "Save to wiki" }, { timeout: 5000 }));
-    await dialogOpen();
+    const pages = within(await saving());
+    await userEvent.click(await pages.findByRole("button", { name: /Glossary/ }, { timeout: 5000 }));
+    await dialogOpen("Save to Glossary?");
   },
 });
 
@@ -255,7 +267,7 @@ const withQueue = edited((s) => {
   };
 });
 
-/** An agent at its plan's limit with no other account: its note, and one more account as the way out, behind its ⋯. */
+/** An agent at its plan's limit with no other account: its note, and what else can be done about it, behind its ⋯. */
 export const PlanLimitNote: StoryObj = screen(ENG, {
   state: edited((s) => {
     s.messages.push(waitingNote);
@@ -266,6 +278,80 @@ export const PlanLimitNote: StoryObj = screen(ENG, {
   },
 });
 
+/** The same note as it stands: another AI in sight, for whoever may change this one's. */
+export const PlanLimitWayOut: StoryObj = screen(ENG, { state: edited((s) => s.messages.push(waitingNote)) });
+
+/** For a member who may not change it: whom to ask, in one press. */
+export const PlanLimitAskOwner: StoryObj = screen(ENG, {
+  state: edited((s) => {
+    s.messages.push(waitingNote);
+    s.agents = s.agents.map((a) => (a.id === ATLAS_ID ? { ...a, ownerUserId: "u-joao", canManage: false } : a));
+    meWithRole(s, []);
+  }),
+});
+
+const pausedWork = said("w-paused", { type: "agent", id: ATLAS_ID }, "Atlas paused this work", 5, {
+  agentRunId: "r-w-paused",
+  meta: {
+    bodyCode: "usage_paused",
+    bodyParams: { agent: "Atlas", plan: "Claude", percent: "96", window: "five_hour" },
+    actionCard: {
+      kind: "usage_paused",
+      state: "paused",
+      runId: "r-w-paused",
+      agentId: ATLAS_ID,
+      forUserId: "u-joao",
+      source: "plan",
+      percent: 96,
+      window: "five_hour",
+      plan: "Claude",
+      resetsAt: at(120),
+    },
+  },
+} as Partial<Message>);
+
+/** Long work paused near its plan's limit: it goes on now, or with another AI, behind its ⋯. */
+export const LongWorkPaused: StoryObj = screen(ENG, {
+  state: edited((s) => s.messages.push(pausedWork)),
+  play: async () => {
+    const line = await onPage('article[data-message-id="w-paused"] .rq-open');
+    await userEvent.click(within(line).getByRole("button", { name: "More options" }));
+    await expect(await page().findByRole("menuitem", { name: "Use another AI" }, { timeout: 5000 })).toBeVisible();
+  },
+});
+
+/** The same for a member who may not continue it: whom to ask for another AI. */
+export const LongWorkPausedAskOwner: StoryObj = screen(ENG, {
+  state: edited((s) => {
+    s.messages.push(pausedWork);
+    s.agents = s.agents.map((a) => (a.id === ATLAS_ID ? { ...a, ownerUserId: "u-joao", canManage: false } : a));
+    meWithRole(s, []);
+  }),
+});
+
+/** An agent with no AI, asked something by a member who may not connect one: whom to ask, as words on its line. */
+export const NoAiAskOwner: StoryObj = screen(ENG, {
+  state: edited((s) => {
+    const card = { agentId: ADA_ID, forUserId: "u-walter", reason: "no_key", intent: "task", runId: "r-no-ai" };
+    s.messages.push(
+      said("w-no-ai", { type: "agent", id: ADA_ID }, "Ada has no AI connected", 5, {
+        agentRunId: "r-no-ai",
+        meta: { bodyCode: "no_ai", noAi: card },
+      } as Partial<Message>),
+    );
+    s.aiStatus = {
+      any: true,
+      agents: s.agents.map((a) =>
+        a.id === ADA_ID
+          ? { agentId: a.id, state: "no_ai" as const, reason: "no_key" as const }
+          : { agentId: a.id, state: "ready" as const },
+      ),
+    };
+    s.agents = s.agents.map((a) => (a.id === ADA_ID ? { ...a, ownerUserId: "u-joao", canManage: false } : a));
+    meWithRole(s, []);
+  }),
+});
+
 /** An agent at its plan's limit: what it picks up when the plan is back, in order. */
 export const UsageQueue: StoryObj = screen(ENG, {
   state: withQueue,
@@ -273,5 +359,44 @@ export const UsageQueue: StoryObj = screen(ENG, {
     await noteMenu();
     await press("See queue", "menuitem");
     await dialogOpen();
+  },
+});
+
+/** At one's own monthly limit: asking for more is the line's main action, one's usage is words beside it. */
+export const PersonLimit: StoryObj = screen(ENG, {
+  state: edited((s) => {
+    s.messages.push(
+      said("w-person", { type: "agent", id: ATLAS_ID }, "The monthly limit was reached", 5, {
+        agentRunId: "r-w-person",
+        meta: {
+          bodyCode: "person_limit",
+          actionCard: {
+            kind: "person_limit",
+            state: "limited",
+            userId: "u-walter",
+            agentId: ATLAS_ID,
+            runId: "r-w-person",
+            renewsAt: at(18 * 24 * 60),
+          },
+        },
+      } as Partial<Message>),
+    );
+  }),
+});
+
+/** The right hand offers voice where it isn't on yet: anyone but the server's owner asks them, as words on the line. */
+export const VoiceOfferAskOwner: StoryObj = screen(ENG, {
+  state: (s) => {
+    s.messages.push(
+      said("w-voice", { type: "agent", id: ATLAS_ID }, "Turn on voice messages", 5, {
+        meta: {
+          actionCard: { kind: "voice_setup", forUserId: "u-walter", params: { why: "So voice notes become text." } },
+        },
+      } as Partial<Message>),
+    );
+    return voiceNotReady({ userId: "u-joao", name: "João" })(s);
+  },
+  play: async () => {
+    await expect(await page().findByRole("button", { name: "Ask João" }, { timeout: 5000 })).toBeVisible();
   },
 });

@@ -5,6 +5,13 @@
 .call-page {
   container: call-page / inline-size;
 }
+/* Full screen (the document's): over the app, under whatever opens over the call. */
+.shell__main.call-page.is-full {
+  position: fixed;
+  inset: var(--window-top) 0 0;
+  z-index: var(--z-docked);
+  background: var(--pane);
+}
 
 /* The # and the name, the # on the capitals of the name's first line, as the conversation's header has them. */
 .call-page__title {
@@ -672,8 +679,8 @@ html:not([data-pointer]) .call-zoom:focus-within > .call-zoom__bar {
   justify-content: space-between;
   gap: var(--space-2);
   margin: var(--space-3) var(--space-4) 0;
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-md);
+  padding: var(--action-clear) var(--action-clear) var(--action-clear) var(--space-3);
+  border-radius: calc(var(--control-r-sm) + var(--action-clear));
   background: var(--surface-raised);
   box-shadow: var(--e2);
   /* The faces' rings are cut out of this floating card, not the page under it. */
@@ -708,9 +715,6 @@ html:not([data-pointer]) .call-zoom:focus-within > .call-zoom__bar {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
-}
-.call-strip__acts {
-  margin-inline-start: auto;
 }
 
 .call-clock {
@@ -1218,6 +1222,10 @@ html:not([data-pointer]) .call-zoom:focus-within > .call-zoom__bar {
 .call-recap__sec {
   display: flow-root;
 }
+/* "and N more", under the rows it goes on from: its words on their edge, its plate past it. */
+.call-recap__sec > .rq__more {
+  margin: var(--space-2) 0 0 calc(-1 * var(--space-2));
+}
 
 /* A summary part: its time and title, its words under them. */
 .call-recap__part h4 {
@@ -1226,10 +1234,9 @@ html:not([data-pointer]) .call-zoom:focus-within > .call-zoom__bar {
   font-weight: 650;
 }
 
-/* The task's number and its due date: quiet facts beside the item's words. */
+/* The task's number, a link to it, and its due date, a quiet fact after the item's words. */
 .call-recap__num {
   margin-inline-end: var(--space-1);
-  color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1237,6 +1244,24 @@ html:not([data-pointer]) .call-zoom:focus-within > .call-zoom__bar {
   margin-inline-start: var(--space-2);
   white-space: nowrap;
   color: var(--muted);
+}
+
+/* The steps to make tasks of: whole sentences, so in the text's own weight, what each task will hold on a line under it. */
+.recap-tasks .pick-row {
+  padding-block: var(--row-py);
+}
+.recap-tasks .pick-row:first-child {
+  padding-top: 0;
+}
+/* A step is a whole sentence: on the narrowest phones what ends the line goes under it. */
+.recap-tasks .pick-row__text {
+  flex-basis: 15em;
+}
+.recap-tasks .pick-row__title {
+  font-weight: inherit;
+}
+.recap-tasks .pick-row__line {
+  display: block;
 }
 
 .call-recap__part p,

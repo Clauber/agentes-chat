@@ -62,7 +62,7 @@ test("busyResponse: a 503 with a Retry-After of 5 to 15 seconds", async () => {
   expect(((await res.json()) as { error: { code: string } }).error.code).toBe("server_busy");
 });
 
-/** Reads of a line that end when told to, and the order in which they started. */
+/** Reads of a line that end when told to, and the order in which they started; a capital names a conversation's. */
 function lineOf(...args: Parameters<typeof readsInLine>) {
   const inLine = readsInLine(...args);
   const started: string[] = [];
@@ -72,7 +72,7 @@ function lineOf(...args: Parameters<typeof readsInLine>) {
       started.push(name);
       return end.promise;
     };
-    const answer = inLine(name.charAt(0), work, queries);
+    const answer = inLine(name.charAt(0), work, queries, /[A-Z]/.test(name));
     return { answer, end: () => end.resolve(name), fail: () => end.reject(new Error("no")) };
   };
   return { started, read };
@@ -88,6 +88,17 @@ test("readsInLine: past the limit one read of each person in turn, of one person
   for (const r of waiting) r.end();
   expect(await Promise.all(waiting.map((r) => r.answer))).toEqual(["a1", "a2", "a3", "a4", "b1", "b2", "c1"]);
   expect(started).toEqual(["a0", "a4", "b2", "c1", "a1", "b1", "a3", "a2"]);
+});
+
+test("readsInLine: conversations go first, one of each person in turn, and every fourth turn is still the others'", async () => {
+  const { started, read } = lineOf(1);
+  const first = read("a0");
+  const waiting = ["a1", "a2", "b1", "aX", "bX", "bY", "cX"].map((name) => read(name));
+  await Bun.sleep(0);
+  first.end();
+  for (const r of waiting) r.end();
+  await Promise.all(waiting.map((r) => r.answer));
+  expect(started).toEqual(["a0", "aX", "bY", "cX", "a2", "bX", "b1", "a1"]);
 });
 
 test("readsInLine: a read that fails or takes long gives its place up, once", async () => {
@@ -163,6 +174,13 @@ test("with one read at a time every read, page link and write is answered, whoev
   ];
   gone.abort();
   expect((await Promise.all(answers)).map((res) => res.status)).toEqual([200, 200, 200, 200, 201, 499]);
+
+  const order: string[] = [];
+  const conversation = `${channels}/${channelId}/messages`;
+  await Promise.all(
+    [channels, conversation, channels, channels].map((path) => owner(path).then(() => order.push(path))),
+  );
+  expect(order.slice(0, 2)).toEqual([channels, conversation]);
 });
 
 test("overloaded: reads, new sockets and the health check answer 503, writes and open sockets carry on; a full count sheds sockets only", async () => {
@@ -187,6 +205,8 @@ test("overloaded: reads, new sockets and the health check answer 503, writes and
   expect([health.status, ((await health.json()) as { status: string }).status]).toEqual([200, "overloaded"]);
   const proxied = await t.app.request("/api/health?load=1");
   expect([proxied.status, ((await proxied.json()) as { status: string }).status]).toEqual([503, "overloaded"]);
+  // What the browser extension asks beside each page its person opens is the first to wait.
+  expect((await t.app.request("/api/browser-devices/page", { method: "POST" })).status).toBe(503);
   // A link a person opened (a provider's OAuth return, a download) is never turned away.
   const opened = await owner(`/api/app/organizations/${orgId}/channels`, {
     headers: { "sec-fetch-mode": "navigate", "sec-fetch-dest": "document" },

@@ -19,13 +19,14 @@ import { isPersonalWorkspace } from "../workspace-mode";
 import { type ContextItem, checkContent, checkPermissionText, getContextItems, itemWords } from "./items";
 import {
   actingPerson,
-  askProposal,
+  awaitPerson,
   beforeOf,
   changedText,
   decideProposal,
   declineByAgent,
   lineDiff,
   type Proposal,
+  personalSkillProposalIds,
   type SettleOrigin,
   withLearnedBullet,
 } from "./proposals";
@@ -162,7 +163,7 @@ const JUDGE_CHARS = 40_000;
 const JUDGE_TIMEOUT_MS = 20_000;
 
 /** How long a review waits for a plan busy with turns before it goes on without one. */
-const PLAN_WAIT_MS = 10 * 60_000;
+const PLAN_WAIT_MS = 90_000;
 
 /** A verdict's words when nobody wrote any: a judge can't write a `why` or a `rule`. */
 const NO_WORDS = { why: "", rule: "", replaces: "" };
@@ -494,7 +495,8 @@ export async function settleProposals(
       ),
     );
   // Nothing undoes a delete: it waits for a person's click, never a review.
-  const rows = open.filter((p) => !deletes(p));
+  const privateSkills = await personalSkillProposalIds(db, input.orgId, open);
+  const rows = open.filter((p) => !deletes(p) && !privateSkills.has(p.id));
   if (rows.length === 0) return out;
   const agentIds = [
     ...new Set(rows.flatMap((r) => [r.agentId, r.proposedByAgentId].filter((id): id is string => !!id))),
@@ -618,9 +620,9 @@ export async function settleProposals(
     const line = (key: ReviewLine) => reviewLine(locale, key);
     // No review to be had: what an agent proposed itself or a person asked for in their own words was already judged.
     // What someone asked for and can't make goes to who can; the rest is left out.
-    if (!verdicts && !judged?.get(keys[i] as string) && input.origin === "asked_other" && p.requestedByUserId) {
+    if (!verdicts && !judged?.get(keys[i] as string) && !memory && unreviewed(p)) {
       if (p.askedAt) continue;
-      const sent = await askProposal(deps.context, p.requestedByUserId, input.orgId, p.id).catch(() => null);
+      const sent = await awaitPerson(deps.context, p).catch(() => null);
       if (sent) continue;
     }
     const verdict: Verdict = verdicts

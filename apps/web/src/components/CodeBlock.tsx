@@ -1,6 +1,6 @@
 import { type CodeToken, codeLabel, formatJson, highlightCode, isJsonLang } from "@agenteschat/client/lib/code";
 import { BoundedMap, Button, Dialog, DialogBody, matchesNow, PHONE_QUERY } from "@agenteschat/ui";
-import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useGrowFrom } from "@/lib/grow";
 
@@ -42,11 +42,13 @@ export function CodeBlock({
   text,
   preview,
   action,
+  cardRef,
 }: {
   lang: string;
   text: string;
   preview?: ReactNode;
   action?: ReactNode;
+  cardRef?: RefObject<HTMLDivElement | null>;
 }) {
   const { t } = useTranslation();
   const formatted = useMemo(() => (isJsonLang(lang) ? formatJson(text) : null), [lang, text]);
@@ -60,7 +62,8 @@ export function CodeBlock({
   const [wrap, setWrap] = useState(() => matchesNow(PHONE_QUERY));
   const [code, setCode] = useState(false);
   const drawing = code ? null : preview;
-  const card = useRef<HTMLDivElement>(null);
+  const ownCard = useRef<HTMLDivElement>(null);
+  const card = cardRef ?? ownCard;
   const remember = useGrowFrom(open, card, ".code-viewer");
   const expand = () => {
     remember();

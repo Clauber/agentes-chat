@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Credential } from "@agenteschat/client";
 import { setupDom } from "@agenteschat/ui/testing/dom";
 
@@ -7,9 +7,11 @@ setupDom();
 import { localeInfo } from "@agenteschat/i18n/locale";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { detectedLocale } from "@/i18n";
+import { applyDesktopDevice } from "@/lib/desktop";
 import { setNavigateAway } from "@/lib/navigate";
 import { addKey, chooseAi } from "./ai-picker";
 import { aiRows, rowState, rowSub, rowTitle } from "./ai-rows";
+import { fakeBillingService } from "./billing-service";
 import {
   connectedNames,
   connectionLine,
@@ -32,7 +34,14 @@ import { pick as pickOption } from "./new-agent-flow";
 import { shareRow, usageTab } from "./plan-rows";
 import { renderApp, screen, settle, showIn } from "./render";
 
-afterEach(() => cleanup());
+let billingBack = () => {};
+beforeEach(() => {
+  billingBack = fakeBillingService();
+});
+afterEach(() => {
+  billingBack();
+  cleanup();
+});
 
 /** Opens a key row's ⋯ menu in Settings › Chaves de provedor. */
 async function keyMenu(label: string) {
@@ -227,6 +236,27 @@ describe("Configurações do workspace", () => {
     }
   });
 
+  test("Notificações: in the app on Windows, the computer's row says This PC", async () => {
+    const win = window as { __agentesDesktop?: unknown; __TAURI_INTERNALS__?: unknown };
+    win.__agentesDesktop = { version: "0.20.0", platform: "windows", settings: 1 };
+    win.__TAURI_INTERNALS__ = {
+      invoke: async (_cmd: string, args: { request?: Record<string, unknown> }) =>
+        args.request?.kind === "status" ? { orgs: [] } : {},
+    };
+    try {
+      const { services } = await go(seedState(), "settings/notifications");
+      // main.tsx names the device in the app; here the language's change redraws the page with it.
+      applyDesktopDevice(services.i18n, "windows");
+      await showIn(services, "en");
+      await showIn(services, "pt-BR");
+      const row = document.getElementById("notice-mac-help")?.closest(".ac-setrow");
+      expect(row?.querySelector(".ac-setrow__title")?.textContent).toBe("Este PC");
+    } finally {
+      delete win.__agentesDesktop;
+      delete win.__TAURI_INTERNALS__;
+    }
+  });
+
   test("connected connectors are listed; disconnect asks first", async () => {
     const { state } = await go(
       seedState({ githubApp: { installable: true, installations: [] } }),
@@ -276,6 +306,12 @@ describe("Configurações do workspace", () => {
     expect((document.querySelector(".store") as HTMLElement).textContent).toContain("Conecte os apps do seu time");
   });
 
+  test("a missing agent leaves the connected apps unfiltered", async () => {
+    await go(seedState(), "settings/connectors?for=missing-agent");
+    expect(connectedNames()).toContain("GitHub");
+    expect(screen().queryByRole("button", { name: /^Limpar / })).toBeNull();
+  });
+
   test("add a connector from the searchable store with an API key, then see what it does", async () => {
     const { state } = await go(seedState(), "settings/connectors");
     const store = await openStore();
@@ -313,6 +349,8 @@ describe("Configurações do workspace", () => {
     await click(within(store).getByRole("link", { name: "Gerenciar aplicativos" }));
     await settle(6);
     expect(connectedNames()).toContain("Sentry");
+    expect(connectedNames()).toContain("GitHub");
+    expect(screen().queryByRole("button", { name: /^Limpar / })).toBeNull();
   });
 
   test("Google Drive connects through Composio: straight to its page, no address or key of ours", async () => {
@@ -686,14 +724,13 @@ describe("Configurações do workspace", () => {
     const state = seedState();
     state.authConfig = { ...state.authConfig, billingUrl: "https://billing.example.com" };
     await go(state, "settings/billing");
-    // Its own address opens the page that holds it, at it: the entry the list marks is the page shown.
-    expect(nav().queryByRole("link", { name: "Plano e cobrança" })).toBeNull();
-    expect(nav().getByRole("link", { name: "IA e uso" }).getAttribute("aria-current")).toBe("page");
-    expect(screen().getByRole("heading", { level: 2, name: "IA e uso" })).toBeTruthy();
+    // An entry of its own, and its address opens it.
+    expect(nav().getByRole("link", { name: "Plano e cobrança" }).getAttribute("aria-current")).toBe("page");
+    expect(screen().queryByRole("heading", { level: 2, name: "IA e uso" })).toBeNull();
     expect(screen().getByRole("heading", { level: 2, name: "Plano e cobrança" })).toBeTruthy();
     // In sight, not behind an ⓘ: where to change the card or cancel.
     expect(screen().getByText("Troque o cartão, baixe faturas ou cancele na nossa página de cobrança.")).toBeTruthy();
-    await click(screen().getByRole("button", { name: "Abrir plano e cobrança" }));
+    await click(screen().getByRole("button", { name: "Abrir página de cobrança" }));
     await settle(4);
     expect(state.calls.find((c) => c.method === "orgs.billingLink")?.args).toEqual([ORG_ID, "settings"]);
     // The app's theme rides along, outside the signed token, for the billing service's pages to open in.

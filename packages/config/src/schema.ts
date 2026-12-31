@@ -55,6 +55,8 @@ export interface EnvVarDefinition {
   example?: string;
   /** Secret values are never logged and are masked in diagnostics. */
   secret?: boolean;
+  /** `NAME=` turns it off instead of giving it its default: the schema takes an empty string. */
+  offWhenEmpty?: boolean;
 }
 
 /** A Sentry DSN: `https://<public key>@<host>/<project id>`. */
@@ -96,6 +98,13 @@ const commaList = (ok: (entry: string) => boolean, message: string, normalize = 
         .filter(Boolean),
     )
     .refine((entries) => entries.every(ok), message);
+
+/** The ids of some workspaces, or `*` for every one. */
+const workspacesOrAll = commaList(
+  (entry) => entry === "*" || z.uuid().safeParse(entry).success,
+  "must be workspace ids separated by commas, or *",
+  (entry) => entry.toLowerCase(),
+);
 
 /** What a model costs: `input,output` or `input,output,cache read,cache write`, in US dollars per million tokens. */
 const tokenPrices = z
@@ -238,7 +247,7 @@ export const envVars = {
     // At most 15 s: it is spent inside the runs' own time to finish, so the stop fits docker-compose's 40 s as before.
     schema: z.coerce.number().int().min(0).max(15_000).default(0),
     description:
-      "On SIGTERM, over how long this process closes its connected computers' links, one by one, so each dials again within a second and lands on another process; the apps' connections go one by one too, over `SHUTDOWN_RUN_DRAIN_MS`, since each app then reads what it shows again. Only for several app processes behind a reverse proxy that sends new connections to one its health check (`/api/health`, every second) finds healthy: with it on, a live view opened on a process that doesn't hold its computer's link also asks for that link, at most once a minute for one computer. At most 15000; 5000 is enough for a few hundred computers. How a whole stop adds up: `SHUTDOWN_DELAY_MS` (2 seconds at least with this on, 5 at most), then `SHUTDOWN_RUN_DRAIN_MS` (20 seconds at most, both times counted in it), then up to 9 seconds to store what is left: 34 seconds at most, inside docker-compose's 40-second stop grace. 0 (default), for a single process: links close together at the stop, and the computers come back spread over 30 seconds.",
+      "On SIGTERM, over how long this process closes its connected computers' links, one by one, so each dials again within a second and lands on another process; the apps' connections go one by one too, over `SHUTDOWN_RUN_DRAIN_MS`, each opening its next connection before it leaves this one, so it misses nothing (an app from before that reads what it shows again). Only for several app processes behind a reverse proxy that sends new connections to one its health check (`/api/health`, every second) finds healthy: with it on, a live view opened on a process that doesn't hold its computer's link also asks for that link, at most once a minute for one computer. At most 15000; 5000 is enough for a few hundred computers. How a whole stop adds up: `SHUTDOWN_DELAY_MS` (2 seconds at least with this on, 5 at most), then `SHUTDOWN_RUN_DRAIN_MS` (20 seconds at most, both times counted in it), then up to 9 seconds to store what is left: 34 seconds at most, inside docker-compose's 40-second stop grace. 0 (default), for a single process: links close together at the stop, and the computers come back spread over 30 seconds.",
     section: "Server",
   },
   SHUTDOWN_RUN_DRAIN_MS: {
@@ -310,7 +319,18 @@ export const envVars = {
         "must be a postgres:// or postgresql:// URL, or pglite:/// and an absolute folder",
       ),
     description:
-      "PostgreSQL connection string (PostgreSQL 15 or newer with the `vector` extension available). Add `?sslmode=require` for managed databases that require TLS. Native mode (`agentes-server`, no Docker) sets it to `pglite:///<folder>`: the database built into the server, in that folder, for one process.",
+      "PostgreSQL connection string (PostgreSQL 15 or newer with the `vector` extension available). Add `?sslmode=require` for managed databases that require TLS. Native mode (`agentes-server`, no Docker) sets it to `pglite:///<folder>`: the database built into the server, in that folder, for one process. Through a pooler that hands a connection to someone else between statements and can't follow prepared ones (PgBouncer before 1.21 in transaction mode), add `?prepare=false`. When using a transaction-mode pooler, also set `DATABASE_DIRECT_URL` so `LISTEN` and migrations bypass the pooler. PgBouncer refuses the settings the server's connections start with until its `ignore_startup_parameters` lists `jit,statement_timeout,lock_timeout,idle_in_transaction_session_timeout`, and then drops them. Set them in the database's `connect_query` there: `SET jit = off; SET statement_timeout = 60000; SET lock_timeout = 10000; SET idle_in_transaction_session_timeout = 60000` (the defaults of `DATABASE_STATEMENT_TIMEOUT_MS`, `DATABASE_LOCK_TIMEOUT_MS` and `DATABASE_IDLE_IN_TRANSACTION_TIMEOUT_MS`). Not on the database role: its limits would also stop a long migration.",
+    section: "Database",
+    example: "postgres://agenteschat:password@db.example.com:5432/agenteschat?sslmode=require",
+    secret: true,
+  },
+  DATABASE_DIRECT_URL: {
+    schema: z
+      .string()
+      .regex(/^postgres(ql)?:\/\//, "must be a postgres:// or postgresql:// URL")
+      .optional(),
+    description:
+      "Direct PostgreSQL connection string for the `LISTEN` connection and migrations when `DATABASE_URL` goes through a pooler in transaction mode (which does not support `LISTEN` or session-level advisory locks). It has to reach the same database as `DATABASE_URL`. Unset (default): uses `DATABASE_URL`.",
     section: "Database",
     example: "postgres://agenteschat:password@db.example.com:5432/agenteschat?sslmode=require",
     secret: true,
@@ -319,6 +339,12 @@ export const envVars = {
     schema: z.coerce.number().int().min(1).default(20),
     description:
       "Maximum number of open connections per agentes.chat process, shared by its HTTP requests and its jobs (`OUTBOX_MAX_IN_FLIGHT`). Give it at least one per 4 job slots (12 for the default 48): below that the server warns as it starts. Keep it, times the number of processes, under the database's `max_connections`.",
+    section: "Database",
+  },
+  DATABASE_IDLE_TIMEOUT_MS: {
+    schema: z.coerce.number().int().min(0).default(0),
+    description:
+      "Longest a connection in the server's pool may sit idle before closing it, in milliseconds (rounded up to whole seconds for postgres.js), so quiet instances do not keep idle Postgres backends and their memory open indefinitely. The `LISTEN` and migration connections are never closed for idleness. 0 (default): no limit (the driver's own setting).",
     section: "Database",
   },
   DATABASE_STATEMENT_TIMEOUT_MS: {
@@ -363,6 +389,12 @@ export const envVars = {
     schema: z.coerce.number().int().min(0).max(400).optional(),
     description:
       "Days a sign-in lasts without use (at most 400, the longest a browser keeps a cookie); each day it is used starts the count again. 0 = as long as a browser allows: only 400 days with no use at all end it (signing out, a new password, a block or deleting the account still end it at once). Unset: 0 on a self-hosted server, 90 on agentes.chat Cloud.",
+    section: "Sign-in",
+  },
+  ACCESS_RECORDS_DAYS: {
+    schema: z.coerce.number().int().min(0).max(3650).default(180),
+    description:
+      "Days this server keeps from which address and program each account was used, and its sign-ins (ADR 0353): the person sees their own sign-ins under Your account, and is told of one from a program new to their account. Kept after signing out and after the account is deleted, since some laws ask for it. Brazil's asks a company for 6 months, which can be 184 days: under it, set at least that. 0 = keep none.",
     section: "Sign-in",
   },
   OWNER_CLAIM_SHA256: {
@@ -411,6 +443,12 @@ export const envVars = {
       "Comma-separated IPs/CIDRs of public proxies in front of agentes.chat (a load balancer, Cloudflare…). Every rate limit reads the client's address from X-Forwarded-For only when the connection comes from loopback, a private network or one of these; from anyone else, the connection's own address counts. CF-Connecting-IP is never read. Leave empty behind the bundled Caddy or Tailscale, a proxy on the same machine or private network, or with nothing in front.",
     section: "Sign-in",
     example: "10.0.0.0/8,172.16.0.0/12",
+  },
+  COUNTRY_FROM_CLOUDFLARE: {
+    schema: z.stringbool().default(false),
+    description:
+      "Set to `true` only when every request reaches this server through Cloudflare, with its IP geolocation on: each sign-in is then kept with the country of its address, as Cloudflare says it (`CF-IPCountry`), and Recent sign-ins shows its flag. Off (default), no country is kept, since anyone could write that header. Nothing is asked of an outside service either way.",
+    section: "Sign-in",
   },
   TURNSTILE_SITE_KEY: {
     schema: z.string().optional(),
@@ -1088,7 +1126,13 @@ export const envVars = {
   CONNECTOR_META_ADS_APPROVED: {
     schema: z.stringbool().default(false),
     description:
-      "On the agentes.chat Cloud, Meta Ads is listed as coming soon until Meta approves the app. Set to true once it is approved.",
+      "On the agentes.chat Cloud, until Meta approves the app, Meta Ads connects through Composio (`COMPOSIO_API_KEY`), or is listed as coming soon without it. Set to true once it is approved.",
+    section: "Connectors",
+  },
+  CONNECTOR_REVIEW_USER_IDS: {
+    schema: commaList((entry) => /^[\w-]{1,128}$/.test(entry), "must be user ids separated by commas"),
+    description:
+      "Who may connect a connector whose own app its vendor is still reviewing (Meta Ads until `CONNECTOR_META_ADS_APPROVED`) with this server's app, to test it and show it to the vendor: user ids, separated by commas. Everyone else still connects it through Composio, or sees it as coming soon. Unset (default): nobody.",
     section: "Connectors",
   },
   CONNECTOR_TIKTOK_CLIENT_KEY: {
@@ -1221,7 +1265,7 @@ export const envVars = {
   CLI_RELEASES: {
     schema: z.stringbool().default(true),
     description:
-      "Whether connected computers follow each coding CLI's vendor releases (ADR 0327): an hourly job reads them from each vendor's download site and sends a new one to every computer once its hashes are confirmed. A failure on the way, or a rise in failed turns after, is an error report (`SENTRY_DSN`). A computer is never sent a version older than this server's own pins, and its runner never switches to a version older than the one it runs: turning this off, or holding a release, only stops it from reaching more computers. Off: no vendor is read, and computers are sent the pins this server was built with.",
+      "Whether connected computers follow each coding CLI's vendor releases (ADR 0327): an hourly job reads them from each vendor's download site and sends a new one to every computer once its hashes are confirmed. A failure on the way, or a rise in failed turns after, is an error report (`SENTRY_DSN`). A computer is never sent a version older than this server's own pins. On a computer whose setup installed the CLIs (the runner as a system service), its agents run that copy until their CLI is named, then each new release by itself: without `OPERATOR_API_TOKEN` every CLI counts as named; with it, a person names each one once, by sending a release of it to every computer. Holding a release (operator API) takes those agents back at once to the release before, or to their computer's own copy; turning this off takes them to their computer's own copy. Where such a computer has no copy of its own, or one too old to run turns, its agents run every release sent, and neither moves them back unless the earlier version is still on its disk. A computer that installs its own CLIs keeps the version it runs: for it, both only stop a release it doesn't have yet. Off: no vendor is read, and computers are sent the pins this server was built with.",
     section: "Agents",
   },
   CLI_CHANNEL: {
@@ -1233,7 +1277,7 @@ export const envVars = {
   COMPOSIO_API_KEY: {
     schema: z.string().optional(),
     description:
-      "Composio project API key: Gmail and Outlook mailboxes for agents (ADR 0038) and the connectors that go through Composio, Google Drive, Slack and more (ADR 0107). Without it, Gmail and Outlook don't appear among the email connectors and those services are unavailable; IMAP mailboxes still work.",
+      "Composio project API key: Gmail and Outlook mailboxes for agents (ADR 0038) and the connectors that go through Composio, Google Drive, Slack and more (ADR 0107). Without it, those OAuth connections don't appear; Gmail can still be connected with an app password, from its own Gmail entry in the app list, on a server with IMAP (ADR 0038 addendum of 2026-11-20).",
     section: "Composio",
     secret: true,
   },
@@ -1276,7 +1320,8 @@ export const envVars = {
   },
   MAIL_IMAP_ENABLED: {
     schema: z.stringbool().default(true),
-    description: "IMAP/SMTP mailboxes for agents (iCloud, hosting providers, any server). `false` hides them.",
+    description:
+      "IMAP/SMTP mailboxes for agents (Gmail with an app password when Composio is absent, iCloud, hosting providers, any server). `false` hides them.",
     section: "Email for agents",
   },
   MAIL_POLL_SECONDS: {
@@ -1341,13 +1386,16 @@ export const envVars = {
     section: "Email for agents",
   },
   AGENT_MAIL_OWN_DOMAIN_ORGS: {
-    schema: commaList(
-      (entry) => entry === "*" || z.uuid().safeParse(entry).success,
-      "must be workspace ids separated by commas, or *",
-      (entry) => entry.toLowerCase(),
-    ),
+    schema: workspacesOrAll,
     description:
       "Which workspaces may put their agents' addresses on a domain of their own (`ada@example.com`): their ids, separated by commas, or `*` for every one. Unset (default): none. Each such domain is added to the MillionSend team of `AGENT_MAIL_API_KEY`, and counts toward what that team may have.",
+    section: "Email for agents",
+    example: "*",
+  },
+  AGENT_MAIL_SIGNATURE_ORGS: {
+    schema: workspacesOrAll,
+    description:
+      "Which workspaces' agents sign their emails with a picture drawn of them, or with one or a text of the workspace's own: their ids, separated by commas, or `*` for every one. Unset (default): none, and an email ends with the agent's name and the workspace's. What a person writes or uploads is checked before it is saved, by Jev where this server has it.",
     section: "Email for agents",
     example: "*",
   },
@@ -1641,6 +1689,15 @@ export const envVars = {
     example: "<output of openssl rand -base64 48>",
     secret: true,
   },
+  CALLS_SERVICE_URL: {
+    schema: z
+      .union([z.literal(""), z.url().refine((u) => u.startsWith("https://"), "must be an https URL")])
+      .default("https://calls.agentes.chat"),
+    description:
+      "agentes.chat's voice service (ADR 0298), where a server it has turned calls on for makes them with no voice service of its own. Nothing is sent there until the server's owner copies the Server ID in Settings › About: the server then asks for up to 7 days whether it has calls, with that ID, the secret that proves it, its version and the number of the protocol it speaks, nothing else. Set it empty (`CALLS_SERVICE_URL=`) to turn this off: no Server ID, and nothing asked. Unused with `VOICE_SERVICE_URL`.",
+    section: "Chat",
+    offWhenEmpty: true,
+  },
   VOICE_REPLY_URL: {
     schema: z.url().optional(),
     description:
@@ -1890,7 +1947,7 @@ export const envVars = {
   REFERRALS_URL: {
     schema: z.url({ protocol: /^https$/ }).optional(),
     description:
-      "Your referral service's address (ADR 0192). Signed-in people get Affiliates in their menu, and `/refer`, which open it signed in as them. Needs `REFERRALS_LINK_SECRET`, or `BILLING_LINK_SECRET` when this server also has a billing service, to seal the link. Unset (default): no referrals anywhere.",
+      "Your referral service's address (ADR 0192). Signed-in people get Affiliates in their menu, and `/refer`, which open it signed in as them. Needs `REFERRALS_LINK_SECRET`, or `BILLING_LINK_SECRET` when this server also has a billing service, to seal the link. Unset (default): no signed link, and on a self-hosted server Affiliates opens agentes.chat Cloud's own program, for owners and admins.",
     section: "Operator",
     example: "https://refer.example.com",
   },

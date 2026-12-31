@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Platform, Text as RNText, useWindowDimensions, View } from "react-native";
 import { Icon, type IconName } from "./Icon";
 import { systemText } from "./Text";
+import { drawnAt } from "./text-scale";
 import { useTheme } from "./theme";
 import { CHROME_MAX_SCALE, weights } from "./type-scale";
 
@@ -40,7 +41,7 @@ export function Chip({ icon, label, leading, trailing, tone = "neutral", size }:
   const compact = size === "sm";
   const height = compact ? 20 : HEIGHT;
   // The label's line as the system's text size draws it (chrome stops growing at CHROME_MAX_SCALE).
-  const line = LINE * Math.min(useWindowDimensions().fontScale, CHROME_MAX_SCALE);
+  const line = drawnAt(LINE, Math.min(useWindowDimensions().fontScale, CHROME_MAX_SCALE));
   const ink = tone === "wait" ? colors.amberInk : colors.muted;
   return (
     <View

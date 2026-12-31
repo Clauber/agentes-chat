@@ -1,4 +1,4 @@
-import { useMarkChannelRead, useMarkThreadRead, useThreadActivity } from "@agenteschat/client";
+import { type ReplyRef, useMarkChannelRead, useMarkThreadRead, useThreadActivity } from "@agenteschat/client";
 import { listNames } from "@agenteschat/client/lib/activity";
 import { askNow } from "@agenteschat/client/lib/ask-now";
 import { isGone } from "@agenteschat/client/lib/errors";
@@ -8,6 +8,7 @@ import {
   createContext,
   memo,
   type ReactNode,
+  type RefObject,
   useContext,
   useEffect,
   useLayoutEffect,
@@ -34,6 +35,7 @@ import {
   useReducedMotion,
   useTheme,
 } from "@/ui";
+import type { ComposerWords } from "@/ui/Composer";
 import { composerGlass } from "@/ui/field-surface";
 import { usePane } from "@/ui/pane";
 import { LoadFailed } from "../../shared/FirstUse";
@@ -43,6 +45,7 @@ import type { VoiceTarget } from "../../voice/useVoiceTake";
 import { ChannelWelcome } from "../ChannelWelcome";
 import { type DockHeight, jumpRise } from "../dock-height";
 import { readMark } from "../logic";
+import { BesideTake } from "../OutsideAgentLine";
 import type { Unseen } from "../scroll";
 import { DOCK_SIDE, JUMP, JUMP_AFTER_MS, JUMP_AT, JUMP_END } from "./constants";
 import { useValueOf, type ValueStore } from "./hooks";
@@ -119,7 +122,7 @@ export function NoAnswer({
         {isGone(error) ? (
           <EmptyState size="page" icon="chat" title={t("common.gone")} />
         ) : (
-          <LoadFailed size="page" busy={asking} onRetry={ask} />
+          <LoadFailed size="page" error={error} busy={asking} onRetry={ask} />
         )}
       </ScrollView>
     </Animated.View>
@@ -181,6 +184,7 @@ export const ChatComposer = memo(function ChatComposer({
   prepareVoice,
   voiceAsk,
   onRecording,
+  taking,
   ...composer
 }: Omit<ComposerProps, "voice"> & {
   orgId: string;
@@ -189,7 +193,7 @@ export const ChatComposer = memo(function ChatComposer({
   /** The agent this conversation is with, if one (its face listens in the field). */
   agentId: string | null;
   /** The message a voice take answers. */
-  replyTo: string | null;
+  replyTo: ReplyRef | null;
   authorId: string;
   voiceOn: boolean;
   onVoiceSent: () => void;
@@ -199,11 +203,15 @@ export const ChatComposer = memo(function ChatComposer({
   voiceAsk: NonNullable<VoiceTarget["ask"]>;
   /** While a take records: the others see "recording audio…" (throttled by the caller). */
   onRecording: () => void;
+  /** Whether a take is under way: read by a message's menu, whose Edit would cover it. */
+  taking?: RefObject<boolean>;
 }) {
   // Measuring builds only (`perf-bench`): the field's voice is timed apart from the rest of the dock.
   if (PERF_BENCH) markChatOpening("composer");
   const glass = composerGlass(liquidHere, useTheme());
+  const field = useRef<ComposerWords>(null);
   const voice = useVoiceComposer({
+    field,
     orgId,
     channelId,
     threadId,
@@ -217,8 +225,16 @@ export const ChatComposer = memo(function ChatComposer({
     afterSend: onVoiceSent,
     onRecording,
   });
+  const active = voice?.active === true;
+  useEffect(() => {
+    if (taking) taking.current = active;
+  }, [taking, active]);
   if (PERF_BENCH) markChatOpening("voice");
-  return <Composer {...composer} voice={voice} liquid />;
+  return (
+    <BesideTake value={Boolean(voice?.active)}>
+      <Composer {...composer} words={field} voice={voice} liquid />
+    </BesideTake>
+  );
 });
 
 const ANDROID = Platform.OS === "android";

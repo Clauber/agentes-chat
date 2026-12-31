@@ -165,9 +165,11 @@ test("a guest's page, the voice service's events and the end of the meeting", as
   // An older voice service still sends one: it says nothing here.
   const picture = "https://lh3.googleusercontent.com/a/face=s192";
   const people = (items: object[]) => event({ type: "seat_people", total: items.length, items });
-  expect((await people([{ key: "one", name: "X" }])).status).toBe(400);
+  const kept = async () => (await s.server.db.select().from(schema.callMeetings))[0];
+  await people([{ key: "one", name: "X" }]);
+  expect((await kept())?.people).toBeNull();
   expect((await people([{ key: "p1", name: "Rui Dias", picture }])).ok).toBe(true);
-  const [row] = await s.server.db.select().from(schema.callMeetings);
+  const row = await kept();
   expect(row?.people).toMatchObject({ total: 1, items: [{ key: "p1", name: "Rui Dias", userId: null, sure: null }] });
   expect(JSON.stringify(row)).not.toContain("googleusercontent");
   // Only a member's line hands work over or moves anything: who it is, this server says.
@@ -185,7 +187,9 @@ test("a guest's page, the voice service's events and the end of the meeting", as
       expect([path, by, res.status, error.code, typeof error.params?.say]).toEqual([path, by, 403, refusal, "string"]);
     }
   }
-  expect((await event({ type: "seat", state: "ended", at })).status).toBe(400);
+  // An end that doesn't say why can't be read, so it ends nothing.
+  await event({ type: "seat", state: "ended", at });
+  expect((await state()).state).toBe("in");
   expect((await event({ type: "seat", state: "ended", reason: "quiet", at })).ok).toBe(true);
   expect(await state()).toMatchObject({ state: "ended", reason: "quiet" });
   for (const path of ["session", "events"]) expect((await s.page(`/api/meeting/v1/${path}`, token)).status).toBe(401);
@@ -212,11 +216,13 @@ test("who is recognised in a meeting leaves counts in the log: no name, no accou
   await people(2);
   while (!logged.some((l) => l.includes("meeting accounts"))) await Bun.sleep(5);
   await people(1);
-  expect(logged.filter((l) => l.includes("meeting proof")).map((l) => JSON.parse(l)[1])).toEqual([
+  const proofs = () => logged.filter((l) => l.includes("meeting proof")).map((l) => JSON.parse(l)[1]);
+  expect(proofs()).toEqual([
     { tiles: 1, numbered: 1, ours: 0, lost: 0, fresh: true },
     { tiles: 1, numbered: 1, ours: 1, lost: 0, fresh: true },
   ]);
-  expect((await event({ type: "seat_people", total: 1, items: [{ key: "p1", name, session: 1.5 }] })).status).toBe(400);
+  await event({ type: "seat_people", total: 1, items: [{ key: "p1", name, session: 1.5 }] });
+  expect(proofs()).toHaveLength(2);
   const all = logged.join("\n");
   for (const secret of [name, owner?.id, owner?.name, owner?.email, "abc-defg-hij", account.accountId, "417"])
     expect([secret, all.includes(secret ?? "none")]).toEqual([secret, false]);

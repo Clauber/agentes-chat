@@ -1,10 +1,10 @@
 import { LinearGradient } from "expo-linear-gradient";
-import { memo, useEffect, useRef, useState } from "react";
+import { memo, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { Platform, StyleSheet, View } from "react-native";
 import Animated, { type SharedValue, useAnimatedRef, useAnimatedStyle, useScrollOffset } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { haptics, IconButton, LivePause, Text, useTheme, WorkspaceSky } from "@/ui";
+import { IconButton, LivePause, Text, useTheme, WorkspaceSky } from "@/ui";
 import { ICON_BUTTON_SIZE } from "@/ui/IconButton";
 import { router } from "@/ui/navigation";
 import { withAlpha } from "@/ui/palette";
@@ -12,7 +12,7 @@ import { SPACE } from "@/ui/rhythm";
 import { weights } from "@/ui/type-scale";
 import { progress } from "./logic";
 import { MenuFoot, useMenuFootHeight } from "./MenuFoot";
-import { FOLD_MS, PlaceRows, type Unfold } from "./PlaceRows";
+import { PlaceRows } from "./PlaceRows";
 import { Lagged, PANEL_X, type Way } from "./rows";
 import { WorkspaceRows } from "./WorkspaceRows";
 
@@ -24,7 +24,7 @@ const COVER_IN = 24;
 /** The rows take their lag by their place in the column; the foot comes last. */
 const PLACES_AT = 4;
 const FOOT_AT = 9;
-/** Closed for good (not only on its way): at its top again, "More" folded. */
+/** Closed for good (not only on its way): at its top again. */
 const RESET_MS = 400;
 
 /**
@@ -50,38 +50,14 @@ export const MenuPanel = memo(function MenuPanel({
   onPick: () => void;
   close: () => void;
 }) {
-  const { colors, reducedMotion } = useTheme();
+  const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const foot = useMenuFootHeight();
   const list = useAnimatedRef<Animated.ScrollView>();
   const y = useScrollOffset(list);
-  const [unfold, setUnfold] = useState<Unfold>("closed");
-  const sizes = useRef({ list: 0, content: 0, more: 0 });
-  const unfolding = useRef(false);
-
-  const onUnfold = () => {
-    haptics.light();
-    if (unfold === "open") {
-      // Up to where the list ends without them, while they fade.
-      const { list: seen, content, more } = sizes.current;
-      list.current?.scrollTo({ y: Math.max(0, content - more - seen), animated: !reducedMotion });
-      setUnfold("closing");
-    } else {
-      unfolding.current = true;
-      setUnfold("open");
-    }
-  };
-  useEffect(() => {
-    if (unfold !== "closing") return;
-    const timer = setTimeout(() => setUnfold("closed"), FOLD_MS);
-    return () => clearTimeout(timer);
-  }, [unfold]);
   useEffect(() => {
     if (open) return;
-    const timer = setTimeout(() => {
-      setUnfold("closed");
-      list.current?.scrollTo({ y: 0, animated: false });
-    }, RESET_MS);
+    const timer = setTimeout(() => list.current?.scrollTo({ y: 0, animated: false }), RESET_MS);
     return () => clearTimeout(timer);
   }, [open, list]);
 
@@ -109,15 +85,6 @@ export const MenuPanel = memo(function MenuPanel({
         showsVerticalScrollIndicator={false}
         // The status bar's tap is the home's list's.
         scrollsToTop={false}
-        onLayout={(e) => {
-          sizes.current.list = e.nativeEvent.layout.height;
-        }}
-        onContentSizeChange={(_, height) => {
-          sizes.current.content = height;
-          if (!unfolding.current) return;
-          unfolding.current = false;
-          list.current?.scrollToEnd({ animated: !reducedMotion });
-        }}
       >
         <Lagged x={x} width={width} lag={0}>
           <Head />
@@ -133,18 +100,7 @@ export const MenuPanel = memo(function MenuPanel({
           close={close}
         />
         <View style={styles.between} />
-        <PlaceRows
-          x={x}
-          width={width}
-          lag={PLACES_AT}
-          live={live}
-          close={close}
-          unfold={unfold}
-          onUnfold={onUnfold}
-          onMoreLayout={(e) => {
-            sizes.current.more = e.nativeEvent.layout.height;
-          }}
-        />
+        <PlaceRows x={x} width={width} lag={PLACES_AT} live={live} close={close} />
       </Animated.ScrollView>
       <Animated.View pointerEvents="none" style={[styles.cover, { right: -under, height: top + COVER_IN }, cover]}>
         <LinearGradient

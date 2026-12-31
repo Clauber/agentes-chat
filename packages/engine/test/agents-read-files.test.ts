@@ -75,10 +75,15 @@ async function runOf(agentId: string, channelId: string, body: string, userId = 
 }
 
 /** The call a `claude_code` turn makes: the runner's MCP bridge into the Tool Gateway. */
-const bridged = async (run: { id: string; agentId: string }, name: string, input: Record<string, unknown>) => {
+const bridged = async (
+  run: { id: string; agentId: string },
+  name: string,
+  input: Record<string, unknown>,
+  machineId = "",
+) => {
   const { result } = await invokeToolForRun(
     { db: f.db, pubsub: f.pubsub, tools: f.tools },
-    { orgId: f.org.id, agentId: run.agentId, runId: run.id, machineId: "" },
+    { orgId: f.org.id, agentId: run.agentId, runId: run.id, machineId },
     { id: crypto.randomUUID(), name, input },
   );
   return result;
@@ -348,6 +353,11 @@ describe("the whole of an HTML file", () => {
     expect(next).not.toBeNull();
     const rest = await bridged(run, "read_artifact", { artifact_id: file.id, offset: big.length });
     expect(rest.content).toContain("FIM DO ARQUIVO");
+
+    // Codex drops the middle of a result past 48,000 bytes, whatever its characters weigh.
+    const long = await upload(dm.id, f.owner.id, `<p>${"会議の要点を確認する。".repeat(4000)}</p>`);
+    const part = await bridged(run, "read_artifact", { artifact_id: long.id }, crypto.randomUUID());
+    expect(Buffer.byteLength(part.content)).toBeLessThan(40_000);
   });
 
   test("a page saved as Windows-1252 is read, not called binary", async () => {
@@ -445,6 +455,11 @@ describe("its other tools", () => {
     );
     const made = await bridged(run, "create_artifact", { title: "Resumo", kind: "document", markdown: "# Resumo" });
     expect(made.isError).toBeUndefined();
+    // The names a model guesses with the schema held back: refused, it would write the whole document again.
+    const guessed = await bridged(run, "create_artifact", { title: "Plano", kind: "document", content: "# Plano" });
+    expect(guessed.isError).toBeUndefined();
+    const id = /artifact ([0-9a-f-]{36})/.exec(guessed.content)?.[1];
+    expect((await bridged(run, "read_artifact", { id })).content).toContain("Plano");
     // Its computer's scopes are its own from the start (ADR 0175): none is among what it could still be given.
     const missing = await missingPermissions({ db: f.db, orgId: f.org.id, agentId: lodi.id });
     for (const scope of ["sandbox:run", "browser:use", "desktop:use"])
@@ -564,7 +579,7 @@ describe("what reading by id must not open", () => {
     expect((await bridged(run, "list_artifacts", {})).content).not.toContain(file.id);
   });
 
-  test("an admin behind the run reaches a private channel's file; a DM between others stays closed, on any agent", async () => {
+  test("an admin behind the run reaches no file of a private channel they aren't in, nor of a DM between others", async () => {
     f = await world();
     const bob = await addMember(f.db, f.org.id, "member", "bob");
     const carol = await addMember(f.db, f.org.id, "member", "carol");
@@ -574,10 +589,15 @@ describe("what reading by id must not open", () => {
     const lodi = await lodiOf();
     const dm = await openPersonAgentDm(f.db, f.org.id, f.owner.id, lodi.id);
     const run = await runOf(lodi.id, dm.id, "lê os arquivos do bob");
-    expect((await bridged(run, "read_artifact", { artifact_id: inChannel.id })).content).toContain("Plano Ouro");
-    const read = await bridged(run, "read_artifact", { artifact_id: inDm.id });
-    expect(read.isError).toBe(true);
-    expect(read.content).not.toContain("Plano Ouro");
+    for (const file of [inChannel, inDm]) {
+      const read = await bridged(run, "read_artifact", { artifact_id: file.id });
+      expect(read.isError).toBe(true);
+      expect(read.content).not.toContain("Plano Ouro");
+    }
+    // Once they are in the channel, their agents read what is there.
+    await addChannelMember(f.db, bob.id, f.org.id, secret.id, { userId: f.owner.id });
+    const after = await runOf(lodi.id, dm.id, "lê os arquivos do bob de novo");
+    expect((await bridged(after, "read_artifact", { artifact_id: inChannel.id })).content).toContain("Plano Ouro");
   });
 
   test("a routine's run reads as nobody, not as its creator", async () => {
@@ -855,20 +875,17 @@ describe("a file the person sees elsewhere, asked about where others read", () =
     expect((await bridged(run, "share_artifact", { artifact_id: file.id })).isError).toBeUndefined();
   });
 
-  test("an administrator not in the file's conversation: private, never its name or place, never brought here", async () => {
+  test("an administrator not in the file's conversation: to the agent it isn't there, and it never comes here", async () => {
     f = await world();
     const bento = await addMember(f.db, f.org.id, "member", "bento");
     const room = await createChannel(f.db, bento.id, f.org.id, { name: "segredos", visibility: "private" });
     const file = await upload(room.id, bento.id);
     const run = await runOf(f.agent.id, f.general.id, "@dev compartilha aqui a tabela de preços");
     const read = await bridged(run, "read_artifact", { artifact_id: file.id });
-    expect(read.content).toContain("You can't open this file here: it is private");
-    expect(read.content).toEndWith("offer: continue in your DM with ana.");
+    expect(read.isError).toBe(true);
     const listed = await bridged(run, "list_artifacts", { query: "precos" });
-    expect(listed.content).toContain("Not listed here: a file private elsewhere");
     const shared = await bridged(run, "share_artifact", { artifact_id: file.id });
     expect(shared.isError).toBe(true);
-    expect(shared.content).toContain("You can't bring this file here");
     for (const said of [read.content, listed.content, shared.content]) {
       for (const hidden of ["segredos", "precos.html", "Plano Ouro"]) expect(said).not.toContain(hidden);
     }

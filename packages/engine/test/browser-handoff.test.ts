@@ -305,7 +305,7 @@ describe("browser_ask_person", () => {
     const lines = timeline.filter((m) => m.meta.bodyCode === "browser_restarted");
     expect(lines.map((m) => [m.body, m.meta.bodyParams])).toEqual([
       [
-        `${f.agent.name} restarted its browser. ${f.owner.name}'s control ended.`,
+        `${f.agent.name} restarted their browser. ${f.owner.name}'s control ended.`,
         { agent: f.agent.name, person: f.owner.name },
       ],
     ]);
@@ -940,6 +940,10 @@ describe("take over", () => {
     expect(handoffResultText({ result: "expired" }, "takeover")).toContain("left without handing it back");
     expect(handoffResultText({ result: "expired" }, "takeover")).not.toContain("handed it back.");
     expect(handoffResultText({ result: "done" }, "takeover")).toContain("handed it back");
+    // Asked for help and somebody came: never told that no one did.
+    const left = handoffResultText({ result: "expired", left: true });
+    expect(left).toContain("left without handing it back");
+    expect(left).not.toContain("No one did it");
 
     await start();
     await post("@dev probe the page");

@@ -7,6 +7,7 @@ import { audienceError, canTalkTo, type Speaker, speakerFor } from "./audience";
 import { recordAudit } from "./audit";
 import { routineBriefOfRun } from "./background";
 import { BRAIN_NAMES } from "./brains/types";
+import { caches } from "./cache";
 import { mayStopRun, runRequester } from "./cancel";
 import { requireChannelAccess } from "./channels";
 import { requesterOf, startOrJoinRun } from "./dispatch";
@@ -469,6 +470,7 @@ async function restartFailedRun(
     });
     return { runId, created: "created" in next ? next.created : null };
   });
+  caches.runTriggers.delete(`${failed.orgId}:${failed.id}`);
   if (!started) return current(deps.db, failed);
   await tellRestarted(deps, failed, started);
   return { agentId: failed.agentId, runId: started.runId };

@@ -5,6 +5,7 @@ import {
   useSavedForSecret,
   useSaveSecretToVault,
 } from "@agenteschat/client";
+import { errorText } from "@agenteschat/client/lib/errors";
 import { formatTime } from "@agenteschat/client/lib/format";
 import { secretAad } from "@agenteschat/client/lib/secret-box";
 import {
@@ -17,37 +18,40 @@ import {
   secretValueProblem,
   siteHost,
 } from "@agenteschat/client/lib/secret-requests";
-import { secretEndedAt, secretOutcome } from "@agenteschat/client/lib/secret-words";
+import { secretAsksAgain, secretEndedAt, secretOutcome } from "@agenteschat/client/lib/secret-words";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { StyleSheet, TextInput, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { sealSecret } from "@/lib/secret-box";
 import {
   Button,
+  CODE_INPUT,
   CodeInput,
-  fieldText,
   haptics,
   Icon,
   LineIcon,
   Locked,
   Pressable,
-  SecretInput,
   Text,
+  TextField,
   useToast,
 } from "@/ui";
 import { router } from "@/ui/navigation";
+import { CheckboxMark } from "@/ui/RowMarks";
 import { chatHref } from "../links/logic";
 import { useColors, useOrgId, useWhen } from "../shared/hooks";
 import { successHaptic } from "../shared/parts";
 import { codeLength, secretToVaultInput, vaultSaveOffered } from "../vault/logic";
 import { type AskAnswer, AskButtons, AskCard, AskFoot, useAskStore, useExpired } from "./asks";
-import { AskChoices } from "./cards";
+import { AskChoices, AskSecretAgain } from "./cards";
 import { cacheSecret } from "./live";
 import { useRowDirectory, useRowMeId } from "./row-data";
 
 /** How long a failed save keeps the typed value for "Try again" (ADR 0144), at most. */
 const RETRY_MS = 2 * 60_000;
+/** A secret that was sent, on its card: the same dots whatever it is. */
+const SECRET_DOTS = "••••••••";
 /** The Vault's line is 18 points: 13 above and below reach the 44-point target. */
 const SAVE_SLOP = { top: 13, bottom: 13 };
 
@@ -56,8 +60,8 @@ const SAVE_SLOP = { top: 13, bottom: 13 };
  * person asked sees the field; the value is sealed here, on the phone, to the key the computer made, so it
  * never reaches our server, the chat or the agent. Everyone else sees who was asked. The card says only what the
  * person needs (ADR 0273): what it is (its label), where when that's a place they know, the agent's why, the field,
- * one line for the Vault, and Send beside Decline; no deadline counts down on it. Once it ends, it folds to its label
- * and how it ended.
+ * one line for the Vault, and Send beside Decline; no deadline counts down on it. Once it ends the card stays: what was
+ * shared marked in its place, else dots of one fixed length, and how it ended where the buttons were.
  *
  * ADR 0144 §6: a site's password or a key can also go to the Vault ("Save to the Vault for Ada", on by default), as the
  * person's own, for the agent that asked, with the username it gave; sharing it or fixing the username is done on the
@@ -117,7 +121,12 @@ export function SecretCard({ request }: { request: SecretRequest }) {
   const { saved, loading: looking } = useSavedForSecret(orgId, r.id, mine && pending && offered);
   const [another, setAnother] = useState(false);
   const [picked, setPicked] = useState<number | null>(null);
-  const typing = saved.length === 0 || another;
+  // What was offered stays on the card once one of it was shared, marked.
+  const offers = useRef(saved);
+  if (pending) offers.current = saved;
+  // Ended while on screen, its fields stay, empty and off, so the card keeps its size. Come back to, it has none.
+  const wasOpen = useRef(pending);
+  const typing = offers.current.length === 0 || another;
   const withUsername = asksUsername(r);
 
   const done = (res: SecretRequest) => {
@@ -129,7 +138,7 @@ export function SecretCard({ request }: { request: SecretRequest }) {
   const failed = async (err: unknown) => {
     const away = secretRefusalKey(err);
     if (away) return setError(t(away, { agent: agentName, time: formatTime(i18n.language, r.expiresAt) }));
-    if ((err as { status?: number }).status !== 409) return setError(t("secret.failed", { agent: agentName }));
+    if ((err as { status?: number }).status !== 409) return setError(errorText(t, err, i18n.language));
     const fresh = await api.secrets.get(orgId, r.id).catch(() => null);
     const closed = secretClosedBy(err, r, fresh);
     if (closed) return done(closed);
@@ -201,9 +210,9 @@ export function SecretCard({ request }: { request: SecretRequest }) {
       successHaptic();
       done(res);
     } catch (err) {
+      setPicked(null);
       await failed(err);
     } finally {
-      setPicked(null);
       setBusy(null);
     }
   };
@@ -220,6 +229,11 @@ export function SecretCard({ request }: { request: SecretRequest }) {
   };
 
   const label = secretLabel(t, r, agentName);
+  const already = (
+    <Text variant="footnote" tone="muted">
+      {t("vault.card.already", { agent: agentName })}
+    </Text>
+  );
   // What it is and, only where that's a place the person knows, where it's typed: a site, a file, the account. Never
   // how it travels or that it's encrypted (ADR 0273).
   const host = r.site ? siteHost(r.site) : r.target.kind === "site" ? siteHost(r.target.site) : null;
@@ -242,8 +256,15 @@ export function SecretCard({ request }: { request: SecretRequest }) {
         note: kept === "saved" ? t("mobile.vault.card.saved") : null,
         actions: r.supersededBy ? (
           <Button variant="text" size="card" label={t("secret.seeNewer")} onPress={() => void showNewer()} />
+        ) : secretAsksAgain(r, mine) ? (
+          <AskSecretAgain request={r} title={label} />
         ) : null,
       };
+  const options = (list: typeof saved) =>
+    list.map((s) => ({
+      label: s.username || s.title,
+      detail: s.username && s.title !== host ? s.title : null,
+    }));
   // Who will use it is the agent that asked: the line says so, and the card asks nothing more (ADR 0273).
   const saveLine = t("vault.card.saveFor", { agent: agentName });
 
@@ -257,23 +278,18 @@ export function SecretCard({ request }: { request: SecretRequest }) {
         answer={answer}
         // What it is and where, in words: the site's name says the site (no icon on a tile inside the card).
         heading={{ title: label, where: where || null }}
-        // The agent's words while it's asked; closed, the card keeps only what it was and how it ended.
-        lead={pending ? r.purpose : ""}
+        lead={r.purpose}
         body={
-          mine && pending ? (
-            <Locked when={busy !== null || looking} style={styles.body}>
-              {saved.length > 0 ? (
+          mine && (pending || (wasOpen.current && r.status !== "delivered")) ? (
+            <Locked when={busy !== null || looking || !pending} style={styles.body}>
+              {offers.current.length > 0 ? (
                 <>
-                  <Text variant="footnote" tone="muted">
-                    {t("vault.card.already", { agent: agentName })}
-                  </Text>
+                  {already}
                   <AskChoices
-                    options={saved.map((s) => ({
-                      label: s.username || s.title,
-                      detail: s.username && s.title !== host ? s.title : null,
-                    }))}
+                    options={options(offers.current)}
                     picked={picked}
                     busy={busy !== null}
+                    readOnly={!pending}
                     onPick={(i) => void share(i)}
                     // Their last line, as the web's: typing another one instead, until its field is open.
                     other={another ? null : { label: t("vault.card.another"), onPress: () => setAnother(true) }}
@@ -281,30 +297,24 @@ export function SecretCard({ request }: { request: SecretRequest }) {
                 </>
               ) : null}
               {typing && withUsername ? (
-                <View style={[styles.field, { backgroundColor: c.raised, borderColor: c.line2 }]}>
-                  <TextInput
-                    value={username}
-                    onChangeText={setUsername}
-                    maxLength={200}
-                    placeholder={t("vault.field.usernamePlaceholder")}
-                    placeholderTextColor={c.faint}
-                    accessibilityLabel={t("vault.field.usernamePlaceholder")}
-                    style={[styles.input, { color: c.ink }]}
-                    keyboardType="email-address"
-                    textContentType="none"
-                    autoComplete="off"
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    spellCheck={false}
-                    returnKeyType="next"
-                  />
-                </View>
+                <TextField
+                  bare
+                  textContentType="none"
+                  {...CODE_INPUT}
+                  value={username}
+                  onChangeText={setUsername}
+                  maxLength={200}
+                  placeholder={t("vault.field.usernamePlaceholder")}
+                  label={t("vault.field.usernamePlaceholder")}
+                  keyboardType="email-address"
+                  returnKeyType="next"
+                />
               ) : null}
               {!typing ? null : code ? (
                 <CodeInput
                   length={code}
                   max={CODE_DIGITS.max}
-                  value={value}
+                  value={pending ? value : ""}
                   onChange={(v) => {
                     setValue(v);
                     setError(null);
@@ -314,23 +324,22 @@ export function SecretCard({ request }: { request: SecretRequest }) {
                   onSubmit={() => void send()}
                 />
               ) : (
-                <View style={[styles.field, { backgroundColor: c.raised, borderColor: error ? c.danger : c.line2 }]}>
-                  <SecretInput
-                    value={value}
-                    onChangeText={(v) => {
-                      setValue(v);
-                      setError(null);
-                    }}
-                    placeholder={t(withUsername ? "vault.field.password" : "secret.placeholder")}
-                    placeholderTextColor={c.faint}
-                    accessibilityLabel={label}
-                    style={[styles.input, { color: c.ink }]}
-                    lines={r.target.kind !== "site" && !r.site}
-                    returnKeyType="send"
-                    onSubmitEditing={() => void send()}
-                    submitBehavior="submit"
-                  />
-                </View>
+                <TextField
+                  bare
+                  secret
+                  lines={r.target.kind !== "site" && !r.site}
+                  invalid={Boolean(error)}
+                  value={pending ? value : ""}
+                  onChangeText={(v) => {
+                    setValue(v);
+                    setError(null);
+                  }}
+                  placeholder={pending ? t(withUsername ? "vault.field.password" : "secret.placeholder") : undefined}
+                  label={label}
+                  returnKeyType="send"
+                  onSubmitEditing={() => void send()}
+                  submitBehavior="submit"
+                />
               )}
               {error ? (
                 <Text variant="footnote" tone="danger">
@@ -346,22 +355,14 @@ export function SecretCard({ request }: { request: SecretRequest }) {
                     setSave((s) => !s);
                   }}
                   accessibilityRole="checkbox"
-                  accessibilityState={{ checked: save }}
+                  accessibilityState={{ checked: pending && save }}
                   accessibilityLabel={saveLine}
                   // An 18-point line: 13 above and below reach the 44-point target.
                   hitSlop={SAVE_SLOP}
                   style={({ pressed }) => [styles.save, pressed && styles.pressed]}
                 >
                   <LineIcon variant="footnote" size={18} mark>
-                    {/* A small box, as a task's criteria check: ink when on, an outline when off. */}
-                    <View
-                      style={[
-                        styles.box,
-                        save ? { backgroundColor: c.ink } : { borderWidth: 1.5, borderColor: c.line2 },
-                      ]}
-                    >
-                      {save ? <Icon name="check" size={13} color={c.bg} /> : null}
-                    </View>
+                    <CheckboxMark on={pending && save} />
                   </LineIcon>
                   <Text variant="footnote" tone="ink2" style={styles.grow}>
                     {saveLine}
@@ -369,45 +370,55 @@ export function SecretCard({ request }: { request: SecretRequest }) {
                 </Pressable>
               ) : null}
             </Locked>
+          ) : mine && r.status === "delivered" ? (
+            picked === null ? (
+              <AskChoices options={[]} picked={null} readOnly other={{ label: SECRET_DOTS, picked: true }} />
+            ) : (
+              <View style={styles.body}>
+                {already}
+                <AskChoices options={options(offers.current)} picked={picked} readOnly />
+              </View>
+            )
           ) : null
         }
         foot={
-          <AskFoot>
-            {mine ? (
-              // The request cards' decision: "Send", the card's one strong button, and "Decline" beside it; with what
-              // the Vault keeps to pick from, "Decline" alone.
-              <AskButtons
-                request
-                primary={
-                  typing ? (
+          !pending ? null : (
+            <AskFoot>
+              {mine ? (
+                // The request cards' decision: "Send", the card's one strong button, and "Not now" beside it; with what
+                // the Vault keeps to pick from, "Not now" alone.
+                <AskButtons
+                  primary={
+                    typing ? (
+                      <Button
+                        variant="primary"
+                        size="ask"
+                        label={t("secret.send")}
+                        loading={busy === "send"}
+                        disabled={busy !== null || looking}
+                        onPress={() => void send()}
+                      />
+                    ) : null
+                  }
+                  secondary={
                     <Button
-                      variant="primary"
+                      variant="ghost"
                       size="ask"
-                      label={t("secret.send")}
-                      loading={busy === "send"}
-                      disabled={busy !== null || looking}
-                      onPress={() => void send()}
+                      muted
+                      label={t("secret.decline")}
+                      loading={busy === "decline"}
+                      disabled={busy !== null}
+                      onPress={() => void decline()}
                     />
-                  ) : null
-                }
-                secondary={
-                  <Button
-                    variant="ghost"
-                    size="ask"
-                    muted
-                    label={t("secret.decline")}
-                    loading={busy === "decline"}
-                    disabled={busy !== null}
-                    onPress={() => void decline()}
-                  />
-                }
-              />
-            ) : (
-              <Text variant="small" tone="muted">
-                {t("secret.waitingFor", { person })}
-              </Text>
-            )}
-          </AskFoot>
+                  }
+                />
+              ) : (
+                <Text variant="small" tone="muted">
+                  {t("secret.waitingFor", { person })}
+                </Text>
+              )}
+            </AskFoot>
+          )
         }
       />
       {!pending && (kept === "failed" || kept === "dropped" || (kept === "saving" && retry.current)) ? (
@@ -437,17 +448,8 @@ const styles = StyleSheet.create({
   // The card's body gives its children this gap.
   body: { gap: 8 },
   grow: { flex: 1, minWidth: 0 },
-  field: {
-    borderRadius: 14,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 12,
-    minHeight: 44,
-    justifyContent: "center",
-  },
-  input: { ...fieldText("body"), paddingVertical: 10 },
   // "Save to the Vault": one line, its box on the words' first line.
   save: { flexDirection: "row", alignItems: "flex-start", gap: 8, paddingTop: 4 },
-  box: { width: 18, height: 18, borderRadius: 5, alignItems: "center", justifyContent: "center" },
   retry: { flexDirection: "row", alignItems: "center", gap: 6 },
   pressed: { opacity: 0.6 },
 });

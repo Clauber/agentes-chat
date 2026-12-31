@@ -5,6 +5,7 @@ import {
   auditDetailEntries,
   auditHint,
   auditOutcome,
+  auditPhrase,
   auditQueryOf,
   auditReason,
   auditReasonLabel,
@@ -45,6 +46,18 @@ describe("Auditoria in words (web and phone)", () => {
     expect(auditQueryOf("waiting", null)).toEqual({ waiting: true });
     // People's changes are people's, whichever agent was picked.
     expect(auditQueryOf("people", "ag")).toEqual({ actorType: "person", kind: "change" });
+  });
+
+  test("two-step sign-in: what the person changed, and an owner asking everybody for it", () => {
+    const actor = { type: "person" as const, id: "u1", name: "Bia" };
+    const said = (action: string, details: Record<string, unknown>) =>
+      auditPhrase(t, row({ actor, action, details }), "en");
+    expect(said("auth.two_step", { change: "recovery" })).toBe("audit.change.twoStep.recovery");
+    expect(said("auth.two_step", { change: "provider", provider: "Google" })).toBe(
+      "audit.change.twoStep.provider(Google)",
+    );
+    expect(said("organization.two_step_required", { on: true })).toBe("audit.change.twoStep.required");
+    expect(said("organization.two_step_required", { on: false })).toBe("audit.change.twoStep.notRequired");
   });
 
   test("who may do one thing, changed for everyone and the roles at once, says which thing", () => {
@@ -406,4 +419,17 @@ test("an outside collaborator's approval, removal and leaving say who they work 
   // Without it, the sentences as before.
   expect(of("member.left", {}).text).toBe("audit.change.member.left");
   expect(of("join_request.approved", {}).text).not.toContain("outside");
+});
+
+test("a change of an agent's permissions in its coding app names the mode it was set to", () => {
+  const changed = (to: unknown) =>
+    row({
+      actor: { type: "person", id: "u1", name: "Bia" },
+      action: "coding.mode_changed",
+      target: { type: "agent", id: "ag" },
+      details: { from: "ask", to },
+    });
+  expect(auditPhrase(t, changed("full"))).toBe("coding.audit.mode_changed(coding.mode.full.title)");
+  // A value the server never writes is never read as a mode.
+  expect(auditPhrase(t, changed("<b>root</b>"))).not.toContain("<b>");
 });

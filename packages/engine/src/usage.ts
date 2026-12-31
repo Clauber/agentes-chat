@@ -1,4 +1,16 @@
-import { and, type Database, eq, gte, inArray, isNotNull, isNull, or, schema, sql } from "@agenteschat/db";
+import {
+  and,
+  type Database,
+  type Executor,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  or,
+  schema,
+  sql,
+} from "@agenteschat/db";
 import { caches } from "./cache";
 import { can, getMembership, requirePermission } from "./organizations";
 import { readRefusal } from "./standing";
@@ -48,9 +60,15 @@ export async function withEffectiveBudget<A extends { orgId: string; monthlyBudg
   return { ...agent, monthlyBudgetNanoUsd: await effectiveAgentBudget(db, agent) };
 }
 
-/** Share of a budget used, in percent with one decimal (may pass 100 when a budget is lowered). */
-export const budgetPercent = (spentNanoUsd: number, budgetNanoUsd: number) =>
-  budgetNanoUsd <= 0 ? (spentNanoUsd > 0 ? 100 : 0) : Math.round((spentNanoUsd / budgetNanoUsd) * 1000) / 10;
+/**
+ * Share of a budget used, in percent with one decimal (may pass 100 when a budget is lowered). Never rounded up to 100:
+ * only a budget that is used up says so.
+ */
+export const budgetPercent = (spentNanoUsd: number, budgetNanoUsd: number) => {
+  if (budgetNanoUsd <= 0) return spentNanoUsd > 0 ? 100 : 0;
+  const percent = Math.round((spentNanoUsd / budgetNanoUsd) * 1000) / 10;
+  return spentNanoUsd < budgetNanoUsd ? Math.min(percent, 99.9) : percent;
+};
 
 /**
  * This month's spend and effective budget of every active agent, in
@@ -59,22 +77,34 @@ export const budgetPercent = (spentNanoUsd: number, budgetNanoUsd: number) =>
  * id, are not billed to its budget. The spend is the gateway's counter (one row
  * per agent and month), which every billed call adds to, never a sum of the
  * month's usage rows; a plan's turns cost nothing there, as in the rows.
+ * `archived`: the agents archived or deleted since too, their budget what they spent of it, for a total of the month.
  */
-export async function agentBudgetsThisMonth(db: Database, orgId: string, now = new Date()) {
+export async function agentBudgetsThisMonth(
+  db: Database,
+  orgId: string,
+  now = new Date(),
+  options: { archived?: boolean } = {},
+) {
   const fallback = await orgDefaultAgentBudget(db, orgId);
   const rows = await db
-    .select({ agentId: agents.id, budget: agents.monthlyBudgetNanoUsd, spent: agentBudgetPeriods.spentNanoUsd })
+    .select({
+      agentId: agents.id,
+      budget: agents.monthlyBudgetNanoUsd,
+      spent: agentBudgetPeriods.spentNanoUsd,
+      archivedAt: agents.archivedAt,
+    })
     .from(agents)
     .leftJoin(
       agentBudgetPeriods,
       and(eq(agentBudgetPeriods.agentId, agents.id), eq(agentBudgetPeriods.periodStart, budgetPeriodOf(now))),
     )
-    .where(and(eq(agents.orgId, orgId), isNull(agents.archivedAt)));
+    .where(and(eq(agents.orgId, orgId), options.archived ? undefined : isNull(agents.archivedAt)));
   return new Map(
-    rows.map((r) => [
-      r.agentId,
-      { spentNanoUsd: Number(r.spent ?? 0), budgetNanoUsd: r.budget ?? fallback, isDefault: r.budget === null },
-    ]),
+    rows.map((r) => {
+      const spentNanoUsd = Number(r.spent ?? 0);
+      const budgetNanoUsd = r.archivedAt ? spentNanoUsd : (r.budget ?? fallback);
+      return [r.agentId, { spentNanoUsd, budgetNanoUsd, isDefault: r.budget === null }];
+    }),
   );
 }
 
@@ -87,6 +117,31 @@ export async function workspaceBudgetPercent(db: Database, orgId: string, now = 
     budget += a.budgetNanoUsd;
   }
   return budgetPercent(spent, budget);
+}
+
+/**
+ * What each department's agents spent this month, in nano-USD, by department id (`null`: the agents in none). An agent
+ * is in one at most and counts whole in the one it is in now, one archived or deleted since too, as it keeps its
+ * department: together they are every counter of the workspace, each once, as the API's month in Uso (`apiOutlook`).
+ */
+export async function groupSpendThisMonth(
+  db: Executor,
+  orgId: string,
+  options: { groupId?: string; now?: Date } = {},
+): Promise<Map<string | null, number>> {
+  const rows = await db
+    .select({ groupId: agents.groupId, spent: sql<string>`sum(${agentBudgetPeriods.spentNanoUsd})` })
+    .from(agents)
+    .innerJoin(
+      agentBudgetPeriods,
+      and(
+        eq(agentBudgetPeriods.agentId, agents.id),
+        eq(agentBudgetPeriods.periodStart, budgetPeriodOf(options.now ?? new Date())),
+      ),
+    )
+    .where(and(eq(agents.orgId, orgId), options.groupId ? eq(agents.groupId, options.groupId) : undefined))
+    .groupBy(agents.groupId);
+  return new Map(rows.map((r) => [r.groupId, Number(r.spent)]));
 }
 
 /** Start of the calendar month (UTC) containing `now`: budgets reset then. */

@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
   <dimen name="home_widget_radius">@android:dimen/system_app_widget_background_radius</dimen>
+  <!-- Its picture goes past what the launcher says, held by the corner the words start from (HomeTeam.kt). -->
+  <style name="HomeTeamSky">
+    <item name="android:scaleType">matrix</item>
+  </style>
 </resources>

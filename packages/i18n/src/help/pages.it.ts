@@ -42,7 +42,7 @@ export const helpIt: Partial<Record<HelpSlug, HelpDocument>> = {
               "**Apri all’accesso** si attiva da solo dopo la configurazione.",
               "Su un Mac, attiva **Login automatico** in **Impostazioni di Sistema › Utenti e gruppi**, così l’app si apre dopo un riavvio. FileVault disattiva il login automatico.",
               "Su un Mac, attiva **Avvia automaticamente dopo un’interruzione di corrente** in **Impostazioni di Sistema › Energia**.",
-              "Un Mac resta sveglio mentre il server gira e **Raggiungilo dal telefono e dai colleghi** è attivo. Su Windows e Linux, disattiva lo stop nelle impostazioni di alimentazione del sistema.",
+              "Un Mac resta sveglio mentre il server gira e **Accesso da altri dispositivi** è attivo. Su Windows e Linux, disattiva lo stop nelle impostazioni di alimentazione del sistema.",
             ],
           },
         ],
@@ -67,7 +67,7 @@ export const helpIt: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "reach",
         heading: "Dal telefono e dal tuo team",
         blocks: [
-          "**Raggiungilo dal telefono e dai colleghi** mette agentes.chat su Tailscale, una rete privata per i tuoi dispositivi: il tuo telefono e le persone che inviti ci entrano, e nessun altro può raggiungere agentes.chat. Tailscale è gratuito: https://tailscale.com/download. Con l’opzione spenta, agentes.chat funziona solo su questo computer.",
+          "**Accesso da altri dispositivi** mette agentes.chat su Tailscale, una rete privata per i tuoi dispositivi: il tuo telefono e le persone che inviti ci entrano, e nessun altro può raggiungere agentes.chat. Tailscale è gratuito: https://tailscale.com/download. Con l’opzione spenta, agentes.chat funziona solo su questo computer.",
           "Se questo computer condivide già qualcos’altro sulla porta 443 di Tailscale, agentes.chat usa la 8443, e il suo indirizzo finisce con `:8443`.",
         ],
       },
@@ -75,7 +75,7 @@ export const helpIt: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "password",
         heading: "Accedere da altri dispositivi",
         blocks: [
-          "Il proprietario parte senza password: l’app ti fa accedere su questo computer. Per accedere da un browser su un altro computer, aggiungine una in **Impostazioni\u00a0›\u00a0Il tuo account**. Finché non lo fai, **Impostazioni\u00a0›\u00a0Questo computer\u00a0›\u00a0Server su questo computer** te lo ricorda, e **Aggiungi una password** apre quella pagina. L’app per il telefono si collega scansionando il codice QR sotto **Sul telefono**, in **Impostazioni\u00a0›\u00a0Questo computer\u00a0›\u00a0Server su questo computer**. Serve **Raggiungilo dal telefono e dai colleghi** attivo.",
+          "Il proprietario parte senza password: l’app ti fa accedere su questo computer. Per accedere da un browser su un altro computer, aggiungine una in **Impostazioni\u00a0›\u00a0Il tuo account**. Finché non lo fai, **Impostazioni\u00a0›\u00a0Questo computer\u00a0›\u00a0Server su questo computer** te lo ricorda, e **Aggiungi una password** apre quella pagina. L’app per il telefono si collega scansionando il codice QR sotto **Sul telefono**, in **Impostazioni\u00a0›\u00a0Questo computer\u00a0›\u00a0Server su questo computer**. Serve **Accesso da altri dispositivi** attivo.",
           "Quando il proprietario elimina il suo account, in **Impostazioni\u00a0›\u00a0Il tuo account**, l’account sparisce per sempre 7 giorni dopo, e gli spazi di lavoro in cui c’era solo lui se ne vanno con esso. Fino ad allora, accedi e premi **Ripristina account** per recuperarlo. Quando non c’è più, se non resta nessun account, l’app apre la finestra di benvenuto per creare un nuovo proprietario. Se altre persone hanno ancora un account, ognuna accede con la propria email.",
         ],
       },
@@ -411,7 +411,7 @@ export const helpIt: Partial<Record<HelpSlug, HelpDocument>> = {
               "Utilizzo, costi e cronologia delle attività",
             ],
           },
-          "Per usare il file, apri **Impostazioni › Importa ed esporta** nell’altro spazio di lavoro e trascina lì il .zip. Così arriva tutto tranne la wiki e i file, che restano nello .zip. Il file dell’app per telefono è un .json, senza la wiki e senza i file.",
+          "Per usare il file, apri **Impostazioni › Importa ed esporta** nell’altro spazio di lavoro e trascina lì il .zip. Così arriva tutto tranne la wiki e i file, che restano nello .zip.",
         ],
       },
     ],
@@ -482,7 +482,7 @@ export const helpIt: Partial<Record<HelpSlug, HelpDocument>> = {
         heading: "Una volta, o sempre",
         blocks: [
           "Approvare copre un’azione esatta, con i suoi valori. Se l’agente cambia qualcosa, chiede di nuovo.",
-          "**Approva sempre** lascia che l’agente faccia quel tipo di azione da ora in poi, con qualsiasi valore, senza chiedere. Nella richiesta di una routine, **Sempre in questa routine** fa lo stesso solo per quella routine. **Approva sempre** si trova nel menu **⋯** della richiesta, non sulla scheda stessa. Compare solo finché l’agente è al livello **Solo ciò che è rischioso**, anche per merge e deploy, ma mai per gli invii da una casella di posta (decide il suo proprietario), per le richieste che l’agente ha scelto di fare a qualcuno, né quando qualcosa da fuori ha avviato l’esecuzione, come il webhook di una routine. **Sempre in questa routine** non compare per merge, deploy, rollback e simili. Per annullare, vai in **App** nella pagina dell’agente, o nelle impostazioni della routine.",
+          "**Approva sempre** lascia che l’agente faccia quel tipo di azione da ora in poi, con qualsiasi valore, senza chiedere. Nella richiesta di una routine, **Sempre in questa routine** fa lo stesso solo per quella routine. **Approva sempre** si trova nel menu **⋯** della richiesta, non sulla scheda stessa. Compare solo finché l’agente è al livello **Solo ciò che è rischioso**, anche per merge e deploy, ma mai per gli invii da una casella di posta (decide il suo proprietario), per le richieste che l’agente ha scelto di fare a qualcuno, né quando qualcosa da fuori ha avviato l’esecuzione, come il webhook di una routine. **Sempre in questa routine** non compare per merge, deploy, rollback e simili. Per annullare, vai in **App** nella pagina dell’agente, in **Fa senza chiedere**, o nelle impostazioni della routine.",
         ],
       },
       {
@@ -667,7 +667,7 @@ export const helpIt: Partial<Record<HelpSlug, HelpDocument>> = {
               "I nomi e i ruoli dei tuoi agenti, l’inizio delle loro istruzioni e gli strumenti che possono usare",
               "Gli elementi di memoria che confronta",
               "L’attività di un agente e l’inizio dei risultati dei suoi strumenti",
-              "L’obiettivo di una missione e i comandi che un agente vuole eseguire per portarla avanti",
+              "I comandi che un agente vuole eseguire",
               "Gli strumenti offerti da un’app collegata",
               "La pagina o lo schermo che un agente sta usando, screenshot inclusi",
             ],
@@ -1061,7 +1061,7 @@ export const helpIt: Partial<Record<HelpSlug, HelpDocument>> = {
               "**Posta in arrivo**: Tutto ciò che aspetta una tua risposta. Usa il filtro **Miglioramenti degli agenti** per vedere cosa è cambiato e perché.",
               "**Home**: La tua giornata: cosa ti aspetta e cosa fanno i tuoi agenti",
               "**Approvazioni**: Cosa ti chiedono di consentire gli agenti",
-              "**Thread**: Conversazioni che si diramano, e missioni",
+              "**Thread**: I thread che segui o in cui sei stato menzionato",
               "**Attività**: Il lavoro del team, per persone e agenti",
               "**Wiki**: Ciò che sa il team, scritto per tutti",
               "**Drive**: File, report e tabelle",
@@ -1165,6 +1165,21 @@ export const helpIt: Partial<Record<HelpSlug, HelpDocument>> = {
             ],
           },
           "Gli stessi link sono in **Impostazioni\u00a0›\u00a0App di agentes.chat**.",
+        ],
+      },
+      {
+        id: "agents-email",
+        heading: "L'email dei tuoi agenti",
+        blocks: [
+          "Su agentes.chat Cloud, e su un server dove chi lo gestisce ha configurato questa funzione, ogni agente ha un indirizzo email tutto suo. Si trova nella pagina dell'agente, in **Email**, insieme alle email ricevute, a quelle inviate dall'agente e al suo spam.",
+          {
+            list: [
+              "**Domande dall'esterno**: a quelle semplici l'agente risponde da solo. Quando una risposta usa qualcosa di interno allo spazio di lavoro, una persona legge prima l'email per intero, e l'email parte solo con la sua approvazione. Questo vale anche per un agente impostato su **Non chiedere mai**. Con **Chiedere sempre**, ogni email aspetta un'approvazione.",
+              "**Un agente privato** risponde a persone esterne solo nelle conversazioni che ha iniziato lui. Le altre email aspettano senza risposta in **Email**, e una riga nella posta in arrivo di chi decide per l'agente lo segnala, senza notifiche sul suo telefono.",
+              "**Disattivarla**: **Impostazioni email** in quella pagina, o **Impostazioni\u00a0›\u00a0Email degli agenti** per più agenti insieme. Le email inviate mentre è disattivata vengono rifiutate, e chi scrive viene avvisato dal proprio servizio email che non sono state consegnate. Per continuare a leggere le email senza che l'agente risponda a persone esterne, lascia l'email attiva e cambia **Chi può scrivergli**.",
+              "**L'indirizzo resta lo stesso** quando l'agente o lo spazio di lavoro cambia nome. Solo un dominio tuo dà nuovi indirizzi agli agenti (**Impostazioni\u00a0›\u00a0Email degli agenti**, per gli amministratori), e quelli vecchi continuano a ricevere email.",
+            ],
+          },
         ],
       },
       {

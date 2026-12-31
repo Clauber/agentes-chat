@@ -81,6 +81,17 @@ describe("a change of when an agent asks shows the saved choice from the save on
     expect(s.workspace()).toBe("risky");
   });
 
+  test("two choices one right after the other: the last one stays, and its Undo goes back to the first", async () => {
+    const s = setup([agent("ada", "risky", false)], "risky");
+    const [, before] = await Promise.all([
+      s.change({ agentId: "ada", level: "never" }),
+      s.change({ agentId: "ada", level: "always" }),
+    ]);
+    expect(s.shown()).toEqual([["ada", "always", "own"]]);
+    await s.undo({ before });
+    expect(s.shown()).toEqual([["ada", "never", "own"]]);
+  });
+
   test("Undo after one agent's choice: it follows the workspace again, at the workspace's level", async () => {
     const s = setup([agent("ada", "always", false), agent("bia", "risky", true)], "always");
     const before = await s.change({ agentId: "ada", level: "never" });

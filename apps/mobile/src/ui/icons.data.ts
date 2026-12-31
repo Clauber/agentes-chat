@@ -74,6 +74,7 @@ export const ICONS = {
   ],
   reply: [p("M4 5h16v9H11l-4 3.5V14H4Z"), p("M9 9h6")],
   copy: [r(8, 8, 11.5, 11.5, 2.5), p("M5 15.5V6.5A1.5 1.5 0 0 1 6.5 5h9")],
+  duplicate: [r(8, 8, 11.5, 11.5, 2.5), p("M5 15.5V6.5A1.5 1.5 0 0 1 6.5 5h9"), p("M13.75 11v5.5M11 13.75h5.5")],
   link: [
     p(
       "M10.2 13.8a3.6 3.6 0 0 0 5.04 0l2.76-2.76a3.6 3.6 0 0 0-5.04-5.04l-1.2 1.2M13.8 10.2a3.6 3.6 0 0 0-5.04 0L6 12.96A3.6 3.6 0 0 0 11.04 18l1.2-1.2",
@@ -164,6 +165,7 @@ export const ICONS = {
   help: [c(12, 12, 8.5), p("M9.6 9.5a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.1-2.4 3.6M12 17h.01", 2)],
   // The ⓘ beside a label that shows its explanation (`InfoHint`).
   info: [c(12, 12, 8.5), p("M12 11v5M12 8h.01", 2)],
+  alert: [c(12, 12, 8.5), p("M12 8v5M12 16h.01", 2)],
   compose: [
     p("M12 5H7a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"),
     p("M16.5 4.5a2 2 0 0 1 3 3L12 15l-3.5.5L9 12Z"),
@@ -218,6 +220,15 @@ export const ICONS = {
   eye: [p("M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12Z"), c(12, 12, 2.6)],
   down: [p("M12 5v14M6 13l6 6 6-6")],
   download: [p("M12 4v11M7 10l5 5 5-5M5 20h14")],
+  /** `download` turned over: a file sent up from the phone. */
+  upload: [p("M12 15V4M7 9l5-5 5 5M5 20h14")],
+  // How something looks: an agent's color and what it wears.
+  palette: [
+    p(
+      "M12 3.8a8.2 8.2 0 1 0 0 16.4c1.5 0 2-1 1.6-2.1-.5-1.6.4-2.7 2-2.7h1.7a2.9 2.9 0 0 0 2.9-2.9C20.2 7.7 16.6 3.8 12 3.8Z",
+    ),
+    p("M8 11.4h.01M10.6 7.8h.01M15 8.2h.01", 2.4),
+  ],
   wifi: [p("M2 8.5a15 15 0 0 1 20 0M5.5 12a10 10 0 0 1 13 0M9 15.5a5 5 0 0 1 6 0"), p("M12 19h.01")],
   // The web's Membros icon on this grid: someone asking to join.
   members: [
@@ -226,6 +237,8 @@ export const ICONS = {
   ],
   // The web's person on this grid: the one person in a channel with an agent.
   person: [c(12, 8.4, 3.8), p("M5 20.4c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5")],
+  // Who else may see or edit something.
+  personAdd: [c(9.6, 8.4, 3.4), p("M3.6 19.2c.7-3.1 3-4.8 6-4.8s5.3 1.7 6 4.8M18.6 7.8v6M15.6 10.8h6")],
   // The web's reply arrow on this grid. `reply` here is the web's thread drawing.
   replyTo: [p("M9.6 6 4.8 10.8l4.8 4.8M4.8 10.8h8.4a6 6 0 0 1 6 6v1.8")],
   // The reply arrow the other way round, as the web's.
@@ -272,6 +285,13 @@ export const ICONS = {
     r(13.2, 13.2, 6.6, 6.6, 1.92),
     p("M16.5 4.2v6.6M13.2 7.5h6.6"),
   ],
+  // Things side by side, in cards or by groups: the web's `grid`.
+  grid: [
+    r(4.2, 4.2, 6.6, 6.6, 1.92),
+    r(13.2, 4.2, 6.6, 6.6, 1.92),
+    r(4.2, 13.2, 6.6, 6.6, 1.92),
+    r(13.2, 13.2, 6.6, 6.6, 1.92),
+  ],
   audienceEveryone: [
     c(12, 8.7, 3),
     p("M6.6 19.2c.72-3.12 2.76-4.8 5.4-4.8s4.68 1.68 5.4 4.8"),
@@ -300,6 +320,8 @@ export const ICONS = {
   ],
   shape: [r(3.6, 9.6, 10.2, 10.2, 1.8), p("M13.8 13.68a5.4 5.4 0 1 0-4.08-4.08")],
   textTool: [p("M5.4 7.2V5.4h13.2v1.8M12 5.4v13.2M9 18.6h6")],
+  // Choosing words: the two round handles at the ends of what is chosen.
+  choose: [p("M7 7.5V19M17 5v11.5M10.5 9.75h3M10.5 14.25h3"), c(7, 5.25, 1.9, true), c(17, 18.75, 1.9, true)],
   // Following someone in a file (a pointer going ahead, the lines it leaves), and presenting a deck.
   follow: [p("M10.8 4.8v12.24l3.12-2.88 2.16 4.8 2.04-.96-2.16-4.68h4.32ZM3.6 18.6h3.6M4.2 14.4h3M5.4 10.2h2.4")],
   present: [r(3, 4.2, 18, 12, 2.1), p("M12 16.2v3.6M8.4 19.8h7.2M10.2 7.8v4.8l3.9-2.4Z")],
@@ -321,7 +343,9 @@ export const ICONS = {
   line: [p("M5 19 19 5")],
   comment: [p("M12 4.2a7.2 7.2 0 0 1 0 14.4H5.4V12A7.8 7.8 0 0 1 12 4.2Z")],
   crop: [p("M7.2 3.3v13.5h13.5M3.3 7.2h13.5v13.5")],
-  // The pen's highlighter, and an arrow's routes: a curve, right angles.
+  // What draws by hand on a canvas (`pen` is what writes in a thing), its highlighter, and an arrow's routes: a curve,
+  // right angles.
+  draw: [p("M7 20.5v-6.4L12 3.5l5 10.6v6.4M10.1 7.6h3.8M7 14.1c1.7 1.3 3.3 1.3 5 0 1.7 1.3 3.3 1.3 5 0")],
   marker: [p("M14.6 4.2 19.8 9.4 12 17.2H6.8V12Z"), p("M4.2 20.4h7.2")],
   curve: [p("M5 18.5C6.5 10 11 6 19 5.5")],
   elbow: [p("M5 18.5h7v-13h7")],
@@ -340,6 +364,12 @@ export const ICONS = {
   // Where a call sounds: the loudspeaker (the phone sending its sound out), and headphones or earbuds.
   speakerphone: [r(7.5, 3, 9, 18, 2.2), p("M11 17.8h2"), p("M4.4 8.6a6 6 0 0 0 0 6.8M19.6 8.6a6 6 0 0 1 0 6.8")],
   headphones: [p("M4 16V12a8 8 0 0 1 16 0v4"), r(4, 14, 4, 6, 1.6), r(16, 14, 4, 6, 1.6)],
+  // What comes again and again (an event, a routine): the web's (kit `repeat`) on this grid.
+  repeat: [
+    p(
+      "M4.8 11.4V9.6a3.6 3.6 0 0 1 3.6-3.6h10.2M15.6 3 18.6 6 15.6 9M19.2 12.6v1.8a3.6 3.6 0 0 1-3.6 3.6H5.4M8.4 21 5.4 18 8.4 15",
+    ),
+  ],
   // A raised hand in a call: the web's (kit `hand`) on this grid.
   hand: [
     p(

@@ -25,12 +25,13 @@ import {
   swipeSlop,
 } from "./swipe";
 import { closeWaitingRows, noteWaitingRow } from "./swipe-open";
+import { OverList } from "./tap";
 
 /** What a swipe does. */
 export interface SwipeAction {
   /** Said whole, to a screen reader. */
   label: string;
-  /** What the iPhone's key shows under its plate where the label is too long for it (past `WORD_MAX` letters). */
+  /** What the iPhone's key says under its icon where the label is too long for it (past `WORD_MAX` letters). */
   word?: string;
   icon: IconName;
   /** The filled symbol: what is on, and a press turns off. */
@@ -75,12 +76,18 @@ export function SwipeRow({
   left,
   right,
   full = true,
+  still = false,
   children,
 }: {
   left?: Side;
   right?: Side;
   /** The iPhone's full swipe: the outermost key is done by pulling the row on across the screen. */
   full?: boolean;
+  /**
+   * What a swipe did is on its way: the row goes on closing over its keys and another finger doesn't move it. It is still
+   * the row's finger, or the screen under it would take it for the way back.
+   */
+  still?: boolean;
   children: ReactNode;
 }) {
   const lefts = actionsOf(left);
@@ -94,7 +101,7 @@ export function SwipeRow({
   const from = useSharedValue(0);
   const toward = useSharedValue<1 | -1>(1);
   const armed = useSharedValue(false);
-  /** The touch is a hold's: the row stays where it is. */
+  /** The touch is a hold's, or came while the row is `still`: the row stays where it is. */
   const held = useSharedValue(false);
   // As wide as the window until the keys are laid out: a finger that crosses it before then still did the whole swipe.
   const row = useSharedValue(Dimensions.get("window").width);
@@ -157,7 +164,7 @@ export function SwipeRow({
       },
       onActivate: (e) => {
         "worklet";
-        held.set(heldTouch.get());
+        held.set(still || heldTouch.get());
         if (held.get()) return;
         const at = x.get();
         // An iPad's trackpad scrolls the row under a pointer that stays where it is: only the gesture's own count moves.
@@ -203,39 +210,40 @@ export function SwipeRow({
         scheduleOnRN(lands, acts, felt, stays);
       },
     };
-  }, [leftWidth, rightWidth, full, open, x, down, from, toward, armed, held, row, starts, lands]);
+  }, [leftWidth, rightWidth, full, still, open, x, down, from, toward, armed, held, row, starts, lands]);
   const gesture = usePanGesture(pan);
   const at = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }] }));
   const actions = behind === 1 ? lefts : rights;
   const outermost = actions[actions.length - 1];
   return (
-    <View>
-      {behind === 0 || !outermost ? null : ANDROID ? (
-        <SwipeBehind action={outermost} toward={behind} x={x} armed={armed} />
-      ) : (
-        <SwipeKeys
-          key={behind}
-          actions={actions}
-          full={full}
-          toward={behind}
-          x={x}
-          armed={armed}
-          row={row}
-          open={open}
-          onKey={(action) => {
-            haptics.light();
-            close();
-            action.onAction();
-          }}
-        />
-      )}
-      <GestureDetector gesture={gesture}>
+    // Over the keys too: a finger that goes on from one of them is still the row's, or the page under it would go back.
+    <GestureDetector gesture={gesture}>
+      <View collapsable={false}>
+        {behind === 0 || !outermost ? null : ANDROID ? (
+          <SwipeBehind action={outermost} toward={behind} x={x} armed={armed} />
+        ) : (
+          <SwipeKeys
+            key={behind}
+            actions={actions}
+            full={full}
+            toward={behind}
+            x={x}
+            armed={armed}
+            row={row}
+            open={open}
+            onKey={(action) => {
+              haptics.light();
+              close();
+              action.onAction();
+            }}
+          />
+        )}
         <Animated.View collapsable={false} style={at}>
-          {children}
+          <OverList.Provider value>{children}</OverList.Provider>
           {/* Open, the row itself is only the way to close it, as in the system's lists. */}
           {open ? <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={close} /> : null}
         </Animated.View>
-      </GestureDetector>
-    </View>
+      </View>
+    </GestureDetector>
   );
 }

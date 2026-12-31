@@ -48,7 +48,7 @@ type Tab = "team" | "personal" | "connections";
 type KindFilter = "all" | VaultItemKind;
 
 /**
- * The line under an item's name: where and as whom (login), the variable (key, certificate), the description (contact: the list
+ * The line under an item's name: where and as whom (login), the variable (key, certificate, server key), the description (contact: the list
  * carries no contact's fields, only its page does, ADR 0144 §7).
  */
 function Subtitle({ item }: { item: VaultItem }) {
@@ -322,6 +322,7 @@ export function VaultSection() {
                                 { value: "login", label: t("vault.kindPlural.loginTitle") },
                                 { value: "key", label: t("vault.kindPlural.keyTitle") },
                                 { value: "certificate", label: t("vault.kindPlural.certificateTitle") },
+                                { value: "server_key", label: t("vault.kindPlural.server_keyTitle") },
                                 { value: "contact", label: t("vault.kindPlural.contactTitle") },
                               ]}
                             />

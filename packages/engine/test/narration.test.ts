@@ -30,7 +30,7 @@ function envTool() {
 
 const turns = (req: ModelRequest) => req.messages.filter((m) => m.role === "assistant").length;
 
-/** An answer past `WORKING_TEXT_MAX`: read as the answer before its turn ends. */
+/** An answer by its size (`answerSized`): read as the answer before its turn ends. */
 const LONG = "Não dá para compilar aqui: faltam Go e gcc no computador. ".repeat(6);
 
 test("a 3-call tool loop: working text goes to the steps, never live; the answer shows only in its message, whole", async () => {

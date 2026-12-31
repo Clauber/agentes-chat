@@ -171,7 +171,12 @@ html:not([data-pointer]) .db-card:focus-visible {
   padding: 24px 20px;
   border-radius: 20px;
   background:
-    radial-gradient(circle, color-mix(in srgb, var(--ink) 12%, transparent) 1px, transparent 1.2px) 0 0 / 16px 16px,
+    radial-gradient(
+      circle,
+      color-mix(in srgb, var(--ink) calc(12% + var(--tint-lift)), transparent) 1px,
+      transparent 1.2px
+    )
+    0 0 / 16px 16px,
     var(--sunken);
 }
 .nw-stage > * {

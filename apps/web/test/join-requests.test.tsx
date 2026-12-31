@@ -584,11 +584,26 @@ describe("an invitation link asks to join", () => {
     expect(button("Abrir Acme")).toBeTruthy();
   });
 
-  test("a link that took all its people says so before anyone asks, and whom to ask for a new one", async () => {
+  test("a link that took all its people says so before anyone asks, and whom to ask for more room", async () => {
     await openLink({ ...LINK, full: true });
     expect(heading()).toBe("Este link já recebeu todas as pessoas que podia.");
-    expect(lead()).toBe("Peça um link novo a Marina.");
+    expect(lead()).toBe("Peça a Marina para aumentar o limite, e este mesmo link volta a funcionar.");
     expect(screen().queryByLabelText("Seu e-mail")).toBeNull();
+    cleanup();
+
+    // Signed in with nothing asked yet: the same.
+    await openLink({ ...LINK, full: true, you: you() }, { signedIn: true });
+    expect(button("Avisar Marina")).toBeTruthy();
+    cleanup();
+
+    // An approval takes a place: who took the last one opens the workspace, never tells Marina they are out.
+    const approved = { status: "approved", reason: null } as const;
+    await openLink(
+      { ...LINK, full: true, you: you({ member: true, orgId: ORG_ID, request: approved }) },
+      { signedIn: true },
+    );
+    expect(button("Abrir Acme")).toBeTruthy();
+    expect(screen().queryByRole("button", { name: "Avisar Marina" })).toBeNull();
   });
 
   test("whoever works there is counted: the first four by name, then how many more", async () => {

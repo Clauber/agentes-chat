@@ -5,6 +5,7 @@ setupDom();
 
 import {
   type ApiClient,
+  type DashboardLayoutInput,
   keys,
   type Mission,
   type Routine,
@@ -13,6 +14,7 @@ import {
 } from "@agenteschat/client";
 import { WORKING_POLL_MS } from "@agenteschat/client/lib/working";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
+import { wideParts } from "@/components/home/HomePanel";
 import { showWorkspace } from "@/lib/start";
 import {
   ADA_ID,
@@ -20,12 +22,14 @@ import {
   createFakeApi,
   ENG_ID,
   type FakeState,
+  fakeDashboardsOf,
   GENERAL_ID,
   LODI_ID,
   ORG_ID,
   seedState,
   withRightHand,
 } from "./fake-api";
+import type { FakeDashboards } from "./fakes/dashboards";
 import { notification } from "./fakes/notifications";
 import { pick } from "./new-agent-flow";
 import { renderApp, screen, settle } from "./render";
@@ -36,14 +40,6 @@ afterEach(() => {
 });
 
 const click = (el: Element) => act(async () => fireEvent.click(el));
-/** One item of the page header's ⋯. */
-const headPick = async (item: string) => {
-  const trigger = document.querySelector<HTMLElement>('.ac-pagehead__actions [aria-haspopup="menu"]');
-  trigger?.focus();
-  await act(async () => fireEvent.keyDown(trigger as HTMLElement, { key: "Enter" }));
-  await click(within(screen().getByRole("menu")).getByRole("menuitem", { name: item }));
-  await settle(2);
-};
 const ago = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
 const soon = (m: number) => new Date(Date.now() + m * 60_000).toISOString();
 
@@ -117,7 +113,7 @@ function backend(
   extra: { runs?: WorkingRun[]; waiting?: Mission[]; active?: Mission[]; routines?: Routine[] } = {},
 ): ApiClient {
   const base = createFakeApi(state);
-  return {
+  const api: ApiClient = {
     ...base,
     working: { list: async () => structuredClone(extra.runs ?? []) },
     missions: {
@@ -137,6 +133,9 @@ function backend(
     },
     routines: { ...base.routines, list: async () => structuredClone(extra.routines ?? []) },
   };
+  const boards = fakeDashboardsOf.get(base);
+  if (boards) fakeDashboardsOf.set(api, boards);
+  return api;
 }
 
 /** A busy workspace: things waiting on me, an agent at work with its line, one finished, a routine coming. */
@@ -221,31 +220,7 @@ const section = (name: string) => screen().getByRole("region", { name });
 const rows = (name: string) => within(section(name)).getAllByRole("listitem");
 
 describe("Início", () => {
-  test("the two fixed tiles fold independently, keep their counts, and return for Organize", async () => {
-    const { api, state } = busy();
-    await renderApp(`/org/${ORG_ID}/home`, { api });
-    await settle(6);
-    const waiting = "Esperando você";
-    const working = "Trabalhando agora";
-    for (const name of [waiting, working]) {
-      const tile = within(section(name));
-      await click(tile.getByRole("button", { name, expanded: true }));
-      expect(tile.queryByRole("list")).toBeNull();
-      expect(tile.getByRole("heading").textContent).toContain(name === waiting ? "3" : "1");
-      expect(tile.getByRole("button", { name, expanded: false })).toBeTruthy();
-    }
-    expect(within(section(working)).getByRole("link", { name: "Abrir no gerenciador" })).toBeTruthy();
-    await headPick("Organizar");
-    expect(rows(waiting)).toHaveLength(3);
-    expect(rows(working)).toHaveLength(1);
-    await click(screen().getByRole("button", { name: "Pronto" }));
-    await click(within(section(waiting)).getByRole("button", { name: waiting, expanded: false }));
-    expect(rows(waiting)).toHaveLength(3);
-    expect(within(section(working)).queryByRole("list")).toBeNull();
-    expect(state.calls.some((c) => c.method === "dashboards.saveLayout")).toBe(false);
-  });
-
-  test("an empty tile is its heading and one line", async () => {
+  test("an empty panel is its heading and one line", async () => {
     const state = seedState();
     state.notifications = [];
     await renderApp(`/org/${ORG_ID}/home`, { api: backend(state) });
@@ -275,7 +250,7 @@ describe("Início", () => {
     await settle(4);
     expect(screen().getByRole("heading", { level: 1 }).textContent).toMatch(/^(Bom dia|Boa tarde|Boa noite), Walter$/);
     expect(document.querySelector(".ac-pagehead__meta")?.textContent).toBe(
-      "3 coisas esperando você · 1 agente trabalhando",
+      "2 coisas esperando você · 1 agente trabalhando",
     );
     expect(
       within(screen().getByRole("navigation", { name: "Navegação do workspace" })).getByRole("link", {
@@ -286,7 +261,7 @@ describe("Início", () => {
     // Each waiting thing: who and what, the exact request, and its one button. A mention is news, not a request: it is
     // in the inbox.
     const waiting = rows("Esperando você").map((r) => r.textContent ?? "");
-    expect(waiting).toHaveLength(3);
+    expect(waiting).toHaveLength(2);
     expect(waiting[0]).toContain("Atlas fez uma pergunta");
     expect(waiting[0]).toContain("Qual tom uso no e-mail?");
     expect(waiting[0]).toEndWith("Responder");
@@ -295,9 +270,8 @@ describe("Início", () => {
     // When it was asked, never the time left (ADR 0273).
     expect(waiting[1]).not.toContain("para decidir");
     expect(waiting[1]).toEndWith("Revisar");
-    expect(waiting[2]).toContain("Ada espera você numa missão");
-    expect(waiting[2]).toContain("Landing nova");
-    expect(waiting[2]).toContain("2 decisões");
+    // A mission waiting on me isn't listed here since missions were retired: its thread says it.
+    expect(waiting.join()).not.toContain("Landing nova");
     expect(screen().queryByText(/@walter olha o deploy/)).toBeNull();
 
     // Ada works, with her own line, where and since when; Atlas waits on me, so he isn't working.
@@ -393,6 +367,258 @@ describe("Início", () => {
     const post = state.calls.find((c) => c.method === "chat.post");
     expect(post?.args[2]).toMatchObject({ body: "Resume a semana" });
     expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/dm/agent/${ATLAS_ID}`);
+  });
+});
+
+describe("choosing what Início shows (ADR 0135, addendum of 2026-12-30)", () => {
+  const WAITING = "Esperando você";
+  const WORKING = "Trabalhando agora";
+  const DONE = "Desde a sua última visita";
+  const ROUTINES = "Próximas rotinas";
+
+  const openHome = async (api: ApiClient) => {
+    const view = await renderApp(`/org/${ORG_ID}/home`, { api });
+    await settle(6);
+    return view;
+  };
+  /** The page's parts by name, in the order they show. */
+  const shown = () =>
+    [...document.querySelectorAll(".home-parts > [data-part]")].map((el) => el.getAttribute("aria-label"));
+  const setupButton = () => screen().getByRole("button", { name: "Personalizar" });
+  const setup = () => within(screen().getByRole("dialog", { name: "Personalizar o Início" }));
+  const partSwitch = (name: string) => setup().getByRole("switch", { name: new RegExp(`^${name}`) });
+  const listed = () =>
+    setup()
+      .getAllByRole("listitem")
+      .map((li) => li.querySelector("label")?.firstChild?.textContent);
+  /** One item of a panel's own ⋯. */
+  const panelPick = async (panel: string, item: string) => {
+    const more = within(section(panel)).getByRole("button", { name: `Mais: ${panel}` });
+    await act(async () => fireEvent.pointerDown(more, { button: 0, ctrlKey: false }));
+    await settle(2);
+    await click(within(screen().getByRole("menu")).getByRole("menuitem", { name: item }));
+    await settle(4);
+  };
+  const savedTiles = (state: FakeState) => {
+    const save = state.calls.findLast((c) => c.method === "dashboards.saveLayout");
+    return (save?.args[2] as DashboardLayoutInput | undefined)?.tiles;
+  };
+
+  test("a panel is put away from its own ⋯, comes back with Undo, and stays away for good", async () => {
+    const { api, state } = busy();
+    await openHome(api);
+    expect(shown()).toEqual([WAITING, WORKING, DONE, ROUTINES]);
+    await panelPick(WORKING, "Ocultar do Início");
+    expect(shown()).toEqual([WAITING, DONE, ROUTINES]);
+    expect(savedTiles(state)?.filter((x) => x.hidden)).toEqual([{ key: "working", position: 2, hidden: true }]);
+    // Its ⋯ went with it: the focus is on what brings it back.
+    expect(document.activeElement).toBe(setupButton());
+    expect(screen().getByText("“Trabalhando agora” saiu do Início")).toBeTruthy();
+    await click(screen().getByRole("button", { name: "Desfazer" }));
+    await settle(4);
+    expect(shown()).toEqual([WAITING, WORKING, DONE, ROUTINES]);
+
+    await panelPick(DONE, "Ocultar do Início");
+    cleanup();
+    // Another browser of mine: kept on my home board, not here.
+    localStorage.clear();
+    await openHome(api);
+    expect(shown()).toEqual([WAITING, WORKING, ROUTINES]);
+  });
+
+  test("Personalizar shows and hides each part, moves it by its keys and goes back to the usual order", async () => {
+    const { api } = busy();
+    await openHome(api);
+    await click(setupButton());
+    await settle(2);
+    expect(listed()).toEqual(["Continuar de onde parou", WAITING, WORKING, "Widgets", DONE, ROUTINES]);
+    expect(setup().queryByRole("button", { name: "Restaurar o padrão" })).toBeNull();
+    // On, with nothing in it yet: said here, or the switch would seem to do nothing.
+    expect(partSwitch("Widgets").getAttribute("aria-checked")).toBe("true");
+    expect(partSwitch("Widgets").closest("li")?.textContent).toContain("Aparece quando tiver algo");
+    expect(partSwitch(WAITING).closest("li")?.textContent).not.toContain("Aparece quando tiver algo");
+
+    await click(partSwitch(WAITING));
+    await settle(4);
+    expect(shown()).toEqual([WORKING, DONE, ROUTINES]);
+    // Its place is kept: shown again, it is where it was.
+    await click(partSwitch(WAITING));
+    await settle(4);
+    expect(shown()).toEqual([WAITING, WORKING, DONE, ROUTINES]);
+
+    const grip = setup().getByRole("button", { name: `Arraste para mover ${ROUTINES}` });
+    grip.focus();
+    for (let i = 0; i < 4; i++) {
+      await act(async () => fireEvent.keyDown(document.activeElement as Element, { key: "ArrowUp" }));
+      await settle(3);
+    }
+    expect(listed()).toEqual(["Continuar de onde parou", ROUTINES, WAITING, WORKING, "Widgets", DONE]);
+    expect(shown()).toEqual([ROUTINES, WAITING, WORKING, DONE]);
+
+    await click(partSwitch(DONE));
+    await settle(4);
+    await click(setup().getByRole("button", { name: "Restaurar o padrão" }));
+    await settle(4);
+    expect(shown()).toEqual([WAITING, WORKING, DONE, ROUTINES]);
+    expect(setup().queryByRole("button", { name: "Restaurar o padrão" })).toBeNull();
+  });
+
+  test("a panel's ⋯ opens Personalizar, where it can be brought back", async () => {
+    const { api } = busy();
+    await openHome(api);
+    await panelPick(WAITING, "Personalizar o Início");
+    expect(partSwitch(WAITING)).toBeTruthy();
+  });
+
+  test("a panel's ⋯ does the same while the widgets are being organized", async () => {
+    const { api } = busy();
+    const boards = fakeDashboardsOf.get(api) as FakeDashboards;
+    const home = boards.addBoard({ kind: "home" });
+    boards.addWidget(home.id, { agentId: ADA_ID, title: "Vendas hoje", spec: { kind: "kpi", value: 42 } });
+    await openHome(api);
+    const head = within(document.querySelector(".ac-pagehead") as HTMLElement);
+    await act(async () => fireEvent.pointerDown(head.getByRole("button", { name: "Mais opções" }), { button: 0 }));
+    await settle(2);
+    await click(screen().getByRole("menuitem", { name: "Organizar widgets" }));
+    await settle(4);
+
+    // Put away, it leaves the focus on what the header has now, and the widgets go on being organized.
+    await panelPick(WORKING, "Ocultar do Início");
+    expect(shown()).toEqual([WAITING, "Meu Início", DONE, ROUTINES]);
+    expect(document.activeElement).toBe(head.getByRole("button", { name: "Pronto" }));
+
+    // The list opens at once, not when the person ends Organize themselves.
+    await panelPick(WAITING, "Personalizar o Início");
+    expect(partSwitch(WORKING).getAttribute("aria-checked")).toBe("false");
+    expect(screen().queryByRole("button", { name: "Pronto", hidden: true })).toBeNull();
+  });
+
+  test("the widgets put away take their own actions off the header; one opened by its address still opens", async () => {
+    const { api } = busy();
+    const boards = fakeDashboardsOf.get(api) as FakeDashboards;
+    const home = boards.addBoard({ kind: "home" });
+    const sales = boards.addWidget(home.id, {
+      agentId: ADA_ID,
+      title: "Vendas hoje",
+      spec: { kind: "kpi", value: 42 },
+    });
+    await openHome(api);
+    expect(shown()).toEqual([WAITING, WORKING, "Meu Início", DONE, ROUTINES]);
+    await click(setupButton());
+    await settle(2);
+    await click(partSwitch("Widgets"));
+    await settle(4);
+    expect(shown()).toEqual([WAITING, WORKING, DONE, ROUTINES]);
+    expect(screen().queryByRole("button", { name: "Adicionar widget", hidden: true })).toBeNull();
+    cleanup();
+    await renderApp(`/org/${ORG_ID}/home?widget=${sales.id}`, { api });
+    await settle(8);
+    expect(screen().getByRole("dialog", { name: "Vendas hoje" })).toBeTruthy();
+  });
+
+  test("what I put away never shows while my choice is on its way", async () => {
+    const { api } = busy();
+    await openHome(api);
+    await panelPick(WAITING, "Ocultar do Início");
+    cleanup();
+    const { promise, resolve } = Promise.withResolvers<void>();
+    const { home } = api.dashboards;
+    api.dashboards.home = async (orgId) => {
+      await promise;
+      return home(orgId);
+    };
+    await openHome(api);
+    expect(shown()).toEqual([]);
+    await act(async () => resolve());
+    await settle(4);
+    expect(shown()).toEqual([WORKING, DONE, ROUTINES]);
+  });
+
+  test("a choice that didn't load says so over another dashboard's widgets, and comes back with a new try", async () => {
+    const { api } = busy();
+    const boards = fakeDashboardsOf.get(api) as FakeDashboards;
+    boards.homeDashboardId = boards.addBoard({ title: "Vendas" }).id;
+    await openHome(api);
+    await panelPick(WAITING, "Ocultar do Início");
+    cleanup();
+    const { home } = api.dashboards;
+    api.dashboards.home = async () => {
+      throw new Error("Offline");
+    };
+    await openHome(api);
+    expect(shown()).toEqual([WAITING, WORKING, DONE, ROUTINES]);
+    const failed = () => screen().queryByText("Não deu para carregar suas escolhas agora.");
+    expect(failed()).toBeTruthy();
+    const { promise, resolve } = Promise.withResolvers<void>();
+    api.dashboards.home = async (orgId) => {
+      await promise;
+      return home(orgId);
+    };
+    await click(screen().getByRole("button", { name: "Tentar de novo" }));
+    // What waits on me stays in sight while it is asked again.
+    expect(shown()).toEqual([WAITING, WORKING, DONE, ROUTINES]);
+    await act(async () => resolve());
+    await settle(4);
+    expect(shown()).toEqual([WORKING, DONE, ROUTINES]);
+    expect(failed()).toBeNull();
+  });
+
+  test("a refused change goes back to how it was and says so", async () => {
+    const { api } = busy();
+    api.dashboards.saveLayout = async () => {
+      throw new Error("Offline");
+    };
+    await openHome(api);
+    await panelPick(WAITING, "Ocultar do Início");
+    expect(shown()).toEqual([WAITING, WORKING, DONE, ROUTINES]);
+    expect(document.querySelector(".ac-toast--error")).not.toBeNull();
+  });
+
+  test("a workspace being deleted offers nothing to change", async () => {
+    const { api, state } = busy();
+    const org = state.me?.organizations[0];
+    if (org) org.deletion = { dueAt: soon(8640), requestedAt: ago(60), requestedBy: { id: "u-joao", name: "João" } };
+    await openHome(api);
+    expect(shown()).toContain(WAITING);
+    expect(screen().queryByRole("button", { name: "Personalizar" })).toBeNull();
+    expect(screen().queryByRole("button", { name: `Mais: ${WAITING}` })).toBeNull();
+  });
+
+  test("the greeting's counts and each panel's See all lead to the whole list", async () => {
+    const { api, state } = busy();
+    const waits = state.notifications ?? [];
+    // Two more: the mission waiting on me isn't listed here since missions were retired.
+    for (const id of ["n-approval-2", "n-approval-3"])
+      if (waits[0]) waits.push({ ...waits[0], id, updatedAt: ago(40) });
+    const { router } = await openHome(api);
+    const meta = within(document.querySelector(".ac-pagehead__meta") as HTMLElement);
+    expect(meta.getByRole("link", { name: "1 agente trabalhando" }).getAttribute("href")).toBe(
+      `/org/${ORG_ID}/task-manager`,
+    );
+    expect(
+      within(section(WORKING))
+        .getByRole("link", { name: `Ver tudo: ${WORKING}` })
+        .getAttribute("href"),
+    ).toBe(`/org/${ORG_ID}/task-manager`);
+    // Four wait and three show: the count says how many, the link where the rest is.
+    expect(rows(WAITING)).toHaveLength(3);
+    expect(within(section(WAITING)).getByRole("heading").textContent).toBe(`${WAITING}4`);
+    await click(within(section(WAITING)).getByRole("link", { name: `Ver tudo: ${WAITING}` }));
+    await settle(4);
+    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/notifications`);
+    expect(router.state.location.search).toEqual({ filter: "waiting" });
+  });
+
+  test("two by two: of an odd run between the widgets, one takes the whole row", () => {
+    const wide = (...parts: Parameters<typeof wideParts>[0]) => [...wideParts(parts)].sort();
+    expect(wide("waiting", "working")).toEqual([]);
+    expect(wide("waiting")).toEqual(["waiting"]);
+    // Where I left off when it opens a line, else the last.
+    expect(wide("recents", "waiting", "working")).toEqual(["recents"]);
+    expect(wide("waiting", "recents", "working")).toEqual(["working"]);
+    // The widgets are a row of their own, and start a new run.
+    expect(wide("recents", "waiting", "widgets", "done")).toEqual(["done", "widgets"]);
+    expect(wide()).toEqual([]);
   });
 });
 

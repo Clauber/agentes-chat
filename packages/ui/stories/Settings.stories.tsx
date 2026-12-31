@@ -145,6 +145,39 @@ export const AddressTitle: Story = {
     </div>
   ),
 };
+/** Too narrow for both, what ends a row starts its own line at the title's edge; a switch or a chevron keeps the end. */
+export const EndUnderTitle: Story = {
+  name: "What ends a row under its title",
+  render: () => (
+    <div style={{ width: 288 }}>
+      <Card>
+        <SettingRows>
+          <SettingRow title="Version" value="0.156.0" />
+          <SettingRow title="Source code" value="code.example.com/acme/acme-chat" />
+          <SettingRow title="Server" value="https://workspace-server.eu-central.example.com/acme/support" />
+          <SettingRow title="Approvals" sub="Each agent follows this" value="Only what is risky">
+            <Button size="sm">Change</Button>
+          </SettingRow>
+          <SettingRow title="Send reports every week" value="Only people in Support and Finance">
+            <Switch checked onCheckedChange={fn()} aria-label="Send reports every week" />
+          </SettingRow>
+          <SettingRow
+            title="agents.example.com"
+            status="A record is missing"
+            onOpen={fn()}
+            value="Needs your attention"
+          />
+          <SettingRow title="Language of the workspace">
+            <Button size="sm">Same as each person's</Button>
+          </SettingRow>
+          <SettingRow title="Email">
+            <Switch checked={false} onCheckedChange={fn()} aria-label="Email" />
+          </SettingRow>
+        </SettingRows>
+      </Card>
+    </div>
+  ),
+};
 export const AlignedActions: Story = {
   name: "Actions with and without switches",
   render: () => (

@@ -1,8 +1,20 @@
 import { type ChildProcess, spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import type { EventEmitter } from "node:events";
-import { existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import type { CommandProfile } from "@agenteschat/adapters/command-policy";
 import type { AgentScope, BrainSteerReply } from "@agenteschat/adapters/machine-protocol";
 import { freshPromptOf, isAccountId } from "@agenteschat/adapters/machine-protocol";
@@ -31,7 +43,7 @@ import { RunnerError } from "./errors";
 import { killTree } from "./exec";
 import { cliSpawn, envValue, OPENCODE_BIN } from "./executors";
 import { CODEX_MCP_ENV, MCP_NAME_MAX_ENV, redactDeep, TOOL_NAME_MAX } from "./mcp";
-import { resolveForAgent } from "./paths";
+import { realFolder, resolveForAgent } from "./paths";
 import type { Spawn } from "./scope-gate";
 import { agentSecrets } from "./secrets";
 import { turnZoneEnv } from "./turn-zone";
@@ -46,21 +58,39 @@ import { turnZoneEnv } from "./turn-zone";
  *   folder and bridge name (`opencodeSessionKey`). A stored one is resumed (`session/resume`, no history replayed);
  *   one OpenCode no longer has answers with an error, and a new session starts with the engine's context leading its
  *   first prompt (ACP has no system prompt). Nothing is created silently in its place, so the context is never lost.
+ * - The two versions share one database but not a conversation: 2.x copies 1.x's the first time it runs over it, and
+ *   from then on neither sees what the other adds (run on 1.19.3 and 2.6.7, 2026-12-28). So each session is kept with the
+ *   version that last ran it (`<id> 1`, `<id> 2`) once 2.x ran in that data folder (`opencode2Key`), and one the other
+ *   version went on with starts over too. One kept without a version is 1.x's from before, which 2.x copied whole: a
+ *   turn of 1.x still running when 2.x takes its copy gets its version then (`underWay`). In a data folder 2.x made,
+ *   1.x doesn't start at all ("Database is not empty and has no session table"): there is no way back to it there.
  * - The model: `session/set_config_option` (`model`), the protocol's own way that both versions list; the config
  *   names it too, so a new session starts with it.
  * - Our MCP server goes with each session (`mcpServers`): stdio `agentes-runner mcp --run <run>` with the token, socket
  *   and home in its env, or the bridge's URL with the token as a bearer. OpenCode puts the server's name before each
  *   tool's, and model APIs refuse a name over 64 characters: our process offers the longer ones shortened.
- * - Everything else rides on `OPENCODE_CONFIG_CONTENT`: the permissions (ADR 0053 §3), no sharing, no self-update, the
- *   account's key, the free tier's one provider. OpenCode merges it over the other configs it reads and joins their
- *   plugin lists, so it removes nothing they add: those configs are kept empty instead. `OPENCODE_DISABLE_PROJECT_CONFIG`:
- *   no project `opencode.json` or `.opencode/`. Its global config folder (`XDG_CONFIG_HOME`, `OPENCODE_CONFIG_DIR`) is
- *   `<runner home>/brain/opencode-config`, emptied of everything but OpenCode's own packages before each turn. A
- *   `~/.opencode` with settings, plugins, agents, modes or tools refuses the turn (OpenCode always reads it, and only a
- *   person should remove it). `OPENCODE_PERMISSION`, `OPENCODE_CONFIG` and `OPENCODE_CONFIG_DIR` aren't inherited.
- * - Permissions never ask: every rule allows or denies, since OpenCode 2.x ends the whole turn when a request is
- *   refused over ACP. One that asks anyway (a rule a computer's managed config adds) is refused, and the turn says so.
- *   `execute` is denied so our bridge's tools are called by name, not through OpenCode 2's code mode.
+ * - Everything else rides on `OPENCODE_CONFIG_CONTENT`: the permissions (ADR 0053 §3), no sharing, no self-update, no
+ *   automations, the account's key, the free tier's one provider. OpenCode merges it over the other configs it reads
+ *   and joins their plugin lists, so it removes nothing they add: those configs are kept empty instead.
+ *   `OPENCODE_DISABLE_PROJECT_CONFIG`: no project `opencode.json` or `.opencode/`. Beside one (`opencodeSettingsNear`)
+ *   a session of 1.x starts in our config folder, with the turn's folder told to its tools (`OPENCODE_FOLDER_PLUGIN`),
+ *   and an answer in a call always starts there. Its global config folder (`XDG_CONFIG_HOME`, `OPENCODE_CONFIG_DIR`)
+ *   is `<runner home>/brain/opencode-config`, emptied before each turn of everything but OpenCode's own packages and
+ *   our two files (the plugin, an empty `tsconfig.json`), and a turn's program always starts there. A `~/.opencode`
+ *   with settings, plugins, agents, modes or tools refuses the turn (OpenCode always reads it, and only a person should
+ *   remove it). `OPENCODE_PERMISSION`, `OPENCODE_CONFIG` and `OPENCODE_CONFIG_DIR` aren't inherited.
+ * - Permissions deny what they don't name, so a tool a new version brings waits for a rule of ours, and never ask: every
+ *   rule allows or denies, since OpenCode 2.x ends the whole turn when a request is refused over ACP. One that asks
+ *   anyway (a rule a computer's managed config adds) is refused, and the turn says so.
+ * - With a key, OpenCode 2.x asks its Console for the workspace's settings, instructions and skills at every start, and
+ *   waits up to 5 seconds for it. There is no switch: its plugin docs name the Console among the two that can't be turned
+ *   off.
+ * - Settings we don't choose load below ours: that Console's (2.x), and a company's, on a computer whose OpenCode is
+ *   signed in to a company's address (`/.well-known/opencode`, both versions). 2.x puts our rules after theirs; 1.x
+ *   merges the two key by key, where a key both name keeps their place, so ours are spelled as nobody else writes them
+ *   (`ownSpelling`). Rules they give one agent of OpenCode's come after everyone's in both, so the turn runs as an
+ *   agent of our own (`OPENCODE_AGENT`). What is left to them: rules for a subagent by name, which 1.x's `task` starts
+ *   in a `work` turn alone.
  * - The free tier (`freeTier`: no account, a computer nobody connected): no stray key in the env and
  *   `enabled_providers: ["opencode"]`, so no key the runner or the computer holds thinks for anyone's agent.
  * - Events: `agent_message_chunk` streams the text; a tool call of OpenCode's own, once it ended, is an executed
@@ -126,8 +156,18 @@ export const opencodeSessionsFile = (runnerHome: string) => path.join(runnerHome
 /** OpenCode's global config folder for our turns: emptied before each one but for `OPENCODE_CONFIG_KEPT`. */
 export const opencodeConfigDir = (runnerHome: string) => path.join(runnerHome, "brain", "opencode-config");
 
-/** What OpenCode keeps in its config folder itself (`@opencode-ai/plugin` installed with bun): kept between turns. */
-const OPENCODE_CONFIG_KEPT = new Set(["node_modules", "package.json", "bun.lock", ".gitignore"]);
+/** Our plugin's file (`OPENCODE_FOLDER_PLUGIN`), beside the folders OpenCode loads plugins from by itself. */
+const OPENCODE_FOLDER_FILE = "agentes-folder.js";
+
+/** What OpenCode installs in its config folder itself (`@opencode-ai/plugin`). */
+const OPENCODE_PACKAGES = ["node_modules", "package.json", "package-lock.json", "bun.lock", ".gitignore"];
+
+/** Empty, ours: OpenCode's program takes the nearest one from the folder it starts in up, so it starts beside this. */
+const OPENCODE_TSCONFIG_FILE = "tsconfig.json";
+const OPENCODE_TSCONFIG = "{}\n";
+
+/** Kept between turns: its packages, and our two files, which a turn beside this one may be about to read. */
+const OPENCODE_CONFIG_KEPT = new Set([...OPENCODE_PACKAGES, OPENCODE_FOLDER_FILE, OPENCODE_TSCONFIG_FILE]);
 
 /** What OpenCode reads from `~/.opencode` on every run: settings, plugins, agents, modes, tools. */
 export const OPENCODE_HOME_LOADED = [
@@ -143,17 +183,178 @@ export const OPENCODE_HOME_LOADED = [
   "tools",
 ] as const;
 
-/** Empties (or makes) the config folder, keeping only `OPENCODE_CONFIG_KEPT`. */
+/** A file's text, or null when it can't be read. */
+const textOf = (file: string) => {
+  try {
+    return readFileSync(file, "utf8");
+  } catch {
+    return null;
+  }
+};
+
+/** Empties (or makes) the config folder, keeping only `OPENCODE_CONFIG_KEPT`, with our own `tsconfig.json`. */
 export function resetOpencodeConfig(dir: string) {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   for (const name of readdirSync(dir)) {
     if (!OPENCODE_CONFIG_KEPT.has(name)) rmSync(path.join(dir, name), { recursive: true, force: true });
+  }
+  const tsconfig = path.join(dir, OPENCODE_TSCONFIG_FILE);
+  const there = lstatSync(tsconfig, { throwIfNoEntry: false });
+  // Written only when it isn't ours: Windows refuses to rename over a file another program holds open.
+  if (!there?.isFile() || textOf(tsconfig) !== OPENCODE_TSCONFIG) {
+    // A folder left in its place would fail the move, of this turn and of every later one.
+    if (there?.isDirectory()) rmSync(tsconfig, { recursive: true, force: true });
+    // Moved in whole: a turn beside this one never finds it missing or half written.
+    const aside = path.join(path.dirname(dir), `.opencode-${randomUUID()}`);
+    try {
+      writeFileSync(aside, OPENCODE_TSCONFIG, { mode: 0o600 });
+      renameSync(aside, tsconfig);
+    } finally {
+      rmSync(aside, { force: true });
+    }
   }
 }
 
 /** What of `OPENCODE_HOME_LOADED` is in `<home>/.opencode`. */
 export const opencodeHomePlanted = (home: string) =>
   OPENCODE_HOME_LOADED.filter((name) => existsSync(path.join(home, ".opencode", name)));
+
+/** What a `.opencode` may hold without being a project's settings: OpenCode's packages, and its own program. */
+const OPENCODE_NO_SETTINGS = new Set([...OPENCODE_PACKAGES, "bin"]);
+
+/** Whether `dir`, or a folder above it, holds a project's settings for OpenCode. */
+export function opencodeSettingsNear(dir: string): boolean {
+  const here = (folder: string) => {
+    if (["opencode.json", "opencode.jsonc"].some((name) => existsSync(path.join(folder, name)))) return true;
+    const own = path.join(folder, ".opencode");
+    if (!existsSync(own)) return false;
+    try {
+      return readdirSync(own).some((name) => !OPENCODE_NO_SETTINGS.has(name));
+    } catch {
+      return true;
+    }
+  };
+  const above = (folder: string): boolean =>
+    here(folder) || (path.dirname(folder) !== folder && above(path.dirname(folder)));
+  // OpenCode goes up from the folder's real path; the one named may be a link somewhere else.
+  return above(path.resolve(dir)) || above(realFolder(dir));
+}
+
+/** The folder with `.git` that `dir` is in. */
+function gitRoot(dir: string): string | undefined {
+  if (existsSync(path.join(dir, ".git"))) return dir;
+  const up = path.dirname(dir);
+  return up === dir ? undefined : gitRoot(up);
+}
+
+/** Where a turn of OpenCode 1 works when its session starts in our config folder. */
+export interface OpencodeWorkFolder {
+  /** Our plugin's file. */
+  plugin: string;
+  folder: string;
+  /** The repository the folder is in. */
+  root?: string;
+  /** The skills of the home, of the folder and of those above it in the repository, as a session there finds them. */
+  skills: string[];
+}
+
+/** A lock file that has the one package OpenCode installs in a config folder. */
+const OPENCODE_NO_PACKAGES = JSON.stringify({
+  lockfileVersion: 3,
+  packages: { "": { dependencies: { "@opencode-ai/plugin": "*" } } },
+});
+
+/** The turn's folder as OpenCode 1 gets it from our config folder, with our plugin written there. */
+function opencodeWorkFolder(cwd: string, configDir: string, home: string): OpencodeWorkFolder {
+  const folder = realFolder(cwd);
+  const root = gitRoot(folder);
+  const skillsIn = (dir: string) =>
+    [".claude", ".agents"].map((name) => path.join(dir, name, "skills")).filter((skills) => existsSync(skills));
+  const skillsFrom = (dir: string): string[] => [
+    ...skillsIn(dir),
+    ...(dir === root || path.dirname(dir) === dir ? [] : skillsFrom(path.dirname(dir))),
+  ];
+  const plugin = path.join(configDir, OPENCODE_FOLDER_FILE);
+  // Written once: a turn beside this one may be reading it.
+  if (!existsSync(plugin) || readFileSync(plugin, "utf8") !== OPENCODE_FOLDER_PLUGIN) {
+    writeFileSync(plugin, OPENCODE_FOLDER_PLUGIN, { mode: 0o600 });
+  }
+  // OpenCode installs a package for plugins to import in each of its config folders (`XDG_CONFIG_HOME`'s and
+  // `OPENCODE_CONFIG_DIR`), and loads no plugin before that ends. Ours imports none: with this it finds it done.
+  for (const dir of [configDir, path.join(configDir, "opencode")]) {
+    mkdirSync(path.join(dir, "node_modules"), { recursive: true });
+    const lock = path.join(dir, "package-lock.json");
+    if (!existsSync(lock)) writeFileSync(lock, OPENCODE_NO_PACKAGES);
+  }
+  return {
+    plugin,
+    folder,
+    ...(root ? { root } : {}),
+    skills: [...new Set([...skillsIn(home), ...skillsFrom(folder)])],
+  };
+}
+
+/**
+ * Our plugin for OpenCode 1, for a session that starts outside the turn's folder: its own tools take a path (or none)
+ * from the turn's folder, a file read brings the instructions of the folders between the two (once a turn), as OpenCode
+ * does from where a session starts, and its words to the model name the turn's folder.
+ */
+export const OPENCODE_FOLDER_PLUGIN = `import { existsSync, readFileSync, statSync } from "node:fs";
+import path from "node:path";
+
+const DEFAULTS = { bash: "workdir", glob: "path", grep: "path" };
+const FILES = { read: "filePath", edit: "filePath", write: "filePath", lsp: "filePath" };
+const INSTRUCTIONS = ["AGENTS.md", "CLAUDE.md", "CONTEXT.md"];
+
+/** The instructions of the folders from a file's up to the turn's, which isn't one of them: the nearest first. */
+const near = (dir, folder) => {
+  const from = path.relative(folder, dir);
+  if (!from || from.split(path.sep)[0] === ".." || path.isAbsolute(from)) return [];
+  const own = INSTRUCTIONS.map((name) => path.join(dir, name)).find((file) => existsSync(file));
+  return [...(own ? [own] : []), ...near(path.dirname(dir), folder)];
+};
+
+export default {
+  id: "agentes-chat.folder",
+  server: async (_input, { folder, root }, told = new Set()) => ({
+    "tool.execute.before": async ({ tool }, { args }) => {
+      if (!args) return;
+      const from = DEFAULTS[tool];
+      if (from) args[from] = path.resolve(folder, args[from] ?? "");
+      const file = FILES[tool];
+      if (file && typeof args[file] === "string") args[file] = path.resolve(folder, args[file]);
+      if (tool === "apply_patch" && typeof args.patchText === "string") {
+        args.patchText = args.patchText.replace(
+          /^(\\*\\*\\* (?:(?:Add|Update|Delete) File|Move to):)(.*)$/gm,
+          (_line, head, name) => head + " " + path.resolve(folder, name.trim()),
+        );
+      }
+    },
+    "tool.execute.after": async ({ tool, sessionID, args }, output) => {
+      if (tool !== "read" || typeof args?.filePath !== "string" || typeof output?.output !== "string") return;
+      try {
+        const read = path.resolve(folder, args.filePath);
+        if (!statSync(read).isFile()) return;
+        const files = near(path.dirname(read), folder).filter((file) => file !== read && !told.has(sessionID + file));
+        const texts = files.map((file) => "Instructions from: " + file + "\\n" + readFileSync(file, "utf8"));
+        for (const file of files) told.add(sessionID + file);
+        if (texts.length) output.output += "\\n\\n<system-reminder>\\n" + texts.join("\\n\\n") + "\\n</system-reminder>";
+      } catch {
+        // What was read stands without them.
+      }
+    },
+    "experimental.chat.system.transform": async (_input, output) => {
+      const named = { "Working directory": folder, "Workspace root folder": root ?? "/", "Is directory a git repo": root ? "yes" : "no" };
+      output.system.forEach((words, at) => {
+        output.system[at] = words.replace(
+          /^( *)(Working directory|Workspace root folder|Is directory a git repo): .*$/gm,
+          (_line, indent, name) => indent + name + ": " + named[name],
+        );
+      });
+    },
+  }),
+};
+`;
 
 /** The env name an account's key reaches the `opencode` provider through. */
 export const OPENCODE_KEY_ENV = "OPENCODE_API_KEY";
@@ -166,24 +367,80 @@ const BRIDGE_PREFIX = `${OPENCODE_MCP_SERVER}_`;
 /** The longest tool name that fits behind that prefix. */
 export const OPENCODE_NAME_MAX = TOOL_NAME_MAX - BRIDGE_PREFIX.length;
 
-/**
- * OpenCode's permissions for a profile (ADR 0053 §3): `plan` reads only; nothing reaches outside the turn's folder.
- * Every action allows or denies (see the header); `question` is denied (nobody answers mid-turn: the agent asks in its
- * reply), and `execute` (OpenCode 2's code mode) so our bridge's tools are called by name.
- */
-export function opencodePermissions(profile: CommandProfile): Record<string, string> {
-  const always = { external_directory: "deny", question: "deny", execute: "deny" };
-  return profile === "plan"
-    ? { "*": "allow", edit: "deny", bash: "deny", task: "deny", ...always }
-    : { "*": "allow", ...always };
-}
+/** Every tool denied: `**` matches what `*` does (see `ownSpelling`). */
+const OPENCODE_NOTHING: Record<string, string> = { "**": "deny" };
 
 /**
- * A `chat` turn's permissions (protocol 41, the team's right hand): every tool denied by `*`, ours (`<server>_<tool>`)
+ * A `chat` turn's permissions (protocol 41, the team's right hand): every tool denied, ours (`<server>_<tool>`)
  * allowed. OpenCode leaves out of the model's request every tool whose last matching rule denies it, so a tool a new
  * version adds is left out too.
  */
-export const OPENCODE_CHAT_PERMISSION: Record<string, string> = { "*": "deny", [`${BRIDGE_PREFIX}*`]: "allow" };
+export const OPENCODE_CHAT_PERMISSION: Record<string, string> = {
+  ...OPENCODE_NOTHING,
+  [`${BRIDGE_PREFIX}*`]: "allow",
+};
+
+/**
+ * What OpenCode may do by itself in every other turn. `invalid` is where 1.x sends a call to a tool that doesn't exist,
+ * and `doom_loop` what it asks when a call repeats.
+ */
+const OPENCODE_READS = [
+  "read",
+  "glob",
+  "grep",
+  "lsp",
+  "skill",
+  "todowrite",
+  "webfetch",
+  "websearch",
+  "invalid",
+  "doom_loop",
+];
+/**
+ * What changes things: a `work` turn's alone. `shell` is 2.x's name for `bash`. Its `subagent`, in place of 1.x's
+ * `task`, stays denied: it always works in the background, and what it was doing dies unsaid with the turn that
+ * started it.
+ */
+const OPENCODE_WORK = ["edit", "bash", "shell", "task"];
+
+/**
+ * A tool's name as a pattern nobody else writes (`bash` → `bas?`). 1.x merges the permissions key by key: a key that
+ * settings below ours name too keeps its place there, and the last rule that matches decides. One only we write is new,
+ * so it comes after all of theirs. 1.x also takes a rule named exactly `todowrite` or `task` as leave for its subagents
+ * to use that tool, which they may not.
+ */
+const ownSpelling = (tool: string) => `${tool.slice(0, -1)}?`;
+
+/**
+ * OpenCode's permissions for a profile (ADR 0053 §3): the tools named above and our bridge's, `plan` reading only.
+ * Everything else is denied: the folders outside the turn's (`external_directory`), `question` (nobody answers
+ * mid-turn: the agent asks in its reply), `execute` (OpenCode 2's code mode, so our bridge's tools are called by name),
+ * and whatever else a version brings of its own (2.x: automations, sessions, worktrees, media, background subagents).
+ */
+export const opencodePermissions = (profile: CommandProfile): Record<string, string> => ({
+  ...OPENCODE_CHAT_PERMISSION,
+  ...Object.fromEntries(
+    [...OPENCODE_READS, ...(profile === "plan" ? [] : OPENCODE_WORK)].map((t) => [ownSpelling(t), "allow"]),
+  ),
+});
+
+/**
+ * OpenCode's agent for our turns. Settings may give rules to one agent by name (`build`, or a default of their own), and
+ * those come after everyone's: under a name nobody else writes, ours has none but ours.
+ */
+export const OPENCODE_AGENT = "agentes-chat";
+
+/** What only OpenCode 2 reads. 1.x ignores these from 1.18.16 on; before that it refuses to start (`REFUSED_KEYS`). */
+const OPENCODE2_CONFIG = {
+  // An automation, whoever made it, would run inside whatever turn is open when it is due, unseen by us.
+  automations: false,
+  // Its session and worktree tools: removing a worktree goes by `edit`, so the permissions alone would offer it.
+  plugins: ["-opencode.tools"],
+  // Without a provider chosen, a search asks a person which one, and nobody answers mid-turn.
+  websearch: { provider: "exa" },
+};
+/** What an OpenCode that refuses them says as it exits. */
+const REFUSED_KEYS = /Unrecognized keys?: .*automations/;
 
 /** The turn's `OPENCODE_CONFIG_CONTENT`: the permissions, the model, the account's key, the free tier's provider. */
 export function opencodeConfig(input: {
@@ -202,16 +459,43 @@ export function opencodeConfig(input: {
   key?: boolean;
   /** OpenCode's own provider alone. */
   freeTier?: boolean;
+  /** An OpenCode 1 that refuses a config with a key it doesn't know: without OpenCode 2's. */
+  v1Keys?: boolean;
+  /** OpenCode 1 starting in our config folder: the folder its tools work in. */
+  work?: OpencodeWorkFolder;
 }): string {
+  const work = input.mute || input.chat ? undefined : input.work;
+  const permission = input.mute
+    ? OPENCODE_NOTHING
+    : input.chat
+      ? OPENCODE_CHAT_PERMISSION
+      : {
+          ...opencodePermissions(input.profile),
+          // The turn's folder and its repository, which a session that starts there has as its own.
+          ...(work
+            ? {
+                [ownSpelling("external_directory")]: Object.fromEntries(
+                  [work.folder, ...(work.root ? [work.root] : [])].map((dir) => [path.join(dir, "*"), "allow"]),
+                ),
+              }
+            : {}),
+        };
   return JSON.stringify({
-    permission: input.mute
-      ? { "*": "deny" }
-      : input.chat
-        ? OPENCODE_CHAT_PERMISSION
-        : opencodePermissions(input.profile),
+    // For the subagents 1.x's `task` starts; the turn's own agent has them by name.
+    permission,
+    agent: { [OPENCODE_AGENT]: { mode: "primary", permission } },
     ...(input.model ? { model: input.model, small_model: input.model } : {}),
     share: "disabled",
     autoupdate: false,
+    ...(work
+      ? {
+          plugin: [
+            [pathToFileURL(work.plugin).href, { folder: work.folder, ...(work.root ? { root: work.root } : {}) }],
+          ],
+          ...(work.skills.length ? { skills: { paths: work.skills } } : {}),
+        }
+      : {}),
+    ...(input.v1Keys ? {} : OPENCODE2_CONFIG),
     ...(input.key ? { provider: { opencode: { options: { apiKey: `{env:${OPENCODE_KEY_ENV}}` } } } } : {}),
     ...(input.freeTier ? { enabled_providers: ["opencode"] } : {}),
   });
@@ -506,21 +790,30 @@ export interface OpencodeTurnOptions {
   platform?: NodeJS.Platform;
   silenceMs?: number;
   exitGraceMs?: number;
+  /** The second start of a turn whose OpenCode refused OpenCode 2's settings (`REFUSED_KEYS`). */
+  v1Keys?: boolean;
 }
 
 /** The session key: per account, folder and bridge name (a session keeps the folder and tool names it started with). */
 export const opencodeSessionKey = (sessionId: string, account: string | undefined, cwd: string) =>
   `${codexThreadKey(sessionId, account)}|${cwd}|${OPENCODE_MCP_SERVER}`;
 
+/** Set once OpenCode 2 ran in an account's data folder (none: the computer's own). */
+const opencode2Key = (account: string | undefined) => `${account ?? ""}|opencode2`;
+
+/** The turns running now, for the first one of OpenCode 2 in a data folder to find those of 1.x beside it. */
+const underWay = new Set<{ sessions: CodexThreads; folder: string; overtaken: () => void }>();
+
 /** The env one turn's `opencode acp` runs with (see the header). */
 export function opencodeTurnEnv(input: {
   inherited: NodeJS.ProcessEnv;
-  cwd: string;
   configDir: string;
   config: string;
   account?: { home: string; key?: string };
   freeTier?: boolean;
   chat?: boolean;
+  /** Its session starts in our config folder: the skills it may use come in `config`. */
+  apart?: boolean;
   platform?: NodeJS.Platform;
 }): NodeJS.ProcessEnv {
   const platform = input.platform ?? process.platform;
@@ -547,8 +840,10 @@ export function opencodeTurnEnv(input: {
   env.OPENCODE_DISABLE_LSP_DOWNLOAD = "1";
   // OpenCode reads the computer's `~/.claude/CLAUDE.md` into every session: none in a `chat` turn.
   if (input.chat) env.OPENCODE_DISABLE_CLAUDE_CODE = "1";
-  // OpenCode 2 starts in `$PWD` when it is set: the turn's folder, never the runner's own.
-  env.PWD = input.cwd;
+  // Nor the skills it finds by itself, in the home and going up from where the session starts.
+  if (input.chat || input.apart) env.OPENCODE_DISABLE_EXTERNAL_SKILLS = "1";
+  // The program starts in our config folder, and each session names its own: OpenCode 2 starts in `$PWD` when it is set.
+  env.PWD = input.configDir;
   return env;
 }
 
@@ -574,6 +869,44 @@ const goneWithin = (exited: Promise<unknown>, ms: number) =>
 /** An error that carries how the process ended (it closed the connection). */
 type ExitError = Error & { exit?: { code: number | null; error?: Error } };
 
+/** How long `opencode --version` may take. */
+const VERSION_MS = 10_000;
+
+/** Whether `opencode --version` says 2 or later; false when it says nothing we can read. */
+function isOpencode2(
+  bin: string,
+  opts: { env: NodeJS.ProcessEnv; cwd: string; spawn: Spawn; platform: NodeJS.Platform },
+): Promise<boolean> {
+  const run = cliSpawn([bin], ["--version"], envValue(opts.env, "PATH", opts.platform), opts.platform);
+  return new Promise((resolve) => {
+    let said = "";
+    let child: ChildProcess;
+    try {
+      child = opts.spawn(run.file, run.args, {
+        cwd: opts.cwd,
+        env: run.env ? { ...opts.env, ...run.env } : opts.env,
+        stdio: ["ignore", "pipe", "ignore"],
+        detached: opts.platform !== "win32",
+        windowsHide: true,
+        ...(run.windowsVerbatimArguments ? { windowsVerbatimArguments: true } : {}),
+      });
+    } catch {
+      return resolve(false);
+    }
+    const timer = setTimeout(() => killTree(child, "SIGKILL"), VERSION_MS);
+    child.stdout?.on("data", (chunk: Buffer) => {
+      said = (said + chunk.toString()).slice(0, 200);
+    });
+    const end = () => {
+      clearTimeout(timer);
+      resolve(Number(/^(?:opencode\s+)?v?(\d+)\.\d+\.\d+/.exec(said.trim())?.[1] ?? 0) >= 2);
+    };
+    const events = child as unknown as EventEmitter;
+    events.on("error", end);
+    events.on("close", end);
+  });
+}
+
 /** Runs one OpenCode turn and emits its events; ends with exactly one `done` or `error`. Never throws. */
 export async function runOpencodeTurn(input: OpencodeTurnInput, opts: OpencodeTurnOptions): Promise<void> {
   const platform = opts.platform ?? process.platform;
@@ -596,43 +929,67 @@ export async function runOpencodeTurn(input: OpencodeTurnInput, opts: OpencodeTu
       `OpenCode on this computer reads ${planted.join(", ")} in ${path.join(home, ".opencode")} on every run, which could change what an agent may do. Move them out of that folder for agents to think with OpenCode.`,
     );
   }
-  const configDir = opencodeConfigDir(opts.runnerHome);
+  let configDir = opencodeConfigDir(opts.runnerHome);
   try {
     resetOpencodeConfig(configDir);
+    // Its real path: OpenCode 1 compares this name with the real path of the folder its session starts in.
+    configDir = realpathSync.native(configDir);
   } catch (err) {
     return fail("opencode_failed", err instanceof Error ? err.message : String(err), true);
   }
   const key = input.account?.key;
   const freeTier = Boolean(input.freeTier && !input.account);
-  const env = opencodeTurnEnv({
-    inherited,
-    cwd: input.cwd,
-    configDir,
-    config: opencodeConfig({
-      profile: input.profile ?? "work",
-      ...(input.chat ? { chat: true } : {}),
-      ...(input.spoken ? { mute: true } : {}),
-      ...(input.model ? { model: input.model } : {}),
-      key: Boolean(key),
+  const envWith = (work?: OpencodeWorkFolder) => {
+    const env = opencodeTurnEnv({
+      inherited,
+      configDir,
+      config: opencodeConfig({
+        profile: input.profile ?? "work",
+        ...(input.chat ? { chat: true } : {}),
+        ...(input.spoken ? { mute: true } : {}),
+        ...(input.model ? { model: input.model } : {}),
+        key: Boolean(key),
+        freeTier,
+        ...(opts.v1Keys ? { v1Keys: true } : {}),
+        ...(work ? { work } : {}),
+      }),
+      ...(input.account ? { account: input.account } : {}),
       freeTier,
-    }),
-    ...(input.account ? { account: input.account } : {}),
-    freeTier,
-    ...(input.chat ? { chat: true } : {}),
-    platform,
-  });
-  // OpenCode keeps every session in one database: this one's goes with the answer's folder.
-  if (input.spoken) env.OPENCODE_DB = path.join(input.spoken.dir, "opencode.db");
+      ...(input.chat ? { chat: true } : {}),
+      ...(work ? { apart: true } : {}),
+      platform,
+    });
+    // OpenCode keeps every session in one database: this one's goes with the answer's folder.
+    if (input.spoken) env.OPENCODE_DB = path.join(input.spoken.dir, "opencode.db");
+    return env;
+  };
+  const bin = opts.bin ?? OPENCODE_BIN;
+  const start = opts.spawn ?? spawn;
+  // Only our own settings are read (see the header): an answer in a call needs no folder, and OpenCode 1 beside a
+  // project's settings starts in our config folder too.
+  const apart =
+    Boolean(input.spoken) ||
+    (opencodeSettingsNear(input.cwd) &&
+      !(await isOpencode2(bin, { env: envWith(), cwd: configDir, spawn: start, platform })));
+  let work: OpencodeWorkFolder | undefined;
+  if (apart && !input.spoken && !input.chat) {
+    try {
+      work = opencodeWorkFolder(input.cwd, configDir, home);
+    } catch (err) {
+      return fail("opencode_failed", err instanceof Error ? err.message : String(err), true);
+    }
+  }
+  const env = envWith(work);
   // The agent's shell could print the key (its env, its file in the lent folder).
   const redact = key
     ? (text: string) => redactSecrets(opts.redact ? opts.redact(text) : text, [{ name: OPENCODE_KEY_ENV, value: key }])
     : opts.redact;
 
-  const run = cliSpawn([opts.bin ?? OPENCODE_BIN], ["acp"], envValue(env, "PATH", platform), platform);
+  const run = cliSpawn([bin], ["acp"], envValue(env, "PATH", platform), platform);
   let child: ChildProcess;
   try {
-    child = (opts.spawn ?? spawn)(run.file, run.args, {
-      cwd: input.cwd,
+    child = start(run.file, run.args, {
+      cwd: configDir,
       env: run.env ? { ...env, ...run.env } : env,
       stdio: ["pipe", "pipe", "pipe"],
       // Its own process group, so `killTree` takes what it started along. Not on Windows: there it would open a
@@ -661,7 +1018,9 @@ export async function runOpencodeTurn(input: OpencodeTurnInput, opts: OpencodeTu
     bridge: !input.spoken,
     ...(redact ? { redact } : {}),
   });
-  const sessionKey = opencodeSessionKey(input.sessionId, input.account?.id, input.cwd);
+  const keyIn = (cwd: string) => opencodeSessionKey(input.sessionId, input.account?.id, cwd);
+  const besideKey = `${configDir}|${input.cwd}`;
+  const [sessionKey, otherKey] = apart ? [keyIn(besideKey), keyIn(input.cwd)] : [keyIn(input.cwd), keyIn(besideKey)];
   /** What the turn's callbacks change as it goes. */
   const s = {
     sessionId: null as string | null,
@@ -671,6 +1030,8 @@ export async function runOpencodeTurn(input: OpencodeTurnInput, opts: OpencodeTu
     killTimer: undefined as ReturnType<typeof setTimeout> | undefined,
     /** OpenCode 2.x (its `initialize` says so): its silence is no limit (see the header). */
     opencode2: false,
+    /** The version kept with the session (see the header); none for 1.x where 2.x never ran. */
+    ranBy: "" as "" | "1" | "2",
   };
   /** Messages handed with `brain.steer` and not read yet, with the step they were handed at. */
   const steered: { uuids: string[]; step: number }[] = [];
@@ -684,8 +1045,25 @@ export async function runOpencodeTurn(input: OpencodeTurnInput, opts: OpencodeTu
   const admit = () => {
     if (s.admitted || !s.sessionId) return;
     s.admitted = true;
-    opts.sessions.set(sessionKey, s.sessionId);
+    opts.sessions.set(sessionKey, s.ranBy ? `${s.sessionId} ${s.ranBy}` : s.sessionId);
+    // The session that started in the other folder is without this turn: it isn't gone on with.
+    opts.sessions.delete(otherKey);
   };
+
+  const ran2 = opencode2Key(input.account?.id);
+  /** The turns that ran while this one's OpenCode started: 2.x may copy their sessions at any moment of it. */
+  const beside = [...underWay];
+  const me = {
+    sessions: opts.sessions,
+    folder: ran2,
+    // 2.x copied this session before its turn ended, so without the rest of it.
+    overtaken: () => {
+      if (s.opencode2) return;
+      s.ranBy = "1";
+      if (opts.sessions.get(sessionKey) === s.sessionId) opts.sessions.set(sessionKey, `${s.sessionId} 1`);
+    },
+  };
+  underWay.add(me);
 
   const conn = new AcpConnection(
     child.stdin as NonNullable<ChildProcess["stdin"]>,
@@ -809,9 +1187,25 @@ export async function runOpencodeTurn(input: OpencodeTurnInput, opts: OpencodeTu
     });
 
     const mcpServers = input.spoken ? [] : [bridge];
+    // An OpenCode 2 that didn't say its version before works in the turn's folder, as it always does.
+    const cwd = s.opencode2 && !input.spoken ? input.cwd : apart ? configDir : input.cwd;
 
-    // A stored session is resumed; one OpenCode no longer has (or can't resume) starts over, with the context.
-    const stored = opts.sessions.get(sessionKey);
+    const moved = opts.sessions.get(ran2);
+    if (s.opencode2 && !moved) {
+      for (const t of new Set([...beside, ...underWay])) {
+        if (t.sessions === opts.sessions && t.folder === ran2) t.overtaken();
+      }
+    }
+    if (s.opencode2 || moved) {
+      s.ranBy = s.opencode2 ? "2" : "1";
+      // A new value each turn keeps it among the last ones remembered, after this folder's sessions.
+      opts.sessions.set(ran2, input.runId);
+    }
+    // A stored session is resumed; one OpenCode no longer has (or can't resume), or that the other version went on
+    // with, starts over with the context. A server that sends none (before `FRESH_PROMPT_PROTOCOL`) gets the session as
+    // this version has it: starting over would lose all of it, not only what the other version added.
+    const [kept, ranBy] = (opts.sessions.get(sessionKey) ?? "").split(" ");
+    const stored = kept && (!ranBy || ranBy === s.ranBy || !input.promptFresh) ? kept : undefined;
     let opened: Record<string, unknown> | null = null;
     const resume = isRecord(sessionCaps.resume) ? "session/resume" : caps.loadSession === true ? "session/load" : null;
     if (stored && resume && !s.stopping) {
@@ -820,7 +1214,7 @@ export async function runOpencodeTurn(input: OpencodeTurnInput, opts: OpencodeTu
       opened = await setup(
         conn.request<Record<string, unknown> | null>(resume, {
           sessionId: stored,
-          cwd: input.cwd,
+          cwd,
           mcpServers,
         }),
       ).then(
@@ -829,17 +1223,27 @@ export async function runOpencodeTurn(input: OpencodeTurnInput, opts: OpencodeTu
       );
       if (opened) {
         s.sessionId = stored;
-        s.admitted = true;
+        admit();
       } else {
         s.sessionId = null;
         opts.sessions.delete(sessionKey);
       }
-    } else if (stored) opts.sessions.delete(sessionKey);
+    } else opts.sessions.delete(sessionKey);
     const fresh = !opened;
     if (fresh && !s.stopping) {
-      opened = await setup(conn.request<Record<string, unknown> | null>("session/new", { cwd: input.cwd, mcpServers }));
+      opened = await setup(conn.request<Record<string, unknown> | null>("session/new", { cwd, mcpServers }));
       s.sessionId = str(opened?.sessionId) || null;
       if (!s.sessionId) throw new Error("OpenCode didn't start a session");
+    }
+    // A resumed session keeps the agent it last ran with, so every turn says it. Without it the turn doesn't run.
+    if (s.sessionId && !s.stopping) {
+      opened = await setup(
+        conn.request<Record<string, unknown> | null>("session/set_config_option", {
+          sessionId: s.sessionId,
+          configId: "mode",
+          value: OPENCODE_AGENT,
+        }),
+      );
     }
     if (input.model && s.sessionId && !s.stopping) {
       const options = Array.isArray(opened?.configOptions) ? opened.configOptions.filter(isRecord) : [];
@@ -925,9 +1329,15 @@ export async function runOpencodeTurn(input: OpencodeTurnInput, opts: OpencodeTu
     const missing =
       (exit?.error as NodeJS.ErrnoException | undefined)?.code === "ENOENT" || (windows && exit?.code === 9009);
     if (missing) return fail("opencode_missing", "OpenCode's CLI is not installed on this computer.", true);
+    // It closes its output before what it said last is read.
+    if (conn.closed && !opts.v1Keys && (await goneWithin(exited, KILL_WAIT_MS)) && REFUSED_KEYS.test(stderr)) {
+      ended = true;
+      return await runOpencodeTurn(input, { ...opts, v1Keys: true });
+    }
     const problem = acpProblem(err);
     for (const event of opencodeProblem(problem.message, reader.worked, problem.errorName)) emit(event);
   } finally {
+    underWay.delete(me);
     liveTurns.delete(input.runId);
     clearInterval(silence);
     clearTimeout(s.killTimer);

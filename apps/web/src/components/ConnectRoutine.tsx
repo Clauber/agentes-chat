@@ -5,8 +5,8 @@ import {
   connectRoutineAgents,
   connectRoutineInput,
   connectRoutineMade,
-  connectRoutineName,
   connectRoutineOf,
+  connectRoutineOffer,
   connectRoutineRules,
   connectRule,
   suggestedAgent,
@@ -54,6 +54,8 @@ export function useRoutineOffer(
   agents: readonly Agent[] | undefined,
   /** The agents are still on their way (`agents` is then empty). */
   agentsPending = false,
+  /** Whether its switch starts on: off for a routine the person has just switched off. */
+  startsOn = true,
 ): RoutineOffer {
   const { t } = useTranslation();
   const { org } = useOrg();
@@ -64,7 +66,7 @@ export function useRoutineOffer(
   // failing to come leaves it out.
   const routine = found && (loading || (routines.data && !connectRoutineMade(t, found, routines.data))) ? found : null;
   const mine = useMemo(() => connectRoutineAgents(agents ?? []), [agents]);
-  const [on, setOn] = useState(true);
+  const [on, setOn] = useState(startsOn);
   const [picked, setAgent] = useState<string | null>(null);
   const [rule, setRule] = useState(0);
   // Opened for one agent (the onboarding's, ADR 0264): that one first, while it may run it.
@@ -145,17 +147,30 @@ export function useStartRoutine() {
 }
 
 /**
- * The routine's line, under what connecting said: what it does with the agent's name in it and its switch on the
- * title's line, then who does it and when (the selects of Routines). With nobody to run it (a mailbox nobody reads
- * yet), the switch is off and the line says what to do.
+ * The routine's line, under what connecting said: its switch with what the person will be told, when the message comes
+ * and what is in it, then who does it and when (the selects of Routines). With nobody to run it (a mailbox nobody reads
+ * yet), the switch is off and the line speaks of the agent to be picked. `brief`: the line alone, where one thing is
+ * asked already (`WhichAgent`); who does it and when are then changed in Routines.
  */
-export function RoutineOfferRow({ offer, waitsForAccess = false }: { offer: RoutineOffer; waitsForAccess?: boolean }) {
+export function RoutineOfferRow({
+  offer,
+  waitsForAccess = false,
+  brief = false,
+}: {
+  offer: RoutineOffer;
+  waitsForAccess?: boolean;
+  brief?: boolean;
+}) {
   const { t, i18n } = useTranslation();
   const id = useId();
   const timezone = useZone();
   const { routine, agent } = offer;
   if (!routine) return null;
-  const name = connectRoutineName(t, routine);
+  const rules = connectRoutineRules(routine);
+  const { title, text } = connectRoutineOffer(t, i18n.language, routine, {
+    agent: agent?.name,
+    rule: rules[offer.rule],
+  });
   const icon = <Icon name={routine.apps === "mailbox" ? "mail" : "repeat"} size={18} />;
   if (offer.loading)
     // What it is at once, who and when as their shapes (the selects' size, no jump when they land); Done waits.
@@ -164,23 +179,26 @@ export function RoutineOfferRow({ offer, waitsForAccess = false }: { offer: Rout
         <div className="cflow-routine__head">
           <span className="cflow-routine__icon">{icon}</span>
           <span className="cflow-routine__words">
-            <b>{name}</b>
+            <b>{title}</b>
             <span className="cflow-routine__wait">
-              <Skeleton width="72%" />
+              <Skeleton width="100%" />
+              <Skeleton width="40%" />
             </span>
           </span>
-          <Switch checked disabled onCheckedChange={waitsToLoad} aria-label={t("connectFlow.routine.on", { name })} />
+          <Switch checked disabled onCheckedChange={waitsToLoad} aria-label={title} />
         </div>
-        <div className="ac-props cflow-routine__props">
-          <Skeleton shape="block" width={112} className="cflow-routine__select" />
-          <Skeleton shape="block" width={248} className="cflow-routine__select" />
-        </div>
+        {!brief && (
+          <div className="ac-props cflow-routine__props">
+            <Skeleton shape="block" width={112} className="cflow-routine__select" />
+            <Skeleton shape="block" width={248} className="cflow-routine__select" />
+          </div>
+        )}
       </SkeletonGroup>
     );
   if (!agent && !waitsForAccess) return null;
   const on = offer.on && Boolean(agent);
   const today = todayYmd();
-  const when = connectRoutineRules(routine).map((r, i) => ({
+  const when = rules.map((r, i) => ({
     value: String(i),
     label: capitalize(
       ruleSentence(t, i18n.language, connectRule(r, timezone, today), new Date(), false),
@@ -192,22 +210,12 @@ export function RoutineOfferRow({ offer, waitsForAccess = false }: { offer: Rout
       <label className="cflow-routine__head" htmlFor={id}>
         <span className="cflow-routine__icon">{icon}</span>
         <span className="cflow-routine__words">
-          <b>{name}</b>
-          <span className="small muted">
-            {agent
-              ? t(`connectFlow.routine.${routine.template}`, { name: agent.name })
-              : t("connectFlow.routine.noAgent")}
-          </span>
+          <b>{title}</b>
+          <span className="small muted">{text}</span>
         </span>
-        <Switch
-          id={id}
-          checked={on}
-          disabled={!agent}
-          onCheckedChange={offer.setOn}
-          aria-label={t("connectFlow.routine.on", { name })}
-        />
+        <Switch id={id} checked={on} disabled={!agent} onCheckedChange={offer.setOn} aria-label={title} />
       </label>
-      {on && agent && (
+      {on && agent && !brief && (
         <div className="ac-props cflow-routine__props">
           <Select
             size="sm"

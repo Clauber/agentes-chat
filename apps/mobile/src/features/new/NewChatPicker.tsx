@@ -1,8 +1,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { SearchField, SheetScreen } from "@/ui";
+import { SearchField, SheetScreen, SheetTitle } from "@/ui";
 import { ChatTargets } from "./ChatTargets";
-import { SheetHeader } from "./parts";
 import { useOpenDm } from "./useOpenDm";
 
 /**
@@ -15,14 +14,18 @@ export function NewChatPicker() {
   const [q, setQ] = useState("");
   return (
     <SheetScreen>
-      <SheetHeader title={t("mobile.new.chat")} />
-      <SearchField
-        value={q}
-        onChangeText={setQ}
-        placeholder={t("mobile.new.chatSearch")}
-        accessibilityLabel={t("mobile.new.chatSearch")}
-        autoCorrect={false}
-        returnKeyType="search"
+      <SheetTitle
+        title={t("mobile.new.chat")}
+        under={
+          <SearchField
+            value={q}
+            onChangeText={setQ}
+            placeholder={t("mobile.new.chatSearch")}
+            accessibilityLabel={t("mobile.new.chatSearch")}
+            autoCorrect={false}
+            returnKeyType="search"
+          />
+        }
       />
       <ChatTargets
         q={q}

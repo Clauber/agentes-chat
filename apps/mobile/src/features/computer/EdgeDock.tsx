@@ -15,6 +15,8 @@ import {
 
 /** How far the capsule hangs under the screen's edge: half its height, the rest over the picture. */
 export const DOCK_HANG = 24;
+/** The pills are 40 tall. */
+const PILL_SLOP = { top: 2, bottom: 2 };
 
 /**
  * What can be done with the agent's screen right now, on the glass capsule the sideways view docks at its side
@@ -58,6 +60,7 @@ export function DockText({
   return (
     <PressScale
       to={0.94}
+      hitSlop={PILL_SLOP}
       fill={false}
       onPress={onPress}
       disabled={loading}
@@ -93,6 +96,7 @@ export function DockDone({
   return (
     <PressScale
       to={0.92}
+      hitSlop={PILL_SLOP}
       fill={false}
       onPress={onPress}
       disabled={loading}

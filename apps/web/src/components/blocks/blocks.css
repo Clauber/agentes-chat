@@ -28,13 +28,15 @@
   display: flex;
   align-items: flex-start;
   gap: var(--space-2) var(--space-4);
-  padding: 12px 16px 6px;
+  padding: var(--action-clear) var(--space-4) var(--space-1);
 }
+/* The title's line centred on the 32px buttons beside it ((32 - 20) / 2 down), as a chart's. */
 .live-block__titles {
   flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
+  padding-top: var(--space-1h);
 }
 .live-block__titles b {
   font-size: var(--text-md);
@@ -258,8 +260,7 @@
 }
 /*
  * A choice card (ADR 0124) is an agent's question card (RequestCard, request-card.css): its rows, keys and field are
- * the question's. Here only what it adds: the list's group, the steps' dots at the footer's end, and once answered,
- * each question with what was picked.
+ * the question's. Here only what it adds: the list's group and the steps' dots at the footer's end.
  */
 .choices__options {
   min-inline-size: 0;
@@ -282,31 +283,6 @@
 .choices__dot[data-on] {
   background: var(--ink);
 }
-.choices__summary {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin: 10px 0 0;
-  padding: 0;
-  list-style: none;
-}
-.choices__summary li {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.choices__asked {
-  font-size: var(--text-sm);
-  line-height: 18px;
-  color: var(--muted);
-}
-.choices__picked {
-  font-size: var(--text-base);
-  line-height: 22px;
-  font-weight: 600;
-  overflow-wrap: anywhere;
-  white-space: pre-line;
-}
 .choices__closed {
   display: flex;
   gap: 8px;
@@ -315,17 +291,20 @@
   color: var(--faint);
 }
 /*
- * The person's picks, sent from a choice card: compact lines, not a bubble of their own words. The check sits on the
- * first line (`.ac-iconline`); each question is a line of its own, the question quiet and the answer standing out.
+ * The person's picks, sent from a choice card: compact lines, not a bubble of their own words. Each question is a line
+ * of its own, the question quiet and the answer standing out.
  */
 .choice-reply {
-  display: flex;
   width: fit-content;
-  gap: 6px;
   font-size: var(--text-sm);
   line-height: 20px;
   color: var(--muted);
   white-space: pre-line;
+}
+/* Words with no bubble around them: the plates of the message's bar, 2 left of it whatever the reading direction, stand
+   8 from them. */
+.ac-msg--own .choice-reply {
+  margin-left: var(--space-1h);
 }
 .choice-reply__rows {
   display: flex;
@@ -339,4 +318,11 @@
 .choice-reply b {
   font-weight: 600;
   color: var(--ink2);
+}
+/* What hangs from a pick the card above already says (`PickOnCard`), on the messages' edge. */
+.choice-said {
+  margin-inline: var(--thread-indent) var(--space-3);
+}
+.choice-said:empty {
+  display: none;
 }

@@ -10,10 +10,11 @@ import {
   noteWakeIntent,
   openDm,
   pollDeviceToken,
+  RIGHT_HAND,
   resetWakeIntents,
   setMachineStandby,
 } from "../src";
-import { type Fixture, setup } from "./fixtures";
+import { addMember, type Fixture, setup } from "./fixtures";
 
 /**
  * The computer woken on a guess (ADR 0161, the addendum on guesses): a conversation's signs add up, and at the threshold
@@ -33,7 +34,7 @@ async function asleep() {
   const token = await pollDeviceToken({ db: f.db }, issued.enrollCode);
   if (!token.ok) throw new Error(token.error);
   const { machineId } = issued;
-  await f.db.update(schema.agents).set({ machineId }).where(eq(schema.agents.id, f.agent.id));
+  await f.db.update(schema.agents).set({ machineId, brain: "claude_code" }).where(eq(schema.agents.id, f.agent.id));
   await setMachineStandby({ db: f.db, pubsub: f.pubsub }, f.org.id, machineId, true);
   const woken: [string, string][] = [];
   const deps = {
@@ -124,5 +125,57 @@ describe("signs of a message to come", () => {
     const squad = await createChannel(f.db, f.owner.id, f.org.id, { name: "squad" });
     expect(await noteWakeIntent(deps, "mention", where(squad.id, { agentId: other.id }), t)).toEqual([]);
     expect(woken).toEqual([]);
+  });
+
+  test("never wakes a computer for an API agent or a right-hand plan that does not serve the person", async () => {
+    f = await setup({ rightHand: true });
+    const issued = await issueManagedMachine({ db: f.db }, f.org.id);
+    if (!issued) throw new Error("no org");
+    const token = await pollDeviceToken({ db: f.db }, issued.enrollCode);
+    if (!token.ok) throw new Error(token.error);
+    const { machineId } = issued;
+    await setMachineStandby({ db: f.db, pubsub: f.pubsub }, f.org.id, machineId, true);
+    const woken: [string, string][] = [];
+    const deps = {
+      db: f.db,
+      machines: {
+        status: async () => null,
+        wake: async (id: string, why: string) => void woken.push([id, why]),
+      },
+    };
+    const t = Date.now();
+    // An API agent assigned to the computer never waits on it: no speculative wake.
+    await f.db.update(schema.agents).set({ machineId, brain: "model" }).where(eq(schema.agents.id, f.agent.id));
+    expect(
+      await noteWakeIntent(deps, "voice", { orgId: f.org.id, userId: f.owner.id, channelId: f.general.id }, t),
+    ).toEqual([]);
+    expect(woken).toEqual([]);
+
+    // Right hand with an owner-only computer plan: only the owner wakes it, never another member.
+    const accountId = crypto.randomUUID();
+    await f.db.insert(schema.machineAccounts).values({
+      id: accountId,
+      orgId: f.org.id,
+      machineId,
+      kind: "claude_code",
+      label: "plan",
+      status: "active",
+      createdBy: f.owner.id,
+      useMode: "owner",
+    });
+    const [lodi] = await f.db
+      .update(schema.agents)
+      .set({ brain: "claude_code", brainAccountId: accountId })
+      .where(eq(schema.agents.builtin, RIGHT_HAND))
+      .returning();
+    const bia = await addMember(f.db, f.org.id, "member", "bia");
+    const biaDm = await openDm(f.db, bia.id, f.org.id, { agentId: lodi?.id as string });
+    const ownerDm = await openDm(f.db, f.owner.id, f.org.id, { agentId: lodi?.id as string });
+    expect(await noteWakeIntent(deps, "open", { orgId: f.org.id, userId: bia.id, channelId: biaDm.id }, t)).toEqual([]);
+    expect(woken).toEqual([]);
+    expect(
+      await noteWakeIntent(deps, "open", { orgId: f.org.id, userId: f.owner.id, channelId: ownerDm.id }, t),
+    ).toEqual([machineId]);
+    expect(woken).toEqual([[machineId, "intent"]]);
   });
 });

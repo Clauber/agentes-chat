@@ -1,6 +1,6 @@
 # 0020. Skills in Markdown (SKILL.md), loaded on demand, no code execution
 
-- Status: Accepted. Amended 2026-10-30: Import (a GitHub link is read from the repository's archive, and a link that holds several skills lists them to pick from). Amended 2026-10-31: Import (a private repository is read through the workspace's GitHub). Amended 2026-11-03: updates from the link, agents improving skills, and the choice between the link's version and the agents' Amended 2026-11-25: the library as people read it (its own page, names and use, teaching in words, the agent's tab), copies in one repository, a .zip of several skills with no cap of 100, and `create_skill` after outside content.
+- Status: Accepted. Amended 2026-10-30: Import (a GitHub link is read from the repository's archive, and a link that holds several skills lists them to pick from). Amended 2026-10-31: Import (a private repository is read through the workspace's GitHub). Amended 2026-11-03: updates from the link, agents improving skills, and the choice between the link's version and the agents' Amended 2026-11-25: the library as people read it (its own page, names and use, teaching in words, the agent's tab), copies in one repository, a .zip of several skills with no cap of 100, and `create_skill` after outside content. Who edits a team skill, and what happens to a change by someone else, is [0348](0348-who-edits-a-skill.md) since 2026-12-28.
 - Date: 2026-10-14
 
 ## Decision
@@ -138,3 +138,8 @@ question was open. A receipt links to the result in web and phone chat.
 
 - Skills can't do anything a prompt can't: no new permission path, and no code runs until the sandbox phase decides how scripts may execute.
 - Anthropic's native skills (through their API) are left for later.
+
+*Amended 2026-12-27.* A skill longer than one page says so before its text as well as after it: an agent followed the
+first page of a long one as if it were the whole. Through the bridge a page is at most 35,000 bytes, since Codex keeps
+10,000 tokens of a tool's result and drops the middle of a longer one. Every reader of a long text pages this way since
+2026-12-29 (`text-pages.ts`, ADR 0015).

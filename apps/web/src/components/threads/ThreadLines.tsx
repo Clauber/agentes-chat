@@ -15,7 +15,7 @@ import { AvatarStack, Button, CountBadge, Icon } from "@agenteschat/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { createContext, type ReactNode, useContext, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ActorAvatar, AuthorFace, WorkingFace } from "@/components/AgentAvatar";
+import { ActorAvatar, AuthorFace, namedActor, WorkingFace, withAgentFaces } from "@/components/AgentAvatar";
 import { actorKey, useActors } from "@/components/actors";
 import { useChannelActions } from "@/components/channel-actions";
 import { HeaderList } from "@/components/HeaderList";
@@ -302,6 +302,7 @@ export function ThreadStartLine({
   );
   if (moved) {
     const count = start.movedCount || thread?.replyCount || start.count;
+    const by = dir.authorName(message.author, message.meta);
     return (
       <div className="thread-stub" data-message-id={message.id}>
         <span className="thread-stub__icon" aria-hidden="true">
@@ -310,10 +311,9 @@ export function ThreadStartLine({
         <span className="thread-stub__text">
           {t("threads.line.moved", { count, title })}
           <small>
-            {t("threads.line.by", {
-              name: dir.authorName(message.author, message.meta),
-              time: formatTime(i18n.language, message.createdAt),
-            })}
+            {withAgentFaces(t("threads.line.by", { name: by, time: formatTime(i18n.language, message.createdAt) }), [
+              namedActor(message.author, by),
+            ])}
           </small>
         </span>
         {open}
@@ -477,7 +477,6 @@ export function ChannelThreadsButton({
           </button>
         ))}
       </div>
-      {/* TODO(missions): "Nova missão aqui" goes in this footer when missions land (ADR 0029 §3). */}
       <div className="thread-pop__foot">
         <Button size="sm" asChild>
           <Link

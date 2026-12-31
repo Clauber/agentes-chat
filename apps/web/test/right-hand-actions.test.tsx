@@ -188,6 +188,8 @@ describe("opening a screen", () => {
     // A screen whose name is a verb reads as the screen it opens, never as a click that deletes.
     const button = within(del).getByRole("button", { name: "Abrir “Apagar workspace”" });
     expect(words.indexOf("Abrir “Apagar workspace”")).toBeGreaterThan(why.length - 1);
+    // One action line: the button beside the words while they fit on one line there, else under them.
+    expect(button.closest(".ac-actline")?.firstElementChild?.textContent).toBe(why);
     // An agent's page by its name, in its gender.
     expect(offerIn("m-ada").textContent).toContain("Revise as instruções dela.");
     expect(within(offerIn("m-ada")).getByRole("button", { name: "Abrir a página da Ada" })).toBeTruthy();
@@ -230,20 +232,32 @@ describe("opening a screen", () => {
     expect(screen().getByRole("navigation", { name: "Melhorias" })).toBeTruthy();
   });
 
-  test("with no reason the button says it alone", async () => {
-    const state = withLodiCard(seedState(), {
-      kind: "open_page",
-      forUserId: "u-walter",
-      params: { page: "vault", why: "" },
-    });
-    const card = state.messages.at(-1);
-    if (!card) throw new Error("no card");
-    card.body = "Open vault: ";
-    card.meta = { ...card.meta, bodyCode: "action_open_page" };
-    await go(state);
-    const offer = offerIn("m-card");
-    expect(offer.querySelector(".rq__lead")).toBeNull();
-    expect(within(offer).getByRole("button", { name: "Abrir “Cofre”" })).toBeTruthy();
+  test("with no reason: under the reply that says it, its button alone, with no bar of its own; else the screen's name leads", async () => {
+    for (const reply of ["m-reply", null]) {
+      const state = withLodiCard(seedState(), {
+        kind: "open_page",
+        forUserId: "u-walter",
+        params: { page: "vault", why: "" },
+      });
+      const card = state.messages.at(-1);
+      if (!card) throw new Error("no card");
+      card.body = "Open vault: ";
+      card.meta = { ...card.meta, bodyCode: "action_open_page", ...(reply ? { mediaAfter: reply } : {}) };
+      if (reply)
+        state.messages.push({
+          ...card,
+          id: reply,
+          body: "Os segredos ficam no Cofre.",
+          meta: {},
+          createdAt: new Date(Date.parse(card.createdAt) - 1).toISOString(),
+        });
+      await go(state);
+      const offer = offerIn("m-card");
+      expect(within(offer).getByRole("button", { name: "Abrir “Cofre”" })).toBeTruthy();
+      expect(offer.textContent).toBe(reply ? "Abrir “Cofre”" : "CofreAbrir");
+      expect(document.querySelector('[data-message-id="m-card"] .ac-msg__actions')).toBeNull();
+      cleanup();
+    }
   });
 
   test("why an agent gave no answer: the message's words lead the card, said once", async () => {
@@ -697,10 +711,27 @@ describe("turning on voice messages", () => {
     await go(state);
     const card = screen().getByRole("group", { name: "Mensagens de voz" });
     expect(card.textContent).toContain("Para ouvir seus áudios.");
-    await click(within(card).getByRole("button", { name: "Baixar 738 MB e ligar" }));
+    await click(within(card).getByRole("button", { name: "Baixar 738 MB" }));
     await settle(4);
     expect(state.calls.some((c) => c.method === "system.installSpeechLocal")).toBe(true);
-    expect(screen().getByText("As mensagens de voz estão ligadas: os agentes leem como texto.")).toBeTruthy();
+    // Its reason stays, and only the button gave way.
+    expect(card.textContent).toContain("Para ouvir seus áudios.");
+    expect(within(card).getByRole("img", { name: "Ligado" })).toBeTruthy();
+  });
+
+  test("while the model is on its way a spinner stands in the check's place, and the button keeps its room", async () => {
+    const state = withLodiCard(
+      seedState({
+        media: { speechState: "installing", speechOwner: { userId: "u-walter", name: "Walter" } },
+        speechKey: { provider: null, hint: null, state: "off", envProviders: [] },
+        speechLocal: { ...local, status: { state: "downloading", doneBytes: 1e8, totalBytes: 7.7e8 } },
+      }),
+      voiceCard,
+    );
+    await go(state);
+    const card = screen().getByRole("group", { name: "Mensagens de voz" });
+    expect(within(card).getByRole("img", { name: "Baixando o modelo de voz" })).toBeTruthy();
+    expect(within(card).getByText("Baixar 738 MB").closest(".offer__held[inert]")).toBeTruthy();
   });
 
   test("anyone else asks the owner from it", async () => {

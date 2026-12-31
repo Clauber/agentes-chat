@@ -1,7 +1,8 @@
 # 0100. Voice messages
 
 - Status: Accepted. Amended 2026-12-14: its words whole under the wave, and in a bubble the bubble is its card
-  (addendum). Amended 2026-12-15: the words fold to three lines (addendum).
+  (addendum). Amended 2026-12-15: the words fold to three lines (addendum). Amended 2026-12-27: it carries where the
+  passages it quotes are from (addendum).
 - Date: 2026-10-31
 - Code: `packages/adapters/src/speech.ts`, `packages/engine/src/speech-settings.ts`, `packages/engine/src/voice.ts`, `packages/db/src/schema/voice.ts`, `apps/server/src/routes/app/voice.ts`, `deploy/speech/server.py`
 
@@ -251,3 +252,18 @@ the recording on demand, through one function, `voiceRecording` in `voice.ts`:
   file from another conversation. From then on that file follows the Drive's rules.
 
 **What it costs.** Nothing at post time. A tool that uses a clip reads it from storage when called.
+
+## Addendum (2026-12-27): a recording over a quote keeps its source
+
+A take sent while the message box held a quoted passage posted the quote's lines with no source, so it had no card
+(ADR 0199), and the agent didn't read whose words they were. The upload takes `quotes`, a JSON array of what a typed
+message's `quotes` holds: a badly formed one is refused before anything is stored.
+
+- **They wait in the job** (`voice.transcribe`'s payload), which exists exactly as long as they are needed: until the
+  message is posted. No column on `voice_clips`.
+- **They are checked as the message is posted**, by the code that checks a typed message's (`quoteRefsFor`). A passage
+  whose source can't be quoted there by then stays in the words with no source, and the recording still goes.
+- **Older apps and servers.** The field is optional: an older app's take posts as before, and an older server ignores
+  the field, so the message has the quote's lines alone.
+- **On the phone** the microphone stays while the box holds only quotes, as it does with files waiting. A take sent by
+  lifting the finger takes them with it.

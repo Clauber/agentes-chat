@@ -281,6 +281,8 @@ export function applyMachineEvent(qc: QueryClient, orgId: string, event: { type:
       break;
     case "machine.deleted":
       qc.setQueryData<Machine[]>(list, (old) => old?.filter((m) => m.id !== machineId));
+      // Another computer's page may say it: the one its agents used only the internet of (`egressOffline`).
+      void qc.invalidateQueries({ queryKey: list });
       // Its agents are left with no computer (`agent.computer` events follow; refetch anyway).
       void qc.invalidateQueries({ queryKey: keys.computers(orgId) });
       // The server's own computer, stopped here, offers to come back.
@@ -568,6 +570,9 @@ export function applyWorkspaceEvent(qc: QueryClient, orgId: string, event: { typ
       keys.agents(orgId),
       keys.routines(orgId),
       keys.channels(orgId),
+      // Amounts go only to who sees money: a role taken away takes them off a page that is open.
+      keys.agentGroups(orgId),
+      keys.planUsage(orgId),
       // Under `invitations`: the ones sent (one accepted leaves them) and the requests to join.
       keys.invitations(orgId),
     ])

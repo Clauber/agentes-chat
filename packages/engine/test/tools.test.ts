@@ -138,6 +138,29 @@ describe("Tool Gateway", () => {
     expect(steps.filter((s) => s.kind === "tool_result")).toHaveLength(5);
   });
 
+  test("a call of what one source alone gives waits for no other source, and any other call finds its own", async () => {
+    f = await setup();
+    const gh = fakeGithub();
+    let answers: (tools: ToolDefinition[]) => void = () => {};
+    let gives = [...gh.tools];
+    const tools = createToolGateway({
+      sources: [
+        { name: "slow", tools: () => new Promise((resolve) => (answers = resolve)) },
+        { name: "github", serves: ["github_get_pr"], tools: async () => gives },
+      ],
+    });
+    const ctx = await ctxOf(f);
+    await grantScopes(f.db, f.org.id, f.agent.id, [{ connectionId: null, scope: "github:pr.read" }]);
+    const read = () =>
+      tools.invoke(ctx, { toolUseId: crypto.randomUUID(), name: "github_get_pr", input: { repo: "a/b", pr: 7 } });
+    expect(await read()).toMatchObject({ output: { content: "github_get_pr ok: a/b#7" } });
+    // Not its to give any more: the others are asked, as for any name.
+    gives = [];
+    const gone = read();
+    while (!(await Promise.race([gone, Bun.sleep(5)]))) answers([]);
+    expect(await gone).toMatchObject({ output: { isError: true, content: "Unknown tool github_get_pr" } });
+  });
+
   test("a query the database refuses: the agent reads the database's words and code, never the SQL or its values", async () => {
     f = await setup();
     const ctx = await ctxOf(f);
@@ -892,15 +915,36 @@ describe("approval flow (end to end)", () => {
     const decidedEvents = events.filter((e) => e.type === "approval.decided");
     expect(decidedEvents).toHaveLength(2);
     expect(decidedEvents[1]).toMatchObject({ approval: { status: "approved", result: { ok: true } } });
-    // A list shows no trail, so it reads none of its runs' steps: only one approval's details do.
-    const listed = await issuedBy(() => listApprovals(f.db, f.owner.id, f.org.id, { status: "decided" }));
-    expect(listed.filter((query) => query.includes('"agent_run_steps"'))).toEqual([]);
+    // A list shows no trail, so it reads the steps of no approval's run: only one approval's details do.
+    const readingTrails = async (read: () => Promise<unknown>) => {
+      const of: unknown[] = [];
+      const issued = await issuedBy(read, (query, params) => {
+        for (const [, n] of query.matchAll(/cross join lateral \(select s\.data[^;]*?where a\.id = any\(\$(\d+)/g))
+          of.push(params[Number(n) - 1]);
+      });
+      return { issued, of };
+    };
+    const { issued: listed, of } = await readingTrails(() =>
+      listApprovals(f.db, f.owner.id, f.org.id, { status: "decided" }),
+    );
+    expect(of).toEqual(["{}"]);
     const [ran] = await listApprovals(f.db, f.owner.id, f.org.id, { status: "decided" });
     expect(ran?.executedAt).not.toBeNull();
     expect(ran).toMatchObject({ why: WHY, issue: null });
     // The turns before its step, never the one after it.
+    expect((await readingTrails(() => getApproval(f.db, f.owner.id, f.org.id, ran?.id ?? ""))).of).toContain(
+      `{${ran?.id}}`,
+    );
     const detail = await getApproval(f.db, f.owner.id, f.org.id, ran?.id ?? "");
     expect(detail.trail?.map((s) => s.text)).toEqual(["Let me look at the PR.", "Tests pass, merging."]);
+    // A credential it quoted in a turn isn't shown there; the step keeps what was written.
+    const key = `sk-ant-${"a1B2".repeat(8)}`;
+    await f.db
+      .update(schema.agentRunSteps)
+      .set({ data: { turn: 1, narration: `Merging with ${key}.` } })
+      .where(sql`${schema.agentRunSteps.data}->>'narration' = 'Tests pass, merging.'`);
+    const quoted = await getApproval(f.db, f.owner.id, f.org.id, ran?.id ?? "");
+    expect(quoted.trail?.map((s) => s.text)).toEqual(["Let me look at the PR.", "Merging with ••••."]);
     // The message its run answers, to open in its conversation; a list reads no messages for it.
     expect(detail.trigger).toMatchObject({
       channelId: f.general.id,

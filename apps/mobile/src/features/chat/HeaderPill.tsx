@@ -30,9 +30,8 @@ import {
 import { usePane } from "@/ui/pane";
 import { rippleOf } from "@/ui/ripple";
 import { useFontScale } from "@/ui/text-scale";
-import { useTransitionDone } from "@/ui/transition";
 import { WordCutText } from "@/ui/WordCutText";
-import { useAfterLaunch } from "../launch/after-launch";
+import { useBarStill } from "../shared/useBarStill";
 import { type StatusWords, wordsOf } from "../status/logic";
 import { StatusWordsText } from "../status/StatusWords";
 import {
@@ -322,25 +321,6 @@ function GlassPill({
       </PressScale>
     </View>
   );
-}
-
-/** How long a bar takes, at most, to have brought its title in once its screen is in place. */
-const BAR_SETTLES_MS = 300;
-
-/**
- * Whether the bar stands still: its screen's slide is over, the app is in view, and the title is in. The bar brings a
- * title in by an opacity of its own, and the system draws no glass under one, nor once it is whole again.
- */
-function useBarStill(): boolean {
-  const slid = useTransitionDone();
-  const launched = useAfterLaunch();
-  const [still, setStill] = useState(false);
-  useEffect(() => {
-    if (!slid || !launched) return;
-    const timer = setTimeout(() => setStill(true), BAR_SETTLES_MS);
-    return () => clearTimeout(timer);
-  }, [slid, launched]);
-  return still;
 }
 
 /**

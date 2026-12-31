@@ -1,5 +1,5 @@
 import { type ErrorBoundaryProps, type NativeStackNavigationOptions, Stack } from "expo-router";
-import { useMemo, useRef } from "react";
+import { type ReactElement, useMemo, useRef } from "react";
 import { Platform } from "react-native";
 import { slideListeners } from "@/agent/live";
 import { CallTop } from "@/features/calls/CallBar";
@@ -9,8 +9,9 @@ import { isStill, STILL_PARAM } from "@/features/links/landing";
 import { ScreenError } from "@/features/shared/ScreenError";
 import { androidStackProps, type NativeStackRoute } from "@/lib/nav";
 import { markChatOpening, PERF_BENCH } from "@/lib/perf-bench";
-import { coverBarOptions, usePushedOptions, useScrollUnderPushedOptions, useSideInsets, useTheme } from "@/ui";
+import { coverBarOptions, usePushedOptions, useTheme } from "@/ui";
 import { AndroidTabsShown, chatBarOptions } from "@/ui/navigation";
+import { Paper } from "@/ui/theme";
 import { noteTransitionEnd } from "@/ui/transition";
 
 /** A link straight to a pushed screen still has the tabs under it, so its back button works. */
@@ -51,28 +52,27 @@ const stackListeners = ({
 });
 
 /**
- * Create an agent's screens (`new-agent/*`): where it starts, its AI and apps, its card, and bringing agents from
- * another app.
+ * The screens with a ground of their own (ADR 0339): the places, which choose theirs one by one, a conversation and
+ * what reads like one, a picture, a part of a message shown whole, an agent's screen and the camera. Every other screen
+ * is drawn on paper, a new one too.
  */
-const NEW_AGENT_ROUTES = [
-  "new-agent/index",
-  "new-agent/setup",
-  "new-agent/card",
-  "new-agent/import",
-  "new-agent/import-preview",
-];
+const OWN_GROUND: ReadonlySet<string> = new Set([
+  "(tabs)",
+  "chat/[channelId]",
+  "session/[id]/index",
+  "images",
+  "table",
+  "block/[id]",
+  "slides-show/[id]",
+  "computer/[agentId]",
+  "browser-profile/[profileId]",
+  "usage-recap",
+  "me/scan",
+]);
 
-/** Código's screens on the grouped gray (ADR 0215): the list, a new session and where it works, a session's Git and
- * Files, a folder, a diff and who is in it. */
-const CODING_GROUPED_ROUTES = [
-  "coding/index",
-  "coding/new",
-  "coding/where",
-  "coding/[sessionId]/index",
-  "coding/[sessionId]/files",
-  "coding/[sessionId]/diff",
-  "coding/[sessionId]/people",
-];
+/** Around each screen as the stack draws it (its bar, the system's own, is outside). */
+const screenLayout = ({ route, children }: { route: { name: string }; children: ReactElement }) =>
+  OWN_GROUND.has(route.name) ? children : <Paper>{children}</Paper>;
 
 /**
  * The app's screens: the tabs, and the screens pushed over them and over the bar at their foot with the platform's push
@@ -80,13 +80,14 @@ const CODING_GROUPED_ROUTES = [
  * it (`../_layout.tsx`). Header options are set here so the first frame of a push already has its bar; `PushedHeader`
  * fills in the title and actions.
  *
- * Every screen is pushed with its bar over content that scrolls under it unless it is listed in `own`: a new route
- * never ships without a bar and a way back. A screen opened in place (`stillHref`: the start screen at launch) comes
- * in without its slide.
+ * Every screen is pushed as a page (ADR 0339): a clear bar, the system's way back over what the page draws under it
+ * (`PaperBar`, a sky), unless it is listed in `own`: a new route never ships without a bar and a way back. A screen
+ * opened in place (`stillHref`: the start screen at launch) comes in without its slide.
  */
 export default function AppScreens() {
   const defaults = useScreenOptions();
   const tabsShown = useRef(false);
+  const opaque = useRef(new Set<string>());
   const screenOptions = useMemo(() => {
     if (Platform.OS !== "android") return defaults;
     return ({
@@ -97,17 +98,18 @@ export default function AppScreens() {
       navigation: { getState(): { routes: readonly NativeStackRoute[] } | undefined };
     }): NativeStackNavigationOptions => {
       const options = defaults({ route });
-      if (route.name === "(tabs)" || options.animation === "none") return options;
-      return {
-        ...options,
-        unstable_nativeProps: androidStackProps(tabsShown.current, navigation.getState()?.routes, route),
-      };
+      if (route.name === "(tabs)") return options;
+      // A screen that comes in place is opaque, and `androidStackProps` is told of it so it stays so.
+      const moves = options.animation !== "none";
+      const routes = navigation.getState()?.routes;
+      const native = androidStackProps(moves && tabsShown.current, routes, route, opaque.current);
+      return moves ? { ...options, unstable_nativeProps: native } : options;
     };
   }, [defaults]);
   return (
     <AndroidTabsShown.Provider value={tabsShown}>
       <CallTop inside>
-        <Stack screenOptions={screenOptions} screenListeners={stackListeners}>
+        <Stack screenOptions={screenOptions} screenListeners={stackListeners} screenLayout={screenLayout}>
           <Stack.Screen name="(tabs)" />
         </Stack>
       </CallTop>
@@ -120,8 +122,6 @@ const iosVersion = Platform.OS === "ios" ? Number.parseInt(Platform.Version, 10)
 function useScreenOptions() {
   const { colors, reducedMotion } = useTheme();
   const pushed = usePushedOptions();
-  const scrollUnder = useScrollUnderPushedOptions();
-  const side = useSideInsets();
   return useMemo(() => {
     const base: NativeStackNavigationOptions = {
       headerShown: false,
@@ -130,62 +130,25 @@ function useScreenOptions() {
     };
     // Pushed with the opaque bar: lists and composers lay out below it.
     const solid = { ...base, ...pushed };
-    // The default: pushed, its content scrolling under the bar.
-    const page = { ...solid, ...scrollUnder };
-    // Over a full-bleed cover (a sky): a clear bar, the back button over the art.
-    const cover = { ...solid, ...coverBarOptions };
+    // The default: pushed, a clear bar over the page, which starts at the screen's own top.
+    const page = { ...solid, ...coverBarOptions };
     // A transparent header can end up behind the list when Android reattaches a DM after a pop: there the native stack
     // reserves its space, in the page's own color, so the bar and the conversation are one ground.
     const chat = { ...solid, ...chatBarOptions };
     // Screens that only find where to go and replace themselves: no bar, no slide.
     const bare = { ...base, animation: "none" as const };
-    const connectAi = { ...page, contentStyle: { backgroundColor: colors.grouped, ...side } };
     const own: Record<string, NativeStackNavigationOptions> = {
       "(tabs)": base,
       "chat/[channelId]": chat,
-      // Writing a wiki page: its text and the tools over the keys lay out below an opaque bar (nothing under it).
-      "wiki-write": solid,
-      // A task's description: its text and the tools over the keys, as a wiki page's.
-      "issue-description": solid,
       "block/[id]": solid,
       // A message's table in full screen: its header row stands below an opaque bar as the rows scroll under it.
       table: solid,
-      "agent/[id]": cover,
-      // The wiki's graph: its night fills the screen behind the bar.
-      "wiki-map": cover,
-      "connectors/[id]": cover,
-      // A connection's "Who uses it": the connection's own art under a clear bar, as on its screen.
-      "connectors/who": cover,
-      // A service's own page: its sky under a clear bar, the system's back over it.
-      "connectors/service/[id]": cover,
-      // A plugin's page in the store (ADR 0280): its sky under a clear bar, as a service's.
-      "connectors/plugin/[id]": cover,
-      // Connecting by an address: a plug's art under a clear bar, as a service's page.
-      "connectors/address": cover,
-      // Você: a pushed page with a clear bar over its sky; its screens pushed over it on the grouped gray.
-      "me/index": cover,
-      // On the sign-in's ruler, its own sky (the scanner: the camera): a clear bar, the system's back over it.
-      "me/team-server": cover,
-      "me/scan": cover,
-      // A background photo's preview: the photo fills the screen, a clear bar and the back button over it.
-      "me/chat-wallpaper-photo": cover,
       "connectors/oauth": bare,
       "connectors/plugin-return": bare,
       // A bare link to a browser request: finds its conversation and replaces itself with it.
       "handoff/[id]": bare,
       // A web link that needs a lookup or another workspace first: the bar's back is the way out of a slow one.
       link: { ...solid, animation: "none" },
-      // Connect an AI: one pushed screen per question, a sky under a clear bar, on the grouped gray.
-      "connect-ai/index": connectAi,
-      "connect-ai/have": connectAi,
-      "connect-ai/plan": connectAi,
-      "connect-ai/key": connectAi,
-      // "Who uses X?": the day over its list, on the same gray.
-      "who-uses": connectAi,
-      // Create an agent: its pushed screens on the grouped gray they draw on (no white flash in a push).
-      ...Object.fromEntries(NEW_AGENT_ROUTES.map((name) => [name, connectAi])),
-      // Código: its grouped screens on the gray they draw on, as the steps above (no white flash in a push).
-      ...Object.fromEntries(CODING_GROUPED_ROUTES.map((name) => [name, connectAi])),
       // Pictures and videos opened from the Drive, a link or a notice (a message's open in the lightbox): pushed,
       // faded in as a photo opens, black, the viewer's own bars over the picture. A screen of the stack, so the file's
       // conversation pushes over it and its back comes back to the picture (ADR 0208); as a modal, whatever was pushed
@@ -195,18 +158,10 @@ function useScreenOptions() {
         animation: "fade",
         contentStyle: { backgroundColor: "#000000" },
       },
-      // A file: pushed with its bar opaque over the file itself (a web view lays out below it, as a block does).
-      "file/[id]": solid,
-      // A live spreadsheet (ADR 0196): the grid, its bars and the keyboard's cell bar lay out below an opaque bar.
-      "spreadsheet/[id]": solid,
-      // A live presentation and a live canvas (ADR 0196): their slides, their plane and their tools lay out below an
-      // opaque bar, as the words of a text box do over the keyboard.
-      "slides/[id]": solid,
-      "canvas/[id]": solid,
-      // A live document (ADR 0200): its page and the format bar over the keyboard lay out below an opaque bar.
-      "document/[id]": solid,
-      "slide-text/[id]": solid,
-      "slide-layout/[id]": solid,
+      // A live spreadsheet and a live canvas: a finger takes the cells and the plane wherever it goes, and only the
+      // screen's edge goes back.
+      "spreadsheet/[id]": { ...page, fullScreenGestureEnabled: false },
+      "canvas/[id]": { ...page, fullScreenGestureEnabled: false },
       // Presenting: no bar, black around the slides, faded in; the edge swipe is the pager's (× leaves). Never a
       // modal, as the computer's screen below (the app's toasts present over it).
       "slides-show/[id]": {
@@ -242,5 +197,5 @@ function useScreenOptions() {
       }
       return options;
     };
-  }, [colors, pushed, scrollUnder, side, reducedMotion]);
+  }, [colors, pushed, reducedMotion]);
 }

@@ -12,14 +12,43 @@ export function safeWikiPath(path: string) {
   );
 }
 
-export function wikiGitPathOf(page: { title: string; folder: string }) {
-  const file = page.title
+const plain = (name: string) =>
+  name
     .normalize("NFKD")
     .replace(/\p{Diacritic}/gu, "")
     .toLowerCase()
     .replace(/[^\p{Letter}\p{Number}]+/gu, "-")
     .replace(/^-|-$/g, "");
-  return [page.folder, `${file}.md`].filter(Boolean).join("/");
+
+export function wikiGitPathOf(page: { title: string; folder: string }) {
+  return [page.folder, `${plain(page.title)}.md`].filter(Boolean).join("/");
+}
+
+/**
+ * A folder as one side already writes it, part by part: `atas` in the repository and `Atas` in the wiki are one. Two of
+ * them would be two folders in the wiki, and one lost the other's files on a computer that doesn't tell them apart.
+ */
+export function folderAsIn(known: Iterable<string>) {
+  const exact = new Set<string>();
+  const alike = new Map<string, string>();
+  const under = (parent: string, name: string) => (parent ? `${parent}/${name}` : name);
+  for (const folder of known) {
+    let at = "";
+    for (const name of folder.split("/").filter(Boolean)) {
+      const key = `${at}\n${plain(name)}`;
+      if (!alike.has(key)) alike.set(key, name);
+      at = under(at, name);
+      exact.add(at);
+    }
+  }
+  return (folder: string) =>
+    folder
+      .split("/")
+      .filter(Boolean)
+      .reduce(
+        (at, name) => under(at, exact.has(under(at, name)) ? name : (alike.get(`${at}\n${plain(name)}`) ?? name)),
+        "",
+      );
 }
 
 export function wikiDirectory(input = "wiki") {

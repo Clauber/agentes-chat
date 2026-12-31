@@ -21,7 +21,8 @@ import { seesSharedSeat } from "../right-hand";
 import { screenPersonOf, viewerSeat } from "../right-hand-seats";
 import { callAskBehind } from "./asked";
 import { type CallsDeps, callHere, callRoomTitle, callView, outsideMeetingOf, publishCall, voiceConfig } from "./calls";
-import { callRecapOf, recapAuthor } from "./recap";
+import { recapAuthor } from "./recap";
+import { callRecapOf } from "./recap-text";
 import { startedRuns } from "./seats";
 import type {
   CallJoin,

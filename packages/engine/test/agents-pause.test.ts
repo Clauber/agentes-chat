@@ -74,6 +74,7 @@ import {
 } from "./engine-brains-fixtures";
 import { addMember, type Fixture, setup } from "./fixtures";
 import { channelRoutine, fire, routineDeps, routineRow, routineRunRow } from "./routine-fixtures";
+import { until } from "./stream-fixtures";
 
 let f: Fixture;
 let off: () => void = () => {};
@@ -681,8 +682,15 @@ describe("what is under way", () => {
     const handlers = createJobHandlers({
       ...f.jobDeps,
       brains: { claude_code: () => brain },
-      machines: { status: async (id) => statusOf(id) },
+      machines: {
+        status: async (id) => statusOf(id, { protocol: HELD_TURN_PROTOCOL }),
+        call: async (id, request) => {
+          stops.push([id, request]);
+          return undefined as never;
+        },
+      },
     });
+    const stops: unknown[] = [];
     await post(f, "@dev build it");
     await drainOutbox(f.db, handlers, { maxBatches: 1 });
     const [left] = await runs();
@@ -703,6 +711,9 @@ describe("what is under way", () => {
     await drainOutbox(f.db, handlers);
     stop();
     expect(canceled).toEqual([{ type: "machine.rpc.cancel", rpcId: rpc?.id }]);
+    // Whether or not somebody asked for it since.
+    await until(() => stops.length > 0);
+    expect(stops).toEqual([[machineId, { op: "brain.turn", runId: left?.id, reattach: "stop" }]]);
     await recoverStaleRuns(deps());
     await drainOutbox(f.db, handlers);
     const [run] = await runs();
@@ -1036,7 +1047,8 @@ describe("routines", () => {
     expect(view?.recentRuns.map((r) => r.status)).toEqual(["queued"]);
     await resume();
     const next = await fire(f, routine.id, new Date(Date.now() + 60_000), "schedule");
-    expect(next).toMatchObject({ status: "skipped", code: "previous_waiting" });
+    // It waits for no person: resumed, it just hasn't gone on yet.
+    expect(next).toMatchObject({ status: "skipped", code: "previous_paused" });
     await drainAll();
     expect((await routineRunRow(f, first.id)).finishedAt).not.toBeNull();
   });

@@ -1,13 +1,18 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { and, eq, schema } from "@agenteschat/db";
 import {
+  acceptVoiceClip,
+  archiveAgent,
+  editMessage,
   insertMessage,
   listMessages,
   listRoles,
   openDm,
   openPersonAgentDm,
   postPersonMessage,
+  unarchiveAgent,
   updateOrgSettings,
+  type VoiceDeps,
 } from "../src";
 import { addMember, everyoneWithout, type Fixture, setup } from "./fixtures";
 
@@ -95,4 +100,38 @@ describe("`dm_agents`: writing to agents in DMs (ADR 0085 addendum of 2026-12-02
     await updateOrgSettings(f.db, f.owner.id, f.org.id, { mode: "personal" });
     expect(await keysOf()).not.toContain("dm_agents");
   });
+});
+
+test("an archived agent's DM takes no message and opens to read, until the agent is back", async () => {
+  f = await setup();
+  const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
+  const before = await post(f.owner.id, dm.id, "before");
+  await archiveAgent(f.db, f.owner.id, f.org.id, f.agent.id);
+
+  const deps = { db: f.db, pubsub: f.pubsub };
+  const take = {
+    audio: new Uint8Array([1]),
+    contentType: "audio/webm",
+    durationMs: 900,
+    peaks: [],
+    clientId: "take-1",
+  };
+  for (const write of [
+    () => post(f.owner.id, dm.id, "after"),
+    () => editMessage(deps, f.owner.id, f.org.id, before.id, { body: "after" }),
+    // Refused before the recording is stored: only the database is read.
+    () => acceptVoiceClip(deps as unknown as VoiceDeps, f.owner.id, f.org.id, dm.id, take),
+  ])
+    await expect(write()).rejects.toMatchObject({ name: "ForbiddenError", code: "dm.agent_archived" });
+  const reads = { archived: true };
+  expect((await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id }, reads)).id).toBe(dm.id);
+  expect((await listMessages(f.db, f.owner.id, f.org.id, dm.id)).map((m) => m.body)).toEqual(["before"]);
+  // None is started with it, and what opens one to write in still finds no agent.
+  const bia = await addMember(f.db, f.org.id, "member", "bia");
+  const missing = { name: "NotFoundError" };
+  await expect(openDm(f.db, bia.id, f.org.id, { agentId: f.agent.id }, reads)).rejects.toMatchObject(missing);
+  await expect(openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id })).rejects.toMatchObject(missing);
+
+  await unarchiveAgent(f.db, f.owner.id, f.org.id, f.agent.id);
+  expect((await post(f.owner.id, dm.id, "again")).body).toBe("again");
 });

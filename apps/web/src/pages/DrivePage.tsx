@@ -172,12 +172,15 @@ export function DrivePage({
   const remover = useDeleteArtifact((ids) => {
     setSelected((s) => new Set([...s].filter((id) => !ids.includes(id))));
   });
-  const uploader = useDriveUpload((saved) =>
-    toast.show(t("files.uploaded", { name: saved.title }), "info", {
-      label: t("artifacts.openFile"),
-      run: () => viewer.open(saved.id),
-    }),
-  );
+  const uploader = useDriveUpload((saved) => {
+    const [file] = saved;
+    if (file && saved.length === 1)
+      toast.show(t("files.uploaded", { name: file.title }), "info", {
+        label: t("artifacts.openFile"),
+        run: () => viewer.open(file.id),
+      });
+    else toast.show(t("files.uploadedMany", { count: saved.length }));
+  });
   const folderRefused = useFolderRefused();
   const upload = (files: File[], folderDropped?: DroppedFolder) => {
     if (folderRefused(folderDropped, files.length, MAX_FOLDER_FILES)) return;
@@ -565,7 +568,7 @@ export function DrivePage({
                 {uploads && !(list.isSuccess && rows.length === 0 && subfolders.length === 0 && !filtered) && (
                   <>
                     {/* A folder or a live file (ADR 0196 §9); Upload stays the one primary. */}
-                    <NewFileMenu iconOnly={phone} onNewFolder={newFolderHere} />
+                    <NewFileMenu iconOnly={phone} folderId={folder} onNewFolder={newFolderHere} />
                     <UploadButton
                       size="md"
                       label={t("files.upload")}
@@ -693,7 +696,7 @@ export function DrivePage({
                           multiple
                           onFiles={upload}
                         />
-                        <NewFileMenu align="start" onNewFolder={newFolderHere} />
+                        <NewFileMenu align="start" folderId={folder} onNewFolder={newFolderHere} />
                       </>
                     )
                   }

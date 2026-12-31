@@ -9,6 +9,18 @@ pass, the conventions that matter, and how contributions are licensed.
 - **Bugs and concrete feature requests:** issues (please use the issue forms).
 - **Security problems:** never a public issue. See [SECURITY.md](SECURITY.md).
 
+## What we don't take
+
+Some parts of agentes.chat are services that agentes.chat Cloud runs: voice and video calls, WhatsApp
+and captcha solving, for example. We keep those services out of this repository, so a pull request that
+adds one is closed, however good it is. Where a service speaks a public contract (for calls,
+[ADR 0298](docs/adr/0298-calls.md)), you're free to build your own on it, as a project of your own.
+
+Fixes to code that is already here are always welcome, also where that code talks to one of those services.
+
+If you aren't sure where your idea falls, ask in
+[Discussions](https://github.com/agentes-chat/agentes-chat/discussions) before you write the code.
+
 ## Run it for development
 
 You need [Bun](https://bun.sh) (the version in `packageManager` in `package.json`) and a PostgreSQL
@@ -83,6 +95,10 @@ pass its path to Bun, as in `bun test ./packages/engine/test/router.test.ts`.
   (`bun run check:migrations`). Generate such an index in a migration of its own: nothing else in
   that migration is undone on a failure either. Not on `messages`: Postgres builds no index
   concurrently on a partitioned table.
+  Any other migration waits at most 5 seconds for a lock, so the table's queries don't queue behind it
+  for as long as a dump reads the table. It is then rolled back with the pending ones of its step and
+  tried again, for 5 minutes, and so is one that loses a deadlock: write no `lock_timeout` of your
+  own, unless it needs another limit (`SET LOCAL`).
 - **Environment variables** are declared only in `packages/config/src/schema.ts`. Then run
   `bun run docs:env`, which regenerates `.env.example`.
 - **Drizzle operators** come from `@agenteschat/db`, never from `drizzle-orm` directly.

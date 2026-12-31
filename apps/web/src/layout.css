@@ -165,7 +165,7 @@ p {
 .window-focus[data-on] {
   position: fixed;
   inset: 0;
-  z-index: var(--z-docked);
+  z-index: var(--z-dialog);
   display: flex;
   flex-direction: column;
   padding: calc(var(--page-top) + var(--window-top)) var(--page-x) var(--page-x);
@@ -203,6 +203,7 @@ p {
    its surface and its edge, so no line runs between the sidebar and the conversation. A card's shape (`.ac-card`: the
    section's radius, the bottom-left corner cut) and a hairline round it in both themes; light adds a soft lift. */
 .shell__pages {
+  position: relative;
   flex: 1 1 auto;
   min-width: 0;
   min-height: 0;
@@ -289,9 +290,9 @@ p {
 .outage {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-2);
   min-height: 44px;
-  padding: var(--action-clear) 10px var(--action-clear) 16px;
+  padding: var(--action-clear) var(--action-clear) var(--action-clear) var(--space-4);
 }
 .outage + .outage {
   border-top: 1px solid var(--line);
@@ -329,7 +330,6 @@ p {
 /* On the strip it follows the buttons at their own gap; on phones it goes up to the title's line (responsive.css). */
 .outage__close {
   flex: none;
-  margin-left: -6px;
 }
 
 /* "Trocar o computador" */
@@ -590,7 +590,8 @@ p {
 /* A column that scrolls on its own (the sidebar's list, the work area, a split's columns, the board's columns, the side
    panels, the wiki's and the calendar's) shows its thumb only while the pointer is on it or the keyboard moves through
    it. The scrollbar is still drawn, clear, so nothing moves when it shows. Through the token: Chrome repaints a
-   scrollbar when its element's style changes, never for a `:hover` that only its pseudo-elements read. */
+   scrollbar when its element's style changes, never for a `:hover` that only its pseudo-elements read. The keyboard is
+   `:focus-within`, never `:has(:focus-visible)`: WebKit looks through the whole page for that one at every key typed. */
 :is(
   .sidebar__scroll,
   .shell__main:not(.shell__main--chat),
@@ -599,12 +600,12 @@ p {
   .issues-col > .issues-col__cards,
   .side-col__scroll,
   .thread-panel__page,
-  .wiki-nav,
+  .wiki-tree__scroll,
   .wiki__center,
   .cal-list,
   .cal-week__scroll,
   .onb
-):not(:hover, :has(:focus-visible)) {
+):not(:hover, :where(html:not([data-pointer])) :focus-within) {
   --scroll-thumb: transparent;
 }
 /* What scrolls inside such a column shows its thumb with the column's (the kit names its own parts and every `pre` and
@@ -618,12 +619,12 @@ p {
     .issues-col > .issues-col__cards,
     .side-col__scroll,
     .thread-panel__page,
-    .wiki-nav,
+    .wiki-tree__scroll,
     .wiki__center,
     .cal-list,
     .cal-week__scroll,
     .onb
-  ):not(:hover, :has(:focus-visible)) {
+  ):not(:hover, :where(html:not([data-pointer])) :focus-within) {
     container-name: scroll-column;
   }
   @container scroll-column style(--scroll-thumb: transparent) {
@@ -635,6 +636,7 @@ p {
         .brw-log,
         .brw-mf__hist ol,
         .code-card__preview,
+        .drive-uploads__list,
         .ib-list,
         .ib-read,
         .md__table,
@@ -669,12 +671,12 @@ p {
         .issues-col > .issues-col__cards,
         .side-col__scroll,
         .thread-panel__page,
-        .wiki-nav,
+        .wiki-tree__scroll,
         .wiki__center,
         .cal-list,
         .cal-week__scroll,
         .onb
-      ):not(:hover, :has(:focus-visible))::-webkit-scrollbar-thumb {
+      ):not(:hover, :where(html:not([data-pointer])) :focus-within)::-webkit-scrollbar-thumb {
       background-color: transparent;
     }
     /* The second rule draws nothing. WebKit leaves a thumb as it was when the first is all that changed for it, and looks
@@ -694,6 +696,7 @@ p {
         .brw-log,
         .brw-mf__hist ol,
         .code-card__preview,
+        .drive-uploads__list,
         .ib-list,
         .ib-read,
         .md__table,
@@ -719,12 +722,12 @@ p {
           .issues-col > .issues-col__cards,
           .side-col__scroll,
           .thread-panel__page,
-          .wiki-nav,
+          .wiki-tree__scroll,
           .wiki__center,
           .cal-list,
           .cal-week__scroll,
           .onb
-        ):not(:hover, :has(:focus-visible))
+        ):not(:hover, :where(html:not([data-pointer])) :focus-within)
         &::-webkit-scrollbar-thumb {
         background-color: transparent;
       }
@@ -736,12 +739,12 @@ p {
           .issues-col > .issues-col__cards,
           .side-col__scroll,
           .thread-panel__page,
-          .wiki-nav,
+          .wiki-tree__scroll,
           .wiki__center,
           .cal-list,
           .cal-week__scroll,
           .onb
-        ):is(:hover, :has(:focus-visible))
+        ):is(:hover, :where(html:not([data-pointer])) :focus-within)
         & {
         --column-lit: 1;
       }
@@ -1558,6 +1561,7 @@ html:not([data-pointer]) .member-row--add:focus-visible {
 .scope-row__text {
   flex: 1;
   min-width: 0;
+  overflow-wrap: anywhere;
   display: flex;
   flex-direction: column;
 }
@@ -1644,7 +1648,6 @@ html:not([data-pointer]) .member-row--add:focus-visible {
 }
 /* How often it was used, at the foot's end: beside where it came from when both fit, else under it at the end. */
 .memory-item__used {
-  margin-left: auto;
   font-size: var(--text-sm);
   color: var(--ink-muted);
   font-variant-numeric: tabular-nums;
@@ -1703,7 +1706,8 @@ html:not([data-pointer]) .member-row--add:focus-visible {
 }
 
 /* Unread: a bold label and the row's number. Red only for what calls on me (a mention of me in a channel, a DM's
-   unread), Discord's red pill; a channel's other unread messages in a neutral one. */
+   unread), Discord's red pill; a channel's other unread messages, and what waits in the inbox and in Threads, in the
+   ink's own. */
 .sidebar__item[data-unread="true"] .sidebar__item-label {
   font-weight: 600;
 }
@@ -1730,9 +1734,10 @@ html:not([data-pointer]) .member-row--add:focus-visible {
   font-weight: 700;
   font-variant-numeric: normal;
 }
-.sidebar__unread--quiet {
-  background: color-mix(in srgb, var(--ink) 14%, transparent);
-  color: var(--ink);
+.sidebar__unread--quiet,
+.sidebar__waiting {
+  background: var(--ink);
+  color: var(--side);
 }
 
 /* ── Artifacts: chat card, viewer, Drive ─────────────────────────────────── */
@@ -2251,8 +2256,9 @@ html:not([data-pointer]) .artifact-table__sort:focus-visible {
 /* The code card's top line (`.code-card__top`, `.code-card__lang`), the rows' count in the language's place. */
 .table-card__top {
   align-items: center;
-  min-height: 38px;
-  padding: 0 16px;
+  min-height: calc(var(--action-clear) + var(--control-h-sm));
+  padding: var(--action-clear) var(--space-4) 0;
+  box-sizing: border-box;
 }
 .table-card__label {
   min-width: 0;
@@ -2480,8 +2486,9 @@ html:not([data-pointer]) .table-card__more:focus-visible {
    (`.code-card__code`). */
 .code-card__top {
   align-items: center;
-  min-height: 38px;
-  padding: 0 16px;
+  min-height: calc(var(--action-clear) + var(--control-h-sm));
+  padding: var(--action-clear) var(--space-4) 0;
+  box-sizing: border-box;
 }
 .code-card__lang {
   font-size: var(--text-xs);
@@ -2654,10 +2661,9 @@ html:not([data-pointer]) .table-card__more:focus-visible {
 /* The title and its buttons (an `.ac-acts`, the last icon on the card's 16px side) in an `.ac-actline`: buttons that
    don't fit beside the title go under it, from its edge. */
 .chart-card__top {
-  padding: 6px 16px 4px;
+  padding: var(--action-clear) var(--space-4) var(--space-1);
 }
-/* The title's line centred on the 32px buttons beside it ((32 - 20) / 2 down), its capitals still 12px under the
-   card's top; a subtitle goes on under it. */
+/* The title's line centred on the 32px buttons beside it ((32 - 20) / 2 down); a subtitle goes on under it. */
 .chart-card__titles {
   display: flex;
   flex-direction: column;
@@ -3731,30 +3737,16 @@ html:not([data-pointer]) .channel-ref:focus-visible {
 }
 /* A file's pill (FilePill: a file's link or its id) and what else an id names (IdRef: a task, the pill while it loads):
    laid out as a known service's pill (.link-pill below), its words wrapping like the ones around it and its icon in the
-   padding, never ending a line alone. */
+   padding (`.ac-pillmark`). */
 .id-ref,
 .file-ref {
   position: relative;
   padding-left: calc(1em + 9px);
   overflow-wrap: break-word;
 }
-.id-ref > .ac-icon,
-.file-ref > .ac-icon,
-.account-ref > .ac-brand {
-  position: absolute;
-  top: 0.27em;
-  left: 3px;
-  width: 1em;
-  height: 1em;
-}
-.account-ref > .ac-brand svg {
-  width: 100%;
-  height: 100%;
-}
 /* A known service's address (LinkPill): the #channel pill, led by the service's logo. Its words wrap like the ones around
    it, so a long repository or title never pushes past a narrow bubble; `break-word`, not `anywhere`, which would let a
-   table squeeze the column to a letter per line. The logo sits in the padding, not in the text: a picture in the text
-   could end a line alone, its words on the next. */
+   table squeeze the column to a letter per line. The logo sits in the padding (`.ac-pillmark`). */
 .link-pill {
   position: relative;
   /* Its mark 3 in from the pill's edge and 6 before the words: closer, the mark read as part of the first word. */
@@ -3762,18 +3754,12 @@ html:not([data-pointer]) .channel-ref:focus-visible {
   overflow-wrap: break-word;
 }
 .link-pill__mark {
-  position: absolute;
-  top: 0.27em;
-  left: 3px;
-  width: 1em;
-  height: 1em;
   background: var(--connector-color, var(--ink));
   -webkit-mask: var(--connector-icon) center / contain no-repeat;
   mask: var(--connector-icon) center / contain no-repeat;
 }
-/* A deep brand color (Jira's blue) sinks into a dark plate. */
-[data-theme="dark"] .link-pill__mark {
-  background: color-mix(in srgb, var(--connector-color, var(--ink)) 75%, var(--ink));
+[data-theme="dark"] :is(.link-pill__mark, .connector-icon__mark) {
+  background: var(--connector-color-dark, var(--ink));
 }
 /* Any other site's address (SitePill): its icon (a globe without one) where a service's logo stands, and the words' own
    weight (an address, not a name). */
@@ -3781,11 +3767,6 @@ html:not([data-pointer]) .channel-ref:focus-visible {
   font-weight: inherit;
 }
 .link-pill__globe {
-  position: absolute;
-  top: 0.27em;
-  left: 3px;
-  width: 1em;
-  height: 1em;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -3800,31 +3781,34 @@ html:not([data-pointer]) .channel-ref:focus-visible {
   white-space: nowrap;
 }
 .link-pill__ref .ac-icon {
-  display: inline-block;
-  width: 1em;
-  height: 1em;
   margin-right: 1px;
-  vertical-align: -0.17em;
   color: var(--ink-muted);
 }
-/* The cards of a message's links (LinkPreviews, ADR 0278): a card's face and edge, narrower than a message's other cards
-   (a page's title and two lines read in 480px; wider, the picture drifts away from them), the page's site with its
-   icon, its title, two lines of what it is, and its picture square at the end. The whole card is the link. */
+/* The cards of a message's links (LinkPreviews, ADR 0278): the page's site with its icon, its title, two lines of what
+   it is, and its picture at the end. The whole card is the link. */
 .link-previews {
   display: flex;
   flex-direction: column;
   gap: var(--msg-card-gap);
+  max-width: 100%;
+}
+/* One width whatever it says: under my own message its box is only as wide as what it holds, and a card as wide as its
+   box (a link, a vote) would shrink to its words. */
+.link-previews > .link-preview,
+.artifact-cards > .live-block {
+  width: var(--msgcard-w);
 }
 .link-preview {
   display: flex;
   align-items: flex-start;
   gap: var(--space-3);
-  padding: var(--space-3);
+  padding: var(--msg-card-pad);
   color: var(--ink);
   text-decoration: none;
 }
+/* The card has no border to light: a wash over its face, whatever the look gives it, as a file's row has. */
 .link-preview:hover {
-  border-color: var(--line2);
+  background-image: linear-gradient(var(--plate-soft), var(--plate-soft));
 }
 html:not([data-pointer]) .link-preview:focus-visible {
   outline: none;
@@ -3859,18 +3843,35 @@ html:not([data-pointer]) .link-preview:focus-visible {
   overflow-wrap: anywhere;
 }
 .link-preview__title {
+  -webkit-line-clamp: 3;
   font-weight: 600;
 }
 .link-preview__text {
   color: var(--ink-muted);
 }
+/* The shape pages draw their picture in (1200 by 630), kept from before it loads so the words never move. Most carry
+   words, which a square cut through. */
 .link-preview__thumb {
+  --thumb-shape: 1.91;
   flex: none;
-  width: 64px;
-  height: 64px;
+  display: flex;
+  justify-content: flex-end;
+  width: min(112px, 28%);
+  aspect-ratio: var(--thumb-shape);
+}
+/* As wide as it is drawn, from a square to the whole shape: a logo or a tall clip leaves no bands. Its line keeps a
+   white picture's edge on a white card. */
+.link-preview__thumb > img {
+  box-sizing: border-box;
+  height: 100%;
+  min-width: calc(100% / var(--thumb-shape));
+  max-width: 100%;
+  aspect-ratio: auto var(--thumb-shape);
   border-radius: var(--radius-sm);
   object-fit: cover;
   background: var(--surface-sunken);
+  outline: 1px solid var(--line);
+  outline-offset: -1px;
 }
 /* A long text an agent wrote, folded on a page (FoldedBody): the air between its blocks follows its smaller type. */
 .folded-body .md--message > :where(:not(:first-child)) {
@@ -4045,7 +4046,7 @@ html:not([data-pointer]) .link-preview:focus-visible {
   gap: 8px;
 }
 
-/* Skills: pills, picks, diffs, the file viewer, the picker */
+/* Skills: pills, picks, the picker */
 .skill-pill {
   gap: var(--space-1);
 }
@@ -4110,54 +4111,6 @@ html:not([data-pointer]) .link-preview:focus-visible {
   align-items: center;
   gap: 8px;
   margin: 0;
-}
-.skill-diff {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 0;
-}
-.skill-diff h4 {
-  margin: 4px 0 0;
-}
-/* Long texts scroll inside their diff: every line stays, none cut. */
-.skill-diff .ac-diff {
-  max-height: 320px;
-  overflow: auto;
-}
-.skill-diff__file {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.skill-diff__file > .skill-file {
-  padding: 0;
-}
-.skill-file {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  width: 100%;
-  padding: 6px 8px;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: none;
-  font: inherit;
-  color: inherit;
-  text-align: left;
-}
-.skill-file code {
-  font-family: var(--font-mono);
-  font-variant-ligatures: none;
-  font-size: var(--text-sm);
-  overflow-wrap: anywhere;
-}
-.skill-file .ac-chip {
-  margin-left: 0;
-}
-.skill-file[data-kind="binary"] code {
-  color: var(--ink-muted);
 }
 .skill-picker {
   display: flex;
@@ -4258,6 +4211,11 @@ html:not([data-pointer]) .sidebar__org-button:focus-visible {
   flex-direction: column;
   gap: var(--space-4);
 }
+.settings__group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
 .settings__nav ul {
   list-style: none;
   margin: 0;
@@ -4296,22 +4254,14 @@ html:not([data-pointer]) .sidebar__org-button:focus-visible {
 .settings__link > .ac-icon {
   color: var(--ink-muted);
 }
-/* A personal workspace's Advanced row (ADR 0159) is a button that shows the other sections: a row like its links, none
-   of the browser's button look. */
+/* This {{device}}'s rows and a group's header are buttons, as wide as the links. */
 button.settings__link {
   width: 100%;
-  margin: 0;
-  border: 0;
-  background: none;
-  font-family: inherit;
-  line-height: inherit;
-  text-align: left;
-  cursor: pointer;
 }
 /* Hover is a tint; the current page is a raised key (never the same look), as the agent page's current tab: its edge
    and shadow show it in light too, where a raised face is white on the white page. */
-.settings__link:hover {
-  background: color-mix(in srgb, var(--ink) 5%, transparent);
+.settings__link:where(:not([aria-disabled="true"])):hover {
+  background: color-mix(in srgb, var(--ink) calc(5% + var(--tint-lift)), transparent);
   color: var(--ink);
 }
 .settings__link[aria-current="page"] {
@@ -4380,11 +4330,6 @@ html:not([data-pointer]) .settings__link:focus-visible {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
-}
-/* A part standing on another section's page (Plan and billing under AI and usage) is as far from that section as its
-   groups are from each other: on its last list's edge it read as one of that list's. */
-.settings__part {
-  margin-top: var(--space-2);
 }
 /* A workspace being deleted: the section's controls greyed out at once (ADR 0088 §7), laid out as without it. */
 .settings__frozen {
@@ -4468,6 +4413,18 @@ html:not([data-pointer]) .settings__link:focus-visible {
   text-underline-offset: 3px;
 }
 
+/* The server's ID, whole, and its Copy: under it where the row has no room for both. A press on it selects it all. */
+.about-server-id {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+.about-server-id__value {
+  -webkit-user-select: all;
+  user-select: all;
+}
+
 /* Settings › About's update: each way to update (Docker, without it), its name 4 above its command, 16 between. */
 .about-update {
   display: flex;
@@ -4533,6 +4490,10 @@ html:not([data-pointer]) .settings__link:focus-visible {
   }
   .settings__groups::-webkit-scrollbar {
     display: none;
+  }
+  /* An open group's rows go on in its header's line. */
+  .settings__group {
+    flex-direction: row;
   }
   .settings__nav ul {
     flex-direction: row;
@@ -4909,7 +4870,7 @@ html:not([data-pointer]) .settings__link:focus-visible {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-2);
 }
 .cflow-agents {
   list-style: none;
@@ -4921,7 +4882,7 @@ html:not([data-pointer]) .settings__link:focus-visible {
   flex-wrap: wrap;
   align-items: center;
   gap: 12px;
-  padding: 8px 0;
+  padding: var(--row-py) 0;
 }
 .cflow-agent__name {
   flex: 1 1 140px;
@@ -4929,21 +4890,22 @@ html:not([data-pointer]) .settings__link:focus-visible {
   display: flex;
   flex-direction: column;
   font-weight: 600;
+  overflow-wrap: anywhere;
   cursor: pointer;
+}
+/* With a line under its name, the face stays on the name's own. */
+.cflow-agents > .cflow-agent:has(> .cflow-agent__name > :nth-child(2)) > :is(.ac-avatar, .cflow-agent__all-icon) {
+  align-self: flex-start;
+}
+.cflow-agents > .cflow-agent > .cflow-agent__name:has(> :nth-child(2)) > :first-child {
+  line-height: 24px;
 }
 .cflow-agent:has(.ac-switch:disabled) .cflow-agent__name {
   cursor: default;
 }
-/* "Todos os agentes": the main choice, raised over the agents' own rows, which line up with its content. */
-.cflow-agent--all {
-  padding: 10px 14px;
-  border-radius: 16px;
-  background: var(--raised);
-  box-shadow: var(--e1), var(--top);
-}
-.cflow-agent--all + .cflow-agents > :is(.cflow-agent, .cflow-agent-line) {
-  padding-right: 14px;
-  padding-left: 14px;
+/* The choice of all of them is a row like theirs, one line between it and them. */
+.cflow-agent--all + .cflow-agents:not(:empty) {
+  box-shadow: inset 0 1px 0 var(--line);
 }
 /* An agent with its address beside its name, or under it where the rows are narrow. */
 .cflow-agents:has(> .cflow-agent-line) {
@@ -4951,7 +4913,7 @@ html:not([data-pointer]) .settings__link:focus-visible {
 }
 .cflow-agent-line {
   --mediarow-face: 24px;
-  padding-block: var(--space-2);
+  padding-block: var(--row-py);
 }
 .cflow-agent__all-icon {
   flex: none;
@@ -5021,11 +4983,11 @@ html:not([data-pointer]) .settings__link:focus-visible {
 .cflow-routine[data-off] .cflow-routine__words b {
   color: var(--ink-muted);
 }
-/* Loading: the sentence's line and the two selects as their shapes, at their size. */
+/* Loading: the sentence's two lines and the two selects as their shapes, at their size. */
 .cflow-routine__wait {
-  display: flex;
+  display: grid;
   align-items: center;
-  height: 20px;
+  height: 36px;
 }
 .cflow-routine__select {
   height: var(--control-h-sm);
@@ -5083,6 +5045,7 @@ html:not([data-pointer]) .settings__link:focus-visible {
 }
 .mail-list__clear {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
@@ -5553,13 +5516,12 @@ html:not([data-pointer]) .tr-subj__h:focus-visible {
 /*
  * Route changes and data landing after a skeleton show the page at once, with no fade: a fade on every navigation
  * reads as the app being slow. No View Transitions either: the browser freezes the whole page while the next one renders.
- * The page stays the containing block and stacking context its old entrance (a filled transform animation) made it,
- * which overlays and bars inside pages were laid out against.
+ * A page holds what is `absolute` in it, never what is `fixed`: a list placed at the cursor, a card in the window's
+ * corner and a cover over the window are measured from the window. So no `contain`, `transform`, `filter` or
+ * `will-change` of one on a page.
  */
-@media (prefers-reduced-motion: no-preference) {
-  .shell__main:not(.thread-panel__chat, [data-continues]) {
-    contain: layout;
-  }
+.shell__main:not(.thread-panel__chat, [data-continues]) {
+  position: relative;
 }
 /* "Carregando mensagens anteriores…": floats over the top, takes no space (no jump). */
 .channel__older {
@@ -5721,7 +5683,7 @@ html:not([data-pointer]) .tr-subj__h:focus-visible {
   position: relative;
 }
 .sidebar__item[data-kind="channel"] .sidebar__item-label {
-  color: var(--faint);
+  color: var(--muted);
   font-weight: 500;
 }
 .sidebar__item[data-kind="channel"] > .sidebar__channel-icon {
@@ -5826,6 +5788,11 @@ html:not([data-pointer]) .msg-reminder--link:focus-visible {
   border-radius: 2px;
   box-shadow: var(--focus-ring);
 }
+/* Who asked it, then "See conversation" as far from that as that is from what is before it; short of room, under it. */
+.msg-talker {
+  flex-wrap: wrap;
+  gap: 0 var(--space-2);
+}
 .msg-reminder--then {
   margin-left: var(--space-1);
 }
@@ -5852,7 +5819,7 @@ html:not([data-pointer]) .msg-reminder--link:focus-visible {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 4px 6px 4px 12px;
+  padding: var(--action-clear) var(--action-clear) var(--action-clear) var(--space-3);
   border-bottom: 1px solid var(--line);
 }
 .live-code__src,
@@ -6518,6 +6485,8 @@ html:not([data-pointer]) .save-wiki__page:focus-visible {
   place-items: center;
   width: 18px;
   height: 18px;
+  /* Its plate 8 from the words, the pill's and the bar's own gap being the icon's. */
+  margin-inline-start: calc(var(--space-2) - var(--icon-gap-sm));
   padding: 0;
   border: 0;
   border-radius: 5px;
@@ -6537,8 +6506,8 @@ html:not([data-pointer]) .composer-reply__close:focus-visible {
 /* Laid out by .ac-iconline: its icon stays on the first of the lines it may wrap to. */
 .composer-quote {
   gap: var(--icon-gap-sm);
-  /* Its close's × as far from the right edge as the icon from the left. */
-  padding: 4px 8px 4px 10px;
+  /* Its close's plate as far from the end as from the top and the foot, its × about as far as the icon from the start. */
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-2);
   border-radius: var(--radius-item);
   background: var(--tray, var(--sunken));
   font-size: var(--text-sm);
@@ -6578,11 +6547,12 @@ html:not([data-pointer]) .composer-reply__close:focus-visible {
 .composer-quote__who {
   flex: 1;
   min-width: 0;
+  overflow-wrap: anywhere;
   font-weight: 600;
   color: var(--ink2);
 }
-/* A line about a message where a reply's card goes (`.ac-msg__reply`): part of a file, a missed call's words; the message
-   a dialog forwards; and what stands for a deleted one in its card. */
+/* A line about a message where a reply's card goes (`.ac-msg__reply`): part of a file, the page it was sent beside, a
+   missed call's words; the message a dialog forwards; and what stands for a deleted one in its card. */
 .msg-quote {
   display: flex;
   align-items: center;
@@ -6597,6 +6567,7 @@ html:not([data-pointer]) .composer-reply__close:focus-visible {
   line-height: 18px;
   color: var(--muted);
   text-align: left;
+  text-decoration: none;
   cursor: pointer;
 }
 .msg-quote:hover {
@@ -7019,6 +6990,10 @@ p.run-canceled {
 .ac-typing__browser.ac-btn {
   color: var(--ink2);
 }
+/* The count's end 8 from the ⋯'s plate, the line's own gap being 6. */
+.return-line__more {
+  margin-inline-end: calc(var(--space-1) / 2);
+}
 .ac-typing__menu.ac-btn {
   margin-left: auto;
   color: var(--muted);
@@ -7246,12 +7221,11 @@ p.run-canceled {
   padding: 0 20px 12px;
   margin-top: -8px;
 }
-/* "✓ Salvo" (SavedNote) beside the dialog's title: no taller than its own words, so the title's line keeps its height
-   (and a page's way back its place beside it) when it shows. */
+/* "✓ Salvo" (SavedNote) beside the dialog's title: as tall as the title's line and hung from its top, so the line keeps
+   its height (and a page's way back its place beside it) when it shows. */
 .channel-topic__saved {
   margin-left: 10px;
-  vertical-align: 2px;
-  line-height: 1;
+  vertical-align: top;
 }
 @media (max-width: 640px) {
   .channel-topic {
@@ -7722,7 +7696,7 @@ html:not([data-pointer]) .izoom__stage:focus-visible {
   max-width: none;
   transform-origin: 0 0;
 }
-/* The zoom bar: a raised pill over the stage's bottom edge, its own surface and ring so it reads on any picture.
+/* The zoom bar: a raised bar over the stage's bottom edge, its own surface and ring so it reads on any picture.
    Shown on hover, on focus (Tab reaches it while hidden) and while zoomed; always on a screen with no hover. */
 .izoom__bar {
   position: absolute;
@@ -7735,9 +7709,11 @@ html:not([data-pointer]) .izoom__stage:focus-visible {
   display: flex;
   align-items: center;
   gap: 16px;
-  min-height: 40px;
-  padding: 4px 16px;
-  border-radius: var(--radius-full);
+  /* Its last button's plate, which reaches out of its row, `--action-clear` from the bar on every side, the bar's corner
+     the button's plus that room. */
+  min-height: calc(var(--control-h-sm) + 2 * var(--action-clear));
+  padding: var(--action-clear) var(--space-4);
+  border-radius: calc(var(--control-r-sm) + var(--action-clear));
   background: var(--surface-raised);
   box-shadow: var(--e2);
   opacity: 0;
@@ -8031,7 +8007,7 @@ html:not([data-pointer]) .izoom__stage:focus-visible {
 .machine-command {
   display: flex;
   align-items: flex-start;
-  gap: var(--space-1);
+  gap: var(--space-2);
   border-radius: var(--control-r-md);
   background: var(--surface-sunken);
   box-shadow: inset 0 0 0 1px var(--line);
@@ -8040,7 +8016,7 @@ html:not([data-pointer]) .izoom__stage:focus-visible {
   flex: 1;
   min-width: 0;
   margin: 0;
-  padding: 10px 8px 10px 12px;
+  padding: calc((var(--control-h-md) - 18px) / 2) var(--space-2) calc((var(--control-h-md) - 18px) / 2) var(--space-3);
   overflow-x: auto;
   overflow-y: hidden;
   font-size: var(--text-xs);
@@ -8049,7 +8025,7 @@ html:not([data-pointer]) .izoom__stage:focus-visible {
 }
 .machine-command__copy {
   flex: none;
-  margin: 4px 4px 0 0;
+  margin: var(--space-1) var(--space-1) var(--space-1) 0;
 }
 .machine-pair__steps {
   display: flex;
@@ -8328,6 +8304,11 @@ html:not([data-pointer]) .izoom__stage:focus-visible {
   align-self: flex-start;
   margin-block: calc(11px - var(--control-h-sm) / 2);
 }
+/* Who waits, on that same line. */
+.outage--wraps > .outage__crew {
+  height: 22px;
+  align-items: center;
+}
 @media (min-width: 641px) {
   .outage:is(.hold-banner, .outage--wraps):has(> .outage__acts > .ac-btn:not(.ac-btn--ghost)) {
     padding-block: calc(var(--action-clear) + var(--control-h-sm) / 2 - 11px);
@@ -8440,7 +8421,7 @@ html:not([data-pointer]) .machine-page__agent:focus-visible {
   align-items: center;
   justify-content: flex-end;
   gap: 2px;
-  margin-right: 10px;
+  margin-right: var(--action-clear);
 }
 /* Why "Fazer login" didn't open, under the profile's row, with its one way out; the words wrap, the button follows. */
 .pf-line {
@@ -8511,7 +8492,7 @@ html:not([data-pointer]) .machine-page__agent:focus-visible {
     flex-basis: 100%;
   }
   .machine-page__agent-row > .machine-page__screen {
-    margin: -9px 0 3px calc(14px + 32px + var(--space-3) - var(--ghost-plate));
+    margin: -9px 0 10px calc(14px + 32px + var(--space-3) - var(--ghost-plate));
   }
 }
 .machine-page__agent:hover {
@@ -9389,7 +9370,7 @@ html:not([data-pointer]) .newag__addrow:focus-visible {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
   color: var(--muted);
   font-size: var(--text-sm);
 }
@@ -9921,9 +9902,9 @@ html:not([data-pointer]) .newag__addrow:focus-visible {
 .agp-addacct > .ac-setnote {
   margin-block: 0;
 }
-.agp-addacct > .ac-btn {
-  align-self: flex-start;
-  margin-inline-start: -12px;
+/* The other way in (an `.ac-acts`), last in a card: its plate as far from the foot as from the side. */
+.ac-card > .agp-addacct:last-child > .agp-addacct__other:last-child {
+  margin-block-end: calc(var(--action-clear) - var(--card-py));
 }
 .agp-addacct:focus {
   outline: none;
@@ -9933,7 +9914,7 @@ html:not([data-pointer]) .newag__addrow:focus-visible {
 .agp-addacct__head {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-2);
 }
 .agp-addacct__head > .ac-btn {
   margin-inline-start: -8px;
@@ -9967,6 +9948,30 @@ html:not([data-pointer]) .newag__addrow:focus-visible {
   font-style: normal;
   font-size: var(--text-xs);
   font-weight: 650;
+}
+.agp-addacct__step[data-state="done"] > i {
+  background: color-mix(in srgb, var(--ok) 12%, transparent);
+  color: var(--ok);
+}
+.agp-addacct__step[data-state="next"] > i {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--line2);
+  color: var(--ink-muted);
+}
+.agp-addacct__step[data-state="next"] b {
+  color: var(--ink-muted);
+  font-weight: 500;
+}
+.agp-addacct__step[data-state="done"] b {
+  color: var(--ink2);
+  font-weight: 500;
+}
+.agp-addacct__open {
+  align-self: flex-start;
+}
+/* A setting drawn under a step's words: apart from them as the step's button is from it. */
+.agp-addacct__text > .dv-setting {
+  margin-block-start: var(--space-1);
 }
 .agp-addacct__text {
   flex: 1;
@@ -10787,7 +10792,7 @@ html:not([data-pointer]) .agp-chipbtn:focus-visible {
   gap: 5px;
   min-width: 0;
 }
-.agp-run__t b {
+.agp-run__t > b {
   font-size: var(--text-md);
   font-weight: 600;
   overflow-wrap: anywhere;
@@ -11096,7 +11101,7 @@ html:not([data-pointer]) .agp-changes__jump:focus-visible {
 
 /* After my 👎 on an agent's reply: a private "redo or explain?" under it */
 .correction-ask {
-  padding: 10px 12px;
+  padding: var(--space-3);
 }
 .correction-ask__title {
   margin: 0 0 8px;
@@ -11322,7 +11327,7 @@ button.agp-roletag {
   cursor: pointer;
 }
 button.agp-roletag:hover {
-  background: color-mix(in srgb, var(--ink) 10%, transparent);
+  background: color-mix(in srgb, var(--ink) calc(10% + var(--tint-lift)), transparent);
 }
 html:not([data-pointer]) button.agp-roletag:focus-visible {
   outline: none;
@@ -11746,9 +11751,14 @@ html:not([data-pointer]) .sidebar__section-toggle:focus-visible {
 .sidebar__section-add[data-state="open"] {
   opacity: 1;
 }
-/* Two of them side by side (Agentes' ⋯ and +) stand 8 apart, as every pair of icon buttons: the head's gap is 2. */
-.sidebar__section-add.ac-btn + .sidebar__section-add.ac-btn {
+/* Two of them side by side (Agentes' ⋯ and +) stand 8 apart, as every pair of icon buttons, and one after a closed
+   section's count 8 from it: the head's gap is 2. */
+:is(.sidebar__section-add, .sidebar__unread) + .sidebar__section-add {
   margin-inline-start: calc(var(--space-2) - 2px);
+}
+/* That room comes out of the air after the chevron, never out of the section's name. */
+.sidebar__section-toggle:has(+ .sidebar__unread) {
+  padding-inline-end: var(--space-half);
 }
 /*
  * Channel categories (ADR 0080). Closed, a category also keeps in sight its unread channels and agents and the agents
@@ -11851,7 +11861,7 @@ html:not([data-pointer]) .sidebar__section-toggle:focus-visible {
   cursor: pointer;
 }
 .channel-perms__target:hover {
-  background: color-mix(in srgb, var(--ink) 5%, transparent);
+  background: color-mix(in srgb, var(--ink) calc(5% + var(--tint-lift)), transparent);
   color: var(--ink);
 }
 .channel-perms__target[aria-current="true"] {
@@ -11881,8 +11891,9 @@ html:not([data-pointer]) .channel-perms__target:focus-visible {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  min-height: 44px;
-  padding: 0 8px 0 12px;
+  box-sizing: content-box;
+  min-height: var(--control-h-sm);
+  padding: var(--action-clear) var(--action-clear) var(--action-clear) var(--space-3);
   border-bottom: 1px solid var(--line);
 }
 .channel-perms__key {
@@ -12182,7 +12193,7 @@ html:not([data-pointer]) .sidebar__more:focus-visible {
 .sidebar__tool-grip:active {
   cursor: grabbing;
 }
-.sidebar__block:has(> .sidebar__grip:is(:hover, :focus-visible))::before {
+.sidebar__block:has(> .sidebar__grip:hover, > .sidebar__grip:focus-visible)::before {
   content: "";
   position: absolute;
   z-index: var(--z-under);
@@ -12660,6 +12671,10 @@ html:not([data-pointer]) .ac-typing__see:focus-visible {
 .agp-file:first-child {
   border-top: 0;
 }
+/* Its plate 8 from words as long as their column. */
+.agp-file__open {
+  margin-inline-start: var(--space-1);
+}
 .agp-file__text {
   display: flex;
   flex: 1;
@@ -12710,6 +12725,7 @@ html:not([data-pointer]) .ac-typing__see:focus-visible {
   }
   .agp-file__open {
     justify-self: start;
+    margin-inline-start: 0;
   }
 }
 /* "Carregar mais": the agent's next page of files, centred under them. */
@@ -12884,7 +12900,8 @@ html:not([data-pointer]) .ac-typing__see:focus-visible {
    configurações do ChatGPT" at 320). */
 @media (max-width: 640px) {
   .ai-panel__row > .ac-btn,
-  .agp-addacct__step > .ac-btn {
+  .agp-addacct__step > .ac-btn,
+  .agp-addacct .agp-addacct__acts > * {
     max-width: 100%;
     height: auto;
     min-height: var(--control-h-sm);
@@ -12898,8 +12915,15 @@ html:not([data-pointer]) .ac-typing__see:focus-visible {
     flex-basis: 100%;
     width: 100%;
   }
-  .agp-addacct__step.ac-iconline > .ac-btn {
+  .agp-addacct__step.ac-iconline > :is(.ac-btn, .agp-addacct__acts) {
     margin-left: 0;
+  }
+  /* A step's two buttons fill that width together, one under the other once they don't fit side by side. */
+  .agp-addacct__step > .agp-addacct__acts {
+    flex-basis: 100%;
+  }
+  .agp-addacct__acts > * {
+    flex: 1 1 auto;
   }
   /* The panel's one main button under its form (the endpoint's "Concluir") as wide as the panel, as a card's is. */
   .ai-panel .ai-endpoint__foot > :only-child {
@@ -12907,11 +12931,11 @@ html:not([data-pointer]) .ac-typing__see:focus-visible {
   }
   /* Its icon stays on the first line, as an `.ac-iconline` lead does, and one line still makes a 32px button. */
   @supports (top: 1lh) {
-    :is(.ai-panel__row, .agp-addacct__step) > .ac-btn {
+    :is(.ai-panel__row, .agp-addacct__step, .agp-addacct__acts) > .ac-btn {
       align-items: flex-start;
       padding-block: calc((var(--control-h-sm) - 1lh) / 2);
     }
-    :is(.ai-panel__row, .agp-addacct__step) > .ac-btn > .ac-icon:first-child {
+    :is(.ai-panel__row, .agp-addacct__step, .agp-addacct__acts) > .ac-btn > .ac-icon:first-child {
       translate: 0 calc(0.5lh - var(--cap-mid) - 50%);
     }
   }
@@ -14060,41 +14084,65 @@ html:not([data-pointer]) .store-back:focus-visible {
   overflow-wrap: anywhere;
 }
 
-/* A live connection down for two minutes: a small pill over the top of the work area, its cause and one way out. */
+/* A live connection down for two minutes: one line over the page, on the window's own ground, its cause and one way out.
+   Everything starts under it (`--window-top`, `--shell-top`), as under the desktop app's title bar. */
 .reconnect-pill {
   position: fixed;
-  top: var(--space-3);
-  left: 0;
-  right: 0;
-  width: max-content;
-  margin-inline: auto;
+  inset: 0 0 auto;
   z-index: var(--z-toast);
   display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: var(--space-2) var(--space-3);
-  max-width: calc(100vw - 2 * var(--space-4));
-  /* As the kit's toast: its icon as far from its start as its button from its end. */
-  padding: var(--space-2);
-  /* Round on one line, still round-cornered when the words take two on a phone. */
-  border-radius: 20px;
-  background: var(--glass-solid);
-  box-shadow: var(--e2);
+  align-items: flex-start;
+  justify-content: center;
+  gap: var(--space-3);
+  /* Under a tablet's status bar, whose height the page then starts under too. The page's sheet has its own 8 over it. */
+  padding: calc(env(safe-area-inset-top, 0px) + var(--space-2)) var(--space-4) 0;
+  background: var(--side);
   font-size: var(--text-sm);
-  color: var(--ink);
+  line-height: 18px;
+  color: var(--ink-muted);
 }
 .reconnect-pill__text {
-  display: flex;
-  /* Too narrow for the words beside the button (a small phone): the button goes under them, at the end. */
-  flex: 1 1 16em;
-  gap: var(--space-2);
   min-width: 0;
 }
-.reconnect-pill__text > :last-child {
-  min-width: 0;
+html:not([data-desktop]) {
+  --window-top: var(--reconnect-room, 0px);
+  --shell-top: var(--reconnect-room, 0px);
+}
+html:not([data-desktop]) .shell {
+  padding-top: var(--window-top);
+}
+/* The desktop app's title bar has the room already, free in its middle. */
+html[data-desktop] .reconnect-pill {
+  align-items: center;
+  width: max-content;
+  height: var(--titlebar-h);
+  margin-inline: auto;
+  padding-block: 0;
+  background: none;
+}
+@media (max-width: 760px) {
+  /* The top of the workspace's bar, on its ground: the icon on the menu's line, the way out on the search's (the bar's
+     padding and the air in each one's box). */
+  html:not([data-desktop]) .reconnect-pill {
+    justify-content: space-between;
+    gap: var(--space-2);
+    padding: var(--space-2) calc(var(--space-2) + var(--space-3)) var(--space-1);
+    /* A border, so the room it is given (`clientHeight`) leaves the notch out: each header keeps clear of it by itself. */
+    border-top: env(safe-area-inset-top, 0px) solid transparent;
+    background: var(--surface);
+  }
+  /* A conversation has no such bar (responsive.css): its header's ground, and its last icon's line. */
+  html:not([data-desktop])
+    .shell:has(.shell__pages > :not([style*="display: none"]):not([style*="display:none"]) .channel__header)
+    > .reconnect-pill {
+    padding-right: calc(var(--space-3) + var(--space-half));
+    background: var(--pane);
+  }
 }
 @media (prefers-reduced-motion: no-preference) {
+  html:not([data-desktop]) .shell {
+    transition: padding-top var(--dur-panel) var(--out);
+  }
   .reconnect-pill {
     animation: reconnect-pill-in 0.2s var(--out) both;
   }

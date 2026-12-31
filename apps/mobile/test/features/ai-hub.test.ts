@@ -13,10 +13,11 @@ import {
   mayChange,
   orderDropOf,
   orderRows,
+  orderState,
   withModel,
   withPicks,
 } from "../../src/features/ai/hub";
-import { sectionsOf } from "../../src/features/shared/picker-sections";
+import { sectionsOf, startOf } from "../../src/features/shared/picker-sections";
 import { reorderTarget } from "../../src/ui/reorder";
 import { translator } from "./fixtures";
 
@@ -77,7 +78,7 @@ describe("an account's lines", () => {
     ).toEqual({ text: "Em espera", tone: "danger" });
     expect(hubState(t, "pt-BR", account({ usage: week(100) as never }), NOW)?.tone).toBe("danger");
     expect(hubState(t, "pt-BR", account({ usage: week(88) as never }), NOW)).toEqual({
-      text: "semana 88%",
+      text: "Semana 88% usado",
       tone: "amber",
     });
     expect(hubState(t, "pt-BR", account({ usage: week(30) as never }), NOW)).toBeNull();
@@ -88,7 +89,7 @@ describe("an account's lines", () => {
         usage: { ...week(100), credits: { left: true }, ...(on ? { creditsOn: true } : {}) } as never,
       });
     expect(hubState(t, "pt-BR", gpt(false), NOW)?.tone).toBe("danger");
-    expect(hubState(t, "pt-BR", gpt(true), NOW)).toEqual({ text: "semana 100%", tone: "amber" });
+    expect(hubState(t, "pt-BR", gpt(true), NOW)).toEqual({ text: "Semana 100% usado", tone: "amber" });
     const only = account({ permissions: { ...account().permissions, use: nobody } });
     expect(hubState(t, "pt-BR", only, NOW)).toEqual({ text: "Só Walter usa", tone: "muted" });
   });
@@ -167,6 +168,16 @@ describe("the order of use", () => {
       ["c", 2],
       ["b", null],
     ]);
+  });
+
+  test("one passed over says why, amber only where somebody must sign in again, whatever its plan has left", async () => {
+    const t = await translator("pt-BR");
+    const line = (over: Partial<AiHubAccount>, place: number | null) =>
+      orderState(t, "pt-BR", { account: account(over), place }, NOW);
+    const almost = { usage: week(88) as never };
+    expect(line(almost, null)).toEqual({ text: "Só um agente usa · pulada", tone: "muted" });
+    expect(line({ status: "signed_out" }, null)).toEqual({ text: "Sessão encerrada · pulada", tone: "amber" });
+    expect(line(almost, 1)).toEqual({ text: "Semana 88% usado", tone: "amber" });
   });
 
   test("a drop lands before the row going up, after it going down", () => {
@@ -256,5 +267,14 @@ describe("the one choice", () => {
       ["Suas", ["a", "b"]],
       ["Chaves de API", ["k"]],
     ]);
+  });
+
+  test("a long list opens with the chosen one in sight, a short one at its top", () => {
+    const hours = { count: 48, height: 48 * 54 };
+    const nine = startOf(18, hours.count, hours.height);
+    expect(nine).toBeLessThan(18 * 54);
+    expect(nine).toBeGreaterThan(14 * 54);
+    expect(startOf(3, 48, hours.height)).toBe(0);
+    expect(startOf(-1, 48, hours.height)).toBe(0);
   });
 });

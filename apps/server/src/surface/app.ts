@@ -418,7 +418,7 @@ const Delivery = z
     id: z.uuid(),
     kind: z.enum(["reply", "linked", "nudge", "relay", "reaction"]).openapi({
       description:
-        "`linked`: say in your own words that the link is active. `nudge` (only with `nudges=true`): tell the person something waits unread in the app, by `nudge`'s counts. `relay` (only with `unprompted=true`, and always `unprompted`): a message the right hand sends this person because a teammate asked it, in so many words, to reach them here. Its `text` already starts with a line in the person's language naming who asked. Outside your chat app's window, send your template that names `relay.from` and `orgName`, then `text` once the person opens the window. `reaction` (only with `reactions=true`): set your reaction on the person's own message `messageId` to `reaction.emoji`.",
+        "`linked`: say in your own words that the link is active. `nudge` (only with `nudges=true`): tell the person something waits unread in the app, by `nudge`'s counts. `relay` (only with `unprompted=true`, and always `unprompted`): a message the right hand sends this person because a teammate asked it, in so many words, to reach them here. Its `text` already starts with a line in the person's language naming who asked. Outside your chat app's window, send your template that names `relay.from` and `orgName`, then `text` once the person opens the window. With `relay.own` nobody else asked: the person did, to be told this here, and no daily limit of core's holds it, so bound what sending it costs you yourself. `reaction` (only with `reactions=true`): set your reaction on the person's own message `messageId` to `reaction.emoji`.",
     }),
     linkId: z.uuid(),
     externalId: z.string(),
@@ -519,6 +519,10 @@ const Delivery = z
     relay: z
       .object({
         from: z.string().openapi({ description: "The name of the teammate who asked, as the workspace knows them." }),
+        own: z.literal(true).optional().openapi({
+          description:
+            "The person asked to be told this here themselves: `from` is the agent that tells it, and your template must not say someone sent it. Absent: a teammate asked.",
+        }),
       })
       .optional()
       .openapi({

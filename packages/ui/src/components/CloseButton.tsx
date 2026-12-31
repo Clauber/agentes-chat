@@ -11,8 +11,8 @@ export interface CloseButtonProps extends Omit<ButtonProps, "variant" | "size" |
 }
 
 /**
- * The one close: a 32 square whose plate shows on hover, its × ink on the padding line of whatever it closes (in an
- * `.ac-acts` the glyph's air reaches out, `.ac-close`). Dialogs, details, side panels and cards all use it.
+ * The one close: a 32 square whose plate shows on hover. In a dialog's or the details' head its × ink ends on the
+ * padding line (the glyph's air reaches out, `.ac-close`). Side panels and cards use it too.
  */
 export const CloseButton = forwardRef<HTMLButtonElement, CloseButtonProps>(function CloseButton(
   { label, glass, className, ...rest },

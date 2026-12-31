@@ -9,9 +9,9 @@ import {
 } from "@agenteschat/client";
 import { mayAsk } from "@agenteschat/client/lib/audience";
 import { errorText } from "@agenteschat/client/lib/errors";
-import { formatDecimal, formatShortDate, formatUsd, relativeTime } from "@agenteschat/client/lib/format";
+import { formatShortDate, formatUsd, relativeTime } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
-import { type PersonRow, personAmount } from "@agenteschat/client/lib/person-usage";
+import { type PersonRow, peopleMonthLine, sortPeople } from "@agenteschat/client/lib/person-usage";
 import { rightHandOf } from "@agenteschat/client/lib/right-hand";
 import { useQueryClient } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
@@ -21,11 +21,9 @@ import { StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
 import {
   Button,
-  Disclosure,
   EmptyState,
   EventPillAction,
   EventPillText,
-  InfoHint,
   MEDIA_ROW,
   MediaRow,
   RowPressable,
@@ -40,7 +38,7 @@ import { Face } from "../shared/Face";
 import { LoadFailed } from "../shared/FirstUse";
 import { useColors, useDirectory, useMeId } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
-import { hasPeopleUsage, peopleMonthLine } from "./logic";
+import { hasPeopleUsage, personUse } from "./logic";
 import { PersonDays } from "./PersonUsageScreen";
 import { Meter, UsageCard } from "./parts";
 
@@ -97,43 +95,26 @@ export function PeopleList() {
   const dir = useDirectory();
   const usage = usePeopleUsage(orgId);
   if (usage.isLoading) return <SkeletonList rows={4} />;
-  if (!usage.data) return <LoadFailed onRetry={() => void usage.refetch()} />;
+  if (!usage.data) return <LoadFailed error={usage.error} onRetry={() => void usage.refetch()} />;
   const data = usage.data;
   if (!hasPeopleUsage(data.people)) return <FirstRequest agent={rightHandOf(dir.agents)} />;
   const agentName = (id: string) => dir.nameOf({ type: "agent", id });
   const tone = (p: PersonRow) => (p.state === "at" ? c.danger : p.state === "near" ? c.warn : undefined);
-  const month = (
-    <Text variant="footnote" tone="muted">
-      {peopleMonthLine(t, i18n.language, data)}
-    </Text>
-  );
   return (
     <UsageCard icon="members" title={t("peopleUsage.title")}>
-      {/* Any person's amount an estimate (≈): what that means is behind the month line's ⓘ. */}
-      {data.people.some((p) => p.estimated) ? (
-        <InfoHint
-          name={t("common.about", { label: t("usageViews.apiPrice") })}
-          text={t("usageViews.apiPriceHint")}
-          variant="footnote"
-        >
-          {month}
-        </InfoHint>
-      ) : (
-        month
-      )}
-      {data.people.map((p, i) => {
-        const amount = personAmount(t, i18n.language, p.estimated, p.monthUsd);
-        const limit =
-          p.limitUsd === null
-            ? t("peopleUsage.meter.noLimit")
-            : t("peopleUsage.meter.of", { limit: formatDecimal(i18n.language, p.limitUsd) });
+      <Text variant="footnote" tone="muted">
+        {peopleMonthLine(t, i18n.language, data)}
+      </Text>
+      {/* By what the rows show: the server's own order is by an amount none of them has. */}
+      {sortPeople(data.people, "usage", true, data.totalUsd, i18n.language).map((p, i) => {
+        const use = personUse(t, i18n.language, p, data);
         const now = nowLine(t, i18n.language, agentName, p);
         return (
           <RowPressable
             key={p.userId}
             hold
             accessibilityRole="button"
-            accessibilityLabel={`${p.name}, ${amount} ${limit}, ${now}, ${t("peopleUsage.drawer.days")}`}
+            accessibilityLabel={`${p.name}, ${use}, ${now}, ${t("peopleUsage.drawer.days")}`}
             onPress={() => router.push({ pathname: "/person-usage/[id]", params: { id: p.userId } })}
             style={[styles.row, i > 0 && { borderTopColor: c.line, borderTopWidth: StyleSheet.hairlineWidth }]}
           >
@@ -141,9 +122,11 @@ export function PeopleList() {
               size="row"
               face={<Face who={{ type: "person", id: p.userId }} size={MEDIA_ROW.row.face} live={false} />}
               name={p.name}
-              end={<Disclosure />}
+              chevron
             >
-              <Text variant="footnote" tone="ink2" style={styles.tabular}>{`${amount} ${limit}`}</Text>
+              <Text variant="footnote" tone="ink2" style={styles.tabular}>
+                {use}
+              </Text>
               {p.limitUsd !== null ? (
                 <Meter value={Math.min(100, p.percent ?? 0)} label={p.name} mark={80} color={tone(p)} />
               ) : null}
@@ -165,7 +148,12 @@ export function MyUsageCard() {
   const c = useColors();
   const usage = usePersonUsage(orgId, useMeId());
   const data = usage.data;
-  if (!data) return usage.isLoading ? <SkeletonList rows={2} /> : <LoadFailed onRetry={() => void usage.refetch()} />;
+  if (!data)
+    return usage.isLoading ? (
+      <SkeletonList rows={2} />
+    ) : (
+      <LoadFailed error={usage.error} onRetry={() => void usage.refetch()} />
+    );
   const l = data.limit;
   const tone = l.state === "at" ? c.danger : l.state === "near" ? c.warn : undefined;
   return (
@@ -268,8 +256,18 @@ export function PersonLimitNote({ card }: { card: PersonLimitCard }) {
   );
 }
 
-/** "Aumentar para US$ X este mês" and "Recusar" on a person's request for more (who decides). */
-export function UsageLimitActions({ n }: { n: AppNotification }) {
+/** One of a decision's two answers: its key's word, what it does and whether that is under way. */
+interface LimitAnswer {
+  label: string;
+  loading: boolean;
+  onPress: () => void;
+}
+
+/**
+ * A person's request for more, for who decides it: "Aumentar para US$ X este mês" (null when the request doesn't say to
+ * how much) and "Recusar". Null once it is settled.
+ */
+export function useLimitDecision(n: AppNotification): { raise: LimitAnswer | null; refuse: LimitAnswer } | null {
   const { t, i18n } = useTranslation();
   const { orgId } = useOrg();
   const raise = useRaisePersonLimit(orgId);
@@ -278,25 +276,32 @@ export function UsageLimitActions({ n }: { n: AppNotification }) {
   const userId = n.source.userId;
   const to = n.latest.raiseToUsd;
   if (n.latest.statusTo !== "request" || !userId || n.doneAt) return null;
-  const fail = (e: unknown) => toast({ title: errorText(t, e), icon: "x" });
+  const onError = (e: unknown) => toast({ title: errorText(t, e), icon: "x" });
+  return {
+    raise:
+      to === undefined
+        ? null
+        : {
+            label: t("peopleUsage.actions.raise", { amount: formatUsd(i18n.language, to) }),
+            loading: raise.isPending,
+            onPress: () => raise.mutate([userId, to], { onError }),
+          },
+    refuse: {
+      label: t("peopleUsage.actions.refuse"),
+      loading: refuse.isPending,
+      onPress: () => refuse.mutate([userId], { onError }),
+    },
+  };
+}
+
+/** A person's request for more, decided right under its row. */
+export function UsageLimitActions({ n }: { n: AppNotification }) {
+  const decision = useLimitDecision(n);
+  if (!decision) return null;
   return (
     <View style={styles.acts}>
-      {to !== undefined ? (
-        <Button
-          variant="primary"
-          size="sm"
-          loading={raise.isPending}
-          label={t("peopleUsage.actions.raise", { amount: formatUsd(i18n.language, to) })}
-          onPress={() => raise.mutate([userId, to], { onError: fail })}
-        />
-      ) : null}
-      <Button
-        variant="secondary"
-        size="sm"
-        loading={refuse.isPending}
-        label={t("peopleUsage.actions.refuse")}
-        onPress={() => refuse.mutate([userId], { onError: fail })}
-      />
+      {decision.raise ? <Button variant="primary" size="sm" {...decision.raise} /> : null}
+      <Button variant="secondary" size="sm" {...decision.refuse} />
     </View>
   );
 }

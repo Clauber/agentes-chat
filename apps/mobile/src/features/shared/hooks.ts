@@ -5,6 +5,7 @@ import {
   type Member,
   type OrgRole,
   type RealtimeConnection,
+  type SnapshotTab,
   useAllAgents,
   useAuthConfig,
   useComputerSetup,
@@ -17,18 +18,18 @@ import {
 import { type AgentOwnerLike, ownsAgentAs } from "@agenteschat/client/lib/agent-owner";
 import { computerEdition } from "@agenteschat/client/lib/computer";
 import { formerById } from "@agenteschat/client/lib/directory";
-import { errorText } from "@agenteschat/client/lib/errors";
-import { clockHour, upperFirst } from "@agenteschat/client/lib/format";
+import { errorText, PartlyContinued, partlyContinuedText } from "@agenteschat/client/lib/errors";
+import { clockHour, formatShortDate, relativeTime, upperFirst } from "@agenteschat/client/lib/format";
 import { namesComputers } from "@agenteschat/client/lib/machines";
-import { onlineManager } from "@tanstack/react-query";
-import { useFocusEffect } from "expo-router";
-import { NavigationContext } from "expo-router/react-navigation";
+import { focusManager, onlineManager } from "@tanstack/react-query";
+import { NavigationContext, useFocusEffect } from "expo-router/react-navigation";
 import type { TFunction } from "i18next";
 import { startTransition, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AppState, type AppStateStatus } from "react-native";
 import { rememberAgentLooks } from "@/agent/looks";
 import { endOnce } from "@/lib/nav";
+import { hydrateSavedTab } from "@/lib/snapshot";
 import { useOrgId } from "@/providers/org";
 import { useRealtime } from "@/providers/realtime";
 import { haptics } from "@/ui/haptics";
@@ -49,6 +50,19 @@ export { useOrgId };
  */
 export function useEdition(): Edition | null {
   return computerEdition(useComputerSetup(useOrgId()).data, useAuthConfig().data?.workspaceComputer);
+}
+
+/**
+ * Whether the server is new enough to take an app's agents before it is connected and to zip a folder: an older one
+ * gives the app to every agent, or refuses the pick, and has no such download. Told by a field servers send since
+ * v0.1.40, on or off, so a build with no version of its own says it too: v0.1.38 and v0.1.39 do both and don't send it,
+ * and are taken for older ones. No until the server says.
+ */
+export const useTakesPicksAndZips = () => useAuthConfig().data?.askedMeansApproved !== undefined;
+
+/** Puts the first page this phone kept of a tab in the cache, before the tab reads its lists (`hydrateSavedTab`). */
+export function useSavedTab(orgId: string, tab: SnapshotTab | null): void {
+  useMemo(() => tab !== null && hydrateSavedTab(orgId, tab), [orgId, tab]);
 }
 
 /** Whether lines about where things run name the computer here (`namesComputers`); false while the list loads. */
@@ -206,7 +220,6 @@ export function useColors() {
 interface WhenFormats {
   time: Intl.DateTimeFormat;
   weekday: Intl.DateTimeFormat;
-  date: Intl.DateTimeFormat;
   day: Intl.DateTimeFormat;
   /** A message's time as written (`time`), by its timestamp: a row drawn again never formats it again. */
   times: Map<string, string>;
@@ -226,7 +239,6 @@ function whenFormatsOf(locale: string): WhenFormats {
     formats = {
       time: new Intl.DateTimeFormat(locale, { hour: clockHour(locale), minute: "2-digit" }),
       weekday: new Intl.DateTimeFormat(locale, { weekday: "short" }),
-      date: new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" }),
       day: new Intl.DateTimeFormat(locale, { weekday: "long", day: "numeric", month: "long" }),
       times: new Map(),
     };
@@ -258,7 +270,7 @@ export function whenOf(t: TFunction, locale: string) {
       case "weekday":
         return formats.weekday.format(new Date(iso)).replace(".", "");
       case "date":
-        return formats.date.format(new Date(iso)).replace(".", "");
+        return formatShortDate(locale, iso);
     }
   };
   const day = (iso: string) => {
@@ -276,6 +288,13 @@ export function useWhen() {
   const { t, i18n } = useTranslation();
   const locale = i18n.language || "en";
   return useMemo(() => whenOf(t, locale), [t, locale]);
+}
+
+/** How long ago something was asked, as a request says it ("2 min ago", "yesterday"), kept right as time passes. */
+export function useSince(): (iso: string) => string {
+  const { t, i18n } = useTranslation();
+  const now = useNow();
+  return (iso) => relativeTime(t, i18n.language, iso, new Date(now));
 }
 
 /** Whether the app is in use: not in the background, nor behind the system's app switcher or control center. */
@@ -437,13 +456,82 @@ export function usePullRefresh(refetch: () => Promise<unknown>) {
   return { refreshing, onRefresh, came, missedAt };
 }
 
-/** Reads a list again each time its screen shows again (a screen over it closed), not as it first opens. */
+/** What `useNextPage` reads of a paged list (an infinite query's result). */
+interface PagedList {
+  isFetching: boolean;
+  isFetchingNextPage: boolean;
+  isError: boolean;
+  isFetchNextPageError: boolean;
+  refetch: (options: { cancelRefetch: boolean }) => Promise<{ isSuccess: boolean }>;
+  fetchNextPage: () => Promise<unknown>;
+}
+
+/**
+ * Asks for a list's next page once what stands above it is current: a list being read again, or whose last read
+ * failed, is read first, and the page comes only if that went well. Asked for at once, the page would call that read
+ * off, or take its failure away, and the rows above would stay as old as they were with nothing saying so.
+ */
+export function useNextPage(list: PagedList) {
+  const [waiting, setWaiting] = useState(false);
+  const { refetch, fetchNextPage } = list;
+  const behind = !list.isFetchingNextPage && (list.isFetching || (list.isError && !list.isFetchNextPageError));
+  const ask = useCallback(() => {
+    if (!behind) return void fetchNextPage();
+    setWaiting(true);
+    void refetch({ cancelRefetch: false }).then((read) => {
+      setWaiting(false);
+      if (read.isSuccess) void fetchNextPage();
+    });
+  }, [behind, refetch, fetchNextPage]);
+  return { ask, asking: waiting || list.isFetchingNextPage };
+}
+
+/**
+ * How many rows of a long list are drawn (`rows`): about a screen of them as it opens, and as many more each time its
+ * end comes near (`more`), behind whatever the finger is doing. Another list (`of`) starts over.
+ */
+export function useGrowingList(of: string, first: number): { rows: number; more: () => void } {
+  const [held, setHeld] = useState({ of, rows: first });
+  const more = useCallback(
+    () => startTransition(() => setHeld((was) => ({ of, rows: (was.of === of ? was.rows : first) + first }))),
+    [of, first],
+  );
+  return { rows: held.of === of ? held.rows : first, more };
+}
+
+/** How long after a place came in front what lives at its top still follows its news: what it just asked for lands. */
+const SETTLES_MS = 1_500;
+
+/**
+ * Whether a place has been looked at (`looked`) for a moment: from then on what changes there changes before the
+ * person's eyes, and what stands at its top keeps the order it was seen in (Agentes' strip, the Drive's).
+ */
+export function useSettled(looked: boolean): boolean {
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    if (!looked) return;
+    const timer = setTimeout(() => setSettled(true), SETTLES_MS);
+    return () => {
+      clearTimeout(timer);
+      setSettled(false);
+    };
+  }, [looked]);
+  return looked && settled;
+}
+
+/**
+ * Reads a list again each time its screen shows again (a screen over it closed, the app back in front, as from a page it
+ * opened in the browser), not as it first opens.
+ */
 export function useRefetchOnReturn(refetch: () => Promise<unknown>) {
   const opened = useRef(false);
   useFocusEffect(
     useCallback(() => {
       if (opened.current) void refetch();
       opened.current = true;
+      return focusManager.subscribe((inFront) => {
+        if (inFront) void refetch();
+      });
     }, [refetch]),
   );
 }
@@ -460,7 +548,13 @@ export function useErrorToast() {
   const { t, i18n } = useTranslation();
   const toast = useToast();
   return useCallback(
-    (error: unknown) => toast({ title: errorText(t, error, i18n.language), icon: "x" }),
+    (error: unknown) =>
+      toast(
+        // Why the others didn't goes under how many did: together they are cut in a title's two lines.
+        error instanceof PartlyContinued
+          ? { title: partlyContinuedText(t, error), subtitle: errorText(t, error.cause, i18n.language), icon: "x" }
+          : { title: errorText(t, error, i18n.language), icon: "x" },
+      ),
     [t, i18n.language, toast],
   );
 }

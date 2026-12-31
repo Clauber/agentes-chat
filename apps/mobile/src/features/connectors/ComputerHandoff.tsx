@@ -1,7 +1,6 @@
 import { useRelayOpen } from "@agenteschat/client";
 import { errorCode, errorText } from "@agenteschat/client/lib/errors";
 import { connectOnWebLink, useRelayWatch } from "@agenteschat/client/lib/relay";
-import * as Clipboard from "expo-clipboard";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Share, StyleSheet, View } from "react-native";
@@ -23,7 +22,12 @@ const STATE_MS = 10 * 60_000;
  */
 const pending = new Map<
   string,
-  { authorizeUrl: string; packagePath?: string | undefined; restart: () => Promise<ConnectEnd> }
+  {
+    authorizeUrl: string;
+    packagePath?: string | undefined;
+    giveTo?: string[] | undefined;
+    restart: () => Promise<ConnectEnd>;
+  }
 >();
 
 /** The hand-off screen for a sign-in through the computer (`ComputerHandoffScreen`). */
@@ -35,11 +39,14 @@ export function openComputerHandoff(input: {
   /** A server by its address (no `service`): the web's connect dialog opens with it. */
   address?: string;
   packagePath?: string;
+  /** The agents it is for, picked before connecting. */
+  giveTo?: string[];
   restart: () => Promise<ConnectEnd>;
 }) {
   pending.set(input.pendingId, {
     authorizeUrl: input.authorizeUrl,
     packagePath: input.packagePath,
+    giveTo: input.giveTo,
     restart: input.restart,
   });
   router.push(
@@ -110,8 +117,9 @@ export function ComputerHandoffScreen({
   useEffect(() => {
     if (!done?.connectionId || announced.current) return;
     announced.current = true;
+    const giveTo = pending.get(pendingId)?.giveTo;
     pending.delete(pendingId);
-    void announce(done.connectionId, done.outcome ?? "connected", { fromPackage });
+    void announce(done.connectionId, done.outcome ?? "connected", { fromPackage, giveTo });
     router.back();
   }, [done, announce, pendingId, fromPackage]);
 
@@ -141,10 +149,10 @@ export function ComputerHandoffScreen({
           <Button variant="primary" label={t("connectFlow.computer.startAgain")} onPress={() => void startAgain()} />
         ) : null}
         {authorizeUrl && !over
-          ? ready.map((d) => (
+          ? ready.map((d, i) => (
               <Button
                 key={d.deviceId}
-                variant="primary"
+                variant={i === 0 ? "primary" : "secondary"}
                 label={t("connectFlow.computer.openOn", { device: d.device })}
                 loading={open.isPending && open.variables?.deviceId === d.deviceId}
                 onPress={() =>
@@ -163,20 +171,11 @@ export function ComputerHandoffScreen({
             ))
           : null}
         {link ? (
-          <>
-            <Button
-              variant={ready.length > 0 || over ? "secondary" : "primary"}
-              label={t("connectFlow.computer.phone.copy")}
-              onPress={() =>
-                void Clipboard.setStringAsync(link).then(() => toast({ title: t("connectFlow.computer.phone.copied") }))
-              }
-            />
-            <Button
-              variant="secondary"
-              label={t("connectFlow.computer.phone.share")}
-              onPress={() => void Share.share({ message: link }).catch(() => undefined)}
-            />
-          </>
+          <Button
+            variant={ready.length > 0 || over ? "secondary" : "primary"}
+            label={t("connectFlow.computer.phone.share")}
+            onPress={() => void Share.share({ message: link }).catch(() => undefined)}
+          />
         ) : null}
       </View>
     </Page>

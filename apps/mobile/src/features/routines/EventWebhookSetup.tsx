@@ -10,22 +10,22 @@ import { errorText } from "@agenteschat/client/lib/errors";
 import { githubHookLink, SENTRY_NEW_INTEGRATION, webhookTestState } from "@agenteschat/client/lib/routine-webhooks";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ActivityIndicator, StyleSheet, TextInput, View } from "react-native";
+import { ActivityIndicator, StyleSheet, View } from "react-native";
 import {
-  fieldText,
   GROUPED_ROW,
-  GroupedField,
   GroupedFooter,
   GroupedHeader,
   GroupedList,
   GroupedRow,
+  GroupedTextField,
   SkeletonList,
   Text,
   useToast,
 } from "@/ui";
 import { openPage } from "../ai/parts";
+import { AppOnlyRepos } from "../connectors/AppOnlyRepos";
 import { ConnectorIcon } from "../connectors/ConnectorIcon";
-import { CommandBlock } from "../settings/parts";
+import { CommandBlock, Gap } from "../settings/parts";
 import { AskAdminRow } from "../shared/AdminAsk";
 import { LoadFailed } from "../shared/FirstUse";
 import { useColors, useNow, useOrgId } from "../shared/hooks";
@@ -84,7 +84,11 @@ export function EventWebhookSetup({ provider }: { provider: WebhookProvider }) {
     return (
       <>
         {title}
-        {query.isError ? <LoadFailed onRetry={() => void query.refetch()} /> : <SkeletonList rows={1} />}
+        {query.isError ? (
+          <LoadFailed error={query.error} onRetry={() => void query.refetch()} />
+        ) : (
+          <SkeletonList rows={1} />
+        )}
       </>
     );
   return (
@@ -92,23 +96,25 @@ export function EventWebhookSetup({ provider }: { provider: WebhookProvider }) {
       {title}
       {/* While Testar waits, the time each second: the wait runs out with no call. */}
       {testing ? <TestClock onTick={setNow} /> : null}
-      <GroupedList>
-        <View style={styles.status}>
-          <ConnectorIcon def={def} label={name} size={28} />
-          <View style={styles.statusText}>
-            <Text
-              variant="footnote"
-              tone={state === "working" ? "ok" : state === "refused" || state === "timeout" ? "danger" : "muted"}
-              accessibilityLiveRegion="polite"
-            >
-              {status ?? t("routines.setup.title", { provider: name })}
-            </Text>
+      {status ? (
+        <GroupedList>
+          <View style={styles.status}>
+            <ConnectorIcon def={def} label={name} size={28} />
+            <View style={styles.statusText}>
+              <Text
+                variant="footnote"
+                tone={state === "working" ? "ok" : state === "refused" || state === "timeout" ? "danger" : "muted"}
+                accessibilityLiveRegion="polite"
+              >
+                {status}
+              </Text>
+            </View>
+            {/* Waiting for the service's first call: the system's spinner says it is listening. */}
+            {state === "waiting" ? <ActivityIndicator color={c.muted} /> : null}
           </View>
-          {/* Waiting for the service's first call: the system's spinner says it is listening. */}
-          {state === "waiting" ? <ActivityIndicator color={c.muted} /> : null}
-        </View>
-      </GroupedList>
-      {action.isError ? <GroupedFooter>{errorText(t, action.error)}</GroupedFooter> : null}
+        </GroupedList>
+      ) : null}
+      {action.isError ? <GroupedFooter wrong>{errorText(t, action.error)}</GroupedFooter> : null}
       {steps ? (
         provider === "github" ? (
           <GitHubSteps setup={setup} onAdded={test} />
@@ -118,13 +124,13 @@ export function EventWebhookSetup({ provider }: { provider: WebhookProvider }) {
       ) : null}
       {!setup.canManage && state !== "working" && state !== "waiting" ? (
         <>
-          <View style={styles.gap} />
+          <Gap />
           <AskAdminRow ask={{ what: "webhook", provider }} />
         </>
       ) : null}
       {setup.canManage ? (
         <>
-          <View style={styles.gap} />
+          <Gap />
           <GroupedList>
             {state === "working" && provider === "github" && !more ? (
               <GroupedRow icon="plus" label={t("routines.setup.github.another")} onPress={() => setMore(true)} />
@@ -154,7 +160,6 @@ function TestClock({ onTick }: { onTick: (now: number) => void }) {
 
 function GitHubSteps({ setup, onAdded }: { setup: WebhookSetup; onAdded: () => void }) {
   const { t } = useTranslation();
-  const c = useColors();
   const orgId = useOrgId();
   const toast = useToast();
   const repos = useGitHubRepos(orgId);
@@ -179,19 +184,16 @@ function GitHubSteps({ setup, onAdded }: { setup: WebhookSetup; onAdded: () => v
     <>
       <GroupedHeader>{t("routines.setup.github.repo")}</GroupedHeader>
       <GroupedList>
-        <GroupedField label={t("routines.setup.github.repo")}>
-          <TextInput
-            value={repo}
-            onChangeText={(v) => setRepo(v.trim())}
-            editable={!action.isPending}
-            placeholder={t("routines.setup.github.repoPlaceholder")}
-            placeholderTextColor={c.faint}
-            autoCapitalize="none"
-            autoCorrect={false}
-            accessibilityLabel={t("routines.setup.github.repo")}
-            style={[fieldText("callout"), { color: c.ink }]}
-          />
-        </GroupedField>
+        <GroupedTextField
+          label={t("routines.setup.github.repo")}
+          headed
+          value={repo}
+          onChangeText={(v) => setRepo(v.trim())}
+          editable={!action.isPending}
+          placeholder={t("routines.setup.github.repoPlaceholder")}
+          autoCapitalize="none"
+          autoCorrect={false}
+        />
         {quick.map((r) => (
           <GroupedRow
             key={r.fullName}
@@ -202,7 +204,8 @@ function GitHubSteps({ setup, onAdded }: { setup: WebhookSetup; onAdded: () => v
           />
         ))}
       </GroupedList>
-      <View style={styles.gap} />
+      <AppOnlyRepos />
+      <Gap />
       <GroupedList>
         {setup.oneClick ? (
           <GroupedRow
@@ -219,7 +222,7 @@ function GitHubSteps({ setup, onAdded }: { setup: WebhookSetup; onAdded: () => v
           onPress={() => link && openPage(link)}
         />
       </GroupedList>
-      <GroupedFooter>
+      <GroupedFooter wrong={action.isError}>
         {action.isError
           ? errorText(t, action.error)
           : setup.oneClick
@@ -238,7 +241,6 @@ function GitHubSteps({ setup, onAdded }: { setup: WebhookSetup; onAdded: () => v
 
 function SentrySteps({ setup }: { setup: WebhookSetup }) {
   const { t } = useTranslation();
-  const c = useColors();
   const orgId = useOrgId();
   const toast = useToast();
   const action = useWebhookSetupAction(orgId, "sentry");
@@ -255,7 +257,7 @@ function SentrySteps({ setup }: { setup: WebhookSetup }) {
     );
   return (
     <>
-      <View style={styles.gap} />
+      <Gap />
       <GroupedList>
         <GroupedRow
           icon="link"
@@ -269,22 +271,19 @@ function SentrySteps({ setup }: { setup: WebhookSetup }) {
       <GroupedFooter>{t("routines.setup.sentry.events")}</GroupedFooter>
       <GroupedHeader>{t("routines.setup.sentry.secret")}</GroupedHeader>
       <GroupedList>
-        <GroupedField label={t("routines.setup.sentry.secret")}>
-          <TextInput
-            value={secret}
-            onChangeText={setSecret}
-            editable={!action.isPending}
-            secureTextEntry
-            autoCapitalize="none"
-            autoCorrect={false}
-            placeholder={t(
-              setup.secretSet ? "routines.setup.sentry.secretSaved" : "routines.setup.sentry.secretPlaceholder",
-            )}
-            placeholderTextColor={c.faint}
-            accessibilityLabel={t("routines.setup.sentry.secret")}
-            style={[fieldText("callout"), { color: c.ink }]}
-          />
-        </GroupedField>
+        <GroupedTextField
+          label={t("routines.setup.sentry.secret")}
+          headed
+          value={secret}
+          onChangeText={setSecret}
+          editable={!action.isPending}
+          secureTextEntry
+          autoCapitalize="none"
+          autoCorrect={false}
+          placeholder={t(
+            setup.secretSet ? "routines.setup.sentry.secretSaved" : "routines.setup.sentry.secretPlaceholder",
+          )}
+        />
         <GroupedRow
           icon="check"
           label={t("routines.setup.sentry.save")}
@@ -292,7 +291,7 @@ function SentrySteps({ setup }: { setup: WebhookSetup }) {
           onPress={save}
         />
       </GroupedList>
-      {action.isError ? <GroupedFooter>{errorText(t, action.error)}</GroupedFooter> : null}
+      {action.isError ? <GroupedFooter wrong>{errorText(t, action.error)}</GroupedFooter> : null}
     </>
   );
 }
@@ -307,5 +306,4 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
   },
   statusText: { flex: 1, minWidth: 0, paddingTop: 5 },
-  gap: { height: 10 },
 });

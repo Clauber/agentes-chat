@@ -1,4 +1,5 @@
-import { type CatchUpClosed, keys, type Message, useApi } from "@agenteschat/client";
+import { type CatchUpClosed, keys, type Message, useApi, useRetryUsageQueue } from "@agenteschat/client";
+import { isSideOffer } from "@agenteschat/client/lib/ai-way-out";
 import { managesAgent } from "@agenteschat/client/lib/audience";
 import { clockAt } from "@agenteschat/client/lib/format";
 import { planOfKind } from "@agenteschat/client/lib/no-ai";
@@ -6,27 +7,29 @@ import {
   answerAnywayOpen,
   mayAnswerAnyway,
   mayContinueUsage,
+  planLimitNote,
   usagePauseCardOf,
   usagePauseText,
   usageWaitFix,
   usageWaitOf,
   usageWaitTitle,
+  waitsOnAi,
 } from "@agenteschat/client/lib/usage-pause";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
-import { Button, EventPillAction, EventPillText, Text } from "@/ui";
+import { Button, confirmAction, EventPillAction, EventPillText, Text, useToast } from "@/ui";
 import { openAgentEdit } from "../agents/AgentEditScreen";
 import { AskDone, AskWaiting } from "../chat/asks";
 import { UsageQueueSheet } from "../queue/UsageQueueSheet";
 import { useFailed } from "../routines/hooks";
-import { confirmAction } from "../settings/parts";
-import { useDirectory, useMeId, useNow } from "../shared/hooks";
+import { useDirectory, useMeId, useNow, useOwnsAgent } from "../shared/hooks";
 import { useSheetIfAny } from "../shared/SheetHost";
 import { openAgentAi } from "./AgentAiScreen";
 import { openConnectAi } from "./NoAiCard";
+import { useAiWayOut } from "./way-out";
 
 /**
  * "Don't run it" on what waits for a plan's or budget's limit (the web's): cancels the run, so nothing runs when the
@@ -58,7 +61,6 @@ function useDontRun(runId: string | null) {
       title: t("mobile.ai.dontRunTitle"),
       text: t("mobile.ai.dontRunText"),
       action: t("usageCard.dontRun"),
-      cancel: t("common.cancel"),
       onConfirm: () => void cancel(),
     });
   };
@@ -104,11 +106,12 @@ export function AnswerAnywayButton({
   const { orgId } = useOrg();
   const dir = useDirectory();
   const meId = useMeId();
+  const owns = useOwnsAgent();
   const failed = useFailed();
   const [pending, setPending] = useState(false);
   if (!answerAnywayOpen(closed)) return null;
   const agent = dir.agentById.get(agentId ?? "");
-  const may = mayAnswerAnyway(closed, meId, agent?.ownerUserId, managesAgent(agent));
+  const may = mayAnswerAnyway(closed, meId, owns(agent) ? meId : null, managesAgent(agent));
   return (
     <Button
       variant="text"
@@ -132,8 +135,10 @@ export function AnswerAnywayButton({
 
 /**
  * Under an agent's "I'll answer when the plan resets" (the web's): one waiting pill, the waiting square and who waits
- * until when, everything else behind its ⋯: the way out for whoever may take it, "Ver fila" and "Não rodar". Once the
- * catch-up was skipped as already handled, "Responder mesmo assim" until someone presses it.
+ * until when, with the one way out in sight: "Use another AI" at a plan's limit (`useAiWayOut`), another model or a
+ * higher budget (`usageWaitFix`), or "Ask Ana" for whoever may not change its AI. The rest is behind its ⋯: "Try now"
+ * at a plan's limit, which asks the plan again, one more AI, "Ver fila" and "Não rodar". Once the catch-up was skipped
+ * as already handled, "Responder mesmo assim" until someone presses it.
  */
 export function UsageWaitCancel({ message: m }: { message: Message }) {
   const { t, i18n } = useTranslation();
@@ -143,11 +148,17 @@ export function UsageWaitCancel({ message: m }: { message: Message }) {
   const now = useNow(60_000);
   const wait = m.author.type === "agent" ? usageWaitOf(m.meta) : null;
   const dontRun = useDontRun(wait?.runId ?? null);
+  const retry = useRetryUsageQueue(useOrg().orgId, m.author.id ?? "");
+  const toast = useToast();
+  const failed = useFailed();
+  const owns = useOwnsAgent();
+  const out = useAiWayOut(m.author.id ?? "");
   const skipped = wait?.closed && !wait.continuedByUserId ? wait.closed : null;
   if (!wait || (!skipped && (wait.canceled || wait.ended))) return null;
   const agentId = m.author.id ?? "";
   const author = dir.agentById.get(agentId);
-  const owner = author?.ownerUserId;
+  // Its owner: the person, or whoever holds the role that answers for it (ADR 0085, addendum of 2026-11-21).
+  const owner = owns(author) ? meId : null;
   // Who manages the agent (the server's `canManage`), as on its page.
   const admin = managesAgent(author);
   const openQueue =
@@ -170,24 +181,55 @@ export function UsageWaitCancel({ message: m }: { message: Message }) {
       </View>
     );
   }
-  const fix = agentId ? usageWaitFix(m.meta, { admin, owner: owner === meId }) : null;
+  const fix = agentId ? usageWaitFix(m.meta, { admin, owner: owner !== null }) : null;
   // At a plan's limit, one more account of its AI for it, on that plan's page when it is Claude's or ChatGPT's.
   const brain = author?.brain;
   const plan = !brain?.provider && (brain?.kind === "claude_code" || brain?.kind === "codex") ? brain.kind : null;
-  const openFix = () => {
-    if (fix === "addAccount") openConnectAi({ add: "1", agentId, ...(plan ? { plan: planOfKind(plan) } : {}) });
-    else (fix === "raiseBudget" ? openAgentEdit : openAgentAi)(agentId);
-  };
-  const mayStop = !!wait.runId && !dontRun.pending && mayContinueUsage(wait, meId, owner, admin);
+  const way =
+    fix === "raiseBudget" || fix === "changeModel"
+      ? {
+          label: t(`usageCard.${fix}`),
+          to: "useAnother" as const,
+          disabled: false,
+          onPress: () => (fix === "raiseBudget" ? openAgentEdit : openAgentAi)(agentId),
+        }
+      : waitsOnAi(m.meta)
+        ? out
+        : null;
+  const may = !dontRun.pending && !retry.isPending && mayContinueUsage(wait, meId, owner, admin);
+  // Refused again it looks as before, so the toast says the press was heard. Not tried at all, the error says why.
+  // Also once the note scrolled away or the conversation was left, where `mutate`'s own callbacks say nothing.
+  const tryNow = () =>
+    void retry.mutateAsync().then(({ resumed }) => {
+      if (resumed > 0) toast({ title: t("usageCard.trying"), agentId });
+    }, failed);
   return (
     <AskWaiting
-      forMe={!!fix}
+      forMe={!!way && way.to !== "ask"}
       mark="square"
       words={usageWaitTitle(t, i18n.language, m.meta, wait, author?.name ?? t("channel.unknownAgent"), new Date(now))}
+      actions={
+        way ? (
+          <EventPillAction
+            primary={!isSideOffer(way.to)}
+            label={way.label}
+            disabled={way.disabled || dontRun.pending || retry.isPending}
+            onPress={way.onPress}
+          />
+        ) : null
+      }
       more={[
-        ...(fix ? [{ label: t(`usageCard.${fix}`), onPress: openFix }] : []),
+        ...(may && planLimitNote(m.meta) ? [{ label: t("usageCard.tryNow"), onPress: tryNow }] : []),
+        ...(fix === "addAccount" && way?.to !== "connect"
+          ? [
+              {
+                label: t("usageCard.addAccount"),
+                onPress: () => openConnectAi({ add: "1", agentId, ...(plan ? { plan: planOfKind(plan) } : {}) }),
+              },
+            ]
+          : []),
         ...(openQueue ? [{ label: t("queue.see"), onPress: openQueue }] : []),
-        ...(mayStop
+        ...(may && wait.runId
           ? [
               {
                 label: wait.count > 1 ? t("usageCard.dontRunThese", { count: wait.count }) : t("usageCard.dontRun"),
@@ -204,8 +246,9 @@ export function UsageWaitCancel({ message: m }: { message: Message }) {
 /**
  * The web's pause of long work near its plan's or budget's limit (ADR 0118), in place of its text, as a waiting pill:
  * when it picks up by itself under it, and "Continue now" (tinted) for the person behind the work, the agent's owner and
- * admins, "Don't run it" behind its ⋯ (anyone else reads who may press them). Then a decided request's pill: who let it go
- * on, or that it picked up, ended or was canceled.
+ * admins, another AI at a plan's limit (`useAiWayOut`) and "Don't run it" behind its ⋯. Anyone else has "Ask Ana" for
+ * another AI, or, at a budget's limit, reads who may continue it. Then a decided request's pill: who let it go on, or
+ * that it picked up, ended or was canceled.
  */
 export function UsagePauseCard({ message: m }: { message: Message }) {
   const { t, i18n } = useTranslation();
@@ -213,15 +256,17 @@ export function UsagePauseCard({ message: m }: { message: Message }) {
   const { orgId } = useOrg();
   const dir = useDirectory();
   const meId = useMeId();
+  const owns = useOwnsAgent();
   const failed = useFailed();
   const [pending, setPending] = useState(false);
   const card = usagePauseCardOf(m.meta);
   const dontRun = useDontRun(card?.runId ?? null);
+  const out = useAiWayOut(card?.agentId ?? "");
   if (!card || m.author.type !== "agent") return null;
   const agent = dir.agentById.get(card.agentId);
   const name = agent?.name ?? t("channel.unknownAgent");
   const { title, line } = usagePauseText(t, i18n.language, card, name);
-  const may = mayContinueUsage(card, meId, agent?.ownerUserId, managesAgent(agent));
+  const may = mayContinueUsage(card, meId, owns(agent) ? meId : null, managesAgent(agent));
   const by = card.continuedByUserId;
   const time = card.continuedAt ? clockAt(i18n.language, card.continuedAt) : "";
   const go = async () => {
@@ -248,6 +293,8 @@ export function UsagePauseCard({ message: m }: { message: Message }) {
   if (card.state === "resumed" || card.state === "ended" || card.state === "canceled")
     return <AskDone done={card.state === "resumed"} words={t(`usageCard.${card.state}`, { agent: name })} />;
   const busy = pending || dontRun.pending;
+  // A plan's pause ends with another AI too: beside Continue in its ⋯, or the one button for who may not continue it.
+  const way = card.source === "plan" ? out : null;
   return (
     <AskWaiting
       forMe={may}
@@ -262,11 +309,21 @@ export function UsagePauseCard({ message: m }: { message: Message }) {
             disabled={busy}
             onPress={() => void go()}
           />
+        ) : way ? (
+          <EventPillAction
+            primary={!isSideOffer(way.to)}
+            label={way.label}
+            disabled={way.disabled}
+            onPress={way.onPress}
+          />
         ) : null
       }
       more={
-        may && card.runId && !busy
-          ? [{ label: t("usageCard.dontRun"), destructive: true, onPress: dontRun.go }]
+        may && !busy
+          ? [
+              ...(way ? [{ label: way.label, disabled: way.disabled, onPress: way.onPress }] : []),
+              ...(card.runId ? [{ label: t("usageCard.dontRun"), destructive: true, onPress: dontRun.go }] : []),
+            ]
           : undefined
       }
       below={
@@ -274,7 +331,7 @@ export function UsagePauseCard({ message: m }: { message: Message }) {
           <Text variant="footnote" tone="muted">
             {line}
           </Text>
-          {may ? null : (
+          {may || way ? null : (
             <Text variant="footnote" tone="muted">
               {t("usageCard.forbidden")}
             </Text>

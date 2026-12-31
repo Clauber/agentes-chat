@@ -116,7 +116,7 @@ const { callLeft, callNow, forgetCall, joinCall, leaveCall, markActive, noteOngo
 const { CallScreen } = await import("../../src/features/calls/CallScreen");
 const { forgetRings } = await import("../../src/features/calls/rings");
 const { VoiceSection } = await import("../../src/features/calls/VoiceSection");
-const { CallerRing, ControlTakenOver, LiveCallNotices, OngoingCallNotice, useCallStrip } = await import(
+const { CallerRing, ControlTakenOver, OngoingCallNotice, useCallStrip, useLiveCallNotices } = await import(
   "../../src/features/calls/entry"
 );
 const { CallTop } = await import("../../src/features/calls/CallBar");
@@ -144,8 +144,8 @@ function server(state: "in" | "joining") {
     media: async (_: string, __: string, req: MediaRequest) => ({ op: req.op }),
     get: async () => ({ participants: [{ kind: "person", id: "me", state }] }),
     activity: async () => undefined,
-    leave: () => {
-      asked.push("leave");
+    leave: (_: string, __: string, ___?: number, failed?: boolean) => {
+      asked.push(failed ? "seat back" : "leave");
       return new Promise<void>((r) => {
         answered = r;
       });
@@ -195,7 +195,8 @@ test("a join that fails says so with Try again, which waits for the leave before
   const joining = join(s.calls);
   await Bun.sleep(20);
   expect(callNow()?.end).toBe("failed");
-  expect(s.asked).toEqual(["leave"]);
+  // Nobody hung up: whoever is left in a direct call stays in it.
+  expect(s.asked).toEqual(["seat back"]);
   let gone = false;
   void callLeft().then(() => {
     gone = true;
@@ -955,11 +956,22 @@ test("Invite says which agent has no AI, in place of its role, and still offers 
 });
 
 /** In a direct call as `people` say, me a guest in it or not. */
-async function direct(o: { guest?: true; people?: CallParticipant[]; guests?: boolean; role?: "member" }) {
+async function direct(o: {
+  guest?: true;
+  people?: CallParticipant[];
+  guests?: boolean;
+  visits?: boolean;
+  role?: "member";
+}) {
   connects = async () => ({ disconnect: async () => undefined });
   const s = server("in");
   screenCalls = {
-    available: async () => ({ available: true, recording: true, ...(o.guests ? { guests: true } : {}) }),
+    available: async () => ({
+      available: true,
+      recording: true,
+      ...(o.guests ? { guests: true } : {}),
+      ...(o.visits ? { visits: true } : {}),
+    }),
     get: async () =>
       ({
         id: "call",
@@ -976,13 +988,43 @@ async function direct(o: { guest?: true; people?: CallParticipant[]; guests?: bo
   };
   await join(s.calls, undefined, o.guest);
   room?.onStatus("connected");
-  room?.onMembers([there("u:me"), there(`a:${ADA_ID}`), ...(o.people ?? []).map((p) => there(`u:${p.id}`))]);
+  const came = (o.people ?? []).filter((p) => p.state === "in");
+  room?.onMembers([
+    there("u:me"),
+    there(`a:${ADA_ID}`),
+    ...came.map((p) => there(`${p.kind === "agent" ? "a" : "u"}:${p.id}`)),
+  ]);
   const state = seedState();
   const org = state.me?.organizations[0];
   if (org && o.role) org.role = o.role;
+  if (o.visits) state.channelMembers.channel = [{ type: "agent", id: ADA_ID }];
   await show(<CallScreen callId="call" />, { state });
   await settle(4);
 }
+const visitor = (joinedAt: string | null): CallParticipant => ({
+  kind: "agent",
+  id: ATLAS_ID,
+  state: joinedAt ? "in" : "joining",
+  voice: joinedAt ? "on" : null,
+  guest: true,
+  joinedAt,
+});
+
+test("People says of an agent that came into another agent's direct call that the conversation isn't its own", async () => {
+  await direct({ visits: true, people: [visitor(new Date(2026, 0, 5, 14, 32).toISOString())] });
+  await press("People");
+  await settle(4);
+  expect(words()).toMatch(/Atlas\s*Not in this conversation(?!, Agent)/);
+});
+
+test("Invite in an agent's direct call offers every other agent, by what it does", async () => {
+  await direct({ visits: true });
+  await press("More");
+  await press("Invite");
+  await settle(4);
+  const atlas = controls().find((row) => row.startsWith("Atlas"));
+  expect(atlas).toContain("Ops");
+});
 
 test("a guest's call says Direct call, has nothing to invite, record or take out, and one line for its chat", async () => {
   await direct({ guest: true });
@@ -1123,9 +1165,10 @@ async function placed(
     },
     ...answers,
   };
+  const { asked, calls } = server("in");
   await joinCall({
     place: placeKey(),
-    calls: server("in").calls,
+    calls,
     kind,
     orgId: ORG_ID,
     callId: "call",
@@ -1155,7 +1198,7 @@ async function placed(
     if (others) room?.onMembers([there(`u:${ME}`), ...others]);
     await settle(4);
   };
-  return { says, started, rang: () => played.filter((name) => name === "ringBack").length };
+  return { says, started, asked, rang: () => played.filter((name) => name === "ringBack").length };
 }
 const ada = (state: CallParticipant["state"], joinedAt?: string | null): CallParticipant => ({
   kind: "agent",
@@ -1357,6 +1400,18 @@ test("a call that ends keeps its page: who it was with where their face was, why
   }
 });
 
+test("the other of a direct call hangs up: this phone's call is over, says so, and asks nothing of the server", async () => {
+  const { says, asked } = await placed("dm", [{ ...joao("in"), joinedAt: new Date().toISOString() }]);
+  await says([{ ...joao("in"), joinedAt: new Date().toISOString() }], [there("u:u-joao")]);
+  await act(async () => room?.onStatus("ended"));
+  await settle(4);
+  await Bun.sleep(20);
+  expect(asked).toEqual([]);
+  expect(callNow()).toMatchObject({ status: "ended", end: "ended" });
+  expect(words()).toContain("Call ended");
+  expect(controls()).toEqual(["Close"]);
+});
+
 test("where a call rings and where it ended, the buttons clear the system's own bar as the call's do", async () => {
   const { SafeAreaInsetsContext } = await import("react-native-safe-area-context");
   const { RingPage } = await import("../../src/features/calls/RingPage");
@@ -1499,6 +1554,25 @@ test("alone and quiet with the app away, a notification with a sound asks; its t
   }
 });
 
+test("silence with company never counts: left alone, the quiet time starts then", async () => {
+  const usual = looksOften();
+  try {
+    await inCall();
+    act(() => room?.onMembers([there("u:me"), there("u:u-joao")]));
+    await later(6 * 60_000);
+    // The other one drops after a long silence: they have time to come back, and the asking comes four minutes later.
+    act(() => room?.onMembers([there("u:me")]));
+    await later(60_000);
+    expect(callNow()).toMatchObject({ status: "connected", idle: "awake" });
+    await later(3 * 60_000);
+    expect(callNow()?.idle).toBe("prompt");
+    await later(60_000);
+    expect(callNow()).toMatchObject({ status: "ended", end: "idle" });
+  } finally {
+    usual();
+  }
+});
+
 test("a call that couldn't reconnect ends by itself a minute later with the app away, and says so", async () => {
   notices.clear();
   const usual = looksOften();
@@ -1561,7 +1635,7 @@ test("with another workspace on screen the call keeps its name and clock, on the
  * The home and the conversation of a call João is in, on a server where my seat is `mine`. `ask` reads the lists again,
  * as an event or the next half minute does; a `leave` waits for `answer`: `lost` is one the server never heard.
  */
-async function besideCall(mine: CallParticipant["state"] | null) {
+async function besideCall(mine: CallParticipant["state"] | null, kind: CallView["kind"] = "channel") {
   connects = async () => ({ disconnect: async () => undefined });
   const at = { mine, ada: false, reads: 0, held: null as (() => void)[] | null };
   type Leave = "taken" | "refused" | "lost";
@@ -1571,7 +1645,7 @@ async function besideCall(mine: CallParticipant["state"] | null) {
   const view = (): CallView => ({
     id: "call",
     channelId: "channel",
-    kind: "channel",
+    kind,
     state: "live",
     startedAt: new Date(Date.now() - 65_000).toISOString(),
     endedAt: null,
@@ -1621,7 +1695,7 @@ async function besideCall(mine: CallParticipant["state"] | null) {
     const there = [...useCallPresence().keys()].join(" ");
     return (
       <>
-        <LiveCallNotices />
+        {useLiveCallNotices()}
         {useCallStrip("channel", true)}
         <p>{`there: ${there}`}</p>
       </>
@@ -1706,6 +1780,23 @@ test("hung up here, nothing says I am in the call on another device: not at once
   s.at.mine = "in";
   await s.ask();
   expect(words()).toMatch(/^You're in a call on another device.*You're in this call on another device/);
+});
+
+test("hung up on the other of a direct call, nothing says it goes on, before the server ends it; with an agent there it does", async () => {
+  const s = await besideCall("in", "dm");
+  await s.enter();
+  await s.show();
+  expect(await s.leave()).not.toMatch(/A call is on/);
+  await s.ask();
+  expect(words()).not.toMatch(/A call is on/);
+  await s.answer();
+
+  s.at.ada = true;
+  s.at.mine = "in";
+  await s.enter();
+  await s.ask();
+  expect(await s.leave()).toMatch(/A call is on/);
+  await s.answer();
 });
 
 test("a leave the server refuses ends in what it says; a seat my other device took is said at once", async () => {

@@ -28,23 +28,31 @@ GitHub's standard runner (or `CI_RUNNER_XLARGE`), with extra swap and two Gradle
 `plugins/with-android-release-signing.js` signs the release with the upload key from the environment. Nothing goes
 through EAS.
 
-One time, in GitHub → Settings → Secrets and variables → Actions:
+One time, in GitHub → Settings: an environment named `release` (Environments) that takes only the refs a release runs
+from (`main`, `release/phone-*`, `release/desktop-*` and `v*` tags). The keys below are its secrets, never the
+repository's: a `preview` or an emulator run reads none.
 1. The upload key: make one once (`keytool -genkeypair -v -storetype PKCS12 -keystore upload.keystore -alias upload
    -keyalg RSA -keysize 2048 -validity 10000`) and keep it and its password somewhere safe; every update on the Play
    Store is signed with it (Play App Signing lets Google reset a lost one). Add `ANDROID_KEYSTORE_BASE64`
    (`base64 -i upload.keystore`), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` (`upload`) and
-   `ANDROID_KEY_PASSWORD` (a PKCS12 keystore uses the same password for both). Without them the workflow stops at
-   its first step.
+   `ANDROID_KEY_PASSWORD` (a PKCS12 keystore uses the same password for both). Without them a `production` build
+   stops at its first step.
 2. Optional: `GOOGLE_SERVICES_JSON_BASE64`, Firebase's `google-services.json` in base64, for push on Android. The
-   file must list the variant's package (`chat.agentes.app`, `chat.agentes.app.preview`); otherwise that build is
-   made without push and the run says so. The server sends those pushes to Firebase itself, with a service account of
-   the same Firebase project (`FIREBASE_SERVICE_ACCOUNT`); other servers send through its push relay (ADR 0152).
-3. The variable `ANDROID_VERSION_CODE_BASE` (Variables tab, not Secrets), added to the run number: the last version
-   code on Play, or `0` before the first upload. A production build stops at once without it.
+   file must list the package `chat.agentes.app`; otherwise the build is made without push and the run says so. A
+   `preview` never gets push. The server sends those pushes to Firebase itself, with a service account of the same
+   Firebase project (`FIREBASE_SERVICE_ACCOUNT`); other servers send through its push relay (ADR 0152).
+3. The repository's variable `ANDROID_VERSION_CODE_BASE` (Secrets and variables → Actions → Variables), added
+   to the run number: the last version code on Play, or `0` before the first upload. A production build stops at once
+   without it.
 4. Optional: `PLAY_SERVICE_ACCOUNT_JSON` (a Play Console service account allowed to release; Play takes API uploads
    only after the app's first bundle was uploaded by hand).
+5. The app asks to show a call over the lock screen (`USE_FULL_SCREEN_INTENT`). Google Play takes such a build only from
+   an account that declared it for its app: Play Console → App content → Full-screen intent permission, for receiving
+   calls. Until yours has, set the repository's variable `RINGS_FULL_SCREEN` to `0`: a call then rings on a locked phone
+   as a notification alone.
 
-A preview APK installs over an earlier one only when both were signed with the same key.
+Every preview is signed with the same debug key, so one installs over another. Remove a copy of the app signed with
+another key first.
 
 ### A call's ring without a server
 
@@ -68,6 +76,15 @@ rings. `calls` in `tours` walks one with the app away, swiped away, on another w
 heartbeat or the way back is missing (`.github/scripts/android-calls.sh`). `call-sound` walks where one sounds: at the
 ear, with the network gone, through a phone call and once the server stops answering (`.github/scripts/android-call-sound.sh`).
 
+## Taking a build further in its store
+
+A release on main leaves its build with Google Play's internal track (as a draft) or in TestFlight. To take it further:
+1. Write its test notes and "What's new", with its version and in every language of the app, in `.github/scripts/store-notes.json`, in a pull request.
+2. Run the same workflow on main with `distribution`, `build_run` (the id of the run that made the build) and `version`.
+   Only the account that started the build can. iOS: `external` gives it to TestFlight's public group and sends it to
+   Beta App Review. Android: `internal` rolls it out to the internal testers; `production` does that, then sends it to
+   production; both need the build's files, kept for 14 days. `inspect` only reads, on both.
+
 ## iOS on GitHub Actions
 
 Run **iOS build** (Actions → Run workflow): production only, sent to TestFlight (or, with "Send to TestFlight" off,
@@ -87,9 +104,9 @@ One time:
 1. In App Store Connect: the app exists for `chat.agentes.app` (an upload is refused before that), and an API key
    with the **Admin** role (Users and Access → Integrations → App Store Connect API); automatic signing takes no
    lesser role.
-2. In GitHub → Settings → Secrets and variables → Actions: `APPLE_TEAM_ID` (the team's id), `ASC_API_KEY_ID` (the
-   key's id), `ASC_API_ISSUER_ID` (the issuer id) and `ASC_API_KEY_P8` (the text of the `.p8` file). Without them
-   the workflow stops at its first step.
+2. In GitHub → Settings → Environments → `release` (see Android above), as its secrets: `APPLE_TEAM_ID` (the
+   team's id), `ASC_API_KEY_ID` (the key's id), `ASC_API_ISSUER_ID` (the issuer id) and `ASC_API_KEY_P8` (the text of
+   the `.p8` file). Without them the workflow stops at its first step.
 3. The development certificate the archive is signed with, kept so a run doesn't make a new one (every runner is a
    fresh machine, so each run made a certificate until the account hit Apple's limit): a key and a CSR
    (`openssl req -new -newkey rsa:2048 -nodes -keyout ci.key -out ci.csr -subj "/CN=CI"`), a DEVELOPMENT
@@ -156,6 +173,7 @@ Set in the build's environment (the Android and iOS workflows):
 | `IOS_BUILD_NUMBER` | The build's number on iOS (the iOS workflow's run). | from the config |
 | `APP_VARIANT` | `development` / `preview` / `production`: name and bundle id suffix, so all three install side by side. | `production` |
 | `APP_ID` | Bundle id (iOS) and package (Android), for a build signed under another Apple team or Play account. The share extension, the widget and the app group follow it; the server lists it in `APPLE_APP_BUNDLE_ID`, `ANDROID_APP_PACKAGE` and `APNS_APP_IDS`. Both workflows read it from the repository variable `APP_ID`: the Firebase check, the Play Store upload and the TestFlight status follow it. | `chat.agentes.app` |
+| `RINGS_FULL_SCREEN` | `0` builds an Android app that doesn't ask to show a call over the lock screen (step 5 of "Android on GitHub Actions"). The Android workflow reads it from the repository variable of the same name. | asks |
 
 Why the API URL must equal the public URL: React Native's WebSocket adds an `Origin` derived from the URL
 (`wss://host` → `https://host`). The server accepts a request without `Origin` that carries
@@ -181,13 +199,20 @@ token whose audience is the bundle id `chat.agentes.app` (the server's Apple pro
 
 ## Home Screen widgets
 
-Open a widget on My Home or a shared dashboard, tap **Add to Home Screen**, then **Allow this widget**. Anyone
-looking at the phone's Home Screen can read its data. Read access to the dashboard is enough.
+Placed on its own, the widget shows the person's agents: who is at work, on what, and who waits on them. It reads that
+from the server by itself, with the app closed, with a key the app gives it that opens nothing else and ends as the
+person signs out.
 
-- **Android** asks the launcher to place the widget. Confirm the request, or open **Widgets** on the Home Screen,
-  find **agentes** and choose a card. You can resize the widget and add more than one.
+To show a dashboard widget in its place, open one on My Home or a shared dashboard, tap **Add to Home Screen**, then
+**Allow this widget**. Anyone looking at the phone's Home Screen can read its data. Read access to the dashboard is
+enough.
+
+- **Android** asks the launcher to place the widget. Confirm the request, or open **Widgets** on the Home Screen and
+  find **agentes**. Touch and hold a placement to pick its card, or your team. You can resize the widget and add more
+  than one.
 - **iPhone** users add **agentes** from the widget gallery. On iOS 17 and later, touch and hold a placement and
-  choose **Edit Widget** to pick its card. On iOS 16, all placements show the most recently allowed widget.
+  choose **Edit Widget** to pick its card, or your team. Left on **Automatic**, it shows the most recently allowed
+  widget or, with none, your team, as every placement does on iOS 16.
 
 On Android, the widgets follow the system theme even when the app is closed. These emulator screenshots use
 a sample dashboard.
@@ -199,9 +224,10 @@ choice from the gallery and clears its data. Remove the placement on the Home Sc
 placement alone leaves the card available in the gallery.
 
 The time on the card belongs to the last reading. The app follows dashboard updates, checks again when opened
-and asks for background time while this workspace has enabled widgets. The OS may defer background work. These
-reads never run an agent or change a refresh schedule. Switching workspaces or accounts hides the previous
-workspace's cards. A configured placement that loses its card stays empty.
+and asks for background time while a widget is allowed. The OS may defer background work. These reads never run
+an agent or change a refresh schedule. A card stays whichever workspace or account the app has open, until its
+account signs out. A placement whose card is gone shows the person's agents, and the card again once its widget is
+allowed once more.
 
 Use a native build to test placement. The iOS app and its existing WidgetKit extension must share their app
 group. Use a physical iPhone for background refresh. [ADR 0307](../../docs/adr/0307-home-screen-widgets.md)

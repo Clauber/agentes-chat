@@ -22,6 +22,7 @@ mock.module("../../src/providers/realtime", () => ({ useRealtime: () => ({ conne
 beforeEach(() => void sent.splice(0));
 
 const { BrowserCard } = await import("../../src/features/browser/BrowserCard");
+const { HandoffCard } = await import("../../src/features/browser/HandoffCard");
 const { SheetHostProvider } = await import("../../src/features/shared/SheetHost");
 
 /** Ada asked me to sign in on her page, and I'm in control of it: in the conversation, or on her computer full screen. */
@@ -54,11 +55,11 @@ const handedBack = (state: Parameters<typeof asked>[0]) => asked(state, "browser
 const typedInPage = () => sent.filter((frame) => JSON.stringify(frame).includes("482913"));
 
 test.each([true, false])(
-  "in control (full screen %p): codes go in the page, said there, and Done hands back at once",
+  "in control (full screen %p): codes go in the page, said there, and Hand back does it at once",
   async (surface) => {
     const state = await inControl(surface);
     expect(words()).toContain("Codes and passwords go right into the page's field.");
-    await press("Done");
+    await press("Hand back");
     expect(handedBack(state)).toEqual([["ask-1"]]);
   },
 );
@@ -66,9 +67,10 @@ test.each([true, false])(
 test("a note shaped like a code never goes on the first press: the page's field is offered, and only insisting sends it", async () => {
   const state = await inControl(false);
   const note = async (text: string) => {
+    await press("More options");
     await press("Leave a note");
     await type("Anything to add?", text);
-    await press("Done");
+    await press("Hand back");
   };
   await note("482913");
   expect(handedBack(state)).toEqual([]);
@@ -80,21 +82,63 @@ test("a note shaped like a code never goes on the first press: the page's field 
   // Another one typed over it is asked about too.
   await note("482913");
   await type("Anything to add?", "771204");
-  await press("Done");
+  await press("Hand back");
   expect(handedBack(state)).toEqual([]);
   await type("Anything to add?", "482913");
-  await press("Done");
+  await press("Hand back");
   await press("Send anyway");
   expect(handedBack(state)).toEqual([["ask-1", "482913"]]);
 });
 
 test("a note in words goes at once", async () => {
   const state = await inControl(false);
+  await press("More options");
   await press("Leave a note");
   await type("Anything to add?", "Use the test account");
-  await press("Done");
+  await press("Hand back");
   expect(handedBack(state)).toEqual([["ask-1", "Use the test account"]]);
   expect(pressable("Send anyway")).toBeNull();
+});
+
+test("a request that ended says who left it, and one that runs out on screen stops waiting by itself", async () => {
+  const state = seedState();
+  const ask: BrowserHandoff = {
+    id: "ask-2",
+    agentId: ADA_ID,
+    runId: null,
+    machineId: "machine-1",
+    kind: "ask",
+    instructions: "Sign in to the bank",
+    status: "expired",
+    requestedForUserId: state.me?.user.id ?? null,
+    controllerUserId: state.me?.user.id ?? null,
+    note: null,
+    expiresAt: null,
+    createdAt: new Date().toISOString(),
+    resolvedAt: new Date().toISOString(),
+  };
+  const card = (handoff: BrowserHandoff) =>
+    show(
+      <SheetHostProvider>
+        <HandoffCard handoff={handoff} />
+      </SheetHostProvider>,
+      { state, server: (api) => void fakeBrowserOf.get(api)?.handoffs.set(handoff.id, handoff) },
+    );
+  await card(ask);
+  expect(words()).toContain("You opened it and left without handing it back");
+  expect(words()).not.toContain("Nobody opened it");
+
+  await card({
+    ...ask,
+    status: "pending",
+    controllerUserId: null,
+    expiresAt: new Date(Date.now() + 1500).toISOString(),
+    resolvedAt: null,
+  });
+  expect(pressable("Not now")).not.toBeNull();
+  await act(() => Bun.sleep(1700));
+  expect(words()).toContain("Nobody opened it in time");
+  expect(pressable("Not now")).toBeNull();
 });
 
 test("a computer without Google Chrome says so at once, with its name, through the retries", async () => {

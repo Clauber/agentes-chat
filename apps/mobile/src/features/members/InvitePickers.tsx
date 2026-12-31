@@ -1,11 +1,9 @@
-import { type InviteLinkTtl, useAgentGroups, useApi, useChannels, useRoles } from "@agenteschat/client";
-import { formatShortDate } from "@agenteschat/client/lib/format";
+import { useAgentGroups, useApi, useChannels, useRoles } from "@agenteschat/client";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
-import { INVITE_LINK_MAX_USES, INVITE_LINK_TTLS, inviteStart } from "@agenteschat/client/lib/invite-start";
-import { INVITE_NOTE_MAX } from "@agenteschat/client/lib/join-requests";
+import { inviteStart } from "@agenteschat/client/lib/invite-start";
 import { isRightHand } from "@agenteschat/client/lib/right-hand";
 import { everyoneOf, ROLES_SEARCH_FROM } from "@agenteschat/client/lib/roles";
-import { isPersonal, modeKey } from "@agenteschat/client/lib/workspace-mode";
+import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
 import { matchesWords } from "@agenteschat/ui/search";
 import { useQueries } from "@tanstack/react-query";
 import { useLocalSearchParams } from "expo-router";
@@ -13,33 +11,32 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
-import { GroupedFooter, GroupedHeader, GroupedList, GroupedRow, haptics, rowFace, SearchField } from "@/ui";
+import {
+  EmptyState,
+  GROUPED_ROW,
+  GroupedFooter,
+  GroupedHeader,
+  GroupedList,
+  GroupedRow,
+  SearchField,
+  SkeletonList,
+} from "@/ui";
 import { router } from "@/ui/navigation";
 import { openAgentAi } from "../ai/AgentAiScreen";
 import { listedAgents } from "../roles/logic";
 import { CargoMark } from "../roles/parts";
 import { Gap, SettingsPage } from "../settings/parts";
 import { AgentFace } from "../shared/Face";
+import { LoadFailed, NoMatch } from "../shared/FirstUse";
 import { useDirectory, useMeId } from "../shared/hooks";
 import { goBack } from "../shared/parts";
-import { TextArea } from "../shared/TextArea";
-import { INVITE_NOTE_LIMIT, type InviteDraft, updateInviteDraft, useInviteDraft } from "./draft";
+import { type InviteDraft, updateInviteDraft, useInviteDraft } from "./draft";
 import type { InvitePick } from "./InviteFields";
-import {
-  agentMatches,
-  agentPicks,
-  asksMailboxes,
-  cargoPicks,
-  channelPicks,
-  flipStart,
-  fromCargosTitle,
-  maxWord,
-  ttlWord,
-} from "./logic";
+import { agentMatches, agentPicks, asksMailboxes, cargoPicks, channelPicks, flipStart, fromCargosTitle } from "./logic";
 
 /**
- * A choice pushed over a form that says what someone gets (`app/(app)/invite-pick.tsx`): `draft` names the form,
- * `what` the choice. Each writes to the form as it is tapped; the single ones go back on their pick.
+ * What someone gets, picked on a page of its own over the form that says it (`app/(app)/invite-pick.tsx`): `draft`
+ * names the form, `what` the choice, which writes to the form as it is tapped.
  */
 export function InvitePickScreen() {
   const { t } = useTranslation();
@@ -53,12 +50,9 @@ export function InvitePickScreen() {
       </SettingsPage>
     );
   const change = (next: (d: InviteDraft) => InviteDraft) => updateInviteDraft(key, next);
-  if (what === "cargo") return <CargoPick draft={draft} change={change} />;
   if (what === "channels") return <ChannelsPick draft={draft} change={change} />;
   if (what === "agents") return <AgentsPick draft={draft} change={change} />;
-  if (what === "ttl") return <TtlPick draft={draft} change={change} />;
-  if (what === "max") return <MaxPick draft={draft} change={change} />;
-  return <NotePick draft={draft} change={change} />;
+  return <CargoPick draft={draft} change={change} />;
 }
 
 interface PickProps {
@@ -72,19 +66,6 @@ function PickSearch({ value, onChange, label }: { value: string; onChange: (q: s
     <View style={styles.search}>
       <SearchField value={value} onChangeText={onChange} placeholder={label} accessibilityLabel={label} />
     </View>
-  );
-}
-
-/** A search that names nothing: what was looked for, and a way to clear it. */
-function NoMatch({ text, clear }: { text: string; clear: () => void }) {
-  const { t } = useTranslation();
-  return (
-    <>
-      <GroupedFooter>{text}</GroupedFooter>
-      <GroupedList>
-        <GroupedRow icon="x" label={t("filters.clearSearch")} onPress={clear} />
-      </GroupedList>
-    </>
   );
 }
 
@@ -124,9 +105,8 @@ function CargoPick({ draft, change }: PickProps) {
               return (
                 <GroupedRow
                   key={p.id ?? "member"}
-                  {...(role && !personal ? { leading: <CargoMark role={role} size={rowFace(30)} /> } : {})}
+                  {...(role && !personal ? { leading: <CargoMark role={role} /> } : {})}
                   label={p.label}
-                  labelLines={2}
                   sub={p.sub}
                   checked={p.on}
                   many
@@ -141,7 +121,7 @@ function CargoPick({ draft, change }: PickProps) {
           </GroupedFooter>
         </>
       ) : (
-        <NoMatch text={t("common.noMatch", { q: query.trim() })} clear={() => setQuery("")} />
+        <NoMatch q={query} onClear={() => setQuery("")} />
       )}
     </SettingsPage>
   );
@@ -153,7 +133,8 @@ function ChannelsPick({ draft, change }: PickProps) {
   const { orgId, org } = useOrg();
   const [query, setQuery] = useState("");
   const roles = useRoles(orgId).data?.roles ?? [];
-  const channels = useChannels(orgId).data ?? [];
+  const channelsQ = useChannels(orgId);
+  const channels = channelsQ.data ?? [];
   const sectors = useAgentGroups(orgId).data ?? [];
   const all = channelPicks(t, { channels, sectors, roles, draft });
   const groups = query ? channelPicks(t, { channels, sectors, roles, draft, query }) : all;
@@ -166,8 +147,13 @@ function ChannelsPick({ draft, change }: PickProps) {
       {all.flatMap((g) => g.picks).length > ROLES_SEARCH_FROM ? (
         <PickSearch value={query} onChange={setQuery} label={t("rolesPage.channels.search")} />
       ) : null}
-      {query && groups.length === 0 ? (
-        <NoMatch text={t("common.noMatch", { q: query.trim() })} clear={() => setQuery("")} />
+      {query && groups.length === 0 ? <NoMatch q={query} onClear={() => setQuery("")} /> : null}
+      {channelsQ.isPending ? <SkeletonList rows={3} /> : null}
+      {channelsQ.isError && !channelsQ.data ? (
+        <LoadFailed error={channelsQ.error} onRetry={() => void channelsQ.refetch()} />
+      ) : null}
+      {channelsQ.data && all.length === 0 ? (
+        <EmptyState size="inline" icon="hash" title={t("mobile.invitePeople.noChannels")} />
       ) : null}
       {groups.map((g) => (
         // The one group without a title keeps its key while a search takes the cargo's group away above it.
@@ -243,9 +229,8 @@ function AgentsPick({ draft, change }: PickProps) {
   const row = (p: (typeof others)[number]) => (
     <GroupedRow
       key={p.agent.id}
-      leading={<AgentFace agentId={p.agent.id} size={rowFace(30)} live={false} />}
+      leading={<AgentFace agentId={p.agent.id} size={GROUPED_ROW.lead} live={false} />}
       label={p.agent.name}
-      labelLines={2}
       {...(p.sub ? { sub: p.sub, subLines: 2 } : {})}
       checked={p.on}
       many
@@ -279,7 +264,7 @@ function AgentsPick({ draft, change }: PickProps) {
             {rightShown ? (
               <GroupedRow
                 key={rightShown.id}
-                leading={<AgentFace agentId={rightShown.id} size={rowFace(30)} live={false} />}
+                leading={<AgentFace agentId={rightShown.id} size={GROUPED_ROW.lead} live={false} />}
                 label={rightShown.name}
                 sub={t("invites.agent.rightHand", agentGrammar(rightShown.name))}
                 checked
@@ -293,87 +278,13 @@ function AgentsPick({ draft, change }: PickProps) {
       ) : null}
       {listed.length === 0 ? <GroupedFooter>{t("invites.noAgents")}</GroupedFooter> : null}
       {query && !rightShown && fromCargo.length + others.length === 0 ? (
-        <NoMatch text={t("common.noMatch", { q: query.trim() })} clear={() => setQuery("")} />
+        <NoMatch q={query} onClear={() => setQuery("")} />
       ) : null}
     </SettingsPage>
   );
 }
 
 const NO_START = { channelIds: [], agentIds: [] };
-
-/** Validade: how long the link works, from when it is made or saved; Editar link's own date first. */
-function TtlPick({ draft, change }: PickProps) {
-  const { t, i18n } = useTranslation();
-  const choose = (expiresIn: InviteLinkTtl | null) => {
-    haptics.selection();
-    change((d) => ({ ...d, expiresIn }));
-    goBack();
-  };
-  return (
-    <SettingsPage title={t("invites.expiresIn")}>
-      <Gap />
-      <GroupedList>
-        {draft.until ? (
-          <GroupedRow
-            key="keep"
-            label={t("invites.untilDate", { date: formatShortDate(i18n.language, draft.until) })}
-            checked={draft.expiresIn === null}
-            onPress={() => choose(null)}
-          />
-        ) : null}
-        {INVITE_LINK_TTLS.map((ttl) => (
-          <GroupedRow key={ttl} label={ttlWord(t, ttl)} checked={draft.expiresIn === ttl} onPress={() => choose(ttl)} />
-        ))}
-      </GroupedList>
-    </SettingsPage>
-  );
-}
-
-/** Máximo de pessoas: the people the link takes; on Editar link never fewer than it already took. */
-function MaxPick({ draft, change }: PickProps) {
-  const { t } = useTranslation();
-  const uses = draft.uses ?? 0;
-  const choose = (maxUses: number | null) => {
-    haptics.selection();
-    change((d) => ({ ...d, maxUses }));
-    goBack();
-  };
-  return (
-    <SettingsPage title={t("invites.maxUses")}>
-      <Gap />
-      <GroupedList>
-        {INVITE_LINK_MAX_USES.filter((max) => max === null || max >= uses).map((max) => (
-          <GroupedRow
-            key={String(max)}
-            label={maxWord(t, max)}
-            checked={draft.maxUses === max}
-            onPress={() => choose(max)}
-          />
-        ))}
-      </GroupedList>
-      {uses > 0 ? <GroupedFooter>{t("invites.usedSoFar", { count: uses })}</GroupedFooter> : null}
-    </SettingsPage>
-  );
-}
-
-/** Recado no e-mail. */
-function NotePick({ draft, change }: PickProps) {
-  const { t } = useTranslation();
-  const { org } = useOrg();
-  return (
-    <SettingsPage title={t("members.dialog.note")} action={{ label: t("mobile.invitePeople.ok"), onPress: goBack }}>
-      <Gap />
-      <TextArea
-        value={draft.note}
-        onChangeText={(note) => change((d) => ({ ...d, note }))}
-        placeholder={t(modeKey(org, "members.dialog.notePlaceholder"), { org: org?.name ?? "" })}
-        accessibilityLabel={t("members.dialog.note")}
-        limit={INVITE_NOTE_LIMIT}
-      />
-      <GroupedFooter>{t("mobile.invitePeople.noteHelp", { max: INVITE_NOTE_MAX })}</GroupedFooter>
-    </SettingsPage>
-  );
-}
 
 const styles = StyleSheet.create({
   search: { paddingTop: 10 },

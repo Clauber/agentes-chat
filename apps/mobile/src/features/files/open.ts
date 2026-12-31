@@ -1,4 +1,4 @@
-import { keys, useApi } from "@agenteschat/client";
+import { type ApprovalEmailFile, keys, useApi, useArtifact } from "@agenteschat/client";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 import { router } from "@/ui/navigation";
@@ -42,4 +42,11 @@ export function useOpenFile() {
     },
     [api, qc, orgId],
   );
+}
+
+/** Opens a file an email carries as files open everywhere; undefined until it is known that this person sees it. */
+export function useOpenEmailFile({ id, version, name }: Pick<ApprovalEmailFile, "id" | "version" | "name">) {
+  const open = useOpenFile();
+  const seen = useArtifact(useOrgId(), id).data;
+  return id && seen ? () => void open({ id, title: name, ...(version ? { version } : {}) }) : undefined;
 }

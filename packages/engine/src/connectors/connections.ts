@@ -16,6 +16,7 @@ import {
   sql,
 } from "@agenteschat/db";
 import { StreamableHTTPError } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { McpError } from "@modelcontextprotocol/sdk/types.js";
 import { reachableFromInternet } from "../apps/urls";
 import { type AuditEntry, recordAudit } from "../audit";
 import { caches } from "../cache";
@@ -29,6 +30,7 @@ import { can, requireChangePermission, requirePermission } from "../organization
 import { enqueue } from "../outbox";
 import { firstIn, productEvent } from "../product-events";
 import { ALL_TOOLS, BUILTIN_SCOPES, CONNECTOR_ALL, grantScopes, NOT_IN_ALL } from "../tools/scopes";
+import { type ConnectionAudience, connectionAudience, setAudience } from "./audience";
 import { CONNECTOR_CATALOG, type ConnectorDefinition } from "./catalog";
 import {
   abandonComposioOAuth,
@@ -37,7 +39,7 @@ import {
   forgetComposioAccount,
 } from "./composio";
 import { beginMcpOAuth, isCustom, storeCustomConnection } from "./custom";
-import { offersCatalog } from "./listing";
+import { type CatalogOffer, catalogFor, offersCatalog } from "./listing";
 import type { McpConnect } from "./mcp";
 import { NATIVE_SERVICES } from "./native/services";
 import { NativeError } from "./native/types";
@@ -58,8 +60,10 @@ import {
   othersPersonal,
   requireConnect,
   seenBy,
+  teamOrOwn,
 } from "./personal";
 import { presetForServer } from "./presets";
+import { isHeaderValue } from "./request-headers";
 import { dropConnection } from "./revoke";
 import { activeConnection, activeService } from "./transport";
 
@@ -97,7 +101,7 @@ export const nativeToolPrefix = (c: Parameters<typeof toolPrefixOfConnection>[0]
  * catalog connector this server offers is kept for it (`own`: that connector's own connection), so tool names never
  * collide; one it doesn't offer (Linear without its OAuth app) is free for the one-click server standing in for it.
  */
-export async function freeToolPrefix(tx: Executor, orgId: string, base: string, oauthApps?: OAuthApps, own?: string) {
+export async function freeToolPrefix(tx: Executor, orgId: string, base: string, server?: CatalogOffer, own?: string) {
   const rows = await tx
     .select({
       connector: connectorConnections.connector,
@@ -107,11 +111,13 @@ export async function freeToolPrefix(tx: Executor, orgId: string, base: string, 
     .from(connectorConnections)
     // The prefix index covers every active connection, including a paired app's reserved prefix.
     .where(activeConnection(orgId));
-  const kept = Object.keys(CONNECTOR_CATALOG).filter((id) => id !== own && offersCatalog(id, oauthApps));
-  const taken = new Set([...rows.map(toolPrefixOfConnection), ...kept]);
-  if (!taken.has(base)) return base;
+  const kept = Object.keys(CONNECTOR_CATALOG).filter((id) => id !== own && offersCatalog(id, server));
+  // As tool names read them: `meta-ads` and `meta_ads` start the same ones (`exposedToolName`).
+  const said = (prefix: string) => prefix.replace(/-/g, "_");
+  const taken = new Set([...rows.map(toolPrefixOfConnection), ...kept].map(said));
+  if (!taken.has(said(base))) return base;
   let n = 2;
-  while (taken.has(`${base}_${n}`)) n++;
+  while (taken.has(said(`${base}_${n}`))) n++;
   return `${base}_${n}`;
 }
 
@@ -120,7 +126,7 @@ async function labelsTaken(tx: Executor, orgId: string, owner: string | null, ex
   const rows = await tx
     .select({ id: connectorConnections.id, label: connectorConnections.label })
     .from(connectorConnections)
-    .where(and(activeService(orgId), owner ? seenBy(owner) : connectionsOf(null)));
+    .where(and(activeService(orgId), owner ? teamOrOwn(owner) : connectionsOf(null)));
   return new Set(rows.filter((r) => r.id !== exceptId).map((r) => r.label.toLowerCase()));
 }
 
@@ -330,8 +336,10 @@ export interface ConnectorDeps {
    * the Connect cards waiting for it (`settleConnectCards`). Never awaited.
    */
   onConnected?: (connection: ConnectorConnection) => void;
-  /** Catalog connectors listed as coming soon here (`connectorsInReview`): no sign-in starts for them. */
+  /** Catalog connectors whose app waits for its vendor's review (`connectorsInReview`): no sign-in starts with it. */
   inReview?: readonly string[];
+  /** Who signs in with those apps anyway (`ServerCatalog.reviewers`). */
+  reviewers?: readonly string[];
 }
 
 const aadFor = (orgId: string, id: string) => `connector-connection|${orgId}|${id}`;
@@ -386,6 +394,7 @@ export function missingOAuthScopes(c: Pick<ConnectorConnection, "connector" | "a
 export const connectionView = (c: ConnectorConnection) => ({
   id: c.id,
   ownerUserId: c.ownerUserId,
+  audience: connectionAudience(c),
   connector: c.connector,
   label: c.label,
   serverUrl: c.serverUrl,
@@ -480,7 +489,7 @@ async function storeConnection(
         label: previous?.label ?? (await freeLabel(tx, input.orgId, input.label?.trim() || def.label, owner)),
         toolPrefix: previous
           ? toolPrefixOfConnection(previous)
-          : await freeToolPrefix(tx, input.orgId, def.id, deps.oauthApps, def.id),
+          : await freeToolPrefix(tx, input.orgId, def.id, deps, def.id),
         serverUrl: input.serverUrl,
         authType: input.authType,
         secretCiphertext: sealed?.ciphertext ?? null,
@@ -492,6 +501,8 @@ async function storeConnection(
         oauthClientId: input.oauthClientId ?? null,
         resource: input.resource ?? null,
         oauthScopes: input.oauthScopes ?? null,
+        // Another account (Meta Ads: another business) shares other things: all of them again.
+        resources: input.accountId && previous?.accountId === input.accountId ? previous.resources : null,
         createdByUserId: input.actorId,
         ownerUserId: owner,
       })
@@ -555,9 +566,63 @@ async function storeConnection(
   return stored;
 }
 
+const keyRefused = () => new ValidationError("The server refused this key", "connector.key_refused");
+
+/**
+ * Refuses a key that can't go in a request header: one copied as its page shortens it ("pat…9f3e"), or with a curly
+ * quote, a line break or an invisible character in it. The request would fail before it leaves, which reads as a
+ * server that doesn't answer.
+ */
+export function checkKey(apiKey: string): void {
+  if (!isHeaderValue(apiKey)) throw keyRefused();
+}
+
+/** How a server that answers a wrong key with a 400, or with a JSON-RPC error of its own, says that is what it is. */
+const SAYS_KEY = /api[ _-]?key|token|credential|authori[sz]|authenticat|access denied|forbidden/i;
+
+/**
+ * Whether an MCP server's failure is its no to the key or headers sent, not a server that doesn't work now. At a
+ * service we know (`typed` false) any 400 is: the key is all the request has that others there don't (GitHub answers
+ * so to one that isn't in a shape of its own, Egnyte without a word).
+ */
+function refusesKey(error: unknown, typed: boolean): boolean {
+  if (error instanceof McpError) return SAYS_KEY.test(error.message);
+  if (!(error instanceof StreamableHTTPError)) return false;
+  return error.code === 401 || error.code === 403 || (error.code === 400 && (!typed || SAYS_KEY.test(error.message)));
+}
+
+/**
+ * Asks an MCP server something with a key (or headers) not stored yet, so one that doesn't work connects nothing: a
+ * refusal is `connector.key_refused`; a server that couldn't say is `connector.busy`, or at an address a person typed
+ * (`typed`), which may be what is wrong, what `probeMcpServer` says there. The server's own words stay out of the
+ * error and the log: they may repeat the key.
+ */
+export async function tryKey<T>(
+  deps: Pick<ConnectorDeps, "log">,
+  to: { orgId: string; serverUrl: string; typed: boolean },
+  ask: () => Promise<T>,
+): Promise<T> {
+  try {
+    return await ask();
+  } catch (error) {
+    if (error instanceof ValidationError) throw error;
+    if (refusesKey(error, to.typed)) throw keyRefused();
+    const status = error instanceof StreamableHTTPError && (error.code ?? 0) > 0 ? error.code : undefined;
+    deps.log?.warn("connector key not checked", {
+      orgId: to.orgId,
+      host: new URL(to.serverUrl).host,
+      reason: status ?? (error instanceof Error ? error.name : "failed"),
+    });
+    if (!to.typed) throw new ValidationError("The service isn't responding, try again in a moment", "connector.busy");
+    throw status
+      ? new ValidationError(`The MCP server answered ${status}`, "connector.mcp_status", { status })
+      : new ValidationError("Couldn't connect to the MCP server", "connector.mcp_unreachable");
+  }
+}
+
 /**
  * Connects with an API key (or a server that needs no auth): the team's (who manages connectors), or with `personal`
- * the actor's own, which any member adds.
+ * the actor's own, which any member adds. The key is tried first: one that doesn't work connects nothing.
  */
 export async function createApiKeyConnection(
   deps: ConnectorDeps,
@@ -577,11 +642,19 @@ export async function createApiKeyConnection(
   const serverUrl = await gitServerUrl(deps, def, input.serverUrl);
   const apiKey = input.apiKey?.trim();
   if (apiKey !== undefined && apiKey.length < 8) throw new ValidationError("apiKey looks too short");
+  if (apiKey) checkKey(apiKey);
   const secret = apiKey ? { apiKey } : null;
   const account = secret
     ? ((await nativeAccount(deps, input.connector, secret)) ??
       (await gitAccount(deps, input.connector, serverUrl, secret, input.personal === true)))
     : null;
+  const { connect } = deps;
+  if (secret && !account && !def.native && connect) {
+    await tryKey(deps, { orgId, serverUrl, typed: false }, async () => {
+      const session = await connect({ orgId, serverUrl }, secretHeaders(secret, serverUrl));
+      await session.listTools().finally(() => session.close().catch(() => {}));
+    });
+  }
   const { connection } = await storeConnection(deps, {
     orgId,
     actorId,
@@ -652,7 +725,11 @@ async function gitAccount(
   if (host.id === "bitbucket" && !personal && !failed) return null;
   throw new ValidationError(
     `${host.label} didn't say which account this is`,
-    failed ? "connector.busy" : "connector.key_refused",
+    !failed
+      ? "connector.key_refused"
+      : new URL(serverUrl).host === new URL(connectorDefinition(connector).serverUrl).host
+        ? "connector.busy"
+        : "connector.address_unreachable",
   );
 }
 
@@ -754,6 +831,36 @@ export async function renameConnection(db: Database, actorId: string, orgId: str
   });
   caches.connections.delete(`${orgId}:active`);
   return row;
+}
+
+/** Who a team connection is for (ADR 0350), any kind, by who manages connectors. */
+export async function setConnectionAudience(
+  db: Database,
+  actorId: string,
+  orgId: string,
+  id: string,
+  audience: ConnectionAudience,
+) {
+  return setAudience(db, actorId, await connectionFor(db, actorId, orgId, id, "change"), audience);
+}
+
+/** The team's connections, every kind, with who each is for: the list who manages connectors sets that on. */
+export async function teamAppAudiences(db: Database, actorId: string, orgId: string) {
+  await requirePermission(db, actorId, orgId, "manage_connectors");
+  const rows = await db
+    .select()
+    .from(connectorConnections)
+    .where(and(activeService(orgId), isNull(connectorConnections.ownerUserId)))
+    .orderBy(asc(connectorConnections.label), asc(connectorConnections.createdAt));
+  return rows.map((c) => ({
+    id: c.id,
+    connector: c.connector,
+    label: c.label,
+    accountLabel: c.accountLabel,
+    serverUrl: c.serverUrl,
+    icon: c.icon,
+    audience: connectionAudience(c),
+  }));
 }
 
 /**
@@ -989,7 +1096,7 @@ export async function syncGitHubAppConnection(
         orgId,
         connector: def.id,
         label: await freeLabel(tx, orgId, def.label, null),
-        toolPrefix: await freeToolPrefix(tx, orgId, def.id, oauthApps, def.id),
+        toolPrefix: await freeToolPrefix(tx, orgId, def.id, { oauthApps }, def.id),
         serverUrl: def.serverUrl,
         authType: GITHUB_APP_AUTH,
         accountLabel: label,
@@ -1062,9 +1169,12 @@ export async function startOAuth(
   const personal = options.personal === true;
   await requireConnect(deps.db, actorId, orgId, personal);
   const def = connectorDefinition(connector);
-  if (deps.inReview?.includes(connector))
+  // Not offered: its one-click preset connects it here, through the preset's own way.
+  const server = catalogFor(deps, actorId);
+  const offered = offersCatalog(connector, server);
+  if (offered && server.inReview?.includes(connector))
     throw new ValidationError(`${def.label} is coming soon on this server`, "connector.unavailable");
-  const app = deps.oauthApps?.[connector];
+  const app = offered ? deps.oauthApps?.[connector] : undefined;
   const serverUrl = checkServerUrl(def.serverUrl);
   if (!def.oauth || !app) {
     // A catalog entry without a fixed OAuth app uses the server's own MCP OAuth (discovery + registration).
@@ -1692,22 +1802,27 @@ export const connectorGrantValidator = async (
 ): Promise<string | null> => {
   if (!grant.connectionId) return null;
   const [c] = await db
-    .select()
+    .select({ id: connectorConnections.id, connector: connectorConnections.connector })
     .from(connectorConnections)
     .where(and(eq(connectorConnections.id, grant.connectionId), activeService(orgId)));
+  return connectorGrantProblem(c, grant.scope);
+};
+
+/** Why a scope can't be granted on a connection (none: not an active one of the workspace); null when it can. */
+export function connectorGrantProblem(c: { id: string; connector: string } | undefined, scope: string): string | null {
   if (!c) return "connectionId is not an active connection of this organization";
   if (c.connector.startsWith("custom:")) {
-    return grant.scope === `custom:${c.id}:read` || grant.scope === `custom:${c.id}:write`
+    return scope === `custom:${c.id}:read` || scope === `custom:${c.id}:write`
       ? null
-      : `Unknown scope ${grant.scope} for this server`;
+      : `Unknown scope ${scope} for this server`;
   }
   const def = CONNECTOR_CATALOG[c.connector];
-  const [prefix, scope] = grant.scope.split(":");
-  if (!def || prefix !== c.connector || !scope || !Object.hasOwn(def.scopes, scope)) {
-    return `Unknown scope ${grant.scope} for ${c.connector}`;
+  const [prefix, name] = scope.split(":");
+  if (!def || prefix !== c.connector || !name || !Object.hasOwn(def.scopes, name)) {
+    return `Unknown scope ${scope} for ${c.connector}`;
   }
   return null;
-};
+}
 
 /** The PKCE verifier an authorization was started with (a Composio sign-in has none). */
 async function stateVerifier(deps: ConnectorDeps, row: typeof oauthStates.$inferSelect) {

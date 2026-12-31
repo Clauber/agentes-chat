@@ -22,13 +22,10 @@ import { modelLimitWords, usageWhen } from "../lib/plan-usage";
 import { runOutcome } from "../lib/routine-view";
 import { waitFix } from "../lib/usage-pause";
 import type {
-  DashboardAudience,
   DashboardEditPolicy,
-  DashboardKind,
   DashboardLayoutInput,
   DashboardList,
   DashboardSummary,
-  HomeTile,
   UpdateWidgetInput,
   Widget,
   WidgetAllow,
@@ -177,33 +174,19 @@ export function withRoleShare({ everyone, roles }: BoardShare, roleId: string, l
   return { everyone: everyone === "edit" ? "none" : everyone, roles: { ...rest, [roleId]: level } };
 }
 
-/** One cell of a board: a widget, or a home board's fixed tile. */
-export type BoardItem =
-  | { type: "widget"; id: string; position: number; w: WidgetWidth; h: WidgetHeight; widget: Widget }
-  | { type: "tile"; id: HomeTile["key"]; position: number; w: WidgetWidth; h: WidgetHeight; tile: HomeTile };
-
-/** A board's widgets and tiles in their order (a tile first on a tie). */
-export function boardItems(widgets: readonly Widget[], tiles: readonly HomeTile[] = []): BoardItem[] {
-  const items: BoardItem[] = [
-    ...tiles.map((tile) => ({
-      type: "tile" as const,
-      id: tile.key,
-      position: tile.position,
-      w: tile.w,
-      h: tile.h,
-      tile,
-    })),
-    ...widgets.map((widget) => ({
-      type: "widget" as const,
-      id: widget.id,
-      position: widget.layout.position,
-      w: widget.layout.w,
-      h: widget.layout.h,
-      widget,
-    })),
-  ];
-  return items.sort((a, b) => a.position - b.position || (a.type === b.type ? 0 : a.type === "tile" ? -1 : 1));
+/** One cell of a board: a widget and the room it takes. */
+export interface BoardItem {
+  id: string;
+  w: WidgetWidth;
+  h: WidgetHeight;
+  widget: Widget;
 }
+
+/** A board's widgets in their order. */
+export const boardItems = (widgets: readonly Widget[]): BoardItem[] =>
+  [...widgets]
+    .sort((a, b) => a.layout.position - b.layout.position)
+    .map((widget) => ({ id: widget.id, w: widget.layout.w, h: widget.layout.h, widget }));
 
 /** `items` with `id` moved to where `targetId` is (before it, or after it when moving down); else the same order. */
 export function moveItem<T extends { id: string }>(items: readonly T[], id: string, targetId: string): T[] {
@@ -263,15 +246,9 @@ export function widgetSizeHint(t: TFunction, size: WidgetSize): string {
 }
 
 /** What "Done" in Organize saves: positions 0, 1, 2… in the order shown, and each size. */
-export function layoutOf(items: readonly BoardItem[]): DashboardLayoutInput {
-  const widgets: DashboardLayoutInput["widgets"] = [];
-  const tiles: HomeTile[] = [];
-  items.forEach((item, position) => {
-    if (item.type === "tile") tiles.push({ key: item.id, position, w: item.w, h: item.h });
-    else widgets.push({ id: item.id, position, w: item.w, h: item.h });
-  });
-  return tiles.length ? { widgets, tiles } : { widgets };
-}
+export const layoutOf = (items: readonly BoardItem[]): Pick<DashboardLayoutInput, "widgets"> => ({
+  widgets: items.map(({ id, w, h }, position) => ({ id, position, w, h })),
+});
 
 /** Failure codes with words of their own under `widgets.failure.*`; any other reads as `error`. */
 export const WIDGET_FAILURE_CODES = [
@@ -565,92 +542,4 @@ export function widgetStepWords(t: TFunction, step: WidgetStep | null | undefine
   if (step.tool === "update_widget" && !step.connector) return t("dashboards.newWidget.finishing");
   const activity = toolActivity(step.tool, step.connector, null, { service: step.service });
   return capitalize(activityVerb(t, activity), locale);
-}
-
-export type DashboardAccess = "edits" | "sees" | "none";
-
-/**
- * What one person may do on a board with this audience (Share's "Who has access"), by the same rule as the server:
- * its owner edits; admins see every board but private ones and edit what they see; others see a `workspace` board,
- * or a `roles` one when they hold one of its roles, and edit it when `viewers` edit or, with `roles`, when they hold
- * one of its edit roles (seeing comes first).
- */
-export function dashboardAccessOf(
-  person: { userId: string; roleIds: readonly string[]; admin: boolean },
-  board: {
-    kind: DashboardKind;
-    audience: DashboardAudience;
-    roleIds: readonly string[];
-    editPolicy: DashboardEditPolicy;
-    editRoleIds?: readonly string[];
-    ownerUserId: string | null;
-  },
-): DashboardAccess {
-  if (board.ownerUserId === person.userId) return "edits";
-  if (board.kind === "home" || board.audience === "private") return "none";
-  const sees =
-    board.audience === "workspace" || person.admin || board.roleIds.some((id) => person.roleIds.includes(id));
-  if (!sees) return "none";
-  if (person.admin || board.editPolicy === "viewers") return "edits";
-  const byRole = board.editPolicy === "roles" && (board.editRoleIds ?? []).some((id) => person.roleIds.includes(id));
-  return byRole ? "edits" : "sees";
-}
-
-// ── Who edits ────────────────────────────────────────────────────────────────
-
-/**
- * Whether the holders of a role see a board with this audience: only they can edit it through that role (editing
- * isn't seeing, ADR 0135 §8), so "Who edits" offers the others disabled.
- */
-export function roleSeesBoard(
-  board: { audience: DashboardAudience; roleIds: readonly string[] },
-  roleId: string,
-): boolean {
-  return board.audience === "workspace" || (board.audience === "roles" && board.roleIds.includes(roleId));
-}
-
-/** A role checked or unchecked in "Who edits" (checking one while `viewers` or `owner` starts the roles' list). */
-export function toggleEditRole<T extends DashboardEditors>(draft: T, roleId: string): T {
-  const now = draft.editPolicy === "roles" ? draft.editRoleIds : [];
-  return withEditRoles(draft, now.includes(roleId) ? now.filter((id) => id !== roleId) : [...now, roleId]);
-}
-
-/**
- * The draft after "Who sees" changed: edit roles whose holders no longer see the board are dropped, and with none
- * left it is edited by you and admins (`owner`), never by more people than before.
- */
-export function fitEditRoles<T extends DashboardEditors & { audience: DashboardAudience; roleIds: string[] }>(
-  draft: T,
-): T {
-  if (draft.editPolicy !== "roles") return draft;
-  const kept = draft.editRoleIds.filter((id) => roleSeesBoard(draft, id));
-  return kept.length === draft.editRoleIds.length ? draft : withEditRoles(draft, kept);
-}
-
-/** What New dashboard and Share send for who edits: the roles only with `roles`. */
-export function editorsInput(draft: DashboardEditors): DashboardEditors {
-  return { editPolicy: draft.editPolicy, editRoleIds: draft.editPolicy === "roles" ? draft.editRoleIds : [] };
-}
-
-/** "Who edits" in a few words, as the web's dropdown and the phone's row show it. */
-export type EditorsSummary = { kind: "viewers" } | { kind: "owner" } | { kind: "roles"; names: string[] };
-
-/** The summary of who edits; roles gone from the workspace are left out (none left reads as `owner`). */
-export function editorsSummary(
-  draft: DashboardEditors,
-  roles: readonly { id: string; name: string }[],
-): EditorsSummary {
-  if (draft.editPolicy === "viewers") return { kind: "viewers" };
-  const names = roles.filter((r) => draft.editRoleIds.includes(r.id)).map((r) => r.name);
-  if (draft.editPolicy !== "roles" || names.length === 0) return { kind: "owner" };
-  return { kind: "roles", names };
-}
-
-/** The summary as text: "Everyone who sees it", "Only you and admins", "Sales", "Sales and Board" or "3 roles". */
-export function editorsText(t: TFunction, summary: EditorsSummary): string {
-  if (summary.kind !== "roles") return t(`dashboards.edit.${summary.kind}`);
-  const [first = "", second = ""] = summary.names;
-  if (summary.names.length === 1) return first;
-  if (summary.names.length === 2) return t("dashboards.edit.twoRoles", { first, second });
-  return t("dashboards.edit.manyRoles", { count: summary.names.length });
 }

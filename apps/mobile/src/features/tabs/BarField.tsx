@@ -3,16 +3,14 @@ import { useTranslation } from "react-i18next";
 import { findNodeHandle, Platform, StyleSheet, TextInput, type TextInputInstance, View } from "react-native";
 import { useKeyboardState } from "react-native-keyboard-controller";
 import Animated, { useAnimatedStyle } from "react-native-reanimated";
-import { focusField, Glass, Icon, PressScale, useTheme } from "@/ui";
-import { liftedSurface } from "@/ui/field-surface";
+import { focusField, Icon, motion as MOTION, PressScale, useTheme } from "@/ui";
 import { SPACE, TOUCH } from "@/ui/rhythm";
 import { fieldText } from "@/ui/Text";
 import { CHROME_MAX_SCALE } from "@/ui/type-scale";
-import { openNew } from "../shared/tabHeader";
 import { AlongFace } from "../work-along/WorkAlong";
 import { BAR, endMark } from "./bar";
 import { type BarControl, useBarState } from "./control";
-import type { BarMotion } from "./use-bar-motion";
+import { type BarMotion, NO_FIELD } from "./use-bar-motion";
 
 const ANDROID = Platform.OS === "android";
 /** The "+", as far from the field's end as from its top. */
@@ -25,39 +23,46 @@ const WORDS_X = MARK_X + MAGNIFIER + SPACE[2];
 
 /**
  * The search's field at the tabs' foot, always there, over whatever place is in front: a tap opens the search where the
- * thumb already is. On the iPhone it is the system's Liquid Glass (iOS 26), the list passing behind it; elsewhere the
- * app's lifted fill. At its end, who is at work, then "+": the root's own (a file in the Drive, an agent in Agents) or
- * the app's "New". While the search is open the "+" is a × (`endMark`).
+ * thumb already is. It stands on the bar's glass (`BarGlass`) and never moves on it: what "New" opens grows behind it,
+ * and only what is written there takes its place (`away`). At its end, who is at work, then "+": the root's own (an
+ * agent in Agents) or what there is to start. While either is open the "+" is a × (`endMark`).
  */
 export const BarField = memo(function BarField({
   control,
   motion,
-  glass,
+  foot,
+  away,
 }: {
   control: BarControl;
   motion: BarMotion;
-  glass: boolean;
+  /** How far over the screen's bottom edge it stands. */
+  foot: number;
+  away: boolean;
 }) {
   const { t } = useTranslation();
-  const { colors, scheme, fieldEdges } = useTheme();
+  const { colors, scheme, reducedMotion } = useTheme();
   const searching = useBarState(control, (s) => s.searching);
   const words = useBarState(control, (s) => s.words);
+  // Under the app's own things to start are the people and agents to talk to: it finds the others.
+  const finds = useBarState(control, (s) => s.make === "all" && s.create === null);
   const input = useRef<TextInputInstance>(null);
   const { rides, fieldTag } = motion;
   useEffect(() => {
-    fieldTag.set(findNodeHandle(input.current) ?? -1);
+    fieldTag.set(findNodeHandle(input.current) ?? NO_FIELD);
     return control.field.hand({
       focus: () => focusField(input.current),
       blur: () => input.current?.blur(),
       focused: () => input.current?.isFocused() ?? false,
     });
   }, [control, fieldTag]);
-  const hint = t("mobile.tabs.search");
+  const hint = t(finds ? "mobile.new.search" : "mobile.tabs.search");
   return (
-    <Glass
-      liquid={glass}
-      solid={!glass}
-      style={[styles.field, glass ? styles.clear : liftedSurface(colors, fieldEdges)]}
+    <Animated.View
+      collapsable={false}
+      pointerEvents={away ? "none" : "auto"}
+      accessibilityElementsHidden={away}
+      importantForAccessibility={away ? "no-hide-descendants" : "auto"}
+      style={[styles.field, { bottom: foot, opacity: away ? 0 : 1 }, reducedMotion ? null : away ? GOES : COMES]}
     >
       <TextInput
         ref={input}
@@ -83,11 +88,18 @@ export const BarField = memo(function BarField({
       </View>
       {searching ? null : <AlongFace />}
       <Plus control={control} motion={motion} searching={searching} words={words} />
-    </Glass>
+    </Animated.View>
   );
 });
 
-/** "New", in the ink, and in the search a quiet × (`endMark`): one mark that turns from one to the other. */
+/** Out of the way of what is written in its place, and back once that is nearly gone. */
+const GOES = { transitionProperty: "opacity" as const, transitionDuration: MOTION.fast };
+const COMES = { transitionProperty: "opacity" as const, transitionDuration: MOTION.base, transitionDelay: 60 };
+
+/**
+ * "New", in the ink: one mark that turns into the way out of what it opened, still in the ink, and in the search into a
+ * quiet × (`endMark`).
+ */
 function Plus({
   control,
   motion,
@@ -102,11 +114,13 @@ function Plus({
   const { t } = useTranslation();
   const { colors } = useTheme();
   const own = useBarState(control, (s) => s.create);
+  const making = useBarState(control, (s) => s.make !== null);
   const typing = useKeyboardState((s) => s.isVisible);
-  const does = endMark(searching, typing, words);
+  const does = making ? "leave" : endMark(searching, typing, words);
   const off = does === "new" && own?.disabled === true;
   const press = () => {
-    if (does === "new") control.create(openNew);
+    if (does === "new") control.plus();
+    else if (does === "leave") control.leave();
     else if (does === "close") control.close();
     else {
       control.type("");
@@ -117,8 +131,10 @@ function Plus({
     does === "new"
       ? (own?.label ?? t("mobile.new.title"))
       : t(does === "clear" ? "mobile.a11y.clearSearch" : "mobile.common.close");
-  const { search } = motion;
-  const turn = useAnimatedStyle(() => ({ transform: [{ rotate: `${45 * search.get()}deg` }] }));
+  const { search, made } = motion;
+  const turn = useAnimatedStyle(() => ({
+    transform: [{ rotate: `${Math.max(45 * search.get(), 135 * made.get())}deg` }],
+  }));
   const strong = useAnimatedStyle(() => ({ opacity: 1 - search.get() }));
   const quiet = useAnimatedStyle(() => ({ opacity: search.get() }));
   return (
@@ -152,16 +168,15 @@ const PLUS_REACH = { top: PLUS_ROOM, bottom: PLUS_ROOM, left: SPACE[1], right: P
 
 const styles = StyleSheet.create({
   field: {
+    position: "absolute",
+    left: BAR.side,
+    right: BAR.side,
     height: BAR.field,
-    borderRadius: BAR.field / 2,
-    borderCurve: "continuous",
     flexDirection: "row",
     alignItems: "center",
     gap: SPACE[2],
     paddingEnd: PLUS_ROOM,
   },
-  // Not clipped to its box: the shadow the system draws around its glass is what lifts it.
-  clear: { overflow: "visible" },
   // The words' own box is the whole field from its start, so a tap on the magnifier puts the cursor in it too.
   words: {
     ...fieldText("body"),

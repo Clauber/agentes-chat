@@ -1,6 +1,6 @@
 import type { TFunction } from "i18next";
 import type { AppNotification, PeopleUsage, PersonUsage } from "../api/types";
-import { formatPercent, formatUsd } from "./format";
+import { capitalize, formatMonth, formatPercent, formatUsd } from "./format";
 
 /** Uso › Pessoas (ADR 0141): what the web and the phone share. */
 
@@ -22,14 +22,6 @@ export function usagePeriod(kind: UsagePeriodKind, now = new Date()): { since?: 
   }
   return {};
 }
-
-/**
- * A person's amount, "≈ US$ 3,10" when any of it was use on a plan: that part is what the same use would cost at the
- * API's list price, which nobody pays (the ⓘ beside it says so). Each person by their own use, so in a workspace
- * with plans and API keys only the estimates read ≈.
- */
-export const personAmount = (t: TFunction, locale: string, estimated: boolean, usd: number) =>
-  estimated ? t("peopleUsage.meter.approx", { amount: formatUsd(locale, usd) }) : formatUsd(locale, usd);
 
 const percentOf = (part: number, whole: number) => (whole > 0 ? (part / whole) * 100 : 0);
 
@@ -55,6 +47,27 @@ export function monthPart(
   if (!month.money) return formatPercent(locale, amount);
   if (!month.estimated) return formatUsd(locale, amount);
   return formatPercent(locale, percentOf(amount, month.limit.limitUsd ?? month.total));
+}
+
+/** "$4.00 paid": what the API keys charged of a person's use, beside their share of it. Null when plans covered it all. */
+export const paidText = (t: TFunction, locale: string, usd: number | undefined) =>
+  usd ? t("usageViews.paid", { amount: formatUsd(locale, usd) }) : null;
+
+/**
+ * The month over everyone's use: how many people, and what the API keys charged when they did. An older server sends no
+ * `totalPaidUsd`: all of its total was charged when nobody used a plan, and with one what was isn't known.
+ */
+export function peopleMonthLine(
+  t: TFunction,
+  locale: string,
+  data: Pick<PeopleUsage, "month" | "totalUsd" | "totalPaidUsd"> & { people: readonly Pick<PersonRow, "estimated">[] },
+) {
+  const month = capitalize(formatMonth(locale, new Date(`${data.month}-15T12:00:00`)), locale);
+  const count = data.people.length;
+  const paid = data.totalPaidUsd ?? (data.people.some((p) => p.estimated) ? 0 : data.totalUsd);
+  return paid
+    ? t("peopleUsage.sub", { month, count, amount: formatUsd(locale, paid) })
+    : `${month} · ${t("team.people", { count })}`;
 }
 
 export const PEOPLE_CHIPS = ["near", "at", "idle"] as const;

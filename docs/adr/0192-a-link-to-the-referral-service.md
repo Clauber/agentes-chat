@@ -14,7 +14,7 @@ Whoever runs an instance may run a referral program: people bring others in and 
 ### 1. Off unless configured
 
 - `REFERRALS_URL`, an https address, turns it on. The link is signed with `REFERRALS_LINK_SECRET` (at least 32 characters), which the referral service shares with this server; unset, with `BILLING_LINK_SECRET`, shared with the billing service too. So a server with a referral service and no billing service sets its own secret, and the server refuses to start with the address and neither secret.
-- Without it, `GET /api/app/auth-config` says `referralsUrl: null`, `POST /api/app/referrals-link` answers 404 `referrals.off`, and no app shows anything.
+- Without it, `GET /api/app/auth-config` says `referralsUrl: null`, `POST /api/app/referrals-link` answers 404 `referrals.off`, and the apps show only the plain link of §4.
 
 ### 2. The link
 
@@ -37,10 +37,11 @@ Whoever runs an instance may run a referral program: people bring others in and 
 
 - Web: "Affiliates" in the person's own menu, right under Settings, where `referralsUrl` is set. `/refer` mints the link and leaves at once, replacing its own entry in the history so Back from the referral service goes to the page before it (not to `/refer`, which would mint a link and leave again), showing the app's start splash meanwhile; signed out, it goes through sign-in and back; off or failing, it shows the page that doesn't exist, with its way back. Other sites link to `/refer`. The referral service sends a person who opens one of its pages with no session there (a bookmark, Back, a session past its end) to `/refer` too, and lands them on the page they asked for.
 - Phone: the same row in Você's preferences, opened in the in-app browser.
+- *Amended 2026-12-29:* on a self-hosted server with no `REFERRALS_URL`, its owners and admins (`administrator` in the open workspace, `showsCloudAffiliates`) have "Affiliates" too: a plain link to agentes.chat Cloud's `/refer` (`CLOUD_AFFILIATES_URL`), marked as leaving the app. The program belongs to a Cloud account, so the Cloud signs the person in first, then opens it. The link carries nothing about the person or the server, the browser sends no referrer, and the server is asked nothing. On the phone it is on Android only: it leads to the Cloud's sign-up, a paid service, and the iPhone app leads to none (App Store 3.1.1).
 
 ## Consequences
 
-- A self-hosted server changes nothing: without `REFERRALS_URL` there is no route, no row and no word of it.
+- A self-hosted server sets nothing and sends nothing: without `REFERRALS_URL` there is no signed link, only the plain link of §4 for its owners and admins.
 - The server knows nothing of the program: no rates, codes or money, and nothing comes back from the referral service.
 - The link is a credential for five minutes, minted only on a click or a visit to `/refer`, carried only in the address bar, and used once by the referral service.
 - Without `REFERRALS_LINK_SECRET`, one secret seals both links; `aud` keeps them apart, and both services check it: the referral service refuses `agentes-billing` (§3) and the billing service refuses anything but its own `agentes-billing` (ADR 0079 §3). Rotating it means setting the new value on this server, the billing service and the referral service together; with its own secret, on this server and the referral service. Links minted just before fail once and are minted again.

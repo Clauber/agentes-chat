@@ -30,6 +30,25 @@ export function approvalText(
   return best;
 }
 
+/** Where a call holds a text of its own, at any depth: the ones above, a letter's HTML and a post's caption. */
+const ANY_TEXT = new Set([...TEXT_KEYS, "caption", "html"]);
+
+/**
+ * Whether the action writes more than the one text its card shows (`approvalText`, `approvalLetter`): a file's text and
+ * its commit's message, a review and its comments on the lines.
+ */
+export function writesSeveral(a: Pick<Approval, "params">): boolean {
+  const texts = new Set<string>();
+  const read = (value: unknown, key: string) => {
+    if (typeof value === "string") {
+      if (ANY_TEXT.has(key.toLowerCase()) && value.trim()) texts.add(value.trim());
+    } else if (value && typeof value === "object")
+      for (const [k, v] of Object.entries(value)) read(v, Array.isArray(value) ? key : k);
+  };
+  read(a.params, "");
+  return texts.size > 1;
+}
+
 const str = (v: unknown) => (typeof v === "string" && sentLine(v)) || null;
 const num = (v: unknown) =>
   typeof v === "number" ? String(v) : typeof v === "string" && /^\d+$/.test(v.trim()) ? v.trim() : null;
@@ -257,17 +276,19 @@ export function approvalWarning(
 }
 
 /**
- * The command a `run_code` request runs, for its details to show as one block of code under its language, and the
- * values that block already says (left out of the rows: the timeout too, which only the technical details keep).
+ * The command a request runs, for its details to show as one block of code under its language, and the values that block
+ * already says (left out of the rows: the timeout too, which only the technical details keep). An agent that asks before
+ * everything asks with all the lines it wrote for its person's browser: these are one too.
  */
 export function approvalCommand(
   a: Pick<Approval, "tool" | "params"> & Partial<Pick<Approval, "connector">>,
 ): { code: string; language: string; keys: string[] } | null {
-  if (a.connector || a.tool !== "run_code") return null;
-  const code = typeof a.params?.code === "string" ? a.params.code.trim() : "";
-  if (!code) return null;
+  if (a.connector) return null;
+  const said = (key: string) => (typeof a.params?.[key] === "string" ? (a.params[key] as string).trim() : "");
+  if (a.tool === "personal_browser") return said("do") ? { code: said("do"), language: "", keys: ["do"] } : null;
+  if (a.tool !== "run_code" || !said("code")) return null;
   const language = typeof a.params?.language === "string" ? a.params.language : "";
-  return { code, language, keys: ["code", "language", "timeout_seconds"] };
+  return { code: said("code"), language, keys: ["code", "language", "timeout_seconds"] };
 }
 
 /** Values a request's details already say in words above its rows: the agent's why, when it gave one. */

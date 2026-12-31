@@ -538,6 +538,7 @@ export class CodexBrain implements Brain {
     const prompts = promptFields(status.protocol, turn, code?.start);
     const request: BrainTurnRequest & { agent?: AgentScope } = {
       runId: turn.runId,
+      ...(turn.turnId ? { turnId: turn.turnId } : {}),
       kind: this.kind,
       session: { id: session.id, resume: session.resume },
       cwd: code?.cwd || session.cwd,
@@ -622,7 +623,7 @@ export class CodexBrain implements Brain {
     } else if (io.signal.aborted) {
       yield { type: "error", code: "canceled", message: "The turn was canceled." };
     } else if (state.failure instanceof TurnGoneError) {
-      yield { type: "error", code: "turn_gone", message: state.failure.message, retryable: false };
+      yield { type: "error", code: "turn_gone", message: state.failure.message, retryable: state.failure.away };
     } else if (state.failure instanceof MachineOfflineError) {
       // The computer dropped mid-turn: the engine waits for it and resumes the turn there.
       yield {

@@ -8,12 +8,11 @@ import { useTranslation } from "react-i18next";
 import { ScrollView, StyleSheet, View } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { ActivityRow } from "@/features/activity/ActivityScreen";
+import { ActivityRow } from "@/features/activity/ActivityRow";
 import { SetupAsks } from "@/features/agents/setup/SetupCard";
 import { WorkspaceRowData } from "@/features/chat/row-data";
 import { ConversationItem } from "@/features/chats/ConversationRowView";
 import { ROW_KEYS, type RowKey } from "@/features/chats/row-keys";
-import { BoardRow } from "@/features/dashboards/parts";
 import { silentApi } from "@/features/preview/me-stand-in";
 import {
   PREVIEW_ACCOUNTS,
@@ -42,6 +41,7 @@ import { useOrgId } from "@/providers/org";
 import {
   Card,
   Count,
+  GROUPED_ROW,
   GroupedHeader,
   GroupedList,
   GroupedRow,
@@ -282,7 +282,7 @@ function SwipedRow({
 
 /** The Inbox's rows, as its day lists them: one line, two, three, and the workspace's restriction under its title. */
 function Inbox() {
-  const act = useNotificationAction(useOrgId()).mutate;
+  const act = useNotificationAction(useOrgId()).mutateAsync;
   return (
     <>
       <SectionHeader title="Caixa de entrada · Hoje" />
@@ -389,7 +389,7 @@ function OtherRows() {
             onPress={() => {}}
           />
           <GroupedRow
-            leading={<Face who={{ type: "person", id: "preview-person" }} size={30} live={false} />}
+            leading={<Face who={{ type: "person", id: "preview-person" }} size={GROUPED_ROW.lead} live={false} />}
             label="Bia"
             sub="bia@example.com"
             more
@@ -419,7 +419,6 @@ function OtherRows() {
             {
               key: "atlas",
               leading: <Face who={{ type: "agent", id: "preview-agent-atlas" }} size={32} live={false} />,
-              avatar: true,
               label: "Atlas",
               hint: "Analista de vendas",
               oneLine: true,
@@ -526,7 +525,7 @@ function PeopleRows() {
       <GroupedHeader>Mensagens fixadas</GroupedHeader>
       <GroupedList>
         <GroupedRow
-          leading={<Face who={{ type: "agent", id: "preview-agent-leo" }} size={30} live={false} />}
+          leading={<Face who={{ type: "agent", id: "preview-agent-leo" }} size={GROUPED_ROW.lead} live={false} />}
           label="Leo"
           sub="Seis pacotes pra três pessoas dá 2 pra cada um."
           value="9:41"
@@ -539,27 +538,6 @@ function PeopleRows() {
           sub="Fechei a planilha com os números da semana."
           value="Ontem"
           remove={unpin("Bia")}
-          onPress={() => {}}
-        />
-      </GroupedList>
-      <GroupedHeader>Painéis</GroupedHeader>
-      <GroupedList>
-        <BoardRow
-          board={{
-            thumbs: [
-              { agentId: "preview-agent-atlas", w: 4 },
-              { agentId: "preview-agent-leo", w: 2 },
-              { agentId: "preview-agent-nina", w: 2 },
-            ],
-          }}
-          title="Vendas da semana"
-          sub="Criado por você · 4 widgets"
-          onPress={() => {}}
-        />
-        <BoardRow
-          board={{ thumbs: [{ agentId: "preview-agent-nina", w: 4 }] }}
-          title="Metas do time"
-          sub="Criado por Atlas · 2 widgets"
           onPress={() => {}}
         />
       </GroupedList>
@@ -578,7 +556,7 @@ function OrderRows() {
       <GroupedHeader>Contas</GroupedHeader>
       <GroupedList>
         <GroupedRow
-          leading={<ProviderLogo id="anthropic" size="row" />}
+          logo={<ProviderLogo id="anthropic" size="row" />}
           label="Trabalho"
           labelLines={2}
           sub="Claude Max · Mac do estúdio"

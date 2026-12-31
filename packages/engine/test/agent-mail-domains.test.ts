@@ -34,7 +34,7 @@ import {
   scheduleDeletion,
   sendingWaits,
   setAddressEnabled,
-  setAddressWriters,
+  setAddressSettings,
   setAgentMailServer,
   setOwnDomainInUse,
   updateAgentEmail,
@@ -680,7 +680,7 @@ describe("the agents' addresses", () => {
 
   test("moved, stopped, removed and added again: one working address each at every step, and no email lost", async () => {
     const ada = await make("Ada");
-    await setAddressWriters(f.db, ada, { writers: "list", writerRules: ["@example.edu"] });
+    await setAddressSettings(f.db, ada, { writers: "list", writerRules: ["@example.edu"] });
     await drain();
     const each = async () => {
       const rows = await f.db
@@ -893,7 +893,7 @@ describe("the agents' addresses", () => {
     expect(rows.map((r) => r.enabled)).toEqual([true, true]);
     // Email that came to either while it was off stays out.
     expect(rows.every((r) => r.receivesFrom.getTime() > r.createdAt.getTime())).toBe(true);
-    const issued = await issuedBy(() => setAddressWriters(f.db, ada, { writers: "team", writerRules: [] }));
+    const issued = await issuedBy(() => setAddressSettings(f.db, ada, { writers: "team", writerRules: [] }));
     expect((await addressesOf(ada.id)).map((r) => r.writers)).toEqual(["team", "team"]);
     // The agent is held first, or a move under way would keep the old answer on the address it makes; and never in a
     // way that has the agent's new messages wait, whose foreign keys ask for a key share.
@@ -902,6 +902,28 @@ describe("the agents' addresses", () => {
     );
     expect(held).toBeGreaterThanOrEqual(0);
     expect(written).toBeGreaterThan(held ?? 0);
+  });
+
+  test("off, every address an agent has refuses its email, one given meanwhile by a move too; on, each takes it", async () => {
+    const [ada, bob] = [await make("Ada"), await make("Bob")];
+    await drain();
+    await setAddressEnabled(f.db, bob, false);
+    await readyDomain(acme, { inUse: true });
+    await setAddressEnabled(f.db, ada, false);
+    await drain(later(5 * MINUTE));
+    const taking = () =>
+      [...ms.inboxes.values()]
+        .filter((i) => i.receiving === "enabled")
+        .map((i) => i.address)
+        .sort();
+    // Bob's new address has no inbox to refuse with until his email is on.
+    expect(await address(bob.id)).toBe("bob@example.org");
+    expect(inboxes()).not.toContain("bob@example.org");
+    expect(taking()).toEqual([]);
+    for (const agent of [ada, bob]) await setAddressEnabled(f.db, agent, true);
+    await drain();
+    const domains = ["acme.agents.example.com", "example.org"];
+    expect(taking()).toEqual(["ada", "bob"].flatMap((name) => domains.map((domain) => `${name}@${domain}`)));
   });
 
   test("the app's switches and lists reach every address too, and show the one the agent writes from", async () => {

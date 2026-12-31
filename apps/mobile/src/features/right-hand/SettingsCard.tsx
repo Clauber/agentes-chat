@@ -33,14 +33,16 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
-import { Button, Icon, Text } from "@/ui";
+import { Button, Icon, RoleMark, SkeletonList, Text } from "@/ui";
 import { ApplyProposal, ChangeInChat, UndoProposal } from "../agents/InstructionProposalCard";
 import { proposalOutcome } from "../agents/logic";
 import { AgentProposalView } from "../agents/ProposalCard";
 import { useDelegateUndoAction } from "../agents/RightHandDelegate";
 import { useInDock } from "../chat/ask-dock-parts";
 import { ASK_FACE, type AskAnswer, AskButtons, AskCard, AskFoot } from "../chat/asks";
-import { AgentFace } from "../shared/Face";
+import { useChipLine } from "../chat/look";
+import { AgentFace, withAgentFaces } from "../shared/Face";
+import { LoadFailed } from "../shared/FirstUse";
 import { useColors, useDirectory, useMeId, useWhen } from "../shared/hooks";
 import { RuleChoiceView } from "./RuleChoiceCard";
 
@@ -97,8 +99,14 @@ export function ChangeRequestCard({ n }: { n: AppNotification }) {
 /** A card of a workspace change sent to this person's inbox: read on its own, decided here as them. */
 function InboxActionCard({ messageId, agentId }: { messageId: string; agentId: string | null }) {
   const { orgId } = useOrg();
-  const view = useActionCard(orgId, messageId).data;
-  if (!view) return null;
+  const query = useActionCard(orgId, messageId);
+  const view = query.data;
+  if (!view)
+    return query.isError ? (
+      <LoadFailed error={query.error} onRetry={() => void query.refetch()} />
+    ) : (
+      <SkeletonList rows={2} />
+    );
   return (
     <WorkspaceActionView
       where={{ messageId: view.messageId, channelId: view.channelId }}
@@ -112,9 +120,15 @@ function ChangeRequestProposal({ n }: { n: AppNotification }) {
   const { orgId } = useOrg();
   const proposalId = n.source.proposalId;
   const [p] = useCardProposals(orgId, proposalId ? [proposalId] : []);
-  const agentCard = useAgentProposal(orgId, proposalId ? null : (n.source.messageId ?? null)).data;
+  const proposal = useAgentProposal(orgId, proposalId ? null : (n.source.messageId ?? null));
+  const agentCard = proposal.data;
   if (p) return changeView([p]) === "card" ? <SettingsRow p={p} /> : <ChangeInChat rows={[p]} />;
-  if (!agentCard) return null;
+  if (!agentCard)
+    return proposal.isError ? (
+      <LoadFailed error={proposal.error} onRetry={() => void proposal.refetch()} />
+    ) : proposal.isLoading ? (
+      <SkeletonList rows={2} />
+    ) : null;
   return (
     <AgentProposalView messageId={agentCard.messageId} proposerId={agentCard.proposedByAgentId} card={agentCard} />
   );
@@ -171,6 +185,7 @@ function SettingsRow({
         dir.anyAgent(delegate.agentId)?.name ?? "",
       )
     : null;
+  const footnote = useChipLine("footnote");
   const byRightHand = delegated && (delegate?.state === "approved" || delegate?.state === "undone");
   const outcome = proposalOutcome(t, p, meId);
 
@@ -213,7 +228,11 @@ function SettingsRow({
           <View style={styles.lines}>
             {first && delegated && !answer ? (
               <Text variant="footnote" tone="muted">
-                {delegated}
+                {withAgentFaces(
+                  delegated,
+                  [{ name: dir.anyAgent(delegate?.agentId ?? "")?.name ?? "", agentId: delegate?.agentId }],
+                  footnote,
+                )}
               </Text>
             ) : null}
             {lines.map((l) => (
@@ -281,6 +300,7 @@ function WorkspaceActionView({
   // Whoever applies it for someone else reads who asked, in the conversation and in their inbox.
   const asker = mine ? undefined : dir.memberById.get(card.forUserId)?.name;
   const mark = actionCardMark(card);
+  const { words } = card.params;
   // Decided: the same card, and who did it and when where the buttons were.
   let answer: AskAnswer | null = null;
   if (card.state !== "pending") {
@@ -307,8 +327,7 @@ function WorkspaceActionView({
       primary={
         <Button
           variant="primary"
-          size="card"
-          wide
+          size="ask"
           label={t(actionCardApplyKey(card))}
           disabled={decide.isPending}
           loading={decide.isPending && decide.variables === "apply"}
@@ -318,8 +337,7 @@ function WorkspaceActionView({
       secondary={
         <Button
           variant="secondary"
-          size="card"
-          wide
+          size="ask"
           label={t(mine ? "rightHand.card.dismiss" : "rightHand.card.decline")}
           disabled={decide.isPending}
           onPress={() => act("dismiss")}
@@ -352,7 +370,12 @@ function WorkspaceActionView({
       answer={answer}
       lead={card.params.why || plain}
       well={{
-        tile: <Icon name={mark === "channel" ? "hash" : mark} size={16} />,
+        // A department's own mark, once it has one.
+        tile: words.icon ? (
+          <RoleMark color={words.color ?? "graphite"} icon={words.icon} size={ASK_FACE} />
+        ) : (
+          <Icon name={mark === "channel" ? "hash" : mark} size={16} />
+        ),
         title: plain,
         ...(detail ? { detail } : {}),
       }}

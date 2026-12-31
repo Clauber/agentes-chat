@@ -1,11 +1,13 @@
 import { hashKey } from "@tanstack/react-query";
-import type { AgentEmailFilter, ScreenKind } from "./types";
+import type { AgentEmailFilter, AgentSignature, ScreenKind, SignatureOf } from "./types";
 
 /** React Query keys. Everything under ["org", orgId] is dropped when switching organizations. */
 export const keys = {
   health: ["health"] as const,
   instance: ["instance"] as const,
   telemetry: ["telemetry"] as const,
+  serverId: ["server-id"] as const,
+  serverIdCheck: ["server-id", "check"] as const,
   jev: ["jev"] as const,
   /** The installation's GIPHY key (ADR 0091), not a workspace's: it stays when switching organizations. */
   gifKey: ["gif-key"] as const,
@@ -15,6 +17,7 @@ export const keys = {
   supportChatIdentity: ["support-chat", "identity"] as const,
   me: ["me"] as const,
   signIns: ["me", "sign-ins"] as const,
+  twoStep: ["me", "two-step"] as const,
   accountDeletion: ["account-deletion"] as const,
   phoneSignIn: ["phone-sign-in"] as const,
   /** My outside chat surface links (ADR 0187): per account, not per workspace. */
@@ -26,6 +29,7 @@ export const keys = {
   invitation: (token: string) => ["invitation", token] as const,
   invitationState: (token: string) => ["invitation", token, "state"] as const,
   org: (orgId: string) => ["org", orgId] as const,
+  twoStepPolicy: (orgId: string) => ["org", orgId, "two-step"] as const,
   conversationCoding: (orgId: string, channelId: string) => ["org", orgId, "conversation-coding", channelId] as const,
   codingTask: (orgId: string, id: string) => ["org", orgId, "coding-task", id] as const,
   codingActivity: (orgId: string, id: string) => ["org", orgId, "coding-activity", id] as const,
@@ -71,6 +75,8 @@ export const keys = {
   messages: (orgId: string, channelId: string) => ["org", orgId, "channel", channelId, "messages"] as const,
   /** A channel's older pages loaded on scroll-up: outside the channel's key, which holds only message lists. */
   olderPages: (orgId: string, channelId: string) => ["org", orgId, "older-pages", channelId] as const,
+  /** That those pages are read again once events may have been missed: it holds no messages. */
+  olderReread: (orgId: string, channelId: string) => ["org", orgId, "older-pages", channelId, "reread"] as const,
   thread: (orgId: string, channelId: string, rootId: string) =>
     ["org", orgId, "channel", channelId, "thread", rootId] as const,
   approvals: (orgId: string) => ["org", orgId, "approvals"] as const,
@@ -79,11 +85,15 @@ export const keys = {
   approvalTrigger: (orgId: string, approvalId: string) => ["org", orgId, "approval-trigger", approvalId] as const,
   catalog: ["connector-catalog"] as const,
   connections: (orgId: string) => ["org", orgId, "connections"] as const,
+  connectionResources: (orgId: string, connectionId: string) =>
+    ["org", orgId, "connection-resources", connectionId] as const,
   githubApp: (orgId: string) => ["org", orgId, "github-app"] as const,
   githubRepos: (orgId: string) => ["org", orgId, "github-repositories"] as const,
   githubAccess: (orgId: string) => ["org", orgId, "github-access"] as const,
   agentRepos: (orgId: string, agentId: string) => ["org", orgId, "agent", agentId, "repositories"] as const,
   agentMergeRepos: (orgId: string, agentId: string) => ["org", orgId, "agent", agentId, "merge-repositories"] as const,
+  /** Under `connections`: read again with them. What reads every list there leaves it out: its rows aren't connections. */
+  appAudiences: (orgId: string) => ["org", orgId, "connections", "audiences"] as const,
   customServers: (orgId: string) => ["org", orgId, "custom-servers"] as const,
   ownOAuthClient: (orgId: string, serverUrl: string) => ["org", orgId, "own-oauth-client", serverUrl] as const,
   scopes: (orgId: string, agentId: string) => ["org", orgId, "agent", agentId, "scopes"] as const,
@@ -148,6 +158,7 @@ export const keys = {
   proposals: (orgId: string) => ["org", orgId, "proposals"] as const,
   /** A chat card's rows (under `proposals`: deciding any refreshes it too). */
   cardProposals: (orgId: string, ids: string[]) => ["org", orgId, "proposals", "card", ids.join(",")] as const,
+  personBlocks: (orgId: string) => ["org", orgId, "person-blocks"] as const,
   dms: (orgId: string) => ["org", orgId, "dms"] as const,
   dmReads: (orgId: string, channelId: string) => ["org", orgId, "dmReads", channelId] as const,
   storage: (orgId: string) => ["org", orgId, "storage"] as const,
@@ -196,6 +207,9 @@ export const keys = {
     ["org", orgId, "artifacts", "blob", id, version] as const,
   skills: (orgId: string) => ["org", orgId, "skills"] as const,
   skill: (orgId: string, id: string) => ["org", orgId, "skills", "one", id] as const,
+  skillVersion: (orgId: string, id: string, version: number) =>
+    ["org", orgId, "skills", "one", id, "version", version] as const,
+  skillChange: (orgId: string, changeId: string) => ["org", orgId, "skills", "change", changeId] as const,
   skillSettings: (orgId: string) => ["org", orgId, "skills", "settings"] as const,
   agentSkills: (orgId: string, agentId: string) => ["org", orgId, "skills", "agent", agentId] as const,
   learnedSkills: (orgId: string, agentId: string) => ["org", orgId, "skills", "learned", agentId] as const,
@@ -274,8 +288,17 @@ export const keys = {
   sidebarView: (orgId: string) => ["org", orgId, "sidebar-view"] as const,
   wiki: (orgId: string) => ["org", orgId, "wiki"] as const,
   wikiGitSync: (orgId: string) => ["org", orgId, "wiki", "git-sync"] as const,
+  wikiGitBranches: (orgId: string, connectionId: string, repoPath: string) =>
+    ["org", orgId, "wiki-git-branches", connectionId, repoPath] as const,
+  wikiGitFolders: (orgId: string, connectionId: string, repoPath: string, branch: string) =>
+    ["org", orgId, "wiki-git-folders", connectionId, repoPath, branch] as const,
+  wikiGitPreview: (orgId: string, target: object) => ["org", orgId, "wiki-git-preview", target] as const,
+  /** Under the sync, so whatever refreshes it refreshes what it did. */
+  wikiGitActivity: (orgId: string, syncId: string, failed: boolean) =>
+    ["org", orgId, "wiki", "git-sync", "activity", syncId, failed] as const,
   wikiGitConflict: (orgId: string, id: string) => ["org", orgId, "wiki-git-conflict", id] as const,
   wikiTree: (orgId: string) => ["org", orgId, "wiki", "tree"] as const,
+  wikiFolders: (orgId: string) => ["org", orgId, "wiki", "folders"] as const,
   wikiPage: (orgId: string, slug: string) => ["org", orgId, "wiki", "page", slug] as const,
   wikiHistory: (orgId: string, slug: string) => ["org", orgId, "wiki", "history", slug] as const,
   wikiGraph: (orgId: string) => ["org", orgId, "wiki", "graph"] as const,
@@ -317,6 +340,8 @@ export const keys = {
     ["org", orgId, "email", "agent", agentId, "thread", threadId] as const,
   agentEmailSettings: (orgId: string, agentId: string) =>
     ["org", orgId, "email", "agent", agentId, "settings"] as const,
+  signaturePreview: (orgId: string, { agentId, everyone }: SignatureOf, signature: AgentSignature | undefined) =>
+    ["org", orgId, "email", "agent", agentId, "signature", everyone, signature] as const,
   /** Every database read (prefix). */
   databases: (orgId: string) => ["org", orgId, "databases"] as const,
   databaseList: (orgId: string) => ["org", orgId, "databases", "list"] as const,
@@ -332,6 +357,8 @@ export const keys = {
   browserProfiles: (orgId: string) => ["org", orgId, "browser", "profiles"] as const,
   /** Under the devices list: `devices.changed` reads it again too. */
   agentProxies: (orgId: string) => ["org", orgId, "machines", "devices", "proxies"] as const,
+  agentProxyCheck: (orgId: string, machineId: string | null, savedAt: string | undefined) =>
+    ["org", orgId, "machines", "devices", "proxies", "check", machineId, savedAt] as const,
   /** The workspace's own domain for its agents' email (ADR 0333). */
   emailDomain: (orgId: string) => ["org", orgId, "email", "domain"] as const,
   /** Plugins (ADR 0280): the catalog, the workspace's installs (the prefix `plugins.changed` refreshes) and one. */
@@ -361,7 +388,7 @@ export const keys = {
   dashboards: (orgId: string) => ["org", orgId, "dashboards"] as const,
   dashboardList: (orgId: string) => ["org", orgId, "dashboards", "list"] as const,
   dashboard: (orgId: string, dashboardId: string) => ["org", orgId, "dashboards", "one", dashboardId] as const,
-  /** My home board ("My Home", the Home mural). */
+  /** My home board ("My Home"): the widgets of Home and what else shows there. */
   dashboardHome: (orgId: string) => ["org", orgId, "dashboards", "home"] as const,
   widget: (orgId: string, widgetId: string) => ["org", orgId, "dashboards", "widget", widgetId] as const,
   widgetSuggestions: (orgId: string, agentId: string) => ["org", orgId, "dashboards", "suggestions", agentId] as const,

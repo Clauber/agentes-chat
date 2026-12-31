@@ -288,10 +288,14 @@ export interface OpenedAt {
 /**
  * Ends a workspace's onboarding, for good, in one call, and says where it opens: its right hand's DM (ADR 0137), which
  * takes the setup on from there; the workspace itself (`agentId` null) when there is none to open. An older server
- * doesn't say: its agents do.
+ * doesn't say: its agents do. `planByEmail`: the owner's email about the plan goes now, not in an hour.
  */
-export async function finishOnboarding(api: ApiClient, orgId: string): Promise<OpenedAt> {
-  const done = await api.orgs.saveOnboarding(orgId, { finished: true });
+export async function finishOnboarding(
+  api: ApiClient,
+  orgId: string,
+  also: { planByEmail?: true } = {},
+): Promise<OpenedAt> {
+  const done = await api.orgs.saveOnboarding(orgId, { finished: true, ...also });
   const agentId =
     done?.rightHandId !== undefined
       ? done.rightHandId

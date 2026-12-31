@@ -18,7 +18,7 @@ Phone push changes (sending straight to Firebase and Apple, a push relay for sel
    - **A stored key is replaced only when it can never be opened** (another `AGENTES_SECRET`: the local key fails to authenticate it). A key service that doesn't answer, or a key wrapper the process lacks, is an error to retry; a pair another server made in the last 10 minutes is never replaced either, so two servers with different secrets can't take turns wiping every subscription. Each process re-reads the row every minute, so all of them sign with the same pair.
 2. **A browser is a push device like a phone.** `push_devices.platform` gains `web`; the subscription's endpoint is the `token` and its keys go in `web_keys`. The same route registers it, `POST /api/app/push/devices/forget` forgets it (the endpoint in the body: its encoded slashes in a path don't survive every proxy), and the same rule (`PUSH_KINDS`, `pushWorthy`, once per group) decides what pushes. A 404 or 410 from the push service deletes the subscription. A 401 or 403 (the signature refused) keeps it: a subscription made for a replaced key answers so, but so does every subscription when the server's own key or contact is wrong, and deleting on it would wipe every browser over a setting; the server logs it, and the page subscribes again with a new key on its next load. Endpoints on our own network are refused and dropped, as for every address a person gives the server; DNS that doesn't answer is a failure to retry, never a reason to drop one. The page's service worker (`/sw.js`) only shows notifications and opens them; it caches nothing.
 3. **The page asks once, on a click.** "Notifications in this browser" is a switch in the account menu, next to the theme, the language and the sounds. Since nobody finds a switch they aren't looking for, a dialog of ours comes first, as the phone app's sheet does (`WebPushAsk`, rules shared in `@agenteschat/client/lib/push-offer`): three example notifications, "Ativar avisos" (the browser's prompt, from that click) and "Agora não", opened by itself once when the workspace has agents and once more at the first request waiting on the person, never over someone typing nor in a focused flow (the web's home is a channel); using the switch ends it. A prompt the browser keeps quiet (Chrome's crossed-out bell) says where to allow it. Never the browser's prompt on load, never inside the desktop app (it has its own), and not in Safari on iPhone or iPad unless the site is installed (the phone app exists). The page refreshes its subscription on each load, so the server keeps it and moves it to whoever is signed in.
-   - **A browser belongs to the session that turned it on** (`push_devices.session_id`, deleted with the session). Signing out there or everywhere, a password reset or the session running out stops its pushes, which matters on a computer people share; signing in there again subscribes it anew. Phones keep ADR 0035's rule until its revision.
+   - **A browser belongs to the session that turned it on** (`push_devices.session_id`, deleted with the session). Signing out there or everywhere, a password reset or the session running out stops its pushes, which matters on a computer people share; signing in there again subscribes it anew. Phones follow the same rule since the amendment of 2026-12-29.
 4. **A click opens the notification itself.** The push carries the notification's id and its deep link data; a click opens it where the inbox would (`useNotificationOpener`), in an open tab of the app when there is one, else in a new one at the inbox.
 5. **No push for what the person is looking at.** A push that isn't waiting on the person waits 45 seconds while they have the app open somewhere, and then goes only if it is still unread. What waits on them (an approval, a question) goes at once. This applies to phones too. While a window of the app is focused, the service worker shows the notification silently and closes it at once: a push that shows nothing makes Safari end the subscription and Chrome show its own notice.
 6. **Read in the app, gone from the browser.** What is read, done or snoozed in an open tab closes the browser notifications it still shows for it; a page coming back to the foreground asks `POST /api/app/push/stale` with the ids it shows and takes down what it returns. The phone does the same with its tray for the server and account it is on; with the app closed, a notification stays until the app is opened. Nothing else empties the tray: the icon's number going to 0 takes down the number alone, since it counts one workspace, and a video closing takes down its own notification (`patches/expo-notifications`, `patches/expo-video`).
@@ -27,7 +27,7 @@ Phone push changes (sending straight to Firebase and Apple, a push relay for sel
 9. **While the app is open, notifications show in the island.** Push is for when the app is away; in front of it the web showed only a toast for the budget, and the phone the system's banner, with nothing to do in it. Now what reaches the person (a `notification.upserted` they keep on, `alert`, point 8) shows in one dark pill at the top of the screen: over the work area on the web and in the desktop app, growing out of the camera's island on iPhones that have one (dropping from the top elsewhere). It has the face of whoever called and the line; resting the pointer on it or a tap opens it with the whole text and the answer right there: reply (`useNotificationReply`), an agent's suggested answers, "Revisar" for an approval (its dialog on the web, its sheet on the phone, where approving keeps its hold), "Abrir". What isn't waiting on the person leaves after 6.5 seconds (time stops while it is looked at or an answer is typed); what is (an approval, a question, a browser) shrinks and stays until decided. Swiping it up, or Esc, puts it away. The rules live in one place, `@agenteschat/client/lib/island` (`raisesIsland`, `createIsland`); each app draws it its own way.
    - **Nothing for the conversation on screen**, whether a channel, a DM or one of its threads (the web's `holdOnScreen`, the phone's `holdOpenConversation`): its message already shows there. On the web only a tab in view shows it; a tab in the background has the browser's notification (points 4 and 5).
    - **Whatever leaves the island stays in the inbox**, unread unless it was answered or opened there. What is read, done or snoozed elsewhere leaves it.
-   - **On the phone it replaces the banner while the socket is live** (`setIslandLive`), so nothing shows twice; with the socket down the system's banner is still there.
+   - **On the phone it replaces the banner while the socket is live** (`setIslandOrg`, for the workspace on screen), so nothing shows twice; with the socket down the system's banner is still there.
 
 ## Consequences
 
@@ -231,3 +231,122 @@ rule 6; every case that needs the person must reach her in every run before thos
    Each request in it reads as on its card, in the person's language (`approvalTitleIn`).
 3. **Older phone apps** have no words for either, so `notification-prefs` lists them only for `all=1`. Without it,
    `mentions` turns the agents' with it: it is the only switch those apps have for both.
+
+## Amendment (2026-12-26): every workspace's notifications, whichever one is open
+
+A phone and a browser with no page in front heard every workspace of their person. An app that was open heard only the
+workspace on screen: the desktop app notified nothing of the others, a tab in front closed their pushes as "the app
+already shows this", and a phone app in front dropped their banner for the same reason, though nothing on screen told of
+them.
+
+1. **The push says it to the open apps too.** As `push.send` runs, someone in more than one workspace also gets
+   `notice.elsewhere` on their own topic (`personTopic`), which every socket of theirs already listens to: the push's
+   words in their language, the workspace's id and name, and the notification's id. So it obeys what the push obeys
+   there: the kinds turned off, muted threads, what was read, done or snoozed, a live call there, a group told once. It
+   goes at once, before the wait of §7, and never for a ring (`call.ring` says those). Someone with no device registered
+   gets the job as well. No socket is opened per workspace.
+2. **Checked as it is sent** (`workspaceOf`): someone no longer in the workspace, whose account is blocked or closed, or
+   whose workspace is suspended, gets neither the event nor a push.
+3. **Web and desktop** (`useNoticesElsewhere`). An app on another workspace shows it on the island and plays its sound.
+   The desktop app notifies the system too while the window doesn't have the focus, with the workspace at the end of the
+   title as a browser's push has it, and only of what it notifies of the open workspace (`NOTICE_KINDS` in
+   `apps/web/src/lib/desktop.ts`, what waits on the person, and a phone of theirs in use, with its Stop): a reaction or
+   a computer that connected is on the island alone, in either. The island's only opens it: replying and approving need
+   that workspace's people and conversations. It leaves when its time is up also when it waits on the person, since this
+   app isn't told when it is settled there. Its click opens that workspace's inbox at the notification, which goes on to
+   where it happened. The app on that same workspace ignores the event, and a job that ran twice is told once (the
+   notification's id and `at`, the row's time when the job was queued: a reply merged in between two tries changes the
+   row's own). Desktop apps already installed take it as they are, with their limits (ADR 0265, addendum of the same
+   day).
+4. **Phone.** With the app in front, the push of another workspace keeps its banner, with no sound. The app ignores the
+   event, so it shows once.
+5. **A call ringing in another workspace** also calls from the desktop app's icon and notification, as one of the open
+   workspace does. `call.ring` says whether the person takes such notifications there (`alert`): with "waiting on me"
+   turned off, the app itself rings and the system is told nothing, as in the open workspace.
+
+Another server, or another account on the same one, is told by the desktop app itself (ADR 0154, addendum of 2026-12-27).
+Not covered: someone with browser push on and the desktop app open on one computer hears another workspace from both at
+once, since §7's wait looks at the app open in the notification's own workspace. The number on the app's icon counts the
+open workspace.
+
+## Amendment (2026-12-29): a muted channel or thread alerts no device
+
+Muting a channel only kept it from looking unread. A mention there, an agent's reply, a reaction or a routine's report
+still pushed to the phone and the browser, showed on the desktop and played its sound. Muted now means quiet.
+
+1. **Decided once, as the notification is written** (`mutedFor` in `notifications.ts`). What is said in a muted place
+   is written as a quiet row (`notify`'s `quiet`): the inbox keeps it, no push is queued, no `notice.elsewhere` goes to
+   the other workspaces' apps and the event says `alert: false`, which is what the web, the desktop app and the phone
+   read before a notice, a sound or the island. It covers mentions, agents' replies, thread replies, reactions, direct
+   messages, a run that failed, and routines' and missions' endings (`SAID_IN_PLACE`). A push already waiting (§7) when
+   the person mutes is dropped as it is sent. Another person in the same place, who didn't mute it, is alerted as
+   before.
+2. **What still alerts there** is what waits for that person and nobody else can settle: an approval, an agent's
+   question, a secret it asks for, a hand-off of the browser or the desktop, any other request (`waiting`), and a call to
+   them, with the one they missed. Their own "Waiting for you" switch goes on deciding those. What isn't said in the
+   conversation alerts too: a routine that failed, paused or waits for its computer and a widget's alert, which have no
+   place of their own; tasks (a mention in a task's conversation too); the person's computers and plan; and a notification
+   they snoozed, back at the time they chose. The apps say it in one line as a channel is muted, and by the kinds in
+   Settings.
+3. **A thread's own choice comes before its channel's** (`mutedPlaceSql`). A thread no longer followed is quiet in a
+   channel that isn't muted. A muted channel makes its threads quiet, except one the person followed by hand after
+   muting it. `thread_follows` has no column for who chose: a follow the server made by itself, and every follow in a
+   channel as it is muted, carries the epoch as its `updated_at` (`FOLLOW_NOT_CHOSEN`), so no migration. A channel muted
+   before this version keeps, for its threads followed until then, alerts until it is muted again.
+4. **Counts don't change.** The red number of mentions stays on a muted channel, as before.
+5. **A quiet row that becomes news alerts.** A notification that joins one that never alerted (it was written while
+   the place was muted) alerts as a first one would. A failure that alerts never joins a quiet row, where nobody would
+   see it. What only corrects a row (its words, its name, a failure that recovered) says `alert: false`.
+6. **The agents' Live Activity** (ADR 0210) doesn't start for work in a muted place. One already on the screen for other
+   work goes on listing it.
+
+## Amendment (2026-12-29): how much notifies in one choice, and finer kinds (§8)
+
+One switch held people's mentions with their direct messages, another the agents', and what a routine delivers came
+with whatever its agent says. Someone who wanted only people to interrupt them had to find and turn off seven switches,
+and nobody could keep an agent's direct messages and quiet its routines.
+
+1. **Three kinds split.** `mentions` is a person's @mention, and `directMessages` their DMs, a call ringing and a
+   missed one. `agentMentions` is an agent's @mention and `agentMessages` its DMs. `routineReports` is what a routine
+   delivers in either form: the producer writes `latest.routine` on the notification, and a reminder the person asked
+   for is not one, it stays the agent's message. A routine that stopped or failed stays in `routines`.
+2. **Nobody's choice changes.** Until the person chooses for one of the new kinds, it follows the one it was split from
+   (`SPLIT_FROM`). As they change that one, the server writes down what the others were, so a switch moves alone.
+3. **A level on top** (`NOTICE_LEVELS`): `people` (what people say to you), `agents` (people and agents, the defaults)
+   and `all`. It writes every kind at once and is not stored: it is read back from the switches, null when they are the
+   person's own mix. What waits on the person notifies in all three, since a request nobody sees stops the work.
+   `people` also turns off agents ringing them unasked (`agentCalls`), and leaving that level turns it back on. The
+   email about approvals still waiting is in no level.
+4. **The settings** show the level, then the kinds in three groups: people, agents and work. The same on the phone. The
+   people's or the agents' group is left out when nobody of theirs was picked by name.
+5. **By name** (`NoticeFrom`, `level` `chosen`): the person picks whose notifications they want: people, roles, agents,
+   all people or all agents. Everything someone sends (`FROM_SOMEONE`: mentions, direct messages, agents' replies,
+   routines' reports, threads, tasks, reactions) notifies only when it is from one of them, and each kind's switch still
+   holds. A message an agent writes for a person is from either of the two (`latest.onBehalfOfId`). A call is its
+   caller's: a person left out doesn't ring the devices, and an agent left out rings only when asked to call. What waits
+   on the person, a routine that stopped and a computer's news come from nobody and notify whoever was picked.
+   A conversation still notifies once while unread, and what counts is the first thing the person hears of: someone they
+   didn't pick writing before or after never takes the place of who they did. If those later words are the newest when
+   the push goes, it names who was picked and quotes nobody.
+   They are picked in one list, people, roles and agents together, each with a check: a search and their kind narrow it,
+   and the ones picked before lead their group. Under everyone, or every agent, the rows it covers show as in and can't
+   be left out alone. The same list on the phone.
+   The list is kept in the same column (`notice_prefs.from`), ids only, and stays there while a level is on instead.
+   A role means who holds it when the notification is made (`noticePrefsSql`), so nobody edits the list as the team
+   changes. The inbox keeps everything, as always.
+6. **Older apps** ask with `all=2` or less and don't see the new kinds: their one switch goes on turning all it used
+   to. An app on an older server shows that server's switches, with their old words and no level.
+
+## Amendment (2026-12-29): a phone's pushes end with its session too (§3)
+
+A phone's push registration had no session, so a phone signed out from another device, or by a password reset, went on
+showing the account's notifications on its lock screen. That is the case "Sign out other devices" exists for
+([0353](0353-access-records-and-recent-sign-ins.md)).
+
+1. A phone's row in `push_devices`, and its Live Activity's in `live_activity_devices`, say the session that registered
+   them and go with it, as a browser's always did. A registration whose session ended is refused (401).
+2. Rows from before have no session. "Sign out other devices", a new password and a password reset delete those too,
+   since whose they are can't be told. A phone still signed in says its session the next time it registers, at most a
+   day after it is opened.
+3. The app registers again at the next sign-in, whatever it sent that day.
+4. A phone nobody opens until its session runs out stops getting pushes once that session is deleted.

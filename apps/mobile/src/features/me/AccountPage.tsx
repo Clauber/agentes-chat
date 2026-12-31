@@ -1,11 +1,13 @@
 import {
   ApiError,
   keys,
+  useAiSharing,
   useAnalyticsSwitch,
   useApi,
   useMe,
   useSettings,
   useSignIns,
+  useTwoStep,
   useUnlinkSignIn,
 } from "@agenteschat/client";
 import {
@@ -19,46 +21,48 @@ import { CODE_LENGTH, typedCode } from "@agenteschat/client/lib/join-requests";
 import { browserTimezone, zoneDisplayName } from "@agenteschat/client/lib/routines";
 import { SIGN_IN_NAMES, signInStatus } from "@agenteschat/client/lib/sign-ins";
 import { isEmail } from "@agenteschat/client/lib/text";
+import { twoStepStatus } from "@agenteschat/client/lib/two-step";
 import { filterZones, type ZoneOption, zoneId, zoneOptions } from "@agenteschat/ui/timezones";
-import { type SheetDetent, TrueSheet } from "@lodev09/react-native-true-sheet";
+import type { SheetDetent } from "@lodev09/react-native-true-sheet";
 import { useQueryClient } from "@tanstack/react-query";
 import { memo, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FlatList, StyleSheet, TextInput, type TextInputInstance, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { authClient } from "@/lib/auth";
 import { serverUrl } from "@/lib/server";
 import { useOrg, useOrgMaybe } from "@/providers/org";
 import {
   Button,
+  confirmAction,
   fieldText,
-  GROUPED_ROW,
   GroupedField,
   GroupedFooter,
   GroupedHeader,
   GroupedList,
+  GroupedPiece,
   GroupedRow,
   PersonAvatar,
+  SCREEN_X,
   SearchField,
-  SHEET_GAP,
   SHEET_X,
-  SheetContent,
+  Sheet,
+  SheetTitle,
   Text,
-  useSheetProps,
-  useTheme,
   useToast,
 } from "@/ui";
 import { SocialMark } from "@/ui/auth/SocialMarks";
+import { SheetLists } from "@/ui/Grouped";
 import { router } from "@/ui/navigation";
-import { sheetColors } from "@/ui/palette";
-import { SHEET_TOP } from "@/ui/Sheet";
-import { ThemeColorsOverride } from "@/ui/theme";
+import { SPACE } from "@/ui/rhythm";
 import { openOwnPage } from "../ai/parts";
+import { useWhoReceives } from "../ai-sharing/AiSharingHost";
 import { useLinkGitHubHere } from "../connectors/GitHubApp";
-import { SheetHeader } from "../new/parts";
-import { confirmAction, ResendCode, Uploading, useUnsavedGuard } from "../settings/parts";
+import { useBlockedPeopleRow } from "../moderation/BlockedPeople";
+import { Gap, ResendCode, Uploading, useUnsavedGuard } from "../settings/parts";
+import { LoadFailed } from "../shared/FirstUse";
 import { useColors, useDirectory, useMeId } from "../shared/hooks";
-import { goBack, PushedHeader } from "../shared/parts";
+import { PaperList } from "../shared/PaperList";
+import { goBack } from "../shared/parts";
 import { usePersonPhoto } from "../shared/photo";
 import { useLeavePage } from "../shared/SplitPanes";
 import { type AccountDraft, accountChanges, accountProblem, handleErrorKey } from "./logic";
@@ -111,6 +115,7 @@ export function AccountPage() {
   const setDraft = setAccountDraft;
   const [saving, setSaving] = useState(false);
   const { changePhoto, uploading } = useChangePhoto();
+  const blockedPeople = useBlockedPeopleRow();
   const [error, setError] = useState<string | null>(null);
   const handleField = useRef<TextInputInstance | null>(null);
 
@@ -130,8 +135,6 @@ export function AccountPage() {
 
   const save = async () => {
     if (saving) return;
-    // Nothing to save (a new photo saves on its own): OK just closes, as it says.
-    if (!changed) return leavePage();
     if (problem) return setError(t(`mobile.me.account.${problem}`));
     setSaving(true);
     setError(null);
@@ -159,8 +162,8 @@ export function AccountPage() {
     <Page
       title={t("mobile.me.account.title")}
       action={{
-        label: t("mobile.me.account.save"),
-        disabled: saving,
+        label: t("common.save"),
+        disabled: saving || !changed,
         onPress: () => void save(),
       }}
       locked={saving}
@@ -235,15 +238,14 @@ export function AccountPage() {
           <Text variant="callout">{zoneLabel}</Text>
         </GroupedField>
       </GroupedList>
-      {shownProblem || error ? (
-        <Text variant="footnote" tone="danger" style={styles.error} accessibilityLiveRegion="polite">
-          {shownProblem ?? error}
-        </Text>
-      ) : null}
+      {shownProblem || error ? <GroupedFooter wrong>{shownProblem ?? error}</GroupedFooter> : null}
+      <SignInSafety />
       <SignInRows />
       <UsageRow />
+      <SharingRow />
       <View style={styles.gapBig} />
       <GroupedList>
+        {blockedPeople}
         <GroupedRow
           icon="laptop"
           label={t("mobile.me.computerSignIn.title")}
@@ -298,6 +300,74 @@ function UsageRow() {
   );
 }
 
+/** What they send from a phone where agents are may go to AI companies (ADR 0346): the same choice as the sheet's. */
+function SharingRow() {
+  const { t } = useTranslation();
+  const sharing = useAiSharing();
+  const who = useWhoReceives();
+  const toast = useToast();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once per save that failed
+  useEffect(() => {
+    if (sharing.failed) toast({ title: t("mobile.app.failed"), icon: "x" });
+  }, [sharing.failed]);
+  if (!sharing.known) return null;
+  return (
+    <>
+      <View style={styles.gapBig} />
+      <GroupedList>
+        <GroupedRow
+          icon="send"
+          label={t("mobile.aiSharing.allowed")}
+          toggle={sharing.on}
+          disabled={sharing.saving}
+          onPress={() => sharing.set(!sharing.on)}
+        />
+        {who ? (
+          <GroupedRow icon="info" label={t("mobile.aiSharing.whoGets")} chevron onPress={() => openOwnPage(who)} />
+        ) : null}
+      </GroupedList>
+      <GroupedFooter>{t("mobile.aiSharing.allowedNote")}</GroupedFooter>
+    </>
+  );
+}
+
+/**
+ * Who can get in and who did: two-step sign-in (ADR 0352: on, off, or the day it goes off) and the recent sign-ins (ADR
+ * 0353), each on its own page and only where the server has it.
+ */
+function SignInSafety() {
+  const { t, i18n } = useTranslation();
+  const on = useMe().data?.user.twoStep;
+  const state = useTwoStep(on === true).data;
+  const recent = useSignIns().data?.recent;
+  if (on === undefined && !recent) return null;
+  return (
+    <>
+      <View style={styles.gapBig} />
+      <GroupedList>
+        {on !== undefined && (
+          <GroupedRow
+            icon="lock"
+            label={t("twoStep.title")}
+            hint={{ name: t("common.about", { label: t("twoStep.title") }), text: t("twoStep.about") }}
+            status={twoStepStatus(t, i18n.language, state, on)}
+            chevron
+            onPress={() => router.push("/me/two-step")}
+          />
+        )}
+        {recent && (
+          <GroupedRow
+            icon="clock"
+            label={t("signIns.recent.title")}
+            chevron
+            onPress={() => router.push("/me/sign-ins")}
+          />
+        )}
+      </GroupedList>
+    </>
+  );
+}
+
 function SignInRows() {
   const { t } = useTranslation();
   const c = useColors();
@@ -306,6 +376,13 @@ function SignInRows() {
   const unlink = useUnlinkSignIn();
   const link = useLinkGitHubHere("account");
   const providers = (list.data?.providers ?? []).filter((p) => p.linked || p.link === "app");
+  if (list.isError && !list.data)
+    return (
+      <>
+        <GroupedHeader>{t("signIns.title")}</GroupedHeader>
+        <LoadFailed error={list.error} onRetry={() => void list.refetch()} />
+      </>
+    );
   if (providers.length === 0) return null;
   return (
     <>
@@ -331,7 +408,6 @@ function SignInRows() {
                   ? confirmAction({
                       title: t("signIns.unlinkName", { provider }),
                       action: t("signIns.unlink"),
-                      cancel: t("common.cancel"),
                       onConfirm: drop,
                     })
                   : link.run()
@@ -413,11 +489,12 @@ export function EmailPage() {
       locked={sending}
     >
       {done ? (
-        <Text variant="callout" style={styles.error} accessibilityLiveRegion="polite">
+        <Text variant="callout" style={styles.done} accessibilityLiveRegion="polite">
           {t(done.status === "changed" ? "shell.email.changed" : "shell.email.sent", { email: done.email })}
         </Text>
       ) : (
         <>
+          <Gap />
           <GroupedList>
             <GroupedField label={t("shell.email.new")}>
               <TextInput
@@ -468,11 +545,7 @@ export function EmailPage() {
             ) : null}
           </GroupedList>
           <GroupedFooter>{sent ? t("proof.sent", { email: sent.email }) : t("shell.email.help")}</GroupedFooter>
-          {error ? (
-            <Text variant="footnote" tone="danger" style={styles.error} accessibilityLiveRegion="polite">
-              {error}
-            </Text>
-          ) : null}
+          {error ? <GroupedFooter wrong>{error}</GroupedFooter> : null}
           {sent ? (
             <View style={styles.acts}>
               <ResendCode resendAt={sent.resendAt} disabled={sending} onPress={() => void ask(false)} />
@@ -589,46 +662,32 @@ export function ZoneSheet({
   onPick: (zone: string) => void;
 }) {
   const { t } = useTranslation();
-  const { colors, scheme } = useTheme();
-  const ref = useRef<TrueSheet>(null);
   const list = useRef<FlatList<ZoneItem>>(null);
   const [query, setQuery] = useState("");
   // From the moment it opens until it is off the screen, so the list never empties while the sheet slides away.
   const [shown, setShown] = useState(open);
   if (open && !shown) setShown(true);
-  const props = useSheetProps({
-    open,
-    onClose,
-    onGone: () => {
-      setShown(false);
-      setQuery("");
-    },
-    ref,
-    detents: ZONE_DETENTS,
-  });
-  // The bar over the list reads the sheet's colors, as every sheet's pinned header does.
-  const inside = useMemo(() => sheetColors(colors, scheme), [colors, scheme]);
   return (
-    <TrueSheet
-      ref={ref}
-      {...props}
-      scrollableRef={list}
-      style={styles.fill}
-      header={
-        <View>
-          <ThemeColorsOverride colors={inside}>
-            <View style={styles.sheetHead}>
-              <SheetHeader title={title} onPress={onClose} />
-              <SearchField value={query} onChangeText={setQuery} placeholder={t("mobile.me.zone.search")} />
-            </View>
-          </ThemeColorsOverride>
-        </View>
-      }
+    <Sheet
+      open={open}
+      onClose={onClose}
+      onGone={() => {
+        setShown(false);
+        setQuery("");
+      }}
+      detents={ZONE_DETENTS}
+      list={list}
     >
-      <SheetContent fill>
-        {shown ? <ZoneSheetRows listRef={list} value={value} query={query} onPick={onPick} /> : null}
-      </SheetContent>
-    </TrueSheet>
+      <SheetTitle
+        title={title}
+        under={<SearchField value={query} onChangeText={setQuery} placeholder={t("mobile.me.zone.search")} />}
+      />
+      {shown ? (
+        <SheetLists inset={SHEET_X}>
+          <ZoneSheetRows listRef={list} value={value} query={query} onPick={onPick} />
+        </SheetLists>
+      ) : null}
+    </Sheet>
   );
 }
 
@@ -683,8 +742,7 @@ function ZoneSheetRows({
       ListEmptyComponent={<GroupedFooter>{t("common.noMatch", { q: q })}</GroupedFooter>}
       renderItem={({ item, index }) =>
         "header" in item ? (
-          // The sheet's rhythm between a header and its group, and before the next header.
-          <View style={index === 0 ? styles.zoneHeadFirst : styles.zoneHead}>
+          <View style={index === 0 ? styles.zoneHeadFirst : null}>
             <GroupedHeader>{item.header}</GroupedHeader>
           </View>
         ) : (
@@ -714,8 +772,6 @@ function ZonePicker({
   people: string;
 }) {
   const { t, i18n } = useTranslation();
-  const c = useColors();
-  const insets = useSafeAreaInsets();
   const [query, setQuery] = useState("");
   const options = useZoneOptions(value, orgZone, people);
   const q = query.trim();
@@ -734,57 +790,51 @@ function ZonePicker({
   };
 
   return (
-    <View style={[styles.fill, { backgroundColor: c.grouped }]}>
-      <PushedHeader title={title} solid={false} grouped />
-      <FlatList
-        data={rows}
-        keyExtractor={(r) => ("header" in r ? `h:${r.header}` : r.zone)}
-        contentInsetAdjustmentBehavior="automatic"
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
-        automaticallyAdjustKeyboardInsets
-        initialNumToRender={20}
-        contentContainerStyle={[styles.zoneList, { paddingBottom: 24 + insets.bottom }]}
-        ListHeaderComponent={
-          <>
-            <View style={styles.search}>
-              <SearchField value={query} onChangeText={setQuery} placeholder={t("mobile.me.zone.search")} />
-            </View>
-            {q || !withWorkspace ? null : (
-              <GroupedList>
-                <GroupedRow
-                  label={t("mobile.me.zone.useOrg")}
-                  {...(orgZone ? { sub: zoneName(orgZone, i18n.language) } : {})}
-                  checked={value === null}
-                  onPress={() => onPick(null)}
-                />
-              </GroupedList>
-            )}
-          </>
-        }
-        ListEmptyComponent={<GroupedFooter>{t("common.noMatch", { q: q })}</GroupedFooter>}
-        renderItem={({ item, index }) =>
-          "header" in item ? (
-            <GroupedHeader>{item.header}</GroupedHeader>
-          ) : (
-            <ZoneRow
-              option={item}
-              checked={item.zone === zoneId(value ?? "")}
-              first={edge(index - 1)}
-              last={edge(index + 1)}
-              onPick={onPick}
-            />
-          )
-        }
-      />
-    </View>
+    <PaperList
+      title={title}
+      side={SCREEN_X}
+      data={rows}
+      keyExtractor={(r) => ("header" in r ? `h:${r.header}` : r.zone)}
+      automaticallyAdjustKeyboardInsets
+      initialNumToRender={20}
+      head={
+        <>
+          <View style={styles.search}>
+            <SearchField value={query} onChangeText={setQuery} placeholder={t("mobile.me.zone.search")} />
+          </View>
+          {q || !withWorkspace ? null : (
+            <GroupedList>
+              <GroupedRow
+                label={t("mobile.me.zone.useOrg")}
+                {...(orgZone ? { sub: zoneName(orgZone, i18n.language) } : {})}
+                checked={value === null}
+                onPress={() => onPick(null)}
+              />
+            </GroupedList>
+          )}
+        </>
+      }
+      ListEmptyComponent={<GroupedFooter>{t("common.noMatch", { q: q })}</GroupedFooter>}
+      renderItem={({ item, index }) =>
+        "header" in item ? (
+          <GroupedHeader>{item.header}</GroupedHeader>
+        ) : (
+          <ZoneRow
+            option={item}
+            checked={item.zone === zoneId(value ?? "")}
+            first={edge(index - 1)}
+            last={edge(index + 1)}
+            onPick={onPick}
+          />
+        )
+      }
+    />
   );
 }
 
 /**
- * One zone, a row of a GroupedList drawn piece by piece so the long list stays virtualized: the group's corners on its
- * first and last row, the hairline from the text on, and the group's shadow kept to its sides where two rows meet.
- * Memoized: a row redraws only when its own zone, check or place in the group changes.
+ * One zone, a row of a group drawn piece by piece so the long list stays virtualized. Memoized: a row redraws only when
+ * its own zone, check or place in the group changes.
  */
 const ZoneRow = memo(function ZoneRow({
   option,
@@ -799,64 +849,34 @@ const ZoneRow = memo(function ZoneRow({
   last: boolean;
   onPick: (zone: string) => void;
 }) {
-  const { colors: c, shadows } = useTheme();
   return (
-    <View style={[styles.zoneClip, first && styles.zoneClipFirst, last && styles.zoneClipLast]}>
-      <View
-        style={[
-          styles.zoneRow,
-          first && styles.zoneFirst,
-          last && styles.zoneLast,
-          { backgroundColor: c.raised, boxShadow: first ? `${shadows.e1}, ${shadows.top}` : shadows.e1 },
-        ]}
-      >
-        {first ? null : <View style={[styles.zoneDivider, { backgroundColor: c.line2 }]} />}
-        <GroupedRow
-          label={option.name}
-          // UTC's offset is its name: said once.
-          {...(option.offsetLabel === option.name ? {} : { value: option.offsetLabel })}
-          checked={checked}
-          onPress={() => onPick(option.zone)}
-        />
-      </View>
-    </View>
+    <GroupedPiece first={first} last={last}>
+      <GroupedRow
+        label={option.name}
+        // UTC's offset is its name: said once.
+        {...(option.offsetLabel === option.name ? {} : { value: option.offsetLabel })}
+        checked={checked}
+        onPress={() => onPick(option.zone)}
+      />
+    </GroupedPiece>
   );
 });
 
 const styles = StyleSheet.create({
-  // The zones sheet's bar and search, on every sheet's side margin, over the list: a sheet's padded body, its room
-  // under the grabber (Android: the handle's band) its own, so the bar draws only its row here and its close stands
-  // where every sheet's does.
-  sheetHead: {
-    paddingHorizontal: SHEET_X,
-    paddingTop: SHEET_TOP,
-    paddingBottom: 8,
-    gap: 4,
-  },
-  // A sheet's body under a pinned header (`useSheetBody(8)`); its gap between blocks is the headers' own room here.
-  zoneSheetList: { paddingHorizontal: SHEET_X, paddingTop: 8, paddingBottom: 24 },
-  zoneHeadFirst: { paddingBottom: SHEET_GAP },
-  zoneHead: { paddingTop: SHEET_GAP, paddingBottom: SHEET_GAP },
+  // A sheet's body under its head (`useSheetBody`).
+  zoneSheetList: { paddingHorizontal: SHEET_X, paddingBottom: 24 },
+  // Right under the search, which already stands apart from it: not as far as from a list over it.
+  zoneHeadFirst: { marginTop: -SPACE[4] },
   fill: { flex: 1 },
   photo: { alignItems: "center", gap: 8, paddingTop: 6, paddingBottom: 14 },
   photoBusy: { width: PHOTO, height: PHOTO, borderRadius: PHOTO / 2 },
   input: { flex: 1, paddingVertical: 12, paddingHorizontal: 0 },
   handle: { flexDirection: "row", alignItems: "center", gap: 1 },
-  error: { paddingTop: 8, paddingHorizontal: 16 },
-  // Under the code's footer: its two quiet actions, their words on the footer's 16 (a small button pads 12), then the
-  // way to the website when asked for.
-  acts: { flexDirection: "row", flexWrap: "wrap", gap: 8, paddingHorizontal: 4, paddingTop: 4 },
-  web: { gap: 10, paddingHorizontal: 16, paddingTop: 8 },
+  done: { paddingTop: SPACE[2], paddingHorizontal: SPACE[1] },
+  // Under the code's footer: its two quiet actions, their words on the footer's own line (a small button pads 12), then
+  // the way to the website when asked for.
+  acts: { flexDirection: "row", flexWrap: "wrap", gap: SPACE[2], marginHorizontal: -SPACE[2], paddingTop: SPACE[1] },
+  web: { gap: SPACE[3], paddingHorizontal: SPACE[1], paddingTop: SPACE[2] },
   gapBig: { height: 24 },
-  search: { paddingTop: 4, paddingBottom: 8 },
-  zoneList: { paddingHorizontal: 16 },
-  // Room for the shadow beside the rows (and above and below the group), cut where two rows meet: no line across.
-  zoneClip: { overflow: "hidden", marginHorizontal: -6, paddingHorizontal: 6 },
-  zoneClipFirst: { marginTop: -6, paddingTop: 6 },
-  zoneClipLast: { marginBottom: -6, paddingBottom: 6 },
-  // GroupedList's numbers: radius 14, the hairline from the row's text on.
-  zoneRow: { overflow: "hidden" },
-  zoneFirst: { borderTopLeftRadius: 14, borderTopRightRadius: 14 },
-  zoneLast: { borderBottomLeftRadius: 14, borderBottomRightRadius: 14 },
-  zoneDivider: { height: StyleSheet.hairlineWidth, marginLeft: GROUPED_ROW.padX },
+  search: { paddingTop: SPACE[2], paddingBottom: SPACE[2] },
 });

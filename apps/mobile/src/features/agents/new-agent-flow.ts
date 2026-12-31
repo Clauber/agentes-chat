@@ -1,6 +1,7 @@
-import type { AgentProposal } from "@agenteschat/client";
+import type { AgentAudience, AgentProposal } from "@agenteschat/client";
 import type { Level } from "@agenteschat/client/lib/access-levels";
 import type { AiChoice } from "@agenteschat/client/lib/ai-choice";
+import { PRIVATE_AUDIENCE } from "@agenteschat/client/lib/audience";
 import { BLANK_LOOK, ROLE_DEFAULTS } from "@agenteschat/client/lib/new-agent";
 import type { TFunction } from "i18next";
 import { useSyncExternalStore } from "react";
@@ -42,6 +43,10 @@ export interface NewAgentDraft {
   /** My own mailboxes a proposal asked for, at its level (only a mailbox's owner gives an agent access to it). */
   mailLevels: Record<string, Level>;
   withRoutine: boolean;
+  /** Their department; null: none. */
+  groupId: string | null;
+  /** Who will talk to them: whom their proposal named, else only me until I pick others. */
+  audience: AgentAudience;
   /** Whether it gets an email address of its own; null: what the workspace gives new agents. */
   email: boolean | null;
   /** Who thinks, chosen in "Quem pensa" (the one AI choice); null: what it starts on (ADR 0094). */
@@ -66,6 +71,7 @@ export interface NewAgentStart {
   /** A proposal's levels and my mailboxes it asked for, read for whoever reviews it. */
   levels: Record<string, Level>;
   mail: Record<string, Level>;
+  audience: AgentAudience;
 }
 
 /** The words a starting point brings: its name, its voice and its instructions (`t` is the app's). */
@@ -109,6 +115,8 @@ export function newAgentDraft(start: NewAgentStart, id: number): NewAgentDraft {
     channelIds: proposed ? new Set(proposed.channelIds) : null,
     mailLevels: start.mail,
     withRoutine: Boolean(proposed?.routine),
+    groupId: null,
+    audience: start.audience,
     email: null,
     aiPick: null,
     optionsBefore: null,
@@ -152,6 +160,8 @@ export function pickNewAgent(pick: NewAgentPick, words: ReturnType<typeof pickWo
           role: null,
           apps: null,
           channelIds: null,
+          groupId: null,
+          audience: PRIVATE_AUDIENCE,
           touched: false,
         },
   );

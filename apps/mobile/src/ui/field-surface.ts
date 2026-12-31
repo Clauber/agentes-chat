@@ -1,5 +1,5 @@
 import { dark, durations } from "@agenteschat/tokens";
-import type { AppColors, Scheme } from "./palette";
+import { type AppColors, type Scheme, withAlpha } from "./palette";
 import type { OS } from "./type-scale";
 
 /** A border already takes room in some fields. Draw the rim outside the layout everywhere else. */
@@ -16,11 +16,8 @@ export function fieldEdges(scheme: Scheme, moreContrast = false) {
 export type FieldEdges = ReturnType<typeof fieldEdges>;
 
 /** When Android's search bar grows into the screen header its fill stays, but the edge goes away. */
-export function searchBarSurface(colors: AppColors, edges: FieldEdges, mode: "bar" | "raised" | "expanded") {
-  return {
-    backgroundColor: mode === "raised" ? colors.raised : colors.tonal,
-    ...(mode === "expanded" ? null : edges?.shadow),
-  };
+export function searchBarSurface(colors: AppColors, edges: FieldEdges, mode: "bar" | "expanded") {
+  return { backgroundColor: colors.tonal, ...(mode === "expanded" ? null : edges?.shadow) };
 }
 
 /** A search field's hint: Android's stands on the tonal fill, where the muted ink would be under 4.5:1 in light. */
@@ -79,3 +76,25 @@ export function liftedSurface(colors: AppColors, edges: FieldEdges) {
   const edge = edges?.shadow.boxShadow ?? `0px 0px 0px 0.5px ${colors.separator}`;
   return { backgroundColor: colors.raised, boxShadow: `${edge}, 0px 8px 22px -12px rgba(0, 0, 0, 0.28)` };
 }
+
+/**
+ * The glass at a page's foot (`Dock`) where there is none: the search's field at the tabs' foot, in its color whatever
+ * the paper it stands over, which has a soft card for its `raised`.
+ */
+export const dockSurface = (colors: AppColors, edges: FieldEdges) => ({
+  ...liftedSurface(colors, edges),
+  backgroundColor: dockFill(colors, edges),
+});
+
+/** The same color alone, which what goes sideways in that glass fades into. */
+export const dockFill = (colors: AppColors, edges: FieldEdges) => (edges ? colors.chrome : colors.lift);
+
+/** How much of that color a glass has under its words where it needs a ground (`dockVeil`). */
+export const DOCK_VEIL = 0.88;
+
+/**
+ * What a glass that stands over a drawing has under its words. A drawing holds anything, bright paper in the dark theme
+ * and a black picture in the light one, and the system's glass lets enough of it through to take the words away. Its
+ * edge, its light and a trace of what is under it stay.
+ */
+export const dockVeil = (colors: AppColors, edges: FieldEdges) => withAlpha(dockFill(colors, edges), DOCK_VEIL);

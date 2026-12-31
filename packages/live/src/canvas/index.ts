@@ -1,6 +1,10 @@
 /** Canvases (ADR 0196 §2, ADR 0197): shapes, frames, arrows, placement, edits, preview and text. */
+
+export { type CanvasClip, type ClipShape, copyShapes, pasteClip } from "./clip";
 export { canvasPreview, canvasText, replaceCanvas, validateCanvas } from "./content";
+export { type CropSides, cropFrom, cropShare, cropWindow, dragCrop, fullImageBox } from "./crop";
 export {
+  ARROW_AIR,
   arrowHeadPoints,
   arrowPath,
   type Box,
@@ -20,6 +24,7 @@ export {
   type Segment,
   snapLines,
   strokePath,
+  turnPoint,
   union,
 } from "./geometry";
 export {
@@ -39,6 +44,7 @@ export {
   setCanvasBackground,
   setParent,
   setScreen,
+  settleShapes,
   shapesById,
   shapeTextFragment,
   ungroupShapes,
@@ -46,7 +52,22 @@ export {
 } from "./ops";
 export { contentBounds, FRAME_LABEL, frameAt, placeBoxes } from "./place";
 export {
+  boundsOf,
+  distanceToPolyline,
+  distanceToSegment,
+  type HitPart,
+  hitShape,
+  lineWidth,
+  movable,
+  routePoints,
+  strokePoints,
+  topLevelOf,
+  wholeOf,
+} from "./press";
+export { type CanvasReader, type CanvasView, canvasReader } from "./reader";
+export {
   ancestorsOf,
+  arrowLine,
   CANVAS_COORD_MAX,
   COMMON_PROPS,
   canvasBackground,

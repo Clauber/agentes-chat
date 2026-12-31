@@ -4,7 +4,12 @@ import { setupDom } from "@agenteschat/ui/testing/dom";
 setupDom();
 
 import { type ConnectionStatus, RECONNECT_QUIET_MS, reconnectCause, useReconnectCause } from "@agenteschat/client";
+import type { ptBR } from "@agenteschat/i18n";
+import { loadStrings } from "@agenteschat/i18n/load";
+import { LOCALE_CODES } from "@agenteschat/i18n/locale";
+import { applyStyles, px, styleOf } from "@agenteschat/ui/testing";
 import { act, cleanup, renderHook } from "@testing-library/react";
+import { appCss } from "./app-css";
 import { createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
 import { renderApp, screen } from "./render";
 
@@ -29,19 +34,97 @@ test("a dropped connection shows nothing for two minutes, then the pill with its
   expect(document.querySelector(".channel__messages")).not.toBeNull();
   await wait(1_000);
   await act(async () => {});
-  expect(pill()?.textContent).toContain("O servidor não responde ou está reiniciando");
-  expect(screen().getByRole("button", { name: "Tentar agora" })).not.toBeNull();
+  expect(pill()?.textContent).toContain("Reconectando… Servidor sem resposta");
+  expect(screen().getByRole("button", { name: "Tentar já" })).not.toBeNull();
   expect(pill()?.querySelectorAll("button")).toHaveLength(1);
 
   // No internet on this device: said as such, read again while it shows.
   Object.defineProperty(navigator, "onLine", { configurable: true, value: false });
   await wait(15_000);
   await act(async () => {});
-  expect(pill()?.textContent).toContain("Sem internet neste aparelho");
+  expect(pill()?.textContent).toContain("Reconectando… Sem internet");
 
   // Back: gone by itself.
   await act(async () => sockets.last().open());
   expect(pill()).toBeNull();
+});
+
+test.each([390, 1280])(
+  "%i wide: it is the page's top line, and the page and every sheet start under it",
+  async (width) => {
+    const unstyle = applyStyles(await appCss("components/members/members.css"), { width });
+    const height = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientHeight") as PropertyDescriptor;
+    Object.defineProperty(HTMLElement.prototype, "clientHeight", { ...height, get: () => 60 });
+    const sheet = document.createElement("aside");
+    sheet.className = "members-sheet";
+    document.body.append(sheet);
+    const shellTop = () => px(styleOf(document.querySelector(".shell") as Element, "padding-top") || "0");
+    const sheetTop = () => px(styleOf(sheet, "top"));
+    try {
+      const { sockets } = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(seedState()) });
+      await act(async () => sockets.last().open());
+      const free = sheetTop();
+      jest.useFakeTimers();
+      await act(async () => sockets.last().drop());
+      await wait(120_000);
+      await act(async () => {});
+      expect(shellTop()).toBe(60);
+      expect(sheetTop()).toBe(60);
+
+      // The desktop app's title bar has the room already.
+      document.documentElement.dataset.desktop = "windows";
+      expect(shellTop()).toBe(0);
+      delete document.documentElement.dataset.desktop;
+
+      await act(async () => sockets.last().open());
+      expect(shellTop()).toBe(0);
+      expect(sheetTop()).toBe(free);
+    } finally {
+      delete document.documentElement.dataset.desktop;
+      sheet.remove();
+      Object.defineProperty(HTMLElement.prototype, "clientHeight", height);
+      unstyle();
+    }
+  },
+);
+
+test("the action ends on its header's last icon, and a tablet's status bar counts in the line's room", async () => {
+  const css = await appCss();
+  let unstyle = applyStyles(css, { width: 390 });
+  try {
+    const { sockets } = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(seedState()) });
+    await act(async () => sockets.last().open());
+    jest.useFakeTimers();
+    await act(async () => sockets.last().drop());
+    await wait(120_000);
+    await act(async () => {});
+    const chat = pill() as HTMLElement;
+    // Out of the shell, as under the workspace's bar: happy-dom's `:has()` finds a conversation's header on every page.
+    const line = document.body.appendChild(chat.cloneNode(true)) as HTMLElement;
+    const side = (el: Element, end: "left" | "right") => px(styleOf(el, `padding-${end}`));
+    expect(side(line, "left")).toBe(20);
+    expect(side(line, "right")).toBe(20);
+    expect(side(chat, "left")).toBe(20);
+    expect(side(chat, "right")).toBe(14);
+    // The room is the line's `clientHeight`, which holds its padding: a phone's headers clear the notch by themselves, a
+    // wider window's page doesn't.
+    const inset = () => styleOf(line, "padding-top").includes("safe-area-inset-top");
+    expect(inset()).toBe(false);
+    unstyle();
+    unstyle = applyStyles(css, { width: 1024 });
+    expect(inset()).toBe(true);
+  } finally {
+    document.querySelector("body > .reconnect-pill")?.remove();
+    unstyle();
+  }
+});
+
+// 360 wide holds about 45 characters of the words and their action, a Chinese, Japanese or Korean one counting as two.
+test.each(LOCALE_CODES)("%s: the cause and its way out are one line on a phone", async (code) => {
+  const { reconnect: said } = (await loadStrings[code]()) as typeof ptBR;
+  const wide = /[\u1100-\u11ff\u3000-\u9fff\uac00-\ud7af\uff00-\uffef]/g;
+  for (const line of [said.device + said.retry, said.server + said.retry, said.signedOut + said.signIn])
+    expect(line.length + (line.match(wide)?.length ?? 0)).toBeLessThanOrEqual(45);
 });
 
 test("signed out while it was down: the pill says so and offers Entrar", async () => {
@@ -53,7 +136,7 @@ test("signed out while it was down: the pill says so and offers Entrar", async (
   await act(async () => sockets.last().drop());
   await wait(120_000);
   await act(async () => {});
-  expect(pill()?.textContent).toContain("Sua sessão terminou.");
+  expect(pill()?.textContent).toContain("Sua sessão terminou");
   expect(screen().getByRole("button", { name: "Entrar" })).not.toBeNull();
 });
 

@@ -46,43 +46,42 @@ export function swipeOffsets(
   return [open || hasRight ? -start : -OUT_OF_REACH, open || hasLeft ? start : OUT_OF_REACH];
 }
 
-/** A key's room, and the air past the outermost one: its plate so ends 20 from the edge, where the rows' times do. */
-export const KEY_W = 68;
-const KEYS_END = 8;
-/** A key's plate. The outermost one's stands at the end of its room, the others' in the middle of theirs. */
-export const PLATE = { width: 44, height: 38, radius: 19 } as const;
-export const LEAD_END = KEYS_END + (KEY_W - PLATE.width) / 2;
-/** A key's word needs a row this tall; a shorter one shows the plates alone. */
-export const WORD_FROM = 64;
-/** The letters that fit under a plate, at the one size the words have. */
+/** How wide a key is with the row resting open on it. The keys stand side by side with no air: one strip, edge to edge. */
+export const KEY_W = 76;
+/** A key's word stands under its icon in a row this tall; a shorter one shows the icon alone. */
+export const WORD_FROM = 56;
+/** The letters that fit in a key, at the one size the words have. */
 export const WORD_MAX = 10;
-/** The row uncovers this much of a key before the key starts to come in. */
-const COMES_IN = 14;
-/** Past its keys the outermost plate follows the row at half its pace, up to this much wider. */
-const LEAD_GROWS = 40;
-/** What stays around the plate that fills the row's way: 20 at the edge, 8 before the row. */
-const LEAD_AIR = LEAD_END + 8;
+/** A key is this wide before its icon and word start to come in. */
+const COMES_IN = 20;
 
 /** Where a row rests open on this many keys. */
-export const keysWidth = (count: number): number => (count > 0 ? count * KEY_W + KEYS_END : 0);
-/** Where the room of the key at this place starts, from the edge (0: the outermost). */
-export const keyEnd = (place: number): number => KEYS_END + place * KEY_W;
+export const keysWidth = (count: number): number => count * KEY_W;
 
-/** How much of the key at this place shows with the row `moved` off it, 0 to 1: each comes in as it is uncovered. */
-export function keyShown(moved: number, place: number): number {
+/**
+ * Where the key at this place stands (from the edge, 0: the outermost) with the row `moved` off its `count` keys: they
+ * share what it uncovers, so color fills all of it wherever the finger is. Once letting go would do it the outermost has
+ * the whole of it (`taken`, 0 to 1), and the others wait under it.
+ */
+export function keySpan(moved: number, count: number, place: number, taken: number): { end: number; width: number } {
   "worklet";
-  return Math.max(0, Math.min(1, (moved - KEY_W * place - COMES_IN) / (KEY_W - COMES_IN)));
+  const width = Math.max(0, moved) / count;
+  return place === 0 ? { end: 0, width: width + (moved - width) * taken } : { end: place * width, width };
+}
+
+/** How much of a key's icon and word shows at this width, 0 to 1. */
+export function keyShown(width: number): number {
+  "worklet";
+  return Math.max(0, Math.min(1, (width - COMES_IN) / (KEY_W - COMES_IN)));
 }
 
 /**
- * How wide the outermost plate is: its own size over its keys, growing a little as the row goes past them, and the whole
- * way of the row once letting go would do it (`taken`, 0 to 1).
+ * Where the middle of a key's icon and word stands, from the edge: the middle of the key, and beside the row once it has
+ * the whole way, so it goes with the finger.
  */
-export function leadWidth(moved: number, open: number, taken: number): number {
+export function keyMiddle(width: number, taken: number): number {
   "worklet";
-  const resting = PLATE.width + Math.min(Math.max(0, moved - open) / 2, LEAD_GROWS);
-  const whole = Math.max(PLATE.width, moved - LEAD_AIR);
-  return resting + (whole - resting) * taken;
+  return width / 2 + Math.max(0, (width - KEY_W) / 2) * taken;
 }
 
 /**

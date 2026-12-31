@@ -130,9 +130,9 @@ address's and a #channel's words, on the web a #channel's, a message's and a fil
 white plate in the light theme.
 
 - On a bubble an address's pill (a known service's, any other site's) has no plate and its words take a message
-  link's underline, so every link in a bubble reads as one. Off a bubble it keeps its plate and no underline. On the
-  web `.link-pill` in `components.css`, with no padding before the stop after it. On the phone `pillLook` in
-  `features/chat/logic.ts`, the words alone underlined, never the icon or the space after it.
+  link's underline, so every link in a bubble reads as one. Off a bubble it keeps its plate and no underline on the
+  web. On the web `.link-pill` in `components.css`, with no padding before the stop after it. On the phone `namedLook`
+  in `features/chat/logic.ts`, the words alone underlined, never the icon or the space after it.
 - On a solid bubble of mine (the ink and strong tones) every pill takes the bubble's words' color: an address's words,
   underline and icons, a service's logo too (a brand's own color faded into the bubble), a #channel's words, and a
   message's, a file's and an id's pill on a plate of that color, as a mention and code are there (on the web a
@@ -142,9 +142,16 @@ white plate in the light theme.
   the page's dark words: they read as the web's.
 
 Code: `packages/ui/src/styles/components.css` (`.ac-msg[data-look="bubbles"] .ac-msg__text .link-pill`, the own
-bubble's rules), phone `features/chat/logic.ts` (`pillLook`, `refLook`), `LinkPillText.tsx`, `ChannelRefText.tsx`,
+bubble's rules), phone `features/chat/logic.ts` (`namedLook`, `refLook`), `LinkPillText.tsx`, `ChannelRefText.tsx`,
 `MessageRefText.tsx`, `FileRefText.tsx`, `IdRefText.tsx`, `UnreachableRef.tsx`; test
 `apps/mobile/test/features/message-links.test.ts`; story `Web/Chat/Links`.
+
+On the phone an address, a file's and a task's name have no plate anywhere since 2026-12-30: their words wrap, and the
+plate the system paints behind wrapped words has square corners and no padding, a gray block in steps over two lines.
+They went first in my bubble (2026-12-26, where it was darker than the bubble in the dark theme), then in everyone's
+(2026-12-29), then in what others say on the page. In every look they take a link's underline (`useNamedLook`). A
+message's and a session's chip, one line with round corners, keep a plate: in code's tone on a bubble (`useRefLook`),
+as on the web's tray.
 
 ## Addendum (2026-12-17) on my bubbles' default color
 

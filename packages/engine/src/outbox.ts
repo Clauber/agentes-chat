@@ -5,6 +5,7 @@ import {
   type Executor,
   eq,
   inArray,
+  ne,
   notInArray,
   rowsOf,
   type SQL,
@@ -57,6 +58,17 @@ const rowOf = (input: EnqueueInput) => ({
 export async function enqueue(db: Executor, input: EnqueueInput): Promise<void> {
   await db.insert(outbox).values(rowOf(input)).onConflictDoNothing();
 }
+
+/**
+ * In the payload of a job woken into an earlier place in its line (`wakeNextRoutine`), so due at an earlier time: when
+ * it was. Until then it waited for something else, never for a slot.
+ */
+export const WOKEN_AT = "wokenAt";
+/** Since when a due job waits for a slot, in SQL. */
+export const waitsSinceSql = sql`greatest(${outbox.nextAttemptAt}, (${outbox.payload}->>'${sql.raw(WOKEN_AT)}')::timestamptz)`;
+/** `waitsSinceSql` for a loaded job. */
+const waitsSince = (job: OutboxJob) =>
+  Math.max(job.nextAttemptAt.getTime(), Date.parse(String(job.payload[WOKEN_AT])) || 0);
 
 const ENQUEUE_BATCH = 500;
 
@@ -179,11 +191,12 @@ export const LONG_JOB_KINDS = [
   "clis.releases",
   // A file uploaded in parts is read whole, as a stream, for its hash.
   "file.hash",
-  // An agent's inbox at the email provider: a workspace renamed or purged queues one per agent (`agent-mail/`). And
-  // its own domain: looked at there and in DNS, and all its agents moved onto it.
+  // An agent's inbox at the email provider: a workspace renamed, purged or with its agents' email turned off queues one
+  // per agent (`agent-mail/`). And its own domain: looked at there and in DNS, and all its agents moved onto it.
   "agent_mail.provision",
   "agent_mail.release",
   "agent_mail.rename",
+  "agent_mail.receiving",
   "agent_mail.domain",
   "agent_mail.domain_release",
   "agent_mail.move",
@@ -210,6 +223,8 @@ const payloadId = (key: "runId" | "routineRunId") => {
 const runOfJob = payloadId("runId");
 
 const RUN_JOB = "agent_run.execute";
+/** The kinds `backgroundJobSql` may hold for. */
+const BACKGROUND_JOB_KINDS = [RUN_JOB, "routine.run"];
 
 /**
  * A run's jobs, by name: every one is named `agent_run.execute:<run id>`, then why it woke the run. Written as
@@ -219,6 +234,24 @@ const RUN_JOB = "agent_run.execute";
  */
 export const jobsOfRun = (runId: string) =>
   and(eq(outbox.kind, RUN_JOB), sql`starts_with(${outbox.dedupeKey}, ${`${RUN_JOB}:${runId}`})`);
+
+/** An `agent_run.execute` job holds this run now (claimed, its lease live), other than `exceptJobId`. */
+export async function runJobAtWork(db: Executor, runId: string, exceptJobId?: string): Promise<boolean> {
+  const [job] = await db
+    .select({ id: outbox.id })
+    .from(outbox)
+    .where(
+      and(
+        eq(outbox.kind, RUN_JOB),
+        sql`${outbox.payload}->>'runId' = ${runId}`,
+        eq(outbox.status, "processing"),
+        sql`${outbox.lockedUntil} > now()`,
+        exceptJobId ? ne(outbox.id, exceptJobId) : undefined,
+      ),
+    )
+    .limit(1);
+  return Boolean(job);
+}
 
 /**
  * Background work (ADR 0053 §10): a routine firing (`routine.run`), or the execution of a routine's
@@ -263,6 +296,30 @@ function laneJobs(skipKinds: string[] = []): Record<Lane, SQL> {
 }
 
 /**
+ * The jobs due at `at`, each state read alone, in the order of its own partial index, and only then filtered (`offset 0`
+ * keeps the two apart): a plain index scan. It clears the entries of finished jobs it walks past, which stay in these
+ * indexes until the next vacuum of a table that keeps every done job for days. As one condition Postgres reads bitmaps,
+ * which never clear any: each claim walked every job finished since that vacuum.
+ */
+const dueJobsSql = (at: SQL) => sql`(
+      (select * from ${outbox} where ${outbox.status} = 'pending' and ${outbox.nextAttemptAt} <= ${at}
+        order by ${outbox.nextAttemptAt} offset 0)
+      union all
+      (select * from ${outbox} where ${outbox.status} = 'processing' and ${outbox.lockedUntil} < ${at}
+        order by ${outbox.lockedUntil} offset 0)
+    ) as ${outbox}`;
+
+/**
+ * The kinds with a job due now. A claim is a heavy statement for each lane, and most looks at the queue find nothing:
+ * this small one says which lanes are worth theirs.
+ */
+async function dueKinds(db: Database, now: Date, { kinds, skipKinds }: ClaimOptions) {
+  const at = sql`${now.toISOString()}::timestamptz`;
+  const due = rowsOf<{ kind: string }>(await db.execute(sql`select distinct ${outbox.kind} from ${dueJobsSql(at)}`));
+  return due.map(({ kind }) => kind).filter((kind) => (kinds?.includes(kind) ?? true) && !skipKinds?.includes(kind));
+}
+
+/**
  * Claims due jobs: pending ones whose time has come, and processing ones whose lease expired (except a dead
  * worker's agent run, `orphanedRunJobSql`). Quick jobs first, then long ones up to `maxLong` in the slots left,
  * then background ones up to `maxBackground` in the long room left.
@@ -273,12 +330,20 @@ export async function claimJobs(db: Database, options: ProcessOptions): Promise<
   const lanes = laneJobs(options.skipKinds);
   const quickRoom = Math.min(batch, options.maxQuick ?? batch);
   const caps = options.workspaceCaps;
-  const quick = quickRoom > 0 ? await claimWhere(db, options, now, lanes.quick, quickRoom, caps?.quick) : [];
+  const due = await dueKinds(db, now, options);
+  const isLong = (kind: string) => LONG_JOB_KINDS.includes(kind);
+  const anyQuick = due.some((kind) => !isLong(kind));
+  const anyLong = due.some(isLong);
+  const anyBackground = due.some((kind) => BACKGROUND_JOB_KINDS.includes(kind));
+  const quick =
+    quickRoom > 0 && anyQuick ? await claimWhere(db, options, now, lanes.quick, quickRoom, caps?.quick) : [];
   const longRoom = Math.min(batch - quick.length, options.maxLong ?? batch);
   const spare = options.keepForShare === undefined ? 0 : Math.max(0, longRoom - options.keepForShare);
-  const long = longRoom > 0 ? await claimWhere(db, options, now, lanes.long, longRoom, caps?.long, spare) : [];
+  const long =
+    longRoom > 0 && anyLong ? await claimWhere(db, options, now, lanes.long, longRoom, caps?.long, spare) : [];
   const room = Math.min(longRoom - long.length - (options.keepLong ?? 0), options.maxBackground ?? batch);
-  const background = room > 0 ? await claimWhere(db, options, now, lanes.background, room, caps?.background) : [];
+  const background =
+    room > 0 && anyBackground ? await claimWhere(db, options, now, lanes.background, room, caps?.background) : [];
   const claimed: ClaimedJob[] = [
     ...quick.map((job) => ({ ...job, long: false, background: false })),
     ...long.map((job) => ({ ...job, long: true, background: false })),
@@ -297,7 +362,7 @@ export async function claimJobs(db: Database, options: ProcessOptions): Promise<
       options.onError?.(job, new Error(LEASE_LOST), "failed");
     } else {
       runnable.push(job);
-      options.onTiming?.("queue_wait_ms", Math.max(0, now.getTime() - job.nextAttemptAt.getTime()), {
+      options.onTiming?.("queue_wait_ms", Math.max(0, now.getTime() - waitsSince(job)), {
         jobId: job.id,
         kind: job.kind,
         attempt: job.attempts,
@@ -346,17 +411,6 @@ function claimWhere(
     and ${filter} and ${handledSql(options.kinds)}`;
   const due = sql`((${outbox.status} = 'pending' and ${outbox.nextAttemptAt} <= ${at})
       or (${outbox.status} = 'processing' and ${outbox.lockedUntil} < ${at})) and ${mine}`;
-  // Each state read alone, in the order of its own partial index, and only then filtered (`offset 0` keeps the two
-  // apart): a plain index scan. It clears the entries of finished jobs it walks past, which stay in these indexes until
-  // the next vacuum of a table that keeps every done job for days. As one condition Postgres reads bitmaps, which
-  // never clear any: each claim walked every job finished since that vacuum.
-  const dueJobs = sql`(
-      (select * from ${outbox} where ${outbox.status} = 'pending' and ${outbox.nextAttemptAt} <= ${at}
-        order by ${outbox.nextAttemptAt} offset 0)
-      union all
-      (select * from ${outbox} where ${outbox.status} = 'processing' and ${outbox.lockedUntil} < ${at}
-        order by ${outbox.lockedUntil} offset 0)
-    ) as ${outbox}`;
   // ponytail: every due job of the lane is read and sorted by workspace; about 60 ms for 100,000 on PGlite. Past
   // backlogs like that, an index on (workspace, due) and a lateral per workspace.
   const room = limit * 2 + 64;
@@ -385,7 +439,7 @@ function claimWhere(
           select * from (
             select ${outbox.id} as id, ${turnKey} as key, ${outbox.nextAttemptAt} as due_at,
               row_number() over (partition by ${turnKey} order by ${outbox.nextAttemptAt}, ${outbox.id}) as nth
-            from ${dueJobs} where ${mine}
+            from ${dueJobsSql(at)} where ${mine}
           ) c where c.nth <= ${room}
         ), turns as materialized (
           select id, due_at, turn from (
@@ -649,6 +703,8 @@ export interface PumpTune extends LaneSlots {
   waits: Record<Lane, number>;
   /** The long jobs running now: more than the lane's slots for as long as those it shed them from last. */
   longRunning: number;
+  /** The share of the process's memory it holds (0: no budget, `memoryBytes`). */
+  memory: number;
   resized: boolean;
   braked: Brake[];
   /** The lanes to tell about now (`laneAlarm`), this process being the one to tell. */
@@ -805,6 +861,36 @@ export function heldByMemory(memoryBytes = 0) {
 }
 
 /**
+ * The share of its memory past which a worker whose memory only grows starts over before it brakes (`outgrown`): at a
+ * calm minute from the first on, at any minute past the second. Both well under `MEMORY_GROW_UNDER`, so its slots are
+ * whole until it goes, and two workers growing alike each get their turn.
+ */
+export const MEMORY_START_OVER_AT = 0.7;
+export const MEMORY_START_OVER_BY = 0.75;
+/** The share a worker must have grown by for a start to give it back: one this full since it was warm gains nothing. */
+export const MEMORY_OUTGROWN = 0.25;
+
+/**
+ * Whether a worker of `memoryBytes` should start over early, told at each step from when it is warm
+ * (`outgrown(bytes)(tune, now)`): for `MEMORY_HELD_STEPS` steps in a row it held over `MEMORY_START_OVER_AT` of it, and
+ * what its runs don't explain grew by `MEMORY_OUTGROWN` since the first step. It waits for a minute when no run waits,
+ * past `MEMORY_START_OVER_BY` no longer, and never goes around the top of an hour, when most routines fire: a stop and a
+ * start take under a minute.
+ */
+export function outgrown(memoryBytes: number) {
+  let warm: number | undefined;
+  let steps = 0;
+  return ({ memory, waits, longRunning }: Pick<PumpTune, "memory" | "waits" | "longRunning">, now = new Date()) => {
+    const own = memory - (longRunning * RUN_MEMORY_BYTES) / memoryBytes;
+    warm ??= own;
+    steps = memory > MEMORY_START_OVER_AT && own - warm > MEMORY_OUTGROWN ? steps + 1 : 0;
+    const minute = now.getUTCMinutes();
+    if (steps < MEMORY_HELD_STEPS || minute < 5 || minute >= 58) return false;
+    return memory > MEMORY_START_OVER_BY || Math.max(waits.long, waits.background) <= LANE_FULL_MS;
+  };
+}
+
+/**
  * Whether this process is the one to tell about a slow lane this hour, among every process on the database: the
  * first to record it (a finished outbox row, never claimed, whose dedupe key names the lane and the hour).
  */
@@ -835,12 +921,34 @@ async function oldestDueMs(
 ): Promise<Record<Lane, number>> {
   const at = sql`${now.toISOString()}::timestamptz`;
   const age = (lane: SQL) =>
-    sql<number | null>`1000 * extract(epoch from ${at} - min(${outbox.nextAttemptAt}) filter (where ${lane}))::float8`;
+    sql<number | null>`1000 * extract(epoch from ${at} - min(${waitsSinceSql}) filter (where ${lane}))::float8`;
   const [row] = await db
     .select({ quick: age(lanes.quick), long: age(lanes.long), background: age(lanes.background) })
     .from(outbox)
     .where(sql`${outbox.status} = 'pending' and ${outbox.nextAttemptAt} <= ${at} and ${handledSql(kinds)}`);
   return { quick: Number(row?.quick ?? 0), long: Number(row?.long ?? 0), background: Number(row?.background ?? 0) };
+}
+
+/**
+ * The routines' jobs waiting for a slot past `LANE_SLOW_MS`, and in how many workspaces: one workspace's burst waits for
+ * its own share, many workspaces' waits are the workers'.
+ */
+export async function lateRoutines(db: Database, now = new Date()) {
+  const before = sql`${new Date(now.getTime() - LANE_SLOW_MS.background).toISOString()}::timestamptz`;
+  const [row] = await db
+    .select({
+      late: sql<number>`count(*)::int`,
+      workspaces: sql<number>`count(distinct ${outbox.orgId})::int`,
+    })
+    .from(outbox)
+    .where(
+      and(
+        eq(outbox.status, "pending"),
+        sql`${outbox.nextAttemptAt} <= ${before} and ${waitsSinceSql} <= ${before}`,
+        laneJobs().background,
+      ),
+    );
+  return { late: row?.late ?? 0, workspaces: row?.workspaces ?? 0 };
 }
 
 /** How long a `select 1` takes now: waiting for a connection included. */
@@ -991,7 +1099,7 @@ export function createOutboxPump(
       for (const lane of LANES)
         if (alarms[lane](w[lane] > LANE_SLOW_MS[lane], now.getTime()) && (await claimLaneAlarm(db, lane, now)))
           slow.push(lane);
-      return { ...slots, waits: w, longRunning, resized, braked, slow };
+      return { ...slots, waits: w, longRunning, memory, resized, braked, slow };
     },
   };
 }
@@ -1047,6 +1155,7 @@ export const KEPT_JOB_KINDS = [
 export const UNREPEATABLE_JOB_KINDS = [
   "agent_run.execute",
   "message.posted",
+  "message.route_again",
   "notifications.message",
   "search.index",
   "threads.assess",

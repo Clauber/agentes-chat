@@ -16,10 +16,11 @@ import { publishChannelEvent, publishMessageCreated } from "../events";
 import { cutText, cutTextEnd, quotesWhole, splitAtRule } from "../format";
 import type { JudgeQuestion } from "../judge";
 import { ownBodySql, ownTypedSql, wordsOf } from "../message-origin";
-import { noticeCategoryOn, noticeOn, readNoticePrefs } from "../notice-prefs";
+import { noticeCategoryOn, noticeFromOn, noticeOn, readNoticePrefs } from "../notice-prefs";
 import { getMembership } from "../organizations";
 import { enqueue } from "../outbox";
 import { firingReadOutside, runReadOutsideById } from "../outside";
+import { blockedBetween } from "../person-blocks";
 import { pushTargets } from "../push";
 import { routineCreatorOf } from "../requester";
 import { outsideText } from "../tools/run-policy";
@@ -418,12 +419,17 @@ export async function closedReasons(
   return [...new Set(rows.flatMap((r) => r.ring?.reason ?? []))];
 }
 
-/** Whether they take a call they didn't ask for themselves: their own switch, in this workspace. */
-const takesCalls = async (
+/** Whether they take this agent's call when they didn't ask for it themselves: their own choices, in this workspace. */
+async function takesCalls(
   db: CallsDeps["db"],
   orgId: string,
+  agentId: string,
   { personId, askedBy }: Pick<AgentRing, "personId" | "askedBy">,
-) => askedBy === personId || noticeCategoryOn(await readNoticePrefs(db, orgId, personId), "agentCalls");
+) {
+  if (askedBy === personId) return true;
+  const prefs = await readNoticePrefs(db, orgId, personId);
+  return noticeCategoryOn(prefs, "agentCalls") && noticeFromOn(prefs, { type: "agent", id: agentId });
+}
 
 /** Whether a device of theirs can ring: the app open somewhere, or a browser or phone that takes a call's push. */
 async function canRing(deps: CallsDeps, orgId: string, userId: string, now: Date) {
@@ -478,6 +484,8 @@ export async function startAgentCall(
   const reason = plainLine(input.reason, RING_REASON_CHARS);
   const ground = await groundOf(deps, run, agent, person, input.askedWords, now);
   if (typeof ground === "string") return refused(ground);
+  // Nor does it ring someone for who may not reach them (ADR 0347).
+  if (ground.askedBy && (await blockedBetween(db, orgId, ground.askedBy, personId))) return refused("may_not");
 
   const channel = await openPersonAgentDm(db, orgId, personId, agent.id);
   try {
@@ -535,7 +543,7 @@ export async function startAgentCall(
   };
 
   if (!(await agentCallsOn(deps, orgId))) return leave("off");
-  if (!(await takesCalls(db, orgId, ring))) return leave("person_off");
+  if (!(await takesCalls(db, orgId, agent.id, ring))) return leave("person_off");
   if (!ground.askedBy && !autonomySettings(agent.autonomyBrakes).callPeople) return leave("agent_off");
   const held = await heldBack(db, ring, personId, agent.id, zone, now);
   if (held) return leave(held.why, held.closedBy);
@@ -578,11 +586,11 @@ export async function startAgentCall(
     dedupeKey: `${CALL_SWEEP_JOB}:${id}`,
     runAt: new Date(now.getTime() + EMPTY_GRACE_MS + 1000),
   });
-  await seatAgent(deps, call, agent.id, personId);
   try {
+    await seatAgent(deps, call, agent.id, personId);
     await voiceAgent(deps, call, agent, personId);
   } catch {
-    // It ended with the agent gone (`agentGone`), which left the message.
+    // It ended, by then or with the agent gone (`agentGone`), which left the message.
     return { called: false, why: "failed", left: true };
   }
   await followAgentRing(deps, id);
@@ -635,7 +643,7 @@ export async function followAgentRing(deps: CallsDeps, callId: string): Promise<
   if (!person) {
     if (
       !(await getMembership(db, ring.personId, call.orgId)) ||
-      !(await takesCalls(db, call.orgId, ring)) ||
+      !(await takesCalls(db, call.orgId, agentId, ring)) ||
       (await inCall(db, ring.personId, agentId, now, callId))
     ) {
       await endCall(deps, callId, "empty");

@@ -16,8 +16,6 @@ import {
   readConversationListsNow,
   refreshMission,
   refreshProposals,
-  type ThreadFollowEvent,
-  type ThreadInfo,
 } from "@agenteschat/client";
 import { hearRelay } from "@agenteschat/client/lib/relay";
 import { pushTagsToClear } from "@agenteschat/client/lib/shown-pushes";
@@ -66,18 +64,10 @@ export function useUserEvents() {
           if (sound) playSound(sound);
         }
       }
-      // Unread marks: a message where you are, and your reads and mutes from any device.
+      // Unread marks: a message where you are, and your reads, mutes and follows from any device.
       applyUnreadEvent(qc, orgId, event);
       // "Pedir para falar": an ask of mine, or one I may decide, changed in that conversation.
       applyTalkAskEvent(qc, orgId, event);
-      // "Seguir" changed on one of your devices.
-      if (event.type === "thread.follow" && "threadId" in event) {
-        const follow = event as ThreadFollowEvent;
-        qc.setQueryData<ThreadInfo>(keys.threadInfo(orgId, follow.threadId), (t) =>
-          t ? { ...t, following: follow.following } : t,
-        );
-        void qc.invalidateQueries({ queryKey: keys.channels(orgId) });
-      }
       // Org events about the computers, as on the web: one went offline or came back (and the agents waiting for
       // it, "Computador desconectado"), paused, renamed, removed, its agents moved; an agent switched computers.
       applyMachineEvent(qc, orgId, event);

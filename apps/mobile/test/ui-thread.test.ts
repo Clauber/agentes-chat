@@ -186,13 +186,53 @@ function strays(path: string, program = file(path)) {
   return [...found];
 }
 
-test("what runs on the UI thread calls only worklets: a plain function of the app's crashes it there", () => {
-  const moving = SOURCES.filter(({ text }) =>
+/**
+ * What a file's worklets take along before it is there. A worklet takes the values it uses as it is made, so one
+ * written over a constant or a worklet it uses holds nothing in its place, where a plain function would find it by the
+ * time it is called.
+ */
+function early(path: string, program = file(path)) {
+  const found = new Set<string>();
+  const order = new Map<t.Node, number>();
+  babel.types.traverseFast(program.node, (node) => void order.set(node, order.size));
+  const at = ({ node }: NodePath) => order.get(node) ?? 0;
+  program.traverse({
+    CallExpression(made) {
+      if (!isFactory(made.node)) return;
+      const [taken] = made.get("arguments");
+      if (!taken?.isArrayExpression()) return;
+      for (const one of taken.get("elements")) {
+        if (!one.isIdentifier()) continue;
+        const held = made.scope.getBinding(one.node.name);
+        if (!held || held.kind === "param" || held.kind === "module" || held.kind === "hoisted") continue;
+        const here = made.scope.getFunctionParent() ?? made.scope.getProgramParent();
+        if ((held.scope.getFunctionParent() ?? held.scope.getProgramParent()) !== here) continue;
+        // Its own name too, inside a function that has none: `const again = () => { "worklet"; again(); }`.
+        if (made.findParent((p) => p === held.path) || at(made) < at(held.path)) found.add(`${path}: ${one.node.name}`);
+      }
+    },
+  });
+  return [...found];
+}
+
+/** What the packages every app shares lend to the UI thread: their files that hold a worklet. */
+const LENT = files("packages/{client,live,ui}/src/**/*.{ts,tsx}").filter((path) => read(path).includes('"worklet"'));
+const MOVING = [
+  ...SOURCES.filter(({ text }) =>
     /worklet|useAnimated|useDerived|useFrameCallback|Gesture|with(Timing|Spring|Decay)/.test(text),
-  );
+  ).map(({ path }) => path),
+  ...LENT,
+];
+
+test("a worklet is written after what it uses: what comes later it takes along as nothing, and calling it closed the app", () => {
+  expect(MOVING.flatMap((path) => early(path))).toEqual([]);
+}, 30_000);
+
+test("what runs on the UI thread calls only worklets: a plain function of the app's crashes it there", () => {
   // It reads the app.
-  expect(moving.length).toBeGreaterThan(100);
-  expect(moving.flatMap(({ path }) => strays(path))).toEqual([]);
+  expect(MOVING.length).toBeGreaterThan(100);
+  expect(LENT.length).toBeGreaterThan(0);
+  expect(MOVING.flatMap((path) => strays(path))).toEqual([]);
 }, 30_000);
 
 const DRAG = (body: string) => `
@@ -259,6 +299,29 @@ test.each([
 ])("%s", (_, code, found) => {
   const path = "apps/mobile/src/ui/Toast.tsx";
   expect(strays(path, build(path, code))).toEqual(found.map((name) => `${path}: ${name}`));
+});
+
+test.each([
+  ["a worklet written after it", "const late = () => { 'worklet'; return 1; };", ["late"]],
+  ["a constant written after it", "const late = 3;", ["late"]],
+  ["a function made a worklet, which isn't hoisted anymore", "function late() { 'worklet'; return 1; }", ["late"]],
+  ["a plain function, which is", "function late() { return 1; }", []],
+])("a worklet of a file that uses %s", (_, declared, found) => {
+  const path = "apps/mobile/src/ui/Toast.tsx";
+  const uses = "function now() { 'worklet'; return late; }";
+  expect(early(path, build(path, `${uses} ${declared}`))).toEqual(found.map((name) => `${path}: ${name}`));
+  expect(early(path, build(path, `${declared} ${uses}`))).toEqual([]);
+  // A component runs once its whole file did.
+  expect(early(path, build(path, `const Card = () => { ${uses} }; ${declared}`))).toEqual([]);
+});
+
+test("a worklet that calls itself needs a name of its own", () => {
+  const path = "apps/mobile/src/ui/Toast.tsx";
+  const named = "function again(n) { 'worklet'; return n > 0 ? again(n - 1) : 0; }";
+  expect(early(path, build(path, named))).toEqual([]);
+  expect(early(path, build(path, `const again = ${named.replace("function again(n)", "(n) =>")};`))).toEqual([
+    `${path}: again`,
+  ]);
 });
 
 test("nobody writes where the keyboard stands but its library, or zeros once it is gone: the dock floated over the keys", () => {

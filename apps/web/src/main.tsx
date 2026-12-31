@@ -48,6 +48,7 @@ import {
   applyDesktopDevice,
   askForPhone,
   asksForPhone,
+  DESKTOP_CLIENT_HEADERS,
   desktopPlatform,
   desktopRenderer,
   desktopWindowButtons,
@@ -58,6 +59,7 @@ import {
 import { dropKeylessKeyEvents, tolerateForeignDomEdits } from "./lib/dom-guard";
 import { announceConfirmation, emailConfirmedToast } from "./lib/email-confirmation";
 import { catchEarlyErrors, reportError, setErrorScope, startErrorReports } from "./lib/error-reports";
+import { restoreImagePaste } from "./lib/linux-paste";
 import { askStylesAgain } from "./lib/missed-styles";
 import { pageScrollReset } from "./lib/page-scroll";
 import { rememberPublicUrl } from "./lib/public-origin";
@@ -93,7 +95,8 @@ if (onMeetingView()) await (await import("./meeting/boot")).showMeetingView();
 catchEarlyErrors();
 tolerateForeignDomEdits();
 dropKeylessKeyEvents();
-const api = createApiClient();
+// The desktop app says it is one: its window's User-Agent is a browser's (the access records, ADR 0353).
+const api = createApiClient(inDesktopApp() ? { headers: () => DESKTOP_CLIENT_HEADERS } : {});
 const authConfig = api.account.authConfig();
 // The session and the server's facts are asked now, beside the language's file, instead of after it, the snapshot
 // and the first route: each answer is a round trip the opening no longer waits for in turn. Not while the desktop app
@@ -155,13 +158,16 @@ if (platform) {
 // while, only decoration does (`data-sight`, ADR 0228).
 followWindowSeen();
 offerReloadCuts();
+// Linux's web view leaves a copied picture out of a paste.
+if (platform === "linux") restoreImagePaste();
 watchSight();
 // Focus rings only while the keys move the focus (`data-pointer` on <html>, read by the stylesheet).
 trackInput();
 // Every `title` and icon-only control says its words in the product's tooltip, not the browser's.
 installTitleTips();
 const toasts = createToastStore();
-// The app's sounds (ADR 0070): a click or a key switches audio on; the person's choice is in Sua conta.
+// The app's sounds (ADR 0070): a click or a key switches audio on, and the desktop app needs neither; the person's
+// choice is in Sua conta.
 installSounds();
 // The app icon this device picked (ADR 0179): the tab's, or the desktop app's Dock.
 startAppIcon();

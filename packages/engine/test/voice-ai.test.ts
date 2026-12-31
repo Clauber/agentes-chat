@@ -6,12 +6,13 @@ import {
   MACHINE_PROTOCOL_VERSION,
   type MachineRequest,
   VOICE_BRAIN_PROTOCOL,
+  VOICE_CODEX_PROTOCOL,
   VOICE_YIELDS_PROTOCOL,
   type VoiceServiceConfig,
   type WireBrainEvent,
 } from "@agenteschat/adapters";
 import { and, eq, isNull, schema, sql } from "@agenteschat/db";
-import { usdToNanoUsd } from "@agenteschat/providers";
+import { modelForTier, usdToNanoUsd } from "@agenteschat/providers";
 import {
   applyVoiceEvents,
   assertMayStart,
@@ -149,6 +150,7 @@ async function world(
   const warms: Warm[] = [];
   const woken: string[] = [];
   const ended: string[] = [];
+  const processes = new Set<string>();
   let script: Script = answers;
   const hub = {
     status: async () => ({ ...status }),
@@ -161,9 +163,14 @@ async function world(
       await assertMayStart(fx.db, fx.org.id, request, opts);
       if (request.op === "brain.warm") {
         warms.push(request);
-        return { open: request.voice?.end !== true, started: true };
+        const end = request.voice?.end === true;
+        const started = !end && !processes.has(request.session.id);
+        if (end) processes.delete(request.session.id);
+        else processes.add(request.session.id);
+        return { open: !end, started };
       }
       if (request.op !== "brain.turn") throw new Error(`no ${request.op} here`);
+      processes.add(request.session.id);
       const n = turns.push(request) - 1;
       const signal = opts.signal ?? new AbortController().signal;
       const event = (e: WireBrainEvent) =>
@@ -191,7 +198,7 @@ async function world(
     gateway: fx.gateway,
     replyModel: async () => fx.agent.model,
     recapModel: async () => fx.agent.model,
-    voiceDeadlines: { open: 150, first: 300, each: 600, gap: 100, back: 60, write: 1_000 },
+    voiceDeadlines: { open: 150, first: 300, each: 600, gap: 100, back: 60, whole: 5_000, write: 1_000 },
   };
   const room = await createChannel(
     fx.db,
@@ -288,6 +295,8 @@ async function world(
     warms,
     woken,
     ended,
+    /** The processes its computer keeps open, by session: cleared, they closed with nobody told. */
+    processes,
     voice,
     room,
     ask,
@@ -301,6 +310,12 @@ async function world(
     },
     onKey: () => agentSet({ brain: "model", brainAccountId: null, machineId: null }),
   };
+}
+/** The agent on the computer's own ChatGPT sign-in. */
+async function onCodex(w: Awaited<ReturnType<typeof world>>, protocol = MACHINE_PROTOCOL_VERSION) {
+  await w.agentSet({ brain: "codex", brainAccountId: null, brainModel: null });
+  w.status.executors = { ...w.status.executors, codex: { version: "1.0.0", loggedIn: true } } as never;
+  w.status.protocol = protocol;
 }
 type Refused = { said: string; cost?: number; code?: string; ai?: string; say?: string; forYou?: boolean };
 
@@ -826,14 +841,19 @@ test("no word in time: stopped, said, and shown only after two in a row, until i
   const w = await world();
   w.run((_, io) => canceled(io.signal));
   const at = Date.now();
-  expect(await w.ask()).toMatchObject({ ai: "failing", forYou: false });
+  // Its process never opened here: it is getting ready, and fails only if it still is the next time.
+  expect(await w.ask()).toMatchObject({
+    ai: "getting_ready",
+    say: "I'm getting ready. Ask me again in a moment.",
+    forYou: false,
+  });
   expect(Date.now() - at).toBeLessThan(1500);
   await w.until(() => w.ended.length === 1);
   // Never a second one at once: a slow AI isn't asked twice for the same line.
   expect(w.turns).toHaveLength(1);
   expect(w.ended).toEqual([w.turns[0]?.runId as string]);
   expect(await w.seat()).toBeNull();
-  await w.ask();
+  expect(await w.ask()).toMatchObject({ ai: "failing", say: "I couldn't answer in time. Ask me again." });
   expect(await w.seat()).toEqual({ code: "failing" });
   // A look finds nothing wrong with it, and leaves that to its next answer.
   await w.look();
@@ -842,18 +862,169 @@ test("no word in time: stopped, said, and shown only after two in a row, until i
   expect(await w.ask()).toMatchObject({ said: "On it." });
   await w.until(async () => (await w.seat()) === null);
   expect(await w.seat()).toBeNull();
+  // Open by now: a late word is no longer its getting ready.
+  w.run((_, io) => canceled(io.signal));
+  expect(await w.ask()).toMatchObject({ ai: "failing" });
+});
+
+test("a process that has to open first has longer to its first word, an open one no longer", async () => {
+  const w = await world();
+  const slow: Script = async (turn, io, n) => {
+    await Bun.sleep(400);
+    return answers(turn, io, n);
+  };
+  // Its computer says it is open as it starts it, long before it can speak.
+  await voiceWarm(w.calls, { callId: w.call.id, agentId: w.agentId, system: "You talk in a call." });
+  await w.until(() => w.warms.length > 0);
+  await Bun.sleep(20);
+  w.run(slow);
+  expect(await w.ask()).toMatchObject({ said: "On it." });
+  expect(await w.ask()).toMatchObject({ ai: "failing" });
+  w.run(answers);
+  await w.ask();
+  // Its computer closed it by itself meanwhile, or slept and came back: it opens again.
+  setSystemTime(Date.now() + 11 * 60_000);
+  w.run(slow);
+  expect(await w.ask()).toMatchObject({ said: "On it." });
+  setSystemTime(Date.now() + 60_000);
+  w.status.online = false;
+  w.status.standby = true;
+  w.calls.voiceDeadlines = { ...w.calls.voiceDeadlines, back: 3000 };
+  setTimeout(() => {
+    w.status.online = true;
+    w.status.standby = false;
+  }, 100);
+  expect(await w.ask()).toMatchObject({ said: "On it." });
+});
+
+test("a process opened again as the agent is warmed has the longer wait again, one still open the short one", async () => {
+  const w = await world();
+  const warm = async () => {
+    const n = w.warms.length;
+    await voiceWarm(w.calls, { callId: w.call.id, agentId: w.agentId, system: "You talk in a call." });
+    await w.until(() => w.warms.length > n);
+    await Bun.sleep(20);
+  };
+  const slow: Script = async (turn, io, n) => {
+    await Bun.sleep(400);
+    return answers(turn, io, n);
+  };
+  expect(await w.ask()).toMatchObject({ said: "On it." });
+  // The one that answered is still there.
+  await warm();
+  w.run(slow);
+  expect(await w.ask()).toMatchObject({ ai: "failing" });
+  w.run(answers);
+  expect(await w.ask()).toMatchObject({ said: "On it." });
+  // Its computer's program started again: the next warm finds none, and starts one.
+  w.processes.clear();
+  await warm();
+  w.run(slow);
+  expect(await w.ask()).toMatchObject({ said: "On it." });
+});
+
+test("all its waits together end before the voice service gives up on the answer", async () => {
+  const w = await world();
+  w.calls.voiceDeadlines = { ...w.calls.voiceDeadlines, each: 2_000, back: 1_000, whole: 700 };
+  w.run(async (_t, io, n) => {
+    if (n > 0) return canceled(io.signal);
+    // Gone late in its first try, and back soon after.
+    await Bun.sleep(400);
+    w.status.online = false;
+    w.status.standby = true;
+    setTimeout(() => {
+      w.status.online = true;
+      w.status.standby = false;
+    }, 100);
+    throw new MachineOfflineError("MacBook", "paired");
+  });
+  const at = performance.now();
+  expect(await w.ask()).toHaveProperty("ai");
+  expect(performance.now() - at).toBeLessThan(1_500);
 });
 
 test("a CLI that starts at each answer has longer to its first word", async () => {
   const w = await world();
-  await w.agentSet({ brain: "codex", brainAccountId: null, brainModel: null });
-  w.status.executors = { ...w.status.executors, codex: { version: "1.0.0", loggedIn: true } } as never;
+  await onCodex(w, VOICE_CODEX_PROTOCOL - 1);
   w.run(async (turn, io, n) => {
     await Bun.sleep(400);
     return answers(turn, io, n);
   });
   expect(await w.ask()).toMatchObject({ said: "On it." });
   expect(w.turns[0]).toMatchObject({ kind: "codex" });
+});
+
+test("Codex on a computer that keeps its process: opened at the join, short waits once it answered, and it decides", async () => {
+  const w = await world();
+  await onCodex(w);
+  await voiceWarm(w.calls, { callId: w.call.id, agentId: w.agentId, system: "You talk in a call.", own: "Dev." });
+  await w.until(() => w.warms.length === 1);
+  expect((await w.ask()).said).toBe("On it.");
+  expect(w.warms[0]).toMatchObject({ kind: "codex", session: w.turns[0]?.session, effort: "low" });
+  const late: Script = async (turn, io, n) => {
+    await Bun.sleep(400);
+    return answers(turn, io, n);
+  };
+  w.run(late);
+  // One open process has less than a CLI that starts.
+  expect(await w.ask()).toMatchObject({ said: "", code: "call.ai" });
+  await w.join(w.bia.id);
+  w.run(listing('["a1"]'));
+  expect(await w.who("is it out")).toMatchObject({ answer: [w.agentId], reason: "plan 1" });
+  expect(w.turns.at(-1)).toMatchObject({ kind: "codex", effort: "low", model: w.turns[0]?.model });
+  expect(w.turns.at(-1)?.voice).toMatchObject({ yields: true });
+  await voiceWarm(w.calls, { callId: w.call.id, agentId: w.agentId, system: "", end: true });
+  await w.until(() => w.processes.size === 0);
+});
+
+test("a computer whose program starts Codex for each answer opens nothing for it, and never decides", async () => {
+  const w = await world();
+  await onCodex(w, VOICE_CODEX_PROTOCOL - 1);
+  await w.join(w.bia.id);
+  await voiceWarm(w.calls, { callId: w.call.id, agentId: w.agentId, system: "You talk in a call." });
+  expect((await w.who("is it out")).reason).toBe("rule");
+  expect((await w.ask()).said).toBe("On it.");
+  expect(w.warms).toHaveLength(0);
+});
+
+test("a Codex that had to start for its answer isn't taken for an open one: the next has the longer wait too", async () => {
+  const w = await world();
+  await onCodex(w);
+  w.run(async (turn, io, n) => {
+    await Bun.sleep(400);
+    await answers(turn, io, n);
+    return { type: "done", text: "On it.", timings: { warm: false, cold: "exec" } };
+  });
+  expect((await w.ask()).said).toBe("On it.");
+  expect((await w.ask()).said).toBe("On it.");
+});
+
+test("a ChatGPT plan without the everyday model speaks on the small one, not on whatever Codex would choose", async () => {
+  const w = await world();
+  await onCodex(w);
+  const small = modelForTier("openai", "small") as string;
+  w.run(async (turn, io, n) =>
+    turn.model === small
+      ? answers(turn, io, n)
+      : failed("codex_failed", `The '${turn.model}' model is not supported when using Codex with a ChatGPT account.`),
+  );
+  expect((await w.ask()).said).toBe("On it.");
+  expect((await w.ask()).said).toBe("On it.");
+  expect(w.turns.slice(1).map((t) => t.model)).toEqual([small, small]);
+});
+
+test("a ChatGPT plan without the everyday model decides on the small one, in the same decision", async () => {
+  const w = await world();
+  await onCodex(w);
+  await w.join(w.bia.id);
+  const small = modelForTier("openai", "small") as string;
+  w.run(async (turn) =>
+    turn.model === small
+      ? done("[]")
+      : failed("codex_failed", `The '${turn.model}' model is not supported when using Codex with a ChatGPT account.`),
+  );
+  for (let i = 0; i < 2; i++) expect(await w.who("is it out")).toEqual({ answer: [], reason: "plan 0" });
+  expect(w.turns.slice(1).map((t) => t.model)).toEqual([small, small]);
 });
 
 test("a dropped link, an error or a silence after its first words ends it there: nothing goes on in its place", async () => {
@@ -1114,6 +1285,22 @@ test("the first agent of the call that can decide does: one signed out, or whose
   expect(hers.turns).toHaveLength(0);
 });
 
+/** The call becomes the direct one of its caller with another agent, which this one came into. */
+const visits = async (w: Awaited<ReturnType<typeof world>>) => {
+  const dmKey = `a:${crypto.randomUUID()}|u:${w.fx.owner.id}`;
+  await w.fx.db.update(schema.channels).set({ kind: "dm", dmKey }).where(eq(schema.channels.id, w.room.id));
+};
+
+test("an agent that came into another agent's direct call never decides who answers", async () => {
+  const w = await world();
+  w.run(listing('["a1"]'));
+  await w.join(w.bia.id);
+  await forAll(w);
+  expect((await w.who("is it out")).reason).toBe("plan 1");
+  await visits(w);
+  expect((await w.who("is it out")).reason).toBe("rule");
+});
+
 test("a refused decision: the rule at once, nothing on the seat, and another agent decides the next line", async () => {
   const w = await world();
   await w.account(SECOND, w.fx.owner.id);
@@ -1129,7 +1316,8 @@ test("a refused decision: the rule at once, nothing on the seat, and another age
     clearPlanLimits();
     w.turns.length = 0;
     w.run(async (turn, io, n) => (turn.account === OWNS ? failed(code) : listing('["a1"]')(turn, io, n)));
-    expect(await w.who("and the site", both)).toEqual({ answer: [max], reason: "rule" });
+    const refused = code === "no_slot" ? "busy" : code;
+    expect(await w.who("and the site", both)).toEqual({ answer: [max], reason: "rule", failed: refused });
     expect(await w.who("and the site", both)).toEqual({ answer: [w.agentId], reason: "plan 1" });
     expect(w.turns.map((t) => t.account)).toEqual([OWNS, SECOND]);
     expect(await w.seat()).toBeNull();
@@ -1155,6 +1343,172 @@ test("too slow is a conflict in its time and nothing on the seat; twice in a row
   }
   expect((await w.who("is it out")).reason).toBe("plan 1");
   expect(await w.seat()).toBeNull();
+});
+
+test("a decision that is late or can't be read: the agent the line calls answers, and the log is told which it was", async () => {
+  const w = await world();
+  const max = await bring(w, "Max");
+  const both = {
+    agents: [
+      { agentId: w.agentId, name: "Dev", role: "" },
+      { agentId: max, name: "Max", role: "" },
+    ],
+  };
+  const texts = ["", "Max should answer.", '["Max"]', 'A remark gets [], but it asks him: ["a2"]'];
+  for (const text of texts) {
+    const failed = `unreadable ${text.length}`;
+    // Two in a row would have the rule decide: one it can read comes before each.
+    const unread = async (turn: string, possiblySaid?: string) => {
+      w.run(listing("[]"));
+      await w.who("is the site up", both);
+      w.run(listing(text));
+      return w.who(turn, { ...both, ...(possiblySaid ? { possiblySaid } : {}) });
+    };
+    expect(await unread("max is the site up")).toEqual({ answer: [max], reason: "named", failed });
+    // Its name misheard, as the voice service heard it.
+    expect(await unread("Macs, is the site up?", "Max")).toEqual({ answer: [max], reason: "named", failed });
+    const nobody = { code: "call.who_failed", params: { why: failed } };
+    await expect(unread("is the site up")).rejects.toMatchObject(nobody);
+    // Only said about it: no decision is no answer.
+    await expect(unread("I sent it to max yesterday")).rejects.toMatchObject(nobody);
+  }
+  w.calls.voiceDeadlines = { ...w.calls.voiceDeadlines, who: 150 };
+  w.run((_, io) => canceled(io.signal));
+  expect(await w.who("max is the site up", both)).toEqual({ answer: [max], reason: "named", failed: "late" });
+  // The service gave up on it: nobody waits for an answer.
+  const hangUp = new AbortController();
+  const gone = w.who("max is the site up", { ...both, signal: hangUp.signal });
+  hangUp.abort();
+  await expect(gone).rejects.toMatchObject({ code: "call.who_failed" });
+
+  // A decision is one, though the line says a name: a mention, and agents told to keep out.
+  w.calls.voiceDeadlines = { ...w.calls.voiceDeadlines, who: 2000 };
+  w.run(listing("[]"));
+  expect(await w.who("max sent it already", both)).toEqual({ answer: [], reason: "plan 0" });
+  w.run(listing('["aside"]'));
+  expect(await w.who("max we decide this one", both)).toEqual({ answer: [], aside: true, reason: "plan aside" });
+});
+
+test("in an outside meeting a decision that fails is nobody's, though the line names the agent", async () => {
+  const w = await world({ lodi: true });
+  await w.agentSet({ brain: "claude_code", brainAccountId: OWNS }, w.agentId);
+  await sentOut(w, w.fx.owner.id);
+  await w.look();
+  w.run(listing("Dev should answer."));
+  // However many in a row: with no other agent to decide, no rule gives it their lines either.
+  for (const turn of ["Did Dev send the notes?", "Dev will take notes today", "Did Dev send the notes?"])
+    await expect(w.who(turn, { speaker: "Bo Dias" })).rejects.toMatchObject({
+      code: "call.who_failed",
+      params: { why: "unreadable 18" },
+    });
+  w.calls.voiceDeadlines = { ...w.calls.voiceDeadlines, who: 150 };
+  w.run((_, io) => canceled(io.signal));
+  for (let i = 0; i < 3; i++) {
+    const ended = w.ended.length;
+    await expect(w.who("Dev will take notes today", { speaker: "Bo Dias" })).rejects.toMatchObject({
+      params: { why: "late" },
+    });
+    await w.until(() => w.ended.length > ended);
+  }
+});
+
+test("in an outside meeting with an AI that can't decide, only a line that calls the agent is its own", async () => {
+  const w = await world({ lodi: true });
+  await w.agentSet({ brain: "claude_code", brainAccountId: OWNS }, w.agentId);
+  await sentOut(w, w.fx.owner.id);
+  const nobody = { answer: [], reason: "rule" };
+  const recent = [{ from: "Dev", text: "It is out." }];
+  // Its computer has none that decides.
+  w.status.protocol = VOICE_YIELDS_PROTOCOL - 1;
+  await w.look();
+  // A stretch of the meeting that is not for it, begun right after it spoke.
+  const said = [...recent];
+  for (const turn of [
+    "the invoice went out on Monday",
+    "is the site up",
+    "ok so we wait for the bank",
+    "can you send me that later",
+    "I sent it to Dev",
+    "what do you think",
+    "yes let's do Thursday",
+  ]) {
+    expect([turn, await w.who(turn, { speaker: "Bo Dias", recent: [...said] })]).toEqual([turn, nobody]);
+    said.push({ from: "Bo Dias", text: turn });
+  }
+  expect(await w.who("Dev, is the site up?", { speaker: "Bo Dias" })).toEqual({ answer: [w.agentId], reason: "rule" });
+  // It has one, which refuses.
+  w.status.protocol = VOICE_YIELDS_PROTOCOL;
+  await w.look();
+  w.run(async () => failed("no_slot"));
+  expect(await w.who("is the site up", { speaker: "Bo Dias", recent })).toEqual({ ...nobody, failed: "busy" });
+});
+
+test("in an outside meeting an AI that can decide does so as before, for lines that name nobody too", async () => {
+  const w = await world({ lodi: true });
+  await w.agentSet({ brain: "claude_code", brainAccountId: OWNS }, w.agentId);
+  await sentOut(w, w.fx.owner.id);
+  await w.look();
+  w.run(listing('["a1"]'));
+  expect(await w.who("and when is it due", { speaker: "Bo Dias" })).toEqual({ answer: [w.agentId], reason: "plan 1" });
+  w.run(listing("[]"));
+  expect(await w.who("and when is it due", { speaker: "Bo Dias" })).toEqual({ answer: [], reason: "plan 0" });
+});
+
+test("an AI whose decisions can't be read twice in a row gives way to another agent's", async () => {
+  const w = await world();
+  await w.account(SECOND, w.fx.owner.id);
+  await bring(w, "Max", { brainAccountId: SECOND });
+  const by = (first: string) =>
+    w.run(async (turn, io, n) => listing(turn.account === OWNS ? first : '["a1"]')(turn, io, n));
+  by("Dev should answer.");
+  await expect(w.who("is it out")).rejects.toMatchObject({ code: "call.who_failed" });
+  // One it can read in between starts the count over.
+  by("[]");
+  expect((await w.who("is it out")).reason).toBe("plan 0");
+  by("Dev should answer.");
+  for (let i = 0; i < 2; i++) await expect(w.who("is it out")).rejects.toMatchObject({ code: "call.who_failed" });
+  expect((await w.who("is it out")).reason).toBe("plan 1");
+  expect(w.turns.map((t) => t.account)).toEqual([OWNS, OWNS, OWNS, OWNS, SECOND]);
+  expect(await w.seat()).toBeNull();
+});
+
+test("on a key, an answer refused or cut before its list is no decision either", async () => {
+  let reply: { chunks: string[]; stopReason: "refusal" | "max_tokens" } = { chunks: [], stopReason: "refusal" };
+  const w = await world({ reply: () => reply });
+  await w.onKey();
+  expect(await w.who("dev is it out")).toEqual({
+    answer: [w.agentId],
+    reason: "named",
+    failed: "unreadable 0 refusal",
+  });
+  reply = { chunks: ["The line names Dev"], stopReason: "max_tokens" };
+  expect((await w.who("dev is it out")).failed).toBe("unreadable 18 max_tokens");
+});
+
+test("a named agent's turn doesn't wait to know whether the others could answer", async () => {
+  const w = await world();
+  const max = await bring(w, "Max", { brainAccountId: null });
+  w.run(listing('["a1"]'));
+  const agents = [
+    { agentId: w.agentId, name: "Dev", role: "" },
+    { agentId: max, name: "Max", role: "" },
+  ];
+  await w.who("dev is it out", { agents });
+  const { status } = w.calls.hub as MachineHub;
+  let release!: () => void;
+  const slow = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  // Only what the speaker's look at Max asks waits: the one that decides was looked at just now.
+  await w.join(w.bia.id);
+  (w.calls.hub as { status: unknown }).status = async (id: string) => {
+    await slow;
+    return status(id);
+  };
+  const asked = w.who("dev is it out", { agents, speaker: w.bia.name });
+  expect(await Promise.race([asked, Bun.sleep(1000)])).toMatchObject({ answer: [w.agentId] });
+  release();
+  await asked;
 });
 
 test("two lines late at once are one slow moment: its agent goes on deciding", async () => {
@@ -1188,8 +1542,8 @@ test("the service hanging up stops the decision, and counts nothing against its 
 
 test("only agents whose AI starts anew each time, or whose computer is getting ready: the rule, and nothing waits or is asked", async () => {
   const w = await world({ platform: { resolve: async () => ({ apiKey: "server-key-not-real" }) } });
-  await w.agentSet({ brain: "codex", brainAccountId: null, brainModel: null });
-  w.status.executors = { ...w.status.executors, codex: { version: "1.0.0", loggedIn: true } } as never;
+  await w.agentSet({ brain: "cursor", brainAccountId: null, brainModel: null });
+  w.status.executors = { ...w.status.executors, cursor: { version: "2026.11.01", loggedIn: true } } as never;
   expect(await w.who("is it out")).toEqual({ answer: [w.agentId], reason: "rule" });
   await w.agentSet({ brain: "claude_code", brainAccountId: OWNS });
   w.status.online = false;
@@ -1688,6 +2042,16 @@ test("the recap is written on the plan of an agent of the call, in one locked tu
     { agentId: w.agentId, billedTo: "plan", brainAccountId: OWNS, costNanoUsd: 0 },
   ]);
   expect(w.fx.provider.calls).toHaveLength(0);
+});
+
+test("the recap of a direct call is never written on the AI of an agent that came into it", async () => {
+  const w = await world();
+  w.run(async () => done(JSON.stringify(RECAP)));
+  await visits(w);
+  const recap = await after(w);
+  expect(await recap.run()).toBeNull();
+  expect((await recap.card())?.state).toBe("failed");
+  expect(w.turns).toEqual([]);
 });
 
 test("a recap due while an admin has every agent paused is written all the same: no agent acts in it", async () => {

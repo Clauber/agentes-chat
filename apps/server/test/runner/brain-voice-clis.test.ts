@@ -68,12 +68,14 @@ function setup(kind: Kind) {
     return child;
   }) as unknown as Spawn;
   const voiceRoot = path.join(root, "voice");
+  const accounts = { accountDir: () => account, listedModels: () => undefined };
   const ctx = {
     workspaceReal: ws,
     exec: true,
     token: "agm_x",
-    voice: new VoiceBrains({ root: voiceRoot }),
-    accounts: { accountDir: () => account, listedModels: () => undefined },
+    // This Codex has no app-server: it starts for each answer (`brain-voice-codex.test.ts` has the other).
+    voice: new VoiceBrains({ root: voiceRoot, accounts, spawn: fakeSpawn }),
+    accounts,
     codex: {
       codexVersion: () => "codex-cli 0.163.0",
       runnerHome,
@@ -107,7 +109,7 @@ function setup(kind: Kind) {
   const events = () => frames.flatMap((f) => (f.type === "brain.event" ? [f.event] : []));
   const words = () => events().flatMap((e) => (e.type === "text_delta" ? [e.text] : []));
   const logged = () => (existsSync(log) ? readFileSync(log, "utf8") : "");
-  return { ctx, account, voiceRoot, runnerHome, say, stop, events, words, logged, pids, frames };
+  return { ctx, account, accounts, voiceRoot, runnerHome, say, stop, events, words, logged, pids, frames };
 }
 
 /** Every file under `dir`, by its path and its text. */
@@ -155,7 +157,7 @@ for (const kind of KINDS) {
   test.if(posix)(`${kind}: canceled, its process dies and nothing more goes out`, async () => {
     const t = setup(kind);
     const run = t.say("SLOW zebra");
-    await waitFor(() => (kind === "codex" ? t.logged() !== "" : t.words().length > 0));
+    await waitFor(() => (kind === "codex" ? t.logged().includes('"exec"') : t.words().length > 0));
     const sent = t.frames.length;
     t.stop.abort();
     expect(await run).toMatchObject({ type: "error", code: "canceled" });
@@ -182,7 +184,7 @@ const shown = { pictures: [{ name: "Ana's screen now", mediaType: "image/png", d
 test.if(posix)("Codex sees what people show; another CLI is told it can't", async () => {
   const codex = setup("codex");
   expect(await codex.say("Look.", shown)).toMatchObject({ type: "done" });
-  expect(JSON.parse(codex.logged().split("\n")[0] ?? "").pictures).toEqual(["pixels"]);
+  expect(codex.logged()).toContain('"pictures":["pixels"]');
   expect(codex.words().join("")).toContain("Picture 1: Ana's screen now.");
   const grok = setup("grok");
   await grok.say("WORDS", shown);
@@ -190,8 +192,8 @@ test.if(posix)("Codex sees what people show; another CLI is told it can't", asyn
 });
 
 test("a CLI that starts for each answer has nothing to open at the join", async () => {
-  const t = setup("codex");
-  const warm = { op: "brain.warm", kind: "codex", agent: AGENT, voice: { callId: "c", system: "" } };
+  const t = setup("grok");
+  const warm = { op: "brain.warm", kind: "grok", agent: AGENT, voice: { callId: "c", system: "" } };
   const scope = { signal: t.stop.signal, output: () => {} };
   expect(await handleRequest(t.ctx, warm as unknown as MachineRequest, scope)).toEqual({ open: false, started: false });
 });
@@ -203,6 +205,7 @@ test.if(posix)("on a person's own computer, an answer spoken in a call isn't put
   mkdirSync(bin);
   writeFileSync(path.join(bin, "codex"), `#!/bin/sh\nsleep 0.2\nps -o nice= -p $$ > '${said}'\n`, { mode: 0o755 });
   delete t.ctx.codex?.spawn;
+  t.ctx.voice = new VoiceBrains({ root: t.voiceRoot, accounts: t.accounts });
   const PATH = process.env.PATH;
   process.env.PATH = `${bin}${path.delimiter}${PATH}`;
   agentsGoLast(true);

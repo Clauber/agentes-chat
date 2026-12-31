@@ -36,6 +36,12 @@ describe("opening a workspace in round trips (#1)", () => {
     expect(calls).toEqual(['orgs.saveOnboarding o1 {"finished":true}']);
   });
 
+  test("from a phone that names no place to pay, it asks for the plan's email with it", async () => {
+    const { api, calls } = server();
+    await finishOnboarding(api, "o1", { planByEmail: true });
+    expect(calls).toEqual(['orgs.saveOnboarding o1 {"finished":true,"planByEmail":true}']);
+  });
+
   test("an older server that says neither: its agents say which is the right hand", async () => {
     const { api, calls } = server(true);
     expect(await finishOnboarding(api, "o1")).toEqual({ orgId: "o1", agentId: "lodi", me: null });

@@ -136,7 +136,7 @@ describe("one call is its own line, with no 'Usou 1 ferramenta' to open", () => 
 });
 
 describe("a lone quick read that only fed the answer shows no card", () => {
-  test("live: checking its usage shows while it runs, then goes; a second step brings the block", async () => {
+  test("live: checking their own usage shows while it runs, then goes; a second step brings the block", async () => {
     const api = createFakeApi(seedState());
     await renderPage(<Live work={[call("1", "get_my_usage", { running: true })]} done={false} />, { api, org: true });
     expect(document.querySelector(".ac-tools__row b")?.textContent).toBe("Conferindo o próprio uso…");
@@ -422,12 +422,13 @@ describe("a question for one person", () => {
     } as Message;
   };
 
-  test("for someone else: who it waits for, and nothing to press", async () => {
+  test("for someone else: its answers to read, who it waits for, and nothing to press", async () => {
     await openChannel(() => [card("u-joao")]);
     const rq = document.querySelector(".rq") as HTMLElement;
     expect(rq.textContent).toContain("Esperando João");
     expect(rq.textContent?.toLowerCase()).not.toContain("esperando você");
-    expect(within(rq).queryAllByRole("button")).toEqual([]);
+    expect([...rq.querySelectorAll(".rq__choice")].map((c) => c.textContent)).toEqual(["19h", "210h"]);
+    expect(rq.querySelectorAll("button:enabled")).toHaveLength(0);
     expect(rq.hasAttribute("data-ask-mine")).toBe(false);
   });
 
@@ -464,7 +465,7 @@ test("an answer holding an address wraps after its slashes, its words whole", as
     };
     return [{ ...m, meta: { ...m.meta, question } } as Message];
   });
-  const words = document.querySelector(".rq__answer") as HTMLElement;
+  const words = document.querySelector(".rq__choice[data-chosen] .rq__choice-text") as HTMLElement;
   expect(words.textContent).toBe(said);
   expect(words.querySelectorAll("wbr")).toHaveLength(5);
 });

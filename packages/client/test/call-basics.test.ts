@@ -1,12 +1,16 @@
 import { describe, expect, test } from "bun:test";
 import {
+  carryMini,
   clampMini,
   MINI_CHROME,
   MINI_GAP,
   MINI_MARGIN,
   MINI_MIN,
+  type MiniBox,
+  type MiniView,
   miniFit,
   miniGrip,
+  miniMax,
   miniStart,
   miniTileCount,
   resizeMini,
@@ -47,6 +51,33 @@ describe("the call's small window", () => {
     expect(snapMini({ ...size, x: 900, y: 560 }, view)).toMatchObject({ y: view.height - 200 - MINI_MARGIN });
     // Dragged past the page: kept whole inside it.
     expect(snapMini({ ...size, x: 5000, y: -400 }, view)).toMatchObject({ x: view.width - 300 - MINI_MARGIN, y: 16 });
+  });
+
+  test("keeps under the app's title bar and over what stands at the page's foot, and comes back down when that goes", () => {
+    const busy = { ...view, top: 48, foot: 100 };
+    const start = miniStart(view);
+    expect(clampMini(start, busy).y + start.h).toBe(view.height - 100 - MINI_MARGIN);
+    // Dragged onto the message box: held over it. Let go there, its place is the page's own corner.
+    expect(clampMini({ ...start, y: 780 }, busy).y + start.h).toBe(view.height - 100 - MINI_MARGIN);
+    const dropped = snapMini({ ...start, y: 780 }, busy);
+    expect(dropped).toEqual(start);
+    expect(clampMini(dropped, { ...view, foot: 300 }).y + start.h).toBe(view.height - 300 - MINI_MARGIN);
+    expect(snapMini({ ...start, y: 0 }, busy).y).toBe(48 + MINI_MARGIN);
+    expect(miniMax({ ...busy, foot: 400 }).h).toBe(view.height - 48 - 400 - 2 * MINI_MARGIN);
+  });
+
+  test("on a page that changed size at once, it keeps its side and its bottom corner, or its height above it", () => {
+    const wide = { width: 2560, height: 1400 };
+    const small = { width: 800, height: 500 };
+    const on = (box: MiniBox, from: MiniView, to: MiniView) => snapMini(carryMini(box, from, to), to);
+    const right = miniStart(view);
+    const left = { ...right, x: MINI_MARGIN };
+    for (const page of [wide, small]) {
+      expect(on(right, view, page)).toEqual(miniStart(page));
+      expect(on(left, view, page)).toEqual({ ...miniStart(page), x: MINI_MARGIN });
+      expect(on(on(right, view, page), page, view)).toEqual(right);
+    }
+    expect(on({ ...right, y: 300 }, view, wide)).toEqual({ ...miniStart(wide), y: 300 });
   });
 
   test("resized from the corner facing the page's middle, within its limits", () => {

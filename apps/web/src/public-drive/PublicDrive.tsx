@@ -8,6 +8,7 @@ import "./public-drive.css";
 const Workbook = lazy(async () => ({
   default: (await import("@/components/live/spreadsheet/WorkbookView")).WorkbookView,
 }));
+const PdfPages = lazy(async () => ({ default: (await import("@/components/live/media/PdfPages")).PdfPages }));
 const Deck = lazy(async () => ({ default: (await import("@/components/live/slides/DeckView")).DeckView }));
 
 interface Entry {
@@ -75,6 +76,9 @@ function PublicNotice({ code, server }: { code: string; server: PublicServer }) 
   );
 }
 
+/** The room beside a PDF's page: a phone's screen is the page's. */
+const PDF_SIDE = 16;
+
 function Loading() {
   const { t } = useTranslation();
   return <SkeletonList label={t("common.loading")} count={4} />;
@@ -83,6 +87,12 @@ function FileView({ entry, url }: { entry: Entry; url: string }) {
   const { t } = useTranslation();
   const data = usePublicData<Preview>(entry.preview ? `${url}/preview` : null);
   const src = `${url}/content`;
+  if (entry.media === "application/pdf")
+    return (
+      <div className="public-drive__pdf">
+        <PdfPages src={src} side={PDF_SIDE} loading={<Loading />} />
+      </div>
+    );
   if (entry.media)
     return (
       <div className="public-drive__media">
@@ -98,7 +108,8 @@ function FileView({ entry, url }: { entry: Entry; url: string }) {
       </div>
     );
   if (entry.preview && data === undefined) return <Loading />;
-  if (!data)
+  // A presentation whose every slide is hidden has none to show.
+  if (!data || (data.kind === "deck" && !data.deck.slides.length))
     return (
       <EmptyState size="page" icon="file" title={entry.name ?? entry.title}>
         {t("publicLink.noPreview")}

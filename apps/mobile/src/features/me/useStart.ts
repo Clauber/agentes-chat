@@ -1,6 +1,6 @@
 import { useChannels, useDms, useRecents } from "@agenteschat/client";
 import { recentDid, recentWhere, toldPlaces, wereAt, wereAtText, withTold } from "@agenteschat/client/lib/recents";
-import { useFocusEffect } from "expo-router";
+import { useFocusEffect } from "expo-router/react-navigation";
 import { useCallback, useEffect, useLayoutEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { afterLaunch } from "@/lib/after-launch";

@@ -273,3 +273,23 @@ In a channel's main timeline the line stays there with its run (ADR 0261, addend
 the line's thread only when it posts again, says a second line on long work (which then goes in that thread), or is
 still at work 30 seconds after the line. The tool's result carries `saidNow.main` for a line in the main timeline, so
 the executor treats it as the turn's first line.
+
+## Addendum 2026-12-26. A first line while a direct message waits
+
+A plan's first turn can stay silent all the way to the four-minute background move. In a fresh DM from a person
+where the agent has `say_now`, the same small model call that writes the activity bar may also draft a short
+acknowledgement of the request. It gets no extra call or conversation history. The bar stays ephemeral. The
+separate acknowledgement is empty for greetings, unclear requests and quick answers.
+
+If the first turn is still running after six seconds and the draft is ready, the executor sends it through
+`say_now`. That tool checks eligibility and holds the run lock. The draft may only open the conversation, never
+take a correction, post progress or follow something the run already posted. The agent's own opening takes
+precedence if it arrived first. The task still owes its answer. A fast turn cancels the timer. With no small
+model or no usable draft the agent retains its usual ability to speak for itself. No fixed message is supplied in
+the agent's voice.
+
+## Addendum 2026-12-27. No first line before one plain order
+
+GPT models read "before work that takes more than a few seconds" to the letter and said a line before creating a
+single task or reminder: a model call of its own, two to four seconds, to announce what was done right after it. The
+rule (`SAY_NOW_LINE`) now names those orders (a task, a reminder, a note) beside the quick answer: no line first.

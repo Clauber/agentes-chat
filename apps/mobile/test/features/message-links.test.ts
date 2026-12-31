@@ -1,7 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import { linkPill } from "@agenteschat/client/lib/link-pills";
 import { messagePath, parseMessageLink } from "@agenteschat/client/lib/message-links";
-import { bubbleInk, messageRefWords, parseBlocks, parseInline, pillLook, refLook } from "../../src/features/chat/logic";
+import {
+  bubbleInk,
+  messageRefWords,
+  namedLook,
+  parseBlocks,
+  parseInline,
+  refLook,
+} from "../../src/features/chat/logic";
 import { messageRefHref } from "../../src/features/links/app-links";
 import { chatHref } from "../../src/features/links/logic";
 import { appColors } from "../../src/ui/palette";
@@ -78,34 +85,21 @@ describe("a link pill on the phone (`Spans`: a link whose words are its address)
   });
 });
 
-describe("a pill's colors where it stands (`pillLook`, `refLook`)", () => {
+describe("a name's and a chip's colors where they stand (`namedLook`, `refLook`)", () => {
   for (const scheme of ["light", "dark"] as const) {
     const c = appColors(scheme);
 
-    test(`${scheme}: off a bubble an address sits on the sunken plate, on a bubble its words are underlined instead`, () => {
-      expect(pillLook(false, c)).toEqual({
-        pill: { backgroundColor: c.sunken, color: c.ink },
-        words: null,
-        icon: c.muted,
-      });
-      expect(pillLook(true, c)).toEqual({
-        pill: { backgroundColor: "transparent", color: c.ink },
-        words: { textDecorationLine: "underline", textDecorationColor: c.faint },
-        icon: c.muted,
-      });
-    });
-
-    test(`${scheme}: on my solid bubble (the ink one) every pill takes the bubble's words, never the page's`, () => {
+    test(`${scheme}: on my solid bubble (the ink one) every name takes the bubble's words, never the page's`, () => {
       // The page's ink is my ink bubble's own color: an address drawn in it vanished there.
       expect(c.ink).toBe(c.action);
       const ink = bubbleInk("ink", c) ?? "";
       expect(ink).toBe(c.onAction);
-      const address = pillLook(true, c, ink);
-      expect([address.pill.color, address.icon]).toEqual([ink, ink]);
+      const address = namedLook(c, ink);
+      expect([address.color, address.words.color, address.icon]).toEqual([ink, ink, ink]);
       // Its underline: the bubble's words at half, as the web's `--line-strong` there.
-      expect(address.words?.textDecorationColor).toBe(`${ink}80`);
-      expect(address.pill.backgroundColor).toBe("transparent");
+      expect(address.words.textDecorationColor).toBe(`${ink}80`);
       expect(refLook(c)).toEqual({ backgroundColor: c.sunken, color: c.ink });
+      expect(refLook(c, undefined, true)).toEqual({ backgroundColor: c.plate, color: c.ink });
       expect(refLook(c, ink)).toEqual({ backgroundColor: `${ink}26`, color: ink });
     });
   }

@@ -1,6 +1,7 @@
 import type { WorkspaceMode } from "@agenteschat/client";
 import { FIRST_AREAS, type FirstArea } from "@agenteschat/client/lib/first-areas";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
+import { type PlanNextKey, withPlanNext } from "@agenteschat/client/lib/no-ai";
 import type { TFunction } from "i18next";
 import type { ComponentProps, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -256,26 +257,26 @@ export function AgentScreen({
 /** What the plan step says: who the team starts with, and why the agent sleeps meanwhile. */
 export function planWords(
   t: TFunction,
-  f: { area: FirstArea | null; name: string; org: string; personal: boolean; mayPay: boolean },
+  f: { area: FirstArea | null; name: string; org: string; personal: boolean; next: PlanNextKey | null },
 ) {
   const who = agentGrammar(f.name);
   const the = t("onboarding.hire.the", who);
   const wakes = t("mobile.onb.wakes", who);
-  const paid = t("common.joinSentences", { a: wakes, b: t("connectAi.billingWeb") });
+  const note = withPlanNext(t, wakes, f.next === "standing.billing.askAdmin" ? null : f.next);
   return {
     title: f.personal
       ? t("onboarding.hire.titlePersonal", { agent: the })
       : t("onboarding.hire.title", { org: f.org, agent: the }),
     agentTitle: f.area ? t(`onboarding.areas.list.${f.area}.heading`, { name: f.name, org: f.org }) : f.name,
     sleepLine: t("mobile.onb.sleepingLine", who),
-    // Where the person may pay, the plan is said apart from the AI, as on the web's plan step.
-    note: f.mayPay ? t("common.joinSentences", { a: paid, b: t("onboarding.hire.ai") }) : wakes,
+    // Where the plan may be spoken of, it is said apart from the AI, as on the web's plan step.
+    note: f.next === "connectAi.billingWeb" ? t("common.joinSentences", { a: note, b: t("onboarding.hire.ai") }) : note,
   };
 }
 
 /**
  * The plan, in words only (App Store 3.1.1): the team's night with its first agent asleep among the places the next
- * ones take, the agent with its apps, and the way in, with when it wakes (and, where the person may pay, where).
+ * ones take, the agent with its apps, and the way in, with when it wakes and what comes next for who pays (`planNextKey`).
  */
 export function PlanScreen({
   progress,

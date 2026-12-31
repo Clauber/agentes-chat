@@ -34,6 +34,7 @@ import {
   callMeetingUpdateOf,
   callRecapUpdateOf,
   catchUpChannel,
+  changeMessage,
   consultSeeds,
   consultsIn,
   dismissRun,
@@ -62,6 +63,7 @@ import {
   reconcileConsults,
   reconcileRuns,
   refreshRepliedThread,
+  removeMessage,
   repliedThread,
   retargetProvisional,
   runsInChannel,
@@ -87,6 +89,7 @@ import { playSound } from "@agenteschat/client/lib/sounds";
 import { isTalkRefusal } from "@agenteschat/client/lib/talk-asks";
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { keepRecap } from "../calls/recap-now";
 import { callRecordingUpdateOf } from "../calls/recording";
 import { useConnection, useMeId } from "../shared/hooks";
 
@@ -318,7 +321,11 @@ function applyToCache(qc: QueryClient, orgId: string, channelId: string, event: 
   if (applyLiveEvent(qc, orgId, event)) return;
   // A call's recap card was written, gave up, or its items became tasks: the card in place.
   const recap = callRecapUpdateOf(event);
-  if (recap) cacheMessageMeta(qc, orgId, recap.channelId, recap.messageId, () => ({ callRecap: recap.recap }));
+  if (recap) {
+    cacheMessageMeta(qc, orgId, recap.channelId, recap.messageId, () => ({ callRecap: recap.recap }));
+    // Its card may be scrolled away while its whole page is read.
+    keepRecap(recap.recap);
+  }
   // A call's recording card moved on: saved and playable, or it failed.
   const recording = callRecordingUpdateOf(event);
   if (recording)
@@ -342,7 +349,15 @@ function applyToCache(qc: QueryClient, orgId: string, channelId: string, event: 
       void qc.invalidateQueries({ queryKey: keys.consultations(orgId, channelId) });
       void qc.invalidateQueries({ queryKey: keys.channelThreads(orgId, channelId, "all") });
       break;
+    // Its writer changed it, brought it back or deleted it: so do the replies to it and the passages of it.
+    case "message.deleted":
+      removeMessage(qc, orgId, event);
+      break;
     case "message.created": {
+      if (event.changedMessage) {
+        changeMessage(qc, orgId, event.changedMessage);
+        break;
+      }
       if (event.message) cacheMessage(qc, orgId, event.message);
       // Too big for its event: the list it lands in reads again (its thread's, or the conversation's), not the
       // channel's members, roster, pins and the rest under its key.

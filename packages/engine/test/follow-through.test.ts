@@ -104,6 +104,21 @@ const ask = (fx: Fixture, body: string, threadId?: string) =>
     ...(threadId ? { threadId } : {}),
   });
 
+test("one request to several agents: the check of each one's end knows the rest is the others'", async () => {
+  f = await setup({
+    reply: () => ({ chunks: ["The kick is on 1, 5, 9 and 13."] }),
+  });
+  await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
+    body: "@dev a disco beat: kick, snare and hats",
+    meta: { team: [{ id: crypto.randomUUID(), name: "Nina", role: "Hats" }] },
+  });
+  await drainOutbox(f.db, f.handlers);
+  const [check, ...more] = followThroughCalls(f) as unknown as { state: { request: string } }[];
+  expect(more).toEqual([]);
+  expect(check?.state.request).toContain("a disco beat: kick, snare and hats");
+  expect(check?.state.request).toContain("Nina (Hats)");
+});
+
 test("a promise nothing keeps: one more turn to keep it, one to ask, then the reply is its answer, never a card", async () => {
   f = await setup({
     judge: (kind) => (kind === "follow_through" ? "continue" : undefined),
@@ -1986,6 +2001,48 @@ describe("a turn end's reads and judgment", () => {
     // wakes_later, the judgment, then comes_back: a read most turn ends (a done) never pay for.
     expect(ms).toBeGreaterThanOrEqual(3 * WAIT - 5);
     expect(ms).toBeLessThan(4 * WAIT);
+  });
+
+  test("work done past a promise and never told is asked for once, whatever its nudges, then fails the run", async () => {
+    const owed = (over: Partial<TurnEnd> = {}) =>
+      turn({
+        state: { count: 2, executedAtNudge: 2 },
+        executed: 2,
+        judged: "",
+        owed: "Vou conferir o resto.",
+        ...over,
+      });
+    const first = await decideTurnEnd(owed());
+    expect(first).toMatchObject({ outcome: "continue", rule: "owed" });
+    expect(first.nudge).toContain("Vou conferir o resto.");
+    const state = advance({ count: 2, executedAtNudge: 2 }, first, 2);
+    expect(state).toEqual({ count: 2, executedAtNudge: 2, owedNudged: true });
+    expect(await decideTurnEnd(owed({ state }))).toEqual({ outcome: "done", rule: "owed_cap" });
+    // No turn left to ask in.
+    expect(await decideTurnEnd(owed({ lastTurn: true }))).toEqual({ outcome: "done", rule: "owed_cap" });
+    // Something brings it back, or its card waits for a pick: nothing is owed now.
+    expect(await decideTurnEnd(owed({ wakesLater: async () => true }))).toMatchObject({ rule: "wakes_later" });
+    expect(await decideTurnEnd(owed({ comesBack: async () => true }))).toMatchObject({ rule: "comes_back" });
+    expect(await decideTurnEnd(owed({ waitsForChoice: true }))).toMatchObject({ rule: "nothing_to_judge" });
+    // So does the task it left running.
+    expect(await decideTurnEnd(owed({ taskRuns: async () => true }))).toEqual({
+      outcome: "waiting",
+      rule: "comes_back",
+    });
+    // What it did shows somewhere else: still asked to say so, then done, never failed.
+    const shownElsewhere = async () => true;
+    expect(await decideTurnEnd(owed({ shownElsewhere }))).toMatchObject({ outcome: "continue", rule: "owed" });
+    for (const end of [{ state }, { lastTurn: true }])
+      expect(await decideTurnEnd(owed({ ...end, shownElsewhere }))).toEqual({ outcome: "done", rule: "owed_shown" });
+    // Not past a promise it still holds: nobody here read it, and ending as done would send it as the answer.
+    for (const end of [{ state }, { lastTurn: true }])
+      expect(await decideTurnEnd(owed({ ...end, owedHeld: true, shownElsewhere }))).toEqual({
+        outcome: "done",
+        rule: "owed_cap",
+      });
+    // A long message is quoted cut.
+    const long = await decideTurnEnd(owed({ owed: "a".repeat(5000) }));
+    expect((long.nudge ?? "").length).toBeLessThan(1200);
   });
 
   test("the rules keep their order, and beside something that brings it back only an unbacked claim is held", async () => {

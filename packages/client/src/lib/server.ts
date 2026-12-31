@@ -163,6 +163,9 @@ export const SIGN_IN_CODE_LENGTH = 8;
 export const signInLink = (server: string, token: string) =>
   `${server.replace(/\/+$/, "")}/desktop/handover#token=${encodeURIComponent(token)}`;
 
+/** Where a computer gets the desktop app: `server`'s own page, public on every server (ADR 0036 §10). */
+export const downloadLink = (server: string) => `${server.replace(/\/+$/, "")}/download`;
+
 /**
  * The desktop app connects this computer with a connect link (`link`, as `ABCD-EFGH`) of `server`, after the
  * person confirms in the app; the link's maker still lets it join on the web.

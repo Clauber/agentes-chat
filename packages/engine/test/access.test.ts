@@ -6,6 +6,7 @@ import {
   accessMatrix,
   BUILTIN_TOOL_INFO,
   BUILTIN_TOOLS,
+  type ConnectionLevel,
   type ConnectorDeps,
   connectorGrantValidator,
   createApiKeyConnection,
@@ -20,6 +21,7 @@ import {
   setAgentAccess,
   setAgentScopes,
   setConnectionLevel,
+  setConnectionLevels,
   toolAccess,
   ValidationError,
 } from "../src";
@@ -120,6 +122,59 @@ describe("agent access", () => {
     expect(
       held.filter((key) => key === "builtin|*" || key.startsWith(`${github}|`) || key.includes("sandbox")),
     ).toEqual([]);
+  });
+
+  test("one app's level on many agents at once: each keeps the rest, and one it is refused on stops nobody else", async () => {
+    f = await setup();
+    const app = async (connector: string, audienceEveryone = true) => {
+      const [row] = await f.db
+        .insert(schema.connectorConnections)
+        .values({
+          orgId: f.org.id,
+          connector,
+          toolPrefix: connector,
+          label: connector,
+          serverUrl: `https://${connector}.example.com`,
+          authType: "none",
+          audienceEveryone,
+        })
+        .returning();
+      return row?.id as string;
+    };
+    const github = await app("github");
+    const telegram = await app("telegram");
+    const forOthers = await app("sentry", false);
+    const [other] = await f.db
+      .insert(schema.agents)
+      .values({ orgId: f.org.id, name: "Bruno", handle: "bruno", role: "QA", instructions: "x", model: "fake/one" })
+      .returning();
+    const agents = [f.agent.id, other?.id as string];
+    const gone = crypto.randomUUID();
+    await setAgentAccess(f.db, f.owner.id, f.org.id, f.agent.id, { ...none, connectors: { [telegram]: true } });
+    const set = (id: string, level: ConnectionLevel, ids = agents, by = f.owner.id) =>
+      setConnectionLevels(
+        f.db,
+        by,
+        f.org.id,
+        id,
+        ids.map((agentId) => ({ agentId, level })),
+      );
+    const held = async (agentId: string) =>
+      (await replaceableGrants(f.db, f.org.id, agentId)).map((g) => grantKey(g.connectionId, g.scope)).sort();
+
+    const out = await set(github, "write", [gone, ...agents]);
+    expect(out.agents.map((a) => [a.agentId, a.connection?.state])).toEqual(agents.map((id) => [id, "granted"]));
+    expect(out.failed.map((x) => [x.agentId, x.code])).toEqual([[gone, "not_found"]]);
+    expect(await held(f.agent.id)).toEqual([`${github}|connector:*`, `${telegram}|connector:*`].sort());
+    expect(await held(agents[1] as string)).toEqual([`${github}|connector:*`]);
+
+    await set(github, "none");
+    expect(await held(f.agent.id)).toEqual([`${telegram}|connector:*`]);
+    // Refused on every one, it says why: an app that isn't theirs to give, agents that aren't theirs to change.
+    await expect(set(forOthers, "write")).rejects.toMatchObject({ code: "connector.not_for_you" });
+    const bia = await addMember(f.db, f.org.id, "member", "bia");
+    await expect(set(github, "write", agents, bia.id)).rejects.toBeInstanceOf(ForbiddenError);
+    expect(await held(agents[1] as string)).toEqual([]);
   });
 
   test("all covers a connector added later; deny overrides all; sensitive tools still ask for approval", async () => {

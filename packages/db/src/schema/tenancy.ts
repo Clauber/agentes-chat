@@ -152,9 +152,10 @@ export const organizationMembers = pgTable(
     statusUntil: timestamp({ withTimezone: true }),
     /**
      * What reaches this person's devices as a notification, by category (ADR 0071 §8): `{ "threads": true }`;
-     * a category not here keeps its default (`NOTICE_DEFAULTS` in packages/engine/src/notice-prefs.ts).
+     * a category not here keeps its default (`NOTICE_DEFAULTS` in packages/engine/src/notice-prefs.ts). `from` is
+     * whose notifications they picked by name (`NoticeFrom`, there too), read with `noticePrefsSql`.
      */
-    noticePrefs: jsonb().$type<Record<string, boolean>>().notNull().default({}),
+    noticePrefs: jsonb().$type<Record<string, unknown>>().notNull().default({}),
     /**
      * What opens when the app starts in this workspace (ADR 0108): `home` (Início, Conversas on the phone), `last`
      * (where the person was, which each device keeps) or `channel` (`start_channel_id`).
@@ -455,4 +456,35 @@ export const organizationJoinCodeEvents = pgTable(
     at: timestamp({ withTimezone: true }).notNull(),
   },
   (t) => [index().on(t.mailbox, t.at), index().on(t.at)],
+);
+
+/**
+ * One person blocking another in a workspace (ADR 0347), read only by who blocked. Leaving the workspace, or deleting
+ * either account, takes the row with the membership.
+ */
+export const personBlocks = pgTable(
+  "person_blocks",
+  {
+    orgId: uuid()
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    blockerId: text().notNull(),
+    blockedId: text().notNull(),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.orgId, t.blockerId, t.blockedId] }),
+    // Who blocked the author of what is about to notify people.
+    index().on(t.orgId, t.blockedId),
+    foreignKey({
+      name: "person_blocks_blocker_fk",
+      columns: [t.orgId, t.blockerId],
+      foreignColumns: [organizationMembers.orgId, organizationMembers.userId],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "person_blocks_blocked_fk",
+      columns: [t.orgId, t.blockedId],
+      foreignColumns: [organizationMembers.orgId, organizationMembers.userId],
+    }).onDelete("cascade"),
+  ],
 );

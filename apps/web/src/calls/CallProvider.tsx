@@ -9,6 +9,7 @@ import {
   followMySeat,
   giveUpMySeat,
   holdMySeat,
+  leaveUnanswered,
   releaseMySeat,
   useApi,
   useCallsAvailable,
@@ -80,6 +81,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
+import { useNoticesElsewhere } from "@/hooks/useNoticesElsewhere";
 import { holdReload } from "@/lib/app-version";
 import { useToast } from "@/lib/toast";
 import { type CallEvents, useRealtimeConnection } from "@/realtime/context";
@@ -291,6 +293,7 @@ export function CallProvider({ orgId, children }: { orgId: string; children: Rea
     useCallback(() => store.get().callId, [store]),
   );
   useRingWindow(ringing?.since ?? null);
+  useNoticesElsewhere(orgId);
   const shown = useMemo(createShownCalls, []);
   const markShown = shown.mark;
 
@@ -422,11 +425,17 @@ export function CallProvider({ orgId, children }: { orgId: string; children: Rea
     [meId, orgId, qc, store, videos],
   );
 
-  /** Gives my seat up on the server (`first`: unless that says it is my other device's), off every list from now on. */
+  /**
+   * Gives my seat up on the server, off every list from now on. `first`: unless that says it is my other device's.
+   * `failed`: this device couldn't connect, nobody hung up.
+   */
   const giveUpSeat = useCallback(
-    (at: { orgId: string; channelId: string; callId: string }, first?: () => Promise<boolean>) => {
-      void giveUpMySeat(holdMySeat({ ...at, meId }), async (ago) => {
-        if (!(await first?.())) await api.calls.leave(at.orgId, at.callId, ago);
+    (
+      at: { orgId: string; channelId: string; callId: string },
+      { first, failed = false }: { first?: () => Promise<boolean>; failed?: boolean } = {},
+    ) => {
+      void giveUpMySeat(holdMySeat({ ...at, meId, hungUp: !failed }), async (ago) => {
+        if (!(await first?.())) await api.calls.leave(at.orgId, at.callId, ago, failed);
       });
     },
     [api, meId],
@@ -436,6 +445,11 @@ export function CallProvider({ orgId, children }: { orgId: string; children: Rea
     (reason: "left" | "idle" = "left") => {
       // The call's own workspace: the person may have switched to another one since it started.
       const { callId, channelId, orgId: callOrg, status } = store.get();
+      // Not answered yet, it may ring already.
+      if (!callId && channelId && status === "connecting") {
+        const seat = { orgId: callOrg ?? orgId, channelId, meId, hungUp: true };
+        void giveUpMySeat(holdMySeat(seat), leaveUnanswered(seat, api.calls));
+      }
       if (callId && channelId && !seatElsewhere.current) {
         // Past Couldn't reconnect this device has no seat left: one still held is my other device's, and stays with it.
         const elsewhere = () =>
@@ -443,11 +457,11 @@ export function CallProvider({ orgId, children }: { orgId: string; children: Rea
             (call) => seatHeld(call, me),
             () => false,
           );
-        giveUpSeat({ orgId: callOrg ?? orgId, channelId, callId }, status === "lost" ? elsewhere : undefined);
+        giveUpSeat({ orgId: callOrg ?? orgId, channelId, callId }, status === "lost" ? { first: elsewhere } : {});
       }
       finish(reason);
     },
-    [api, finish, giveUpSeat, me, orgId, store],
+    [api, finish, giveUpSeat, me, meId, orgId, store],
   );
 
   const start = useCallback(
@@ -456,7 +470,7 @@ export function CallProvider({ orgId, children }: { orgId: string; children: Rea
       const callOrg = rung?.orgId ?? orgId;
       const now = store.get();
       if (now.channelId === channelId && (now.callId || now.status === "connecting")) return;
-      if (now.callId) leave();
+      if (now.callId || now.status === "connecting") leave();
       const mine = ++joins.current;
       const current = () => mine === joins.current;
       seatElsewhere.current = false;
@@ -512,7 +526,8 @@ export function CallProvider({ orgId, children }: { orgId: string; children: Rea
         await handle.setMic(mic).catch((error) => store.set({ micOn: false, problem: mic ? problemOf(error) : null }));
       } catch (error) {
         if (!current()) return;
-        if (rung && isCallOver(error)) {
+        // One I started may be over as its answer comes: declined before its room opened.
+        if ((rung || !store.get().callId) && isCallOver(error)) {
           // Wherever they are: a guest of that call has no conversation to say it in.
           toast.show(t("call.ended.ended"), "info");
           return finish(null);
@@ -524,7 +539,8 @@ export function CallProvider({ orgId, children }: { orgId: string; children: Rea
         // Started on the server but never connected here: leave it, or it rings and holds a seat for nobody. A seat my
         // other device holds stays with it.
         const started = store.get().callId;
-        if (started && !seatElsewhere.current) giveUpSeat({ orgId: callOrg, channelId, callId: started });
+        if (started && !seatElsewhere.current)
+          giveUpSeat({ orgId: callOrg, channelId, callId: started }, { failed: true });
         const problem = problemOf(error);
         // The server's no to this person: its reason, never their connection.
         const refused = problem === "connect" && error instanceof ApiError && error.status === 403;

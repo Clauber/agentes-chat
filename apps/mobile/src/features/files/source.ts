@@ -217,6 +217,7 @@ export function useTilePicture(
       source: picture.source,
       failed: picture.failed,
       onError: picture.onError,
+      retry: picture.retry,
       drawn: () => pictureDrawn(picture.key),
     };
   return {
@@ -228,6 +229,7 @@ export function useTilePicture(
       setWhole(true);
       return true;
     },
+    retry: picture.retry,
     drawn: () => {
       pictureDrawn(source.cacheKey);
       if (id !== null) standIns.set(pictureKey(id, version), source);
@@ -247,9 +249,10 @@ export function useArtifacts(orgId: string, refs: { id: string; version?: number
   });
 }
 
-/** The text of a Markdown or text file: what the server kept (small files) or the download. */
+/** The text of a Markdown or text file, or of a diagram: what the server kept (small files) or the download. */
 export async function fileText(api: ApiClient, orgId: string, a: ArtifactDetail): Promise<string> {
   if (a.content.kind === "document") return a.content.markdown;
+  if (a.content.kind === "diagram") return a.content.mermaid;
   if (a.content.kind === "file" && a.content.text !== undefined) return a.content.text;
   const r = await remote(api, orgId, a.id, a.shownVersion);
   const res = await fetch(r.uri, { headers: r.headers, credentials: "omit" });
@@ -275,7 +278,7 @@ export async function localCopy(
   const source = shareSource(a);
   const file = cacheFile(a, safeFileName(source.name));
   if (source.from === "text") {
-    file.write(source.text);
+    file.writeSync(source.text);
     return { uri: file.uri, source };
   }
   // The original we just uploaded has the right bytes. Avoid asking for a link and downloading
@@ -309,7 +312,7 @@ export async function localCopy(
 }
 
 /**
- * A PDF's copy in the cache for the system's renderer, which reads a file, never a link (`PdfPages`): one per version,
+ * A PDF's copy in the cache for the system's renderer, which reads a file, never a link (`PdfFile`): one per version,
  * kept while the cache keeps it, so the PDF opens again without downloading it.
  */
 export async function pdfCopy(api: ApiClient, orgId: string, a: ArtifactDetail): Promise<string> {
@@ -327,6 +330,18 @@ export async function pdfCopy(api: ApiClient, orgId: string, a: ArtifactDetail):
 
 type LocalCopy = Awaited<ReturnType<typeof localCopy>>;
 
+/**
+ * A zip the server makes as it is asked for, under the name it gives it, where the system's picker takes files from
+ * (`FileExport`: the cache's `files`). The one before it leaves the cache. An older server's export is a .json: Android
+ * would add ".zip" to its name for a zip's type.
+ */
+export async function zipCopy({ url, name }: { url: string; name: string }): Promise<LocalCopy> {
+  const dir = new Directory(Paths.cache, "files", "zip");
+  if (dir.exists) dir.delete();
+  const mime = name.endsWith(".json") ? "application/json" : "application/zip";
+  return { uri: await madeFrom(url, name, dir), source: { from: "download", name, mime } };
+}
+
 /** Save a copy under its real name. The system asks where to put it and handles any name conflict. */
 export async function downloadFile(copy: LocalCopy): Promise<boolean> {
   const picker = requireOptionalNativeModule<{ save(uri: string, mime: string): Promise<boolean> }>("FileExport");
@@ -342,11 +357,20 @@ export function madeFile(name: string, content: string | Uint8Array): string {
   dir.create({ intermediates: true, idempotent: true });
   const file = new File(dir, safeFileName(name));
   if (file.exists) file.delete();
-  file.write(content);
+  file.writeSync(content);
   return file.uri;
 }
 
-/** The same, in the share sheet. */
+/** What the server makes at an address of its own (a workspace's export, a skill's .zip), as a file under this name. */
+export async function madeFrom(url: string, name: string, dir = new Directory(Paths.cache, "made")): Promise<string> {
+  dir.create({ intermediates: true, idempotent: true });
+  const file = new File(dir, safeFileName(name));
+  if (file.exists) file.delete();
+  const headers = appHeaders(await readCookie());
+  return (await File.downloadFileAsync(url, file, { headers, idempotent: true })).uri;
+}
+
+/** What the app made, in the share sheet. */
 export async function shareMade(name: string, content: string | Uint8Array, mime: string): Promise<void> {
   await sendCopy({ uri: madeFile(name, content), source: { name, mime } });
 }
@@ -356,7 +380,7 @@ export async function shareFile(api: ApiClient, orgId: string, a: ArtifactDetail
   return sendCopy(await localCopy(api, orgId, a));
 }
 
-async function sendCopy({ uri, source }: { uri: string; source: Pick<LocalCopy["source"], "name" | "mime"> }) {
+export async function sendCopy({ uri, source }: { uri: string; source: Pick<LocalCopy["source"], "name" | "mime"> }) {
   if (!(await Sharing.isAvailableAsync())) throw new Error("sharing unavailable");
   // On iOS the name already carries the extension; a MIME type there would add a second one.
   await Sharing.shareAsync(

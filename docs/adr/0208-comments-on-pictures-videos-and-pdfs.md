@@ -4,6 +4,8 @@
 - Date: 2026-11-20
 - Extends: 0199 (a live file's conversation), 0196 §8 (a live file's pictures), 0157 (who sees a file), 0040 and 0054
   (the judge's `box` on an image)
+- Amended by: 0339 §6 (on the phone a PDF's pages come nearer under two fingers, and what was said about a PDF or a page
+  is in the glass at its foot)
 - Code: engine `packages/engine/src/live/media.ts` (`mediaOfType`, `mediaKindOf`, `talkKindOf`), `live/conversation.ts`
   (`ensureFileConversation`, `openFileConversation`, `cleanSelection`, `isPinned`, `markWords`, `liveRefLine`,
   `fileConversationBrief`), `live/assets.ts` (`putMarkPicture`, `getAsset`), `artifacts.ts` (`mediaFileOf`),
@@ -18,9 +20,9 @@
   `pages/ChannelPage.tsx`, `pages/ThreadPage.tsx` (`headless`), `pages/DrivePage.tsx` (`?m=`),
   `components/artifacts/ArtifactViewer.tsx`, `ImageZoom.tsx` (`overlay`, `marking`, `tools`), `packages/ui`
   `VideoPlayer.tsx` (`onTime`, `onVideo`, `marks`); phone `features/files/ImageViewer.tsx`, `ZoomPicture.tsx`,
-  `VideoPlayer.tsx` (`onMoment`), `DocumentViewer.tsx`, `PdfPages.tsx` (`react-native-pdf-light`), `source.ts`
+  `VideoPlayer.tsx` (`onMoment`), `viewer/{HtmlFile,PdfFile}.tsx` (`react-native-pdf-light`), `source.ts`
   (`pdfCopy`), `features/live-files/talk/*` (`PicturePins`, `logic.ts`, `store.ts` (`showTalkSheet`, `askTalkSheet`),
-  `TalkSheet.tsx` (`FileTalkSheet`), `TalkLine.tsx`), `app/(app)/file-talk/[channelId].tsx`, `app/(app)/_layout.tsx`
+  `TalkSheet.tsx` (`FileTalkSheet`), `TalkButton.tsx`), `app/(app)/file-talk/[channelId].tsx`, `app/(app)/_layout.tsx`
   (`fileTalk`), `features/chat/ChatScreen.tsx` (`sheet`), `features/chat/screen/sheet-mode.tsx`,
   `features/chat/sheets.tsx`
 
@@ -262,5 +264,5 @@ so a point in fractions of it (§1) would land elsewhere the next time it opens.
   (`LiveSelection.element`, `snippet`); client `live/types.ts`, `lib/files.ts` (`mediaKindOfType`,
   `mediaKindOfArtifact`); web `components/live/media/PageStage.tsx`, `ViewerComments.tsx` (`PageCommentStage`),
   `components/artifacts/HtmlFrame.tsx` (`withShim`'s `extra`), `components/live/talk.ts`; phone
-  `features/files/DocumentViewer.tsx`, `features/files/MessageFiles.tsx`, `features/live-files/talk/logic.ts`,
+  `features/files/viewer/HtmlFile.tsx`, `features/files/MessageFiles.tsx`, `features/live-files/talk/logic.ts`,
   `features/live-files/routes.ts`.

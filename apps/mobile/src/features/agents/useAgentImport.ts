@@ -4,7 +4,7 @@ import {
   applyInChunks,
   blockedItems,
   bundleOrigin,
-  choosable,
+  comesByDefault,
   githubRoot,
   type ImportCard,
   type ImportFailure,
@@ -13,6 +13,7 @@ import {
   itemId,
   NOT_GITHUB,
   picksOf,
+  widerPicked,
 } from "@agenteschat/client/lib/import/flow";
 import { type ImportFile, parseImport } from "@agenteschat/client/lib/import/index";
 import { PASTED } from "@agenteschat/client/lib/import/shared";
@@ -38,6 +39,10 @@ interface ImportSession {
   } | null;
   applyError: unknown;
   pick: ReadonlySet<string>;
+  /** "Keep who could use each agent", on until turned off. */
+  keepAccess: boolean;
+  /** Asked for once, it stays: a try that failed may have made agents with it, and a later one never changes theirs. */
+  accessSent: boolean;
   progress: { done: number; total: number } | null;
   /** Connect with MCP or Prompt only, per source, once the person picks one (until then, the source's default). */
   methods: Partial<Record<ImportCard, ImportMethod>>;
@@ -53,6 +58,8 @@ const EMPTY: ImportSession = {
   plan: null,
   applyError: null,
   pick: new Set(),
+  keepAccess: true,
+  accessSent: false,
   progress: null,
   methods: {},
   watching: false,
@@ -115,7 +122,8 @@ export function useAgentImport(orgId: string) {
   const api = useApi();
   const qc = useQueryClient();
   const session = useSyncExternalStore(store.subscribe, store.now) ?? EMPTY;
-  const { card, busy, failure, plan, applyError, pick, progress, methods, watching, seen } = session;
+  const { card, busy, failure, plan, applyError, pick, keepAccess, accessSent, progress, methods, watching, seen } =
+    session;
   const planned = planIn(plan, orgId);
   const me = useMeId();
   const agents = useAgents(orgId);
@@ -165,13 +173,15 @@ export function useAgentImport(orgId: string) {
       if (!current()) return;
       step = "plan";
       patch({ busy: "planning" });
-      const dry = await api.imports.apply(orgId, { bundle, dryRun: true });
+      const dry = await api.imports.apply(orgId, { bundle, dryRun: true, keepAccess: true });
       if (!current()) return;
       work.done = new Map();
       const origin = bundleOrigin(bundle).card;
       patch((now) => ({
         plan: { orgId, bundle, items: dry.items, from },
-        pick: new Set(dry.items.filter(choosable).map(itemId)),
+        pick: new Set(dry.items.filter(comesByDefault).map(itemId)),
+        keepAccess: true,
+        accessSent: false,
         card: origin,
         ...(origin !== now.card ? { seen: null } : {}),
       }));
@@ -188,10 +198,14 @@ export function useAgentImport(orgId: string) {
   /** Applies what is picked. `null`: it failed (`applyError`). */
   const apply = async (): Promise<ImportItemResult[] | null> => {
     if (!planned || picks.length === 0) return [];
-    patch({ applyError: null, progress: { done: 0, total: picks.length } });
+    patch({ applyError: null, accessSent: true, progress: { done: 0, total: picks.length } });
     try {
-      return await applyInChunks(api, planned.orgId, { bundle: planned.bundle, pick: picks }, work.done, (n) =>
-        patch({ progress: { done: n, total: picks.length } }),
+      return await applyInChunks(
+        api,
+        planned.orgId,
+        { bundle: planned.bundle, pick: picks, keepAccess, acceptWider: widerPicked(planned.items, pick) },
+        work.done,
+        (n) => patch({ progress: { done: n, total: picks.length } }),
       );
     } catch (e) {
       patch({ applyError: e });
@@ -219,6 +233,9 @@ export function useAgentImport(orgId: string) {
     applyError,
     blocked,
     picks,
+    keepAccess,
+    setKeepAccess: (on: boolean) => patch({ keepAccess: on }),
+    accessSent,
     progress,
     read,
     apply,

@@ -5,7 +5,6 @@ import {
   accountProblem,
   handleErrorKey,
   normalizeHandle,
-  openIssuesWithMe,
   photoContentType,
 } from "../../src/features/me/logic";
 
@@ -115,25 +114,5 @@ describe("Conta", () => {
     expect(photoContentType("image/jpeg", null, "iVBORw0KGgoAAAANSUhEUg")).toBe("image/png");
     expect(photoContentType(null, null, "data:image/webp;base64,UklGRiQAAABXRUJQ")).toBe("image/webp");
     expect(photoContentType("image/heic", "a.heic")).toBe("image/jpeg");
-  });
-
-  test("open issues with me", () => {
-    const issues = [
-      { status: "todo", assignees: [{ type: "person", id: "me" }] },
-      { status: "done", assignees: [{ type: "person", id: "me" }] },
-      { status: "in_review", assignees: [{ type: "person", id: "me" }] },
-      { status: "todo", assignees: [{ type: "agent", id: "me" }] },
-      { status: "todo", assignees: [] },
-      // One of several who have it.
-      {
-        status: "todo",
-        assignees: [
-          { type: "agent", id: "a1" },
-          { type: "person", id: "me" },
-        ],
-      },
-    ];
-    expect(openIssuesWithMe(issues, "me")).toBe(3);
-    expect(openIssuesWithMe(issues, null)).toBe(0);
   });
 });

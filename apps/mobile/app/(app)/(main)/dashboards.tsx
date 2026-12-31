@@ -1,6 +1,6 @@
-import { DashboardsScreen } from "@/features/dashboards/DashboardsScreen";
+import { BoardScreen } from "@/features/dashboards/BoardScreen";
 
-/** Dashboards: My Home and the workspace's boards, pushed from the home (deep link `agenteschat://dashboards`). */
+/** Dashboards: the board last looked at, its title listing the others (deep link `agenteschat://dashboards`). */
 export default function DashboardsRoute() {
-  return <DashboardsScreen />;
+  return <BoardScreen />;
 }

@@ -1,4 +1,5 @@
 import "@fontsource-variable/source-sans-3/index.css";
+import "../fonts.css";
 import type { WikiScene } from "@agenteschat/client/lib/wiki-scene";
 import { mountWikiScene, type SceneHandle, type SceneKind } from "../wiki-scene";
 

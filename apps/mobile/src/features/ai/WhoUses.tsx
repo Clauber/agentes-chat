@@ -31,7 +31,6 @@ import {
   Icon,
   Locked,
   ProviderLogo,
-  rowFace,
   SearchField,
   SkeletonList,
   useToast,
@@ -40,7 +39,7 @@ import { router } from "@/ui/navigation";
 import { SPACE } from "@/ui/rhythm";
 import { useBulkToast } from "../agents/bulk-toast";
 import { usePersonalView } from "../settings/hooks";
-import { LoadFailed, NoResults } from "../shared/FirstUse";
+import { LoadFailed, NoMatch } from "../shared/FirstUse";
 import { useDirectory, useEndOnce, useMeId } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
 import { ConnectScene } from "./ConnectScene";
@@ -107,7 +106,7 @@ export const whoMark = (ai: WhoAi | null): ReactNode =>
 
 /** A row's agent on the lists that check them. */
 export const AgentLead = ({ agent }: { agent: Agent }) => (
-  <AgentAvatar agent={{ ...agentLook(agent), id: agent.id }} size={rowFace(32)} live={false} />
+  <AgentAvatar agent={{ ...agentLook(agent), id: agent.id }} size={32} live={false} />
 );
 
 /** "Selecionar todos" over a list with a check per agent: how many are checked, out of the ones it reaches. */
@@ -128,7 +127,7 @@ export function SelectAllRow({
       icon="members"
       label={t("aiFlow.selectAll")}
       sub={t("aiFlow.of", { count, total })}
-      checked={total > 0 && count === total}
+      checked={count > 0 && (count === total || "mixed")}
       many
       disabled={disabled}
       onPress={() => onChange(count < total)}
@@ -166,14 +165,10 @@ export function WhoList({ who, locked }: { who: WhoListState; locked: boolean })
   return (
     <Locked when={locked} style={styles.list}>
       {who.rows.length >= WHO_SEARCH_FROM ? (
-        <SearchField raised value={q} onChangeText={setQ} placeholder={t("agentPage.work.brain.copy.search")} />
+        <SearchField value={q} onChangeText={setQ} placeholder={t("agentPage.work.brain.copy.search")} />
       ) : null}
       {shown.length === 0 ? (
-        <NoResults
-          title={t("common.noMatch", { q: q.trim() })}
-          label={t("filters.clearSearch")}
-          onPress={() => setQ("")}
-        />
+        <NoMatch q={q} onClear={() => setQ("")} />
       ) : (
         <GroupedList>
           {all.total > 1 ? (
@@ -184,20 +179,22 @@ export function WhoList({ who, locked }: { who: WhoListState; locked: boolean })
               onChange={(on) => who.setAll(shown, on)}
             />
           ) : null}
-          {shown.map((r) => (
-            <GroupedRow
-              key={r.agent.id}
-              leading={<AgentLead agent={r.agent} />}
-              label={r.agent.name}
-              labelLines={0}
-              sub={line(r)}
-              subLines={0}
-              checked={r.checked}
-              many
-              disabled={r.fixed}
-              onPress={() => who.toggle(r.agent.id, !r.checked)}
-            />
-          ))}
+          {shown.map((r) => {
+            const under = line(r);
+            return (
+              <GroupedRow
+                key={r.agent.id}
+                leading={<AgentLead agent={r.agent} />}
+                label={r.agent.name}
+                labelLines={0}
+                {...(under ? { sub: under, subLines: 0 } : {})}
+                checked={r.checked}
+                many
+                disabled={r.fixed}
+                onPress={() => who.toggle(r.agent.id, !r.checked)}
+              />
+            );
+          })}
         </GroupedList>
       )}
     </Locked>
@@ -293,7 +290,6 @@ function WhoUsesStep({
         !who.loading && who.ai && !("key" in who.ai) ? <PlanAnswers ai={who.ai} agents={picked} busy={ending} /> : null
       }
       fields
-      day
       {...(failed
         ? {}
         : {
@@ -302,7 +298,9 @@ function WhoUsesStep({
                 variant="primary"
                 wide
                 label={
-                  !added || who.loading || who.count > 0 ? who.action : t(used ? "connectAi.done" : "aiFlow.spare")
+                  !added || who.loading || who.count > 0
+                    ? who.action
+                    : t(used ? "connectAi.done" : "arrival.connect.later")
                 }
                 loading={ending}
                 disabled={who.loading || ending || (!added && who.count === 0)}
@@ -423,7 +421,6 @@ function NobodyYet({
       scene={(y, height) => <ConnectScene y={y} height={height} agents={dir.agents} mark={mark} day />}
       title={t(isKey ? "connectAi.result.saved" : "aiAccounts.addFlow.done", { label: name })}
       line={isKey ? lines.join(" ") : t(none ? "connectAi.forNewAgentsHint" : "aiHub.order.sub")}
-      day
       foot={
         <View style={styles.foot}>
           {make ? (

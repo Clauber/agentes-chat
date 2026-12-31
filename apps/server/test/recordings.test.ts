@@ -387,7 +387,8 @@ test("filming that ends by itself goes on to its card, and everyone hears why", 
   // Said twice, or after core stopped it: nothing more.
   await s.event(rec.id, { state: "stopped", reason: "ended" });
   expect(s.heard.ana?.filter((e) => e.change === "stopped")).toHaveLength(1);
-  expect((await s.event(rec.id, { state: "stopped", reason: "no_start" })).status).toBe(400);
+  await s.event(rec.id, { state: "stopped", reason: "no_start" });
+  expect(s.heard.ana?.filter((e) => e.change === "stopped")).toHaveLength(1);
 });
 
 test("the viewer's media steps in an sfu call: its secret alone, receive-only, and none once it stops", async () => {

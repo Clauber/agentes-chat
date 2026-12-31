@@ -5,6 +5,7 @@
  * it, and the "Lembrar depois" times. No React, no i18n: the page turns these
  * into words.
  */
+import type { TFunction } from "i18next";
 import type {
   AiStatus,
   AppNotification,
@@ -14,8 +15,17 @@ import type {
   NotificationPage,
 } from "../api/types";
 import { billingHoldOf } from "./billing";
+import { isServerUrl } from "./custom-tools";
+import { latestFirst } from "./format";
 import type { Words } from "./routine-view";
 import { secretNoticeLine } from "./secret-requests";
+import type { UsageWay } from "./usage-ways";
+
+/**
+ * Your account's `?account=` that opens the recent sign-ins (mirrored in packages/engine access-records.ts). Here and not
+ * with their words (`sign-ins.ts`), which stay out of the web's first load.
+ */
+export const RECENT_SIGN_INS_OPEN = "sign-ins";
 
 /** The inbox's filters, each counted ("Concluídas" is apart: `done`). */
 export const NOTIFICATION_FILTERS = ["all", "mentions", "waiting", "unread", "reactions"] as const satisfies Exclude<
@@ -36,18 +46,15 @@ export const inboxFilterKey = (filter: InboxFilter) =>
 /** Kinds counted under "Menções": someone talks to me. */
 const MENTION_KINDS: NotificationKind[] = ["mention", "dm", "agent_question"];
 
-/**
- * Waiting ones in this order: an agent's secret request (it expires in minutes), an agent's question, an
- * approval, someone asking to join (nobody's work waits on it), then what the right hand found to fix.
- */
-const WAITING_ORDER: NotificationKind[] = [
-  "secret_request",
-  "agent_question",
-  "approval",
-  "join_request",
-  "team_watch",
-  "budget_paused",
-];
+/** What waits on me first: an agent stuck on a screen or without a secret (minutes), its question, an approval. */
+const WAITING_FIRST: readonly NotificationKind[] = ["browser_handoff", "secret_request", "agent_question", "approval"];
+/** And last: someone asking to join (nobody's work waits on it), then what the right hand found to fix. */
+const WAITING_LAST: readonly NotificationKind[] = ["join_request", "team_watch", "budget_paused"];
+/** Whatever else someone asks for (more use, a device, an app to connect) stands between them. */
+const waitingRank = (kind: NotificationKind) => {
+  const first = WAITING_FIRST.indexOf(kind);
+  return first >= 0 ? first : WAITING_FIRST.length + 1 + WAITING_LAST.indexOf(kind);
+};
 
 export const isSnoozed = (n: Pick<AppNotification, "snoozedUntil">, now = Date.now()) =>
   !!n.snoozedUntil && new Date(n.snoozedUntil).getTime() > now;
@@ -96,11 +103,9 @@ export function compareNotifications(a: AppNotification, b: AppNotification) {
 /** "Concluídas": the latest marked done first. */
 const compareDone = (a: AppNotification, b: AppNotification) => (b.doneAt ?? "").localeCompare(a.doneAt ?? "");
 
-/** The waiting section's order (question, approval), the newest first within a kind. */
+/** The waiting section's order (`waitingRank`), the newest first within a rank. */
 export function sortWaiting(list: AppNotification[]) {
-  return [...list].sort(
-    (a, b) => WAITING_ORDER.indexOf(a.kind) - WAITING_ORDER.indexOf(b.kind) || b.updatedAt.localeCompare(a.updatedAt),
-  );
+  return [...list].sort((a, b) => waitingRank(a.kind) - waitingRank(b.kind) || latestFirst(a.updatedAt, b.updatedAt));
 }
 
 /** How the counts move when one item changes from `before` to `after` (either may be missing). */
@@ -125,7 +130,7 @@ export interface NotificationPages {
   pageParams: unknown[];
 }
 
-const findIn = (data: NotificationPages, id: string) => {
+export const findIn = (data: NotificationPages, id: string) => {
   for (const p of data.pages) {
     const hit = p.items.find((n) => n.id === id);
     if (hit) return hit;
@@ -233,6 +238,9 @@ export const askersOf = (n: Pick<AppNotification, "count" | "latest">) => ({
 export const headlineName = (n: Pick<AppNotification, "kind" | "source" | "latest">) =>
   n.kind === "mail_domain" ? n.latest.title : n.source.label;
 
+/** What someone did to a skill (ADR 0348), as its notice's reason says it; any other `skill_update` is about its link. */
+const SKILL_CHANGE_NOTICES = ["change", "live", "approved", "refused", "returned", "given", "taken", "access"] as const;
+
 /**
  * What the workspace itself tells, with nobody behind it (its computer is ready, its standing changed, one of its
  * agents was held): its headline's key, what `headlineName` gives as `name`; null for what someone did.
@@ -259,6 +267,9 @@ export function workspaceHeadline(n: Pick<AppNotification, "kind" | "latest">) {
   if (n.kind === "computer_back") return "machines.outage.back" as const;
   if (n.kind === "skill_update") {
     const to = n.latest.statusTo;
+    // A change someone made to it (ADR 0348) says which by its reason; the rest is about its link.
+    const change = SKILL_CHANGE_NOTICES.find((r) => r === n.latest.reason);
+    if (change) return `skills.notice.${change}` as const;
     return to === "waiting"
       ? n.latest.reason === "edited" && !n.latest.title
         ? ("skills.notice.waitingEdited" as const)
@@ -461,7 +472,7 @@ export type OpenTarget =
   | {
       to: "/org/$orgId/agents/$agentId";
       params: { agentId: string };
-      search?: { sec: "brain" | "audience"; brain?: "model" } | { tab: "email"; mail?: string };
+      search?: { sec: "brain" | "audience"; brain?: "model" | "switch" } | { tab: "email"; mail?: string };
     }
   | { to: "/org/$orgId/dm/person/$userId"; params: { userId: string }; search?: { m: string } }
   | { to: "/org/$orgId/issues/$number"; params: { number: string }; search?: { m: string } }
@@ -470,13 +481,12 @@ export type OpenTarget =
   | { to: "/org/$orgId/approvals"; search?: { open: string } }
   | { to: "/org/$orgId/notifications"; search: { filter: "proposals" } }
   | { to: "/org/$orgId/routines"; search?: { open: string } }
-  | { to: "/org/$orgId/threads"; search: { tab: "missions" } }
+  | { to: "/org/$orgId/threads" }
   | { to: "/org/$orgId/settings/computers/$machineId"; params: { machineId: string } }
   | {
       to: "/org/$orgId/settings/$section";
       params: {
         section:
-          | "account"
           | "computers"
           | "members"
           | "invites"
@@ -489,6 +499,12 @@ export type OpenTarget =
           | "email";
       };
     }
+  | {
+      to: "/org/$orgId/settings/$section";
+      params: { section: "account" };
+      /** The dialog Your account opens with. */
+      search?: { account: typeof RECENT_SIGN_INS_OPEN };
+    }
   | { to: "/org/$orgId/home"; search?: { widget: string } }
   | { to: "/org/$orgId/dashboards" }
   | { to: "/org/$orgId/dashboards/$dashboardId"; params: { dashboardId: string }; search?: { widget: string } }
@@ -496,9 +512,14 @@ export type OpenTarget =
       to: "/org/$orgId/settings/$section";
       params: { section: "usage" };
       /** IA e uso's tab: the accounts, what was used (budgets too), or the people's months, one person's open. */
-      search: { tab: "accounts" | "usage" | "people" } | { person: string };
+      search: { tab: "accounts" | "usage" | "people"; by?: UsageWay } | { person: string };
     }
-  | { to: "/org/$orgId/settings/$section"; params: { section: "skills" }; search?: { skill: string } };
+  | { to: "/org/$orgId/settings/$section"; params: { section: "skills" }; search?: { skill: string; change?: string } }
+  | {
+      to: "/org/$orgId/settings/$section";
+      params: { section: "connectors" };
+      search: { apps: "store"; app?: string; address?: string };
+    };
 
 type AiAndUsage = Extract<OpenTarget, { params: { section: "usage" } }>;
 const aiAndUsage = (search: AiAndUsage["search"]): AiAndUsage => ({
@@ -540,8 +561,13 @@ export function openTarget(n: AppNotification): OpenTarget | null {
   // What agents applied themselves (ADR 0219) is in their history, with Undo.
   if (n.kind === "proposal_waiting" || n.kind === "proposal_applied")
     return { to: "/org/$orgId/notifications", search: { filter: "proposals" } };
-  // A sign-in on another device: Your account, where a new password ends every other session.
-  if (n.kind === "new_sign_in") return { to: "/org/$orgId/settings/$section", params: { section: "account" } };
+  // A sign-in on another device: my recent sign-ins, which sign the others out. A GitHub account linked: Your account.
+  if (n.kind === "new_sign_in")
+    return {
+      to: "/org/$orgId/settings/$section",
+      params: { section: "account" },
+      ...(n.latest.reason === "github" ? {} : { search: { account: RECENT_SIGN_INS_OPEN } }),
+    };
   // The agents can't send email, or the workspace's own domain went: Settings, Workspace, Agents' email says why and what to do.
   if (n.kind === "mail_paused" || n.kind === "mail_domain")
     return { to: "/org/$orgId/settings/$section", params: { section: "email" } };
@@ -559,6 +585,7 @@ export function openTarget(n: AppNotification): OpenTarget | null {
   // An agent paused on its budget opens its page, where its budget is raised.
   if (n.kind === "budget_paused" && s.agentId)
     return { to: "/org/$orgId/agents/$agentId", params: { agentId: s.agentId } };
+  if (n.kind === "department_budget") return aiAndUsage({ tab: "usage", by: "departments" });
   // What the right hand found (ADR 0177 §1) opens where it is fixed: the plans, the connections, the agent whose
   // budget it is, the computer.
   const found = teamWatchOf(n);
@@ -595,10 +622,24 @@ export function openTarget(n: AppNotification): OpenTarget | null {
   if (n.kind === "admin_ask" && n.latest.reason === "create_agents")
     return { to: "/org/$orgId/settings/$section", params: { section: "members" } };
   if (n.kind === "admin_ask" && n.latest.reason === "webhook") return { to: "/org/$orgId/routines" };
+  // The app store over Settings › Apps, at the service asked for (or the connect dialog, for a server's address).
   if (n.kind === "admin_ask" && n.latest.reason === "connector")
-    return { to: "/org/$orgId/settings/$section", params: { section: "connectors" } };
+    return {
+      to: "/org/$orgId/settings/$section",
+      params: { section: "connectors" },
+      ...(s.connector
+        ? { search: { apps: "store", [isServerUrl(s.connector) ? "address" : "app"]: s.connector } }
+        : {}),
+    };
   if (n.kind === "admin_ask" && n.latest.reason === "voice")
     return { to: "/org/$orgId/settings/$section", params: { section: "voice" } };
+  // An AI for an agent that stands still: its page, with "Who thinks" open on its accounts.
+  if (n.kind === "admin_ask" && n.latest.reason === "agent_ai" && s.agentId)
+    return {
+      to: "/org/$orgId/agents/$agentId",
+      params: { agentId: s.agentId },
+      search: { sec: "brain", brain: "switch" },
+    };
   // Someone accepted an invitation (ADR 0090): a conversation with them, to say hi.
   if (n.kind === "invitation_accepted") {
     const who = n.actors[0];
@@ -646,12 +687,12 @@ export function openTarget(n: AppNotification): OpenTarget | null {
   // on them are.
   if (n.kind === "plan_lent" || n.kind === "plan_serves" || n.kind === "plan_near_limit")
     return aiAndUsage({ tab: "accounts" });
-  // An update of a skill from its link: the skill, in Skills.
+  // An update of a skill, from its link or by someone's change: the skill, in Skills, open on that change.
   if (n.kind === "skill_update")
     return {
       to: "/org/$orgId/settings/$section",
       params: { section: "skills" },
-      ...(s.skillId ? { search: { skill: s.skillId } } : {}),
+      ...(s.skillId ? { search: { skill: s.skillId, ...(s.changeId ? { change: s.changeId } : {}) } } : {}),
     };
   // The workspace's own Cloud computer's disk is almost full: Storage, where its disk and the way to clear it show.
   if (n.kind === "computer_disk_full" && n.latest.storage)
@@ -699,12 +740,14 @@ export function openTarget(n: AppNotification): OpenTarget | null {
   // thread there opens the thread, the only place its message is.
   if (s.dmId && n.actors[0]?.type === "agent" && !s.threadId)
     return { to: "/org/$orgId/c/$channelId", params: { channelId: s.dmId }, ...at };
-  if (n.kind === "dm" && !s.threadId && n.actors[0])
+  // Its call too: one may be the first thing there, and an empty conversation is on nobody's list for its page to find.
+  const dmCall = !!s.dmId && (n.kind === "call_missed" || n.kind === "call_incoming");
+  if ((n.kind === "dm" || dmCall) && !s.threadId && n.actors[0])
     return { to: "/org/$orgId/dm/person/$userId", params: { userId: n.actors[0].id }, ...at };
   if (s.threadId) return { to: "/org/$orgId/threads/$threadId", params: { threadId: s.threadId }, ...at };
   const channelId = channelOf(n);
   if (channelId) return { to: "/org/$orgId/c/$channelId", params: { channelId }, ...at };
-  if (s.missionId) return { to: "/org/$orgId/threads", search: { tab: "missions" } };
+  if (s.missionId) return { to: "/org/$orgId/threads" };
   return null;
 }
 
@@ -838,3 +881,7 @@ export function waitingCardOf(n: Pick<AppNotification, "kind" | "count" | "lates
 
 /** `@handle` tokens in a snippet (the page highlights mine). */
 export const MENTION_RE = /(@[\p{L}\p{N}_.-]*[\p{L}\p{N}_])/u;
+
+/** A department near or over its monthly budget, in one sentence: the notice's headline. */
+export const departmentBudgetLine = (t: TFunction, n: Pick<AppNotification, "source" | "latest">) =>
+  t("notifications.departmentBudget", { name: n.source.label ?? "", percent: n.latest.percent ?? 0 });

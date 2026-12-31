@@ -8,8 +8,9 @@ import { liveRoute } from "../routes";
 
 /**
  * "Novo" › Planilha, Apresentação, Quadro on the phone (ADR 0196 §9): an empty file named "Planilha sem título" in the
- * Drive (or in a conversation, with `where`), opened on its own screen once the server made it. One per tap: a second
- * one while the file is being made, or while its screen comes in, does nothing. A failure says why in a toast.
+ * Drive (in the folder open there, or in a conversation, with `where`), opened on its own screen once the server made
+ * it. One per tap: a second one while the file is being made, or while its screen comes in, does nothing. A failure says
+ * why in a toast.
  */
 export function useCreateLive() {
   const { t } = useTranslation();
@@ -19,7 +20,7 @@ export function useCreateLive() {
   const [busy, setBusy] = useState<LiveKind | null>(null);
   const [once] = useState(() => onePerTap());
   const make = useCallback(
-    (kind: LiveKind, where: { channelId?: string | null; threadId?: string | null } = {}) =>
+    (kind: LiveKind, where: { channelId?: string | null; threadId?: string | null; folderId?: string | null } = {}) =>
       once(async () => {
         setBusy(kind);
         try {

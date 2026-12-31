@@ -156,9 +156,9 @@ function talkAfter(state: ReturnType<typeof seedState>, count: number) {
   return state;
 }
 
-const open = async (state: ReturnType<typeof seedState>) => {
+const open = async (state: ReturnType<typeof seedState>, path = `c/${ENG_ID}`) => {
   const api = createFakeApi(state);
-  const r = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
+  const r = await renderApp(`/org/${ORG_ID}/${path}`, { api });
   await settle(5);
   const socket = r.sockets.last();
   await act(async () => socket.open());
@@ -677,13 +677,114 @@ describe("the talk line before the reply that asked (ConsultPairRow)", () => {
     const card = screen()
       .getAllByRole("article")
       .find((a) => a.textContent?.includes("fonte paga")) as HTMLElement;
-    expect(card.textContent).toContain("ajudando a Ada");
+    expect(card.textContent).toContain("a pedido da Ada");
     await act(async () => fireEvent.click(within(card).getByRole("button", { name: "Ver conversa" })));
     await settle(3);
     expect(panelLabel()).toBe("Conversa entre Ada e Atlas");
     // Over the conversation, in the kit's modal dialog, as a long message opens whole.
     expect(panel()?.getAttribute("role")).toBe("dialog");
     expect(document.querySelector("aside.thread-panel")).toBeNull();
+  });
+
+  test.each([
+    ["a DM: the file stays under its name, its words in the two agents' conversation", "dm-ada", false],
+    ["a channel: the words stay beside the file", ENG_ID, true],
+  ])("a file the consulted agent hands in, in %s", async (_, channelId, words) => {
+    const c = consultation({ status: "answered", answer: ANSWER, answeredAt: ago(15) });
+    const state = withAsk([c]);
+    state.dms.push({ channelId: "dm-ada", with: { type: "agent", id: ADA_ID, name: "Ada", handle: "ada" } });
+    state.consultations = { [channelId]: [c] };
+    state.messages.push({
+      id: "msg-atlas-file",
+      channelId,
+      threadId: null,
+      author: { type: "agent", id: ATLAS_ID },
+      body: "Ada, a curva está no arquivo.",
+      mentionedAgentIds: [],
+      agentRunId: "atlas-run",
+      meta: { artifacts: [{ id: "curve", version: 1, title: "Curva de juros", kind: "document" }] },
+      createdAt: ago(20),
+    });
+    await open(state, channelId === ENG_ID ? undefined : `dm/agent/${ADA_ID}`);
+    const row = document.querySelector('[data-message-id="msg-atlas-file"]') as HTMLElement;
+    expect(row.textContent).toContain("a pedido da Ada");
+    expect(row.textContent?.includes("a curva está no arquivo")).toBe(words);
+  });
+
+  test.each([
+    ["Ada's next message names no result: it draws, its first paragraph and 'Ver mais'", {}, true],
+    ["Ada's next message names it: her message alone", { tells: ["q1"] }, false],
+  ])("the report of work Ada handed Atlas, %s", async (_, meta, drawn) => {
+    const c = consultation({ kind: "note", status: "answered", answer: ANSWER, answeredAt: ago(15) });
+    const state = withAsk([c], true);
+    const notice = state.messages.find((m) => m.id === "msg-notice")?.meta?.notice as { refs: Record<string, string> };
+    Object.assign(notice.refs, { kind: "note", wake: "1" });
+    const rest = Array.from({ length: 12 }, (_, i) => `- Vértice ${i + 1}: subiu ${i + 1} pb desde ontem`);
+    const said = { channelId: ENG_ID, threadId: null, mentionedAgentIds: [] };
+    state.messages.splice(-1, 0, {
+      ...said,
+      id: "msg-atlas-report",
+      author: { type: "agent", id: ATLAS_ID },
+      body: [ANSWER, ...rest].join("\n\n"),
+      agentRunId: "atlas-run",
+      meta: { handedReport: { fromMessageId: "dm-a" } },
+      createdAt: ago(20),
+    });
+    state.messages.push({
+      ...said,
+      id: "msg-ada-next",
+      author: { type: "agent", id: ADA_ID },
+      body: "Vou montar o gráfico com isso.",
+      agentRunId: "ada-run-2",
+      meta,
+      createdAt: ago(3),
+    });
+    await open(state);
+    const report = document.querySelector('[data-message-id="msg-atlas-report"]') as HTMLElement | null;
+    expect(Boolean(report?.textContent?.includes(ANSWER))).toBe(drawn);
+    // Never a second row for the same answer beside it.
+    expect(document.querySelectorAll(".talk-line")).toHaveLength(1);
+    if (!drawn || !report) return;
+    expect(report.textContent).toContain("a pedido da Ada");
+    expect(report.textContent).not.toContain("Vértice 12");
+    await act(async () => fireEvent.click(within(report).getByRole("button", { name: /^Ver mais/ })));
+    expect(report.textContent).toContain("Vértice 12");
+  });
+
+  test("in a DM, its agent is named again right after a colleague's report", async () => {
+    const c = consultation({ kind: "note", status: "answered", answer: ANSWER, answeredAt: ago(15) });
+    const state = seedState();
+    state.dms.push({ channelId: "dm-ada", with: { type: "agent", id: ADA_ID, name: "Ada", handle: "ada" } });
+    state.consultations = { "dm-ada": [c] };
+    const say = (id: string, from: string, body: string, agentRunId: string, s: number, meta = {}): Message => ({
+      id,
+      channelId: "dm-ada",
+      threadId: null,
+      author: { type: "agent", id: from },
+      body,
+      mentionedAgentIds: [],
+      agentRunId,
+      meta,
+      createdAt: ago(s),
+    });
+    state.messages.push(
+      say("d1", ADA_ID, "Pedi ao Atlas.", RUN, 45),
+      say("d2", ATLAS_ID, ANSWER, "atlas-run", 20, { handedReport: { fromMessageId: "x" } }),
+      say("d3", ADA_ID, "Quer o gráfico também?", "ada-run-2", 10),
+    );
+    await open(state, `dm/agent/${ADA_ID}`);
+    const name = (id: string) => document.querySelector(`[data-message-id="${id}"] .ac-msg__name`)?.textContent ?? null;
+    expect([name("d1"), name("d2"), name("d3")]).toEqual([null, "Atlas", "Ada"]);
+  });
+
+  test("the agent at work wears its aura on the line, and one that waits doesn't", async () => {
+    const working = () =>
+      [...(row()?.querySelectorAll(".ac-who") ?? [])].map((w) => w.querySelector(".ac-avatar--framed") !== null);
+    await open(withAsk([consultation({})]));
+    expect(working()).toEqual([false, true]);
+    cleanup();
+    await open(withAsk([consultation({ waiting: "queued" })]));
+    expect(working()).toEqual([false, false]);
   });
 
   test("the consulted agent's words passed on by the agent that asked: no quote, the talk line before the reply opens them", async () => {
@@ -916,6 +1017,8 @@ describe("the working line while the row shows the questions", () => {
     await settle(2);
     expect(row()).toBeNull();
     expect(bar()).toBe("Ada está perguntando para Atlas…");
+    // Only the first face opens the line: the last name's keeps its room from the word before it.
+    expect([...typingBar().querySelectorAll(".ac-who")].map((w) => w.hasAttribute("data-lead"))).toEqual([true, false]);
   });
 
   test("the reply that asked is farther up: the line still says it (the only sign at the bottom)", async () => {
@@ -933,8 +1036,10 @@ describe("the bar above the composer speaks for a hand-off (ADR 0095 addendum)",
     const { socket } = await open(withTalk(withAsk([c]), c));
     await push(socket, { ...asking, kind: "note" });
     await settle(2);
-    expect(bar()).toBe("Atlas ajudando a Ada…");
+    expect(bar()).toBe("Atlas para Ada…");
     expect(typingBar().getAttribute("data-consult")).toBe("work");
+    // Who asked holds the sentence's "…", so its name cut short of room ends in one.
+    expect(typingBar().querySelector(".ac-typing__last")?.textContent).toBe("Ada…");
     // Its time is the lists' clock, never a question's "0:41".
     expect(typingBar().querySelector(".ac-typing__clock")).toBeNull();
     expect(typingBar().querySelector(".ac-typing__elapsed")?.textContent).toMatch(/ s$/);
@@ -979,7 +1084,7 @@ describe("the bar above the composer speaks for a hand-off (ADR 0095 addendum)",
     await push(socket, { ...asking, kind: "note" });
     await settle(2);
     expect(document.querySelector(".talk-line[data-handoff]")).not.toBeNull();
-    expect(bar()).toBe("Atlas ajudando a Ada…");
+    expect(bar()).toBe("Atlas para Ada…");
   });
 
   test("waiting on someone else's approval: quiet, with the wait's own clock", async () => {

@@ -9,6 +9,7 @@ import {
   useSteerState,
 } from "@agenteschat/client";
 import { listNames } from "@agenteschat/client/lib/activity";
+import { isAiFailure, isSideOffer } from "@agenteschat/client/lib/ai-way-out";
 import { managesAgent } from "@agenteschat/client/lib/audience";
 import {
   failedRunFix,
@@ -32,27 +33,33 @@ import { useOrg } from "@/providers/org";
 import {
   Button,
   FacePile,
+  GROUPED_ROW,
   GroupedHeader,
   GroupedList,
   GroupedRow,
   Icon,
+  IconButton,
   type IconName,
   InfoHint,
   Pressable,
+  SheetFoot,
+  SheetTitle,
   Text,
   useReducedMotion,
   useToast,
 } from "@/ui";
-import { openAgentView } from "../agents/AgentProfileScreen";
+import { openAgentView } from "../agents/view-link";
 import { openAgentAi, openAgentModel } from "../ai/AgentAiScreen";
 import { openConnectAi } from "../ai/NoAiCard";
 import { Note, OpenPage, usePlanHold } from "../ai/parts";
-import { ReportProblemButton } from "../report/ReportProblemButton";
-import { AgentFace, Face } from "../shared/Face";
+import { useAiWayOut } from "../ai/way-out";
+import { useProblemReports } from "../report/ReportProblemButton";
+import { ReportProblemSheet } from "../report/ReportProblemSheet";
+import { AgentFace, Face, withAgentFaces } from "../shared/Face";
 import { useColors, useOrgId } from "../shared/hooks";
 import { ownsIn } from "../shared/owner";
-import { SheetTitle } from "../shared/PromptForm";
-import { useSheet } from "../shared/SheetHost";
+import { showActionSheet } from "../shared/PickerSheet";
+import { useSheet, useSheetIfAny } from "../shared/SheetHost";
 import {
   FACES,
   keptLine,
@@ -66,7 +73,7 @@ import {
   receiptShows,
 } from "./agent-receipts";
 import { requestComposerText } from "./composer-request";
-import { useQuietInset } from "./look";
+import { useChipLine, useQuietInset } from "./look";
 import { useRowDirectory, useRowMeId } from "./row-data";
 import { useRowEnv } from "./row-env";
 
@@ -92,14 +99,29 @@ export function FilesTextOnlyFix({ message: m }: { message: Message }) {
   );
 }
 
-/** The same key, model and report actions stay available when the job's report owns recovery. */
+interface RowAction {
+  label: string;
+  icon: IconName;
+  onPress: () => void;
+  loading?: boolean;
+  disabled?: boolean;
+}
+
+/**
+ * What can be done about an agent's failed answer: the place's own action first, and always in sight beside it the one
+ * that ends the cause (another key, model or account, or whom to ask for it), since trying again fails the same way
+ * until then. A ⋯ holds the rest. The same under a message and under a stopped job's report.
+ */
 export function FailureActions({
   failedAgent,
   code,
   params,
   runId,
+  first = [],
 }: {
-  failedAgent: string;
+  /** What the place itself offers (its retry, Continue, the plan's link), before what the failure's cause does. */
+  first?: RowAction[];
+  failedAgent: string | null;
   code: string | undefined;
   params?: Record<string, unknown>;
   runId: string | undefined;
@@ -109,34 +131,76 @@ export function FailureActions({
   const meId = useRowMeId();
   const dir = useRowDirectory();
   const held = usePlanHold(orgId, org) !== null;
+  const sheet = useSheetIfAny();
+  const reports = useProblemReports();
+  const failed = failedAgent ? dir.agentById.get(failedAgent) : undefined;
   const fix = failedRunFix(
     code,
     {
       keys: can(org, "manage_credentials") && !held,
-      admin: managesAgent(dir.agentById.get(failedAgent)),
-      owner: ownsIn(dir.memberById, meId, dir.agentById.get(failedAgent)),
+      admin: managesAgent(failed),
+      owner: ownsIn(dir.memberById, meId, failed),
     },
     params,
   );
-  return (
-    <>
-      {fix ? (
-        <Button
-          variant="secondary"
-          size="sm"
-          label={t(fix === "useKey" ? "noAi.rightHand.useKey" : `usageCard.${fix}`)}
-          onPress={() =>
+  const way = useAiWayOut(failedAgent ?? "");
+  const cure: RowAction | null =
+    fix && failedAgent
+      ? {
+          label: t(fix === "useKey" ? "noAi.rightHand.useKey" : `usageCard.${fix}`),
+          icon: "key",
+          onPress: () =>
             fix === "useKey"
               ? openConnectAi({ agentId: failedAgent, intent: "api_key" })
               : fix === "changeModel"
                 ? openAgentModel(failedAgent)
                 : fix === "chooseTools"
                   ? openAgentView(failedAgent, "access")
-                  : openAgentAi(failedAgent)
-          }
+                  : openAgentAi(failedAgent),
+        }
+      : way && isAiFailure(code)
+        ? { label: way.label, icon: way.to === "ask" ? "send" : "key", disabled: way.disabled, onPress: way.onPress }
+        : null;
+  const all: RowAction[] = [
+    ...first,
+    ...(cure ? [cure] : []),
+    ...(runId && reports && sheet
+      ? [
+          {
+            label: t("problemReport.button"),
+            icon: "flag" as const,
+            onPress: () =>
+              sheet.open(<ReportProblemSheet place="run" context={{ runId }} onClose={() => sheet.close()} />),
+          },
+        ]
+      : []),
+  ];
+  const [main, ...others] = all;
+  if (!main) return null;
+  const beside = others.length === 1 ? others[0] : others.find((a) => a === cure);
+  const rest = others.filter((a) => a !== beside);
+  const button = (a: RowAction, variant: "secondary" | "text") => (
+    <Button
+      variant={variant}
+      size="sm"
+      label={a.label}
+      loading={a.loading ?? false}
+      disabled={a.disabled ?? false}
+      onPress={a.onPress}
+    />
+  );
+  return (
+    <>
+      {button(main, main === cure && !fix && way && isSideOffer(way.to) ? "text" : "secondary")}
+      {beside ? button(beside, "text") : null}
+      {rest.length > 0 ? (
+        <IconButton
+          icon="more"
+          small
+          label={t("common.more")}
+          onPress={() => showActionSheet(t("common.more"), rest)}
         />
       ) : null}
-      {runId ? <ReportProblemButton place="run" context={{ runId }} /> : null}
     </>
   );
 }
@@ -231,6 +295,23 @@ export const AgentReceiptLine = memo(function AgentReceiptLine({
         }}
       />,
     );
+  const again: RowAction | null =
+    act && (action !== "connect" || connectInline)
+      ? {
+          label: action === "retry" ? t(retrying ? "receipts.retrying" : "receipts.retry") : t("connectAi.title.any"),
+          icon: action === "retry" ? "replay" : "sparkle",
+          loading: action === "retry" && retrying,
+          onPress: act,
+        }
+      : null;
+  const url = planLinkOf(failure);
+  const link: RowAction | null = url
+    ? {
+        label: t("receipts.openProviderLink"),
+        icon: "link",
+        onPress: () => void WebBrowser.openBrowserAsync(url),
+      }
+    : null;
   const plain = (
     <Animated.View
       key={line.mark}
@@ -266,29 +347,21 @@ export const AgentReceiptLine = memo(function AgentReceiptLine({
           </Text>
         ) : null}
       </Pressable>
-      {planLinkOf(failure) ? (
-        <Button
-          variant="secondary"
-          size="sm"
-          label={t("receipts.openProviderLink")}
-          onPress={() => void WebBrowser.openBrowserAsync(planLinkOf(failure) as string)}
-        />
-      ) : null}
-      {act && (action !== "connect" || connectInline) ? (
-        <Button
-          variant="ghost"
-          size="sm"
-          label={action === "retry" ? t(retrying ? "receipts.retrying" : "receipts.retry") : t("connectAi.title.any")}
-          loading={action === "retry" && retrying}
-          onPress={act}
-        />
-      ) : null}
       {failedAgent ? (
         <FailureActions
           failedAgent={failedAgent}
           code={failure?.code}
           params={failure?.params}
           runId={receipt?.runOf?.[failedAgent]}
+          first={[...(link ? [link] : []), ...(again ? [again] : [])]}
+        />
+      ) : again ? (
+        <Button
+          variant="ghost"
+          size="sm"
+          label={again.label}
+          loading={again.loading ?? false}
+          onPress={again.onPress}
         />
       ) : null}
       {mine && !held && receipt?.noAi && receipt.server?.kept ? <KeptAnswer messageId={m.id} /> : null}
@@ -484,6 +557,7 @@ function ReceiptsSheet({
   const dir = useRowDirectory();
   const sheet = useSheet();
   const held = usePlanHold(orgId, org) !== null;
+  const noteLine = useChipLine("small");
   const reactions = useReactions(orgId, m.id, false).data ?? m.reactions;
   const rows = receiptRows(
     receipt,
@@ -510,17 +584,21 @@ function ReceiptsSheet({
         {rows.map((r) => (
           <GroupedRow
             key={r.agentId}
-            leading={<AgentFace agentId={r.agentId} size={30} live={false} />}
+            leading={<AgentFace agentId={r.agentId} size={GROUPED_ROW.lead} live={false} />}
             label={name(r.agentId)}
             sub={t(phaseKey(r.phase, held))}
           />
         ))}
       </GroupedList>
-      {by ? <Note icon={RULE_ICON[by.rule]}>{by.text}</Note> : null}
+      {by ? (
+        <Note icon={RULE_ICON[by.rule]}>
+          {withAgentFaces(by.text, [{ name: name(by.agentId), agentId: by.agentId }], noteLine)}
+        </Note>
+      ) : null}
       {nobody ? (
         <Note icon="checks">
           {view.status?.kind === "passed"
-            ? t("receipts.passed", { count: rows.length })
+            ? t(view.status.request ? "receipts.untaken" : "receipts.passed", { count: rows.length })
             : t(mentionNeeded ? "receipts.mentionNeeded" : "receipts.nobody")}
         </Note>
       ) : null}
@@ -532,7 +610,7 @@ function ReceiptsSheet({
             {callable.map((c) => (
               <GroupedRow
                 key={c.agentId}
-                leading={<AgentFace agentId={c.agentId} size={30} live={false} />}
+                leading={<AgentFace agentId={c.agentId} size={GROUPED_ROW.lead} live={false} />}
                 label={name(c.agentId)}
                 sub={`@${c.handle}`}
                 onPress={() => {
@@ -553,12 +631,14 @@ function ReceiptsSheet({
       {planRefusal ? <Note icon="info">{runErrorText(t, planRefusal.code, planRefusal.params)}</Note> : null}
       <Note icon="clock">{sentAtLine(t, language, m.createdAt)}</Note>
       {action ? (
-        <Button
-          variant={action === "connect" ? "primary" : "secondary"}
-          wide
-          label={action === "retry" ? t("receipts.retry") : t("connectAi.title.any")}
-          onPress={onAction}
-        />
+        <SheetFoot>
+          <Button
+            variant="primary"
+            wide
+            label={action === "retry" ? t("receipts.retry") : t("connectAi.title.any")}
+            onPress={onAction}
+          />
+        </SheetFoot>
       ) : null}
     </>
   );

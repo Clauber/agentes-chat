@@ -1,3 +1,4 @@
+import { LINK_END } from "@agenteschat/tokens/link-end";
 import { plainInline } from "@agenteschat/ui/markdown";
 import { siteName } from "./sites";
 
@@ -43,7 +44,8 @@ export function tableColumnKinds(rows: readonly (readonly TableCellRead[])[], co
 }
 
 const LINK_ONLY = /^\[[^\]]+\]\([^)\s]+\)$/;
-const ADDRESS_ONLY = /^<?https?:\/\/\S+>?$/i;
+/** A cell that is nothing but an address, which is its first group. */
+export const ADDRESS_ONLY = new RegExp(`^<?(https?:\\/\\/[^\\s<>${LINK_END}]+)>?$`, "i");
 
 /** A cell of a table as written (its Markdown), read for its column's kind. */
 export function tableCellRead(raw: string): TableCellRead {
@@ -66,10 +68,22 @@ export function linkSite(href: string): string | null {
 }
 
 /**
+ * A link where only words show, before somebody decides on them: its name, then where it leads ("October
+ * (files.example.com)"), said once when the name is that site. Its whole address when that is no web page's.
+ */
+export function linkedName(name: string, href: string): string {
+  if (/^data:/i.test(href)) return name;
+  const to = linkSite(href) ?? href.replace(/^mailto:/i, "");
+  return name === to || linkSite(name) === to ? name : `${name} (${to})`;
+}
+
+/**
  * A table as a spreadsheet takes it from the clipboard: cells split by tabs, rows by line breaks, so pasted into a
- * sheet each value lands in its own cell. A tab or a line break inside a cell becomes a space.
+ * sheet each value lands in its own cell. A tab or a line break inside a cell becomes a space. A header that says
+ * nothing is no row of it.
  */
 export function tableTsv(header: readonly string[], rows: readonly (readonly string[])[]): string {
   const clean = (cell: string) => cell.replace(/[\t\r\n]+/g, " ").trim();
-  return [header, ...rows].map((r) => header.map((_, c) => clean(r[c] ?? "")).join("\t")).join("\n");
+  const named = header.some(clean);
+  return (named ? [header, ...rows] : rows).map((r) => header.map((_, c) => clean(r[c] ?? "")).join("\t")).join("\n");
 }

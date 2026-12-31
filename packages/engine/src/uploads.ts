@@ -1,4 +1,4 @@
-import { type PubSub, uploadTopic } from "@agenteschat/adapters";
+import { type PartAddress, type PubSub, uploadTopic } from "@agenteschat/adapters";
 import { and, type Database, desc, eq, inArray, schema } from "@agenteschat/db";
 import { getAgentCached } from "./agents";
 import {
@@ -18,13 +18,14 @@ import {
   filePartSlot,
   finishFileUpload,
   putFilePart,
+  signFilePart,
   startFileUpload,
 } from "./file-uploads";
 import { formatBytes } from "./format";
 import { pictureSize } from "./image-size";
 import type { MachineCaller } from "./machine-hub";
 import type { ArtifactCapture } from "./run-tools";
-import { replyThreadOf } from "./runs";
+import { askedByRunOf, replyThreadOf } from "./runs";
 import { type ComputerHandle, withConnectedMachine } from "./sandbox";
 import { BUILTIN_SCOPES, freshGrantedKeys, isAllowed, toolAccess } from "./tools/scopes";
 import type { ToolContext, ToolOutput } from "./tools/types";
@@ -264,8 +265,9 @@ async function partsOf(db: Database, uploadId: string) {
 }
 
 /**
- * `POST /api/machines/uploads/{uploadId}/parts`: the file comes in parts (ADR 0328), through this server, which holds
- * one at a time. Asked again (the answer was lost), it starts over.
+ * `POST /api/machines/uploads/{uploadId}/parts`: the file comes in parts (ADR 0328), each straight to the bucket
+ * (`machinePartAddress`) or through this server, which holds one at a time. Asked again (the answer was lost), it
+ * starts over.
  */
 export async function startMachineParts(
   deps: UploadDeps,
@@ -310,11 +312,31 @@ export async function putMachinePart(
     throw new ValidationError("This part arrived damaged (SHA-256 mismatch)", "upload.sha_mismatch");
   }
   await putFilePart(deps.artifacts, slot, body);
-  // It is moving: the wait goes on from here.
-  await deps.db
+  await keepWaiting(deps, row);
+}
+
+/** It is moving: the wait goes on from here. */
+const keepWaiting = (deps: UploadDeps, row: UploadRow) =>
+  deps.db
     .update(artifactUploads)
     .set({ expiresAt: new Date(clock(deps).getTime() + UPLOAD_TTL_MS) })
     .where(and(eq(artifactUploads.id, row.id), eq(artifactUploads.status, "pending")));
+
+/**
+ * `POST …/parts/{number}/address`: where the computer sends this part itself, by a request signed for these bytes
+ * alone; null when it has to come through this server.
+ */
+export async function machinePartAddress(
+  deps: UploadDeps,
+  input: { uploadId: string; machineId: string; number: number; sha256: string },
+): Promise<PartAddress | null> {
+  const row = await pendingUpload(deps, input.uploadId, input.machineId);
+  const parts = await partsOf(deps.db, row.id);
+  if (!parts) throw new NotFoundError("Upload not found", "upload.not_found");
+  const owner = { artifactUploadId: row.id };
+  const address = await signFilePart(deps.artifacts, owner, row.orgId, parts.id, input.number, input.sha256);
+  if (address) await keepWaiting(deps, row);
+  return address;
 }
 
 /** `POST …/finish`: the parts become the file, once; asked again after it was made, nothing more happens. */
@@ -331,7 +353,7 @@ export async function finishMachineParts(
   const parts = await partsOf(deps.db, row.id);
   if (!parts) throw new NotFoundError("Upload not found", "upload.not_found");
   const { artifact } = await storeUpload(deps, row, { size: parts.size, sha256: input.sha256 }, (actor) =>
-    finishFileUpload(deps.artifacts, actor, { artifactUploadId: row.id }, row.orgId, parts.id),
+    finishFileUpload(deps.artifacts, actor, { artifactUploadId: row.id }, row.orgId, parts.id, input.sha256),
   );
   return { artifactId: artifact.id, version: artifact.shownVersion };
 }
@@ -451,7 +473,7 @@ export async function uploadFromComputer(
   const upload = await createUpload(deps.db, {
     orgId: ctx.orgId,
     agentId: ctx.agentId,
-    runId: ctx.runId,
+    runId: askedByRunOf(ctx),
     channelId: ctx.channelId,
     threadId: replyThreadOf(ctx),
     computer: computer.ref,

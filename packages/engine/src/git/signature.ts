@@ -1,12 +1,12 @@
-import { and, asc, type Database, type Executor, eq, schema } from "@agenteschat/db";
+import { and, type Database, type Executor, eq, schema } from "@agenteschat/db";
 import { serverText } from "@agenteschat/i18n";
 import { getAgentCached } from "../agents";
 import { accountablePerson, runAuthorityById } from "../authority";
-import { emailLocale } from "../email";
 import { getMembership } from "../organizations";
+import { workspaceLocale } from "../requester";
 import type { GitHubHttp } from "./github-app";
 
-const { accounts, organizationMembers, organizationSettings, users } = schema;
+const { accounts, organizationSettings, users } = schema;
 
 /**
  * What an agent writes on GitHub says whose agent it is (ADR 0156): every body ends with one line naming the agent and
@@ -100,18 +100,6 @@ async function personBehind(db: Database, ctx: { orgId: string; runId?: string }
     if (id && (await getMembership(db, id, ctx.orgId))) return id;
   }
   return null;
-}
-
-/** The workspace's language for what agents sign: its first owner's, as the workspace's computer is named. */
-async function workspaceLocale(db: Database, orgId: string) {
-  const [owner] = await db
-    .select({ locale: users.locale })
-    .from(organizationMembers)
-    .innerJoin(users, eq(users.id, organizationMembers.userId))
-    .where(and(eq(organizationMembers.orgId, orgId), eq(organizationMembers.role, "owner")))
-    .orderBy(asc(organizationMembers.createdAt))
-    .limit(1);
-  return emailLocale(owner?.locale);
 }
 
 const logins = new Map<string, { login: string | null; at: number }>();

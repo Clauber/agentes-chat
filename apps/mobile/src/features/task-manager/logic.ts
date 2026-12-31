@@ -1,4 +1,4 @@
-import type { ComputerSummary, EndedTask, ManagedTask, TaskSteps } from "@agenteschat/client";
+import type { ComputerSummary, EndedTask, ManagedTask, TaskManagerView, TaskSteps } from "@agenteschat/client";
 import { activityVerb } from "@agenteschat/client/lib/activity";
 import { capitalize } from "@agenteschat/client/lib/format";
 import {
@@ -140,6 +140,13 @@ export function agentTasksOf(
 /** "Feitas hoje" on an agent's tasks screen: what it finished today (stopped and failed ones aren't done). */
 export const doneTodayOf = (ended: readonly EndedTask[], agentId: string) =>
   ended.filter((e) => e.agentId === agentId && endedState(e) === "done").length;
+
+/** What ended today, then what a lack of credit stopped on the days before and can go on. */
+export const endedOf = (view: Pick<TaskManagerView, "ended" | "stoppedEarlier"> | undefined): EndedTask[] =>
+  view ? [...view.ended, ...(view.stoppedEarlier ?? [])] : [];
+
+/** A task's own screen. */
+export const taskScreenHref = (runId: string) => `/task-manager/${runId}` as const;
 
 /** An agent's tasks screen, opened from a conversation (its tasks there are tagged "aqui"). */
 export function agentTasksHref(agentId: string, from: Place | null) {

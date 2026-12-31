@@ -27,7 +27,12 @@ const HOME = "https://chat.example.com";
 
 /** The app opened with this person's data saved on the phone, and what the session says, changed by `says`. */
 async function opened(saved: typeof ANA | null, remembered: typeof ANA | null, also: () => ReactNode = () => null) {
-  const now = { data: null as { user: typeof ANA } | null, isPending: true, refetch: async () => {} };
+  const now = {
+    data: null as { user: typeof ANA } | null,
+    error: null as unknown,
+    isPending: true,
+    refetch: async () => {},
+  };
   const auth = { useSession: () => now, signOut: async () => {} } as never;
   forgetAccount(HOME);
   markSignedOut(HOME);
@@ -53,17 +58,19 @@ async function opened(saved: typeof ANA | null, remembered: typeof ANA | null, a
     </QueryClientProvider>
   );
   const { rerender } = render(ui());
-  const says = async (user: typeof ANA | null, isPending = false) => {
-    Object.assign(now, { data: user && { user }, isPending });
+  const says = async (user: typeof ANA | null, isPending = false, error: unknown = null) => {
+    Object.assign(now, { data: user && { user }, isPending, error });
     rerender(ui());
     await settle();
   };
+  /** The session couldn't be read: no answer about who is signed in. */
+  const fails = (error: unknown) => says(null, false, error);
   await settle();
   const chats = () => {
     const query = client.getQueryState(["chats"]);
     return query === undefined ? "gone" : query.isInvalidated ? "read again" : "kept";
   };
-  return { says, seen: () => seen, chats };
+  return { says, fails, seen: () => seen, chats };
 }
 
 test("what the phone kept stays while the session is read, and only its own person goes on with it", async () => {
@@ -92,6 +99,31 @@ test("who was last signed in opens the app at once, and is signed out with nothi
   // Signed out, a later check of the session names nobody again.
   await app.says(null, true);
   expect(app.seen()).toBe("nobody");
+});
+
+test("a session the phone can't read yet signs nobody out: the app waits for its answer with everything it kept", async () => {
+  // Woken with the screen locked, or with no network: the Keychain, or the server, says nothing about the session.
+  const app = await opened(ANA, ANA);
+  shown.set("to Ana", ANA.id);
+  await app.fails(new Error("User interaction is not allowed"));
+  expect([app.seen(), app.chats()]).toEqual(["ana", "kept"]);
+  expect([...shown.keys()]).toContain("to Ana");
+  await app.says(null, true);
+  await app.fails({ status: 503 });
+  expect([app.seen(), app.chats()]).toEqual(["ana", "kept"]);
+  // Its answer, once there is one, is what counts.
+  await app.says(null);
+  expect([app.seen(), app.chats()]).toEqual(["nobody", "gone"]);
+  expect([...shown.keys()]).not.toContain("to Ana");
+});
+
+test("a session the server refuses ends, and a phone that remembers nobody goes to the sign-in", async () => {
+  const refused = await opened(ANA, ANA);
+  await refused.fails({ status: 401 });
+  expect([refused.seen(), refused.chats()]).toEqual(["nobody", "gone"]);
+  const stranger = await opened(null, null);
+  await stranger.fails(new Error("offline"));
+  expect(stranger.seen()).toBe("nobody");
 });
 
 test("words left unsent wait for the person who wrote them, and whoever signs in there next finds none", async () => {

@@ -7,6 +7,7 @@ import {
   IconButton,
   PersonAvatar,
   PressScale,
+  SOFT_BUTTON,
   Text,
   TextCap,
   textLineOf,
@@ -16,17 +17,16 @@ import {
 } from "@/ui";
 import { router } from "@/ui/navigation";
 import { withAlpha } from "@/ui/palette";
-import { RowMenu } from "@/ui/RowMenu";
 import { SPACE, TOUCH } from "@/ui/rhythm";
 import { useMyFace } from "../shared/tabHeader";
 import { useMyPerson } from "../status/hooks";
 import { personLine } from "../status/logic";
-import { useHelpItems } from "./help";
+import { useHelp } from "./help";
 import { Lagged, type Way } from "./rows";
 
 const ANDROID = Platform.OS === "android";
-/** Your face, as tall as the two buttons beside it. */
-const FACE = 44;
+/** Your face, under the workspaces' marks. */
+const FACE = 40;
 /** The list ends in the page's color over this much, above your face and your words: none of it is read behind them. */
 const FADE = SPACE[6];
 
@@ -36,7 +36,7 @@ const under = (bottom: number) => (ANDROID ? bottom + SPACE[2] : Math.max(SPACE[
 export function useMenuFootHeight(): number {
   const { bottom } = useSafeAreaInsets();
   const scale = Math.min(useFontScale(), CHROME_MAX_SCALE);
-  const lines = textLineOf("title", scale).height + textLineOf("small", scale).height;
+  const lines = textLineOf("title", scale).height + textLineOf("footnote", scale).height;
   return FADE + Math.max(TOUCH, lines) + under(bottom);
 }
 
@@ -48,7 +48,7 @@ export function MenuFoot({ x, width, lag, close }: Way & { lag: number; close: (
   const height = useMenuFootHeight();
   const face = useMyFace();
   const me = useMyPerson();
-  const help = useHelpItems();
+  const help = useHelp();
   const presence = me?.presence ?? "online";
   const status = me?.status
     ? personLine(t, i18n.language || "en", me.status)
@@ -82,15 +82,15 @@ export function MenuFoot({ x, width, lag, close }: Way & { lag: number; close: (
               <Text variant="title" numberOfLines={1}>
                 {face.name}
               </Text>
-              <Text variant="small" numberOfLines={1}>
+              <Text variant="footnote" tone="muted" numberOfLines={1}>
                 {status}
               </Text>
             </TextCap>
           </View>
         </PressScale>
         <View style={styles.ends}>
-          <RowMenu look="media" icon="help" label={t("mobile.me.help")} items={help} />
-          <IconButton plate={!ANDROID} icon="cog" label={t("settings.title")} onPress={() => go("/settings")} />
+          <IconButton soft icon="help" label={t("mobile.me.help")} onPress={help} />
+          <IconButton soft icon="cog" label={t("settings.title")} onPress={() => go("/settings")} />
         </View>
       </Lagged>
     </LinearGradient>
@@ -99,17 +99,11 @@ export function MenuFoot({ x, width, lag, close }: Way & { lag: number; close: (
 
 const styles = StyleSheet.create({
   foot: { position: "absolute", left: 0, right: 0, bottom: 0, paddingTop: FADE },
-  line: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: SPACE[2],
-    // Android's icon buttons stand in the middle of their targets: 4 less, and the glyphs end where the list's do.
-    paddingRight: ANDROID ? SPACE[1] : SPACE[4],
-    paddingLeft: SPACE[3],
-  },
+  line: { flexDirection: "row", alignItems: "center", gap: SPACE[2], paddingRight: SPACE[6], paddingLeft: SPACE[3] },
   // The face stands under the list's marks (20 from the edge), its light 8 around it.
   me: { flex: 1, borderRadius: SPACE[4] },
   meInside: { flexDirection: "row", alignItems: "center", gap: SPACE[3], paddingHorizontal: SPACE[2] },
   words: { flex: 1 },
-  ends: { flexDirection: "row", alignItems: "center", gap: ANDROID ? 0 : SPACE[2] },
+  // Each one's target reaches past its circle: the two of them meet halfway.
+  ends: { flexDirection: "row", alignItems: "center", gap: TOUCH - SOFT_BUTTON },
 });

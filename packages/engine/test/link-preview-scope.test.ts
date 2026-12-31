@@ -132,6 +132,9 @@ describe("an agent's link", () => {
     const inThread = "https://typed.example.com/thread";
     await post(`And ${inThread}.`, { threadId: root });
     expect(await may(await reply(`It is ${inThread}`, [], { threadId: root }), inThread)).toBe(true);
+    const beside = "https://typed.example.com/b";
+    await post(`请看${beside}，然后回复。`);
+    expect(await may(await reply(`It is ${beside}`), beside)).toBe(true);
     // Not a piece of what was typed, nor another thread's.
     expect(
       await may(

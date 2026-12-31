@@ -2,6 +2,7 @@
  * Test fake — agent tool access, same shapes and resolution order as the
  * backend (packages/engine/src/access.ts): deny > tool > connector > scope > all.
  * - `GET/PUT /api/app/organizations/{orgId}/agents/{agentId}/access`
+ * - `PUT /api/app/organizations/{orgId}/connectors/{connectionId}/agents`
  */
 import type {
   AccessInput,
@@ -12,6 +13,7 @@ import type {
   Connection,
   CustomServer,
 } from "@agenteschat/client";
+import { inputWithLevels } from "@agenteschat/client/lib/access-levels";
 
 type FakeTool = {
   name: string;
@@ -105,9 +107,17 @@ const TELEGRAM: typeof GITHUB = [
     tools: [tool("telegram_read_messages", "Ler mensagens", "O que escreveram ao bot.", true)],
   },
 ];
+const META_ADS: typeof GITHUB = [
+  {
+    scope: "meta-ads:ads.read",
+    label: "Ler anúncios",
+    tools: [tool("meta_ads_list_campaigns", "Listar campanhas", "As campanhas de uma conta.", true)],
+  },
+];
 const CATALOG_SCOPES: Record<string, { label: string; scopes: typeof GITHUB }> = {
   github: { label: "GitHub", scopes: GITHUB },
   telegram: { label: "Telegram", scopes: TELEGRAM },
+  "meta-ads": { label: "Meta Ads", scopes: META_ADS },
 };
 
 const empty = (): AccessInput => ({
@@ -241,6 +251,18 @@ export function createFakeAccess(
       log("access.set", orgId, agentId, input);
       inputs.set(agentId, structuredClone(input));
       return tree(orgId, input);
+    },
+    setConnection: async (orgId, connectionId, agents) => {
+      log("access.setConnection", orgId, connectionId, agents);
+      const saved = [];
+      for (const { agentId, level } of agents) {
+        const now = await tree(orgId, of(agentId), true);
+        const input = inputWithLevels(now, of(agentId).scopes, { [`connector:${connectionId}`]: level });
+        inputs.set(agentId, input);
+        const { all, connectors } = await tree(orgId, input, true);
+        saved.push({ agentId, all, connection: connectors.find((c) => c.connectionId === connectionId) ?? null });
+      }
+      return { agents: saved, failed: [] };
     },
     holders: (connectionId) => [...inputs].filter(([, i]) => i.connectors[connectionId]).map(([id]) => id),
     takeOff: (connectionId, agentId) => {

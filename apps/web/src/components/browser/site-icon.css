@@ -19,7 +19,7 @@
   border-radius: var(--radius-cut);
 }
 /* A site with no icon: its first letter, which needs a ground, on the site's paper. Not part of what is copied with
-   the words beside it. */
+   the words beside it. It keeps the row's line height, which `.ac-iconline` centers it on. */
 .brw-site-icon--letter {
   border-radius: 5px;
   background: var(--site-paper);
@@ -28,6 +28,5 @@
   color: var(--site-ink);
   font-size: 10px;
   font-weight: 700;
-  line-height: 1;
   text-transform: uppercase;
 }

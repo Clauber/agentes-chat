@@ -1,5 +1,5 @@
 import { LinearGradient } from "expo-linear-gradient";
-import { type ReactElement, type ReactNode, useContext, useEffect, useRef } from "react";
+import { type ReactElement, type ReactNode, useCallback, useContext, useEffect, useRef } from "react";
 import {
   type LayoutChangeEvent,
   Platform,
@@ -35,7 +35,10 @@ export interface SideScrollProps
   children: ReactNode;
   /** The color behind the strip, which its edges fade into: the page's own by default, none on a glass (null). */
   fade?: string | null;
-  /** The strip's box (its place in the page); the fades lie at its edges. With none, the scroll view itself. */
+  /**
+   * The strip's box (its place in the page); the fades lie at its edges. With no fade it is the scroll view itself,
+   * which fills a row by `flexGrow`: its own 0 stands over a `flex`.
+   */
   style?: StyleProp<ViewStyle>;
   /**
    * A strip that grows at its end (the files waiting in the field): `true` while what it holds counts. What comes in at
@@ -112,15 +115,18 @@ function Strip({
       width.value = e.layoutMeasurement.width;
     },
   });
-  useEffect(() => {
-    if (!reveal) return;
-    const glides = !reducedMotion;
-    scheduleOnUI(() => {
-      "worklet";
-      const to = revealFilter(reveal, x.get(), width.get(), PAST);
-      if (to !== null) scrollTo(scroller, to, 0, glides);
-    });
-  }, [reveal, reducedMotion, scroller, x, width]);
+  const bringIn = useCallback(
+    (glides: boolean) => {
+      if (!reveal) return;
+      scheduleOnUI(() => {
+        "worklet";
+        const to = revealFilter(reveal, x.get(), width.get(), PAST);
+        if (to !== null) scrollTo(scroller, to, 0, glides);
+      });
+    },
+    [reveal, scroller, x, width],
+  );
+  useEffect(() => bringIn(!reducedMotion), [bringIn, reducedMotion]);
   const left = useAnimatedStyle(() => ({ opacity: Math.min(1, Math.max(0, x.value / FADE)) }));
   const right = useAnimatedStyle(() => {
     const past = room.value - width.value - x.value;
@@ -129,7 +135,7 @@ function Strip({
   const scroll = (
     <Animated.ScrollView
       {...props}
-      style={tone === null ? [styles.box, style] : undefined}
+      style={tone === null ? [styles.scroller, style] : undefined}
       ref={scroller}
       horizontal
       showsHorizontalScrollIndicator={false}
@@ -137,6 +143,8 @@ function Strip({
       scrollEventThrottle={16}
       onLayout={(e: LayoutChangeEvent) => {
         width.value = e.nativeEvent.layout.width;
+        // What it holds may be measured before the strip itself is.
+        bringIn(false);
       }}
       onContentSizeChange={(w) => {
         room.value = w;
@@ -155,7 +163,7 @@ function Strip({
   const strip = pull ? <Pulled pull={pull}>{scroll}</Pulled> : scroll;
   if (tone === null) return strip;
   return (
-    <View style={[styles.box, style]}>
+    <View style={style}>
       {strip}
       <Animated.View pointerEvents="none" style={[styles.left, left]}>
         <LinearGradient
@@ -178,7 +186,8 @@ function Strip({
 }
 
 const styles = StyleSheet.create({
-  box: { flexGrow: 0 },
+  // A scroll view grows by itself; a strip is as tall as what it holds.
+  scroller: { flexGrow: 0 },
   left: { position: "absolute", top: 0, bottom: 0, left: 0, width: FADE },
   right: { position: "absolute", top: 0, bottom: 0, right: 0, width: FADE },
 });

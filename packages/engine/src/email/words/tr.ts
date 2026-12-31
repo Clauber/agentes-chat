@@ -92,6 +92,19 @@ export const words: EmailWords = {
     button: "Yeni davet gönder",
     why: (org) =>
       `Bu e-postayı, bu daveti siz oluşturduğunuz ya da ${org} çalışma alanının üyelerini yönettiğiniz için aldınız.`,
+    full: {
+      seats: {
+        headline: "Biri yer bekliyor",
+        body: (email) => [{ b: email }, " çalışma alanınızın davetini açtı ama boş yer yok."],
+        next: "Çalışma alanını yöneten kişi bir yer ekleyebilir, ardından aynı bağlantı çalışır.",
+      },
+      link: {
+        headline: "Bir davet bağlantısı sınırına ulaştı",
+        body: () => "Biri çalışma alanınızın davet bağlantısını açtı ama bağlantı izin verilen herkesi zaten aldı.",
+        next: "Sınırı yükseltin, aynı bağlantı yeniden çalışsın.",
+      },
+      button: "Davetleri aç",
+    },
     personal: {
       body: (email) =>
         email
@@ -361,6 +374,75 @@ export const words: EmailWords = {
     noSupport: "10 dakika geçerli. Siz değilseniz kimseyle paylaşmayın ve bu sunucuyu yönetenlere haber verin.",
     why: "Bu e-postayı, biri agentes.chat hesabınıza kodla giriş yapmak istediği için aldınız.",
   },
+  twoStep: {
+    preheader: "Bu siz değilseniz hesabınızı hemen kontrol edin.",
+    on: {
+      subject: "İki adımlı giriş açık",
+      body: (email) => [{ b: email }, " hesabı artık giriş yaparken kimlik doğrulama uygulamanızdaki kodu istiyor."],
+    },
+    off: {
+      subject: "İki adımlı giriş kapalı",
+      body: (email) => [{ b: email }, " hesabı artık giriş yaparken ikinci bir kod istemiyor."],
+    },
+    codes: {
+      subject: "Yeni kurtarma kodlarınız var",
+      body: (email) => [{ b: email }, " hesabı için yeni kurtarma kodları oluşturuldu. Eskileri artık çalışmaz."],
+    },
+    recovery: {
+      subject: "Giriş için bir kurtarma kodu kullanıldı",
+      body: (email, left) => ["Biri ", { b: email }, ` hesabına kurtarma koduyla giriş yaptı. Kalan kod: ${left}.`],
+    },
+    ending: {
+      subject: "İki adımlı giriş kapanacak",
+      body: (email, day) => [
+        "Bu posta kutusunu açabilen biri, ",
+        { b: email },
+        " hesabının kimlik doğrulama uygulamasını ve kurtarma kodlarını kaybettiğini bildirdi. İki adımlı giriş şu tarihte kapanacak: ",
+        { nobr: `${day}.` },
+      ],
+      keep: "Bu siz değil miydiniz ya da uygulamayı buldunuz mu? O günden önce Hesabınız bölümünü açın ve Açık kalsın düğmesine basın. Siz değildiyseniz şifrenizi de değiştirin.",
+    },
+    locked: {
+      subject: "Yanlış kodlar ikinci adımınızı kilitledi",
+      body: (email) => [
+        "Biri ",
+        { b: email },
+        " hesabına girişin ilk adımını geçti ve ardından 10 yanlış kod yazdı. Giremedi. 15 dakika boyunca doğru kod dahil hiçbir kod çalışmaz.",
+      ],
+      notYou:
+        "Bu siz değil miydiniz? Biri şifrenizi biliyor olabilir. Yeni bir şifre belirleyin: oturumunuz kapalıysa giriş sayfasında Şifremi unuttum düğmesine basın.",
+      why: "Bu e-postayı, agentes.chat hesabınızın ikinci adımında yanlış kodlar yazıldığı için aldınız.",
+    },
+    provider: {
+      subject: (provider) => `Hesabınıza artık ${provider} ile giriş yapılabilir`,
+      body: (email, provider) => [
+        { b: email },
+        ` hesabına artık ${provider} ile giriş yapılabilir. ${provider} kendi ikinci adımını kullanır ve uygulamanızdaki kodu sormaz.`,
+      ],
+      notYou: (provider) =>
+        `Bu siz değil miydiniz? Hesabınız bölümünde ${provider} bağlantısını kaldırın ve şifrenizi değiştirin.`,
+    },
+    code: {
+      subject: (code) => `${code}, iki adımlı girişi kapatma kodunuz`,
+      preheader: "Giriş sayfasına yazın. 10 dakika geçerlidir.",
+      headline: "Uygulamayı ve kurtarma kodlarını mı kaybettiniz?",
+      body: (email) => [
+        { b: email },
+        " hesabında iki adımlı girişi kapatmak için bu kodu giriş sayfasına yazın. 7 gün sonra kapanır.",
+      ],
+      why: "Bu e-postayı, agentes.chat hesabınıza giriş yapan biri kimlik doğrulama uygulamasını kaybettiğini söylediği için aldınız.",
+    },
+    codeOn: {
+      subject: (code) => `${code}, iki adımlı girişi ayarlama kodunuz`,
+      preheader: "agentes.chat'e yazın. 10 dakika geçerlidir.",
+      headline: "İki adımlı girişi ayarlayın",
+      body: (email) => [{ b: email }, " hesabında iki adımlı girişi ayarlamak için bu kodu yazın."],
+      why: "Bu e-postayı, hesabınız agentes.chat'te iki adımlı girişi ayarlamak istediği için aldınız.",
+    },
+    notYou: "Bu siz değil miydiniz? Şifrenizi değiştirin ve Hesabınız bölümünde iki adımlı girişi kontrol edin.",
+    button: "Hesabınızı açın",
+    why: "Bu e-postayı, agentes.chat hesabınızdaki iki adımlı giriş değiştiği için aldınız.",
+  },
   emailChange: {
     code: {
       subject: (code) => `E-posta adresinizi değiştirme kodunuz: ${code}`,
@@ -620,6 +702,20 @@ export const words: EmailWords = {
         },
       },
     },
+  },
+  /** A sign-in from a browser or app new to the account (ADR 0353). */
+  newSignIn: {
+    subject: "agentes.chat hesabınıza yeni giriş",
+    preheader: "Hesabınızın daha önce kullanmadığı bir tarayıcı veya uygulamadan.",
+    headline: "Hesabınıza yeni giriş",
+    body: "Hesabınıza, daha önce kullanmadığı bir tarayıcı veya uygulamadan giriş yapıldı.",
+    facts: { when: "Ne zaman", using: "Neyle", place: "Nereden" },
+    notYou:
+      "Siz değil miydiniz? Diğer cihazlarınızın oturumunu kapatın, sonra yeni bir şifre oluşturun. İkisi de bu düğmenin arkasında.",
+    button: "Son girişleri görün",
+    why: "Bu e-postayı, agentes.chat hesabınıza yeni bir tarayıcı veya uygulamadan giriş yapıldığı için aldınız.",
+    phoneApp: "Telefon uygulaması",
+    desktopApp: "Masaüstü uygulaması",
   },
   githubLinked: {
     subject: "agentes.chat hesabınıza bir GitHub hesabı bağlandı",

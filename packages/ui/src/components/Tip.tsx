@@ -1,5 +1,13 @@
 import { Slot } from "radix-ui";
-import { type HTMLAttributes, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  type HTMLAttributes,
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
 import { cx } from "../cx";
 import { hoverless, movesByKeys, trackInput } from "../device";
@@ -29,6 +37,8 @@ export interface TipProps extends HTMLAttributes<HTMLElement> {
    * screen reader hears the words as the button's description. A finger opens it with a long press, since a tap acts.
    */
   button?: boolean;
+  /** The element it is about, when that isn't a `span`: a table's row, with its cells in it. */
+  as?: "span" | "tr";
 }
 
 /**
@@ -50,10 +60,11 @@ export function Tip({
   delay = TIP_OPEN_MS,
   open: held = false,
   button = false,
+  as: Box = "span",
   children,
   ...rest
 }: TipProps) {
-  const anchor = useRef<HTMLSpanElement>(null);
+  const anchor = useRef<HTMLElement>(null);
   const bubble = useRef<HTMLSpanElement>(null);
   const hover = useHoverCard(delay);
   const press = useRef<{ x: number; y: number; timer: ReturnType<typeof setTimeout> } | null>(null);
@@ -135,6 +146,11 @@ export function Tip({
       // A finger leaves as its tap ends: the tip the tap's focus opened stays until the focus goes.
       hover.trigger.onPointerLeave(e);
       setDismissed(false);
+    },
+    onContextMenu: (e) => {
+      rest.onContextMenu?.(e);
+      // Its menu takes the tip's place, waiting or open. One on the tip itself (its link) comes through React: it stays.
+      if (e.target instanceof Node && e.currentTarget.contains(e.target)) hover.trigger.onContextMenu();
     },
     onFocus: (e) => {
       rest.onFocus?.(e);
@@ -232,9 +248,9 @@ export function Tip({
       </>
     );
   return (
-    <span ref={anchor} {...props}>
+    <Box ref={anchor as RefObject<HTMLSpanElement & HTMLTableRowElement>} {...props}>
       {children}
       {bubbleEl}
-    </span>
+    </Box>
   );
 }

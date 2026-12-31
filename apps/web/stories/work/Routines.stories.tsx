@@ -195,7 +195,7 @@ export const TelegramWithoutABot: StoryObj = {
 async function openWeekly() {
   const row = await page().findByText("Weekly summary", {}, { timeout: 5000 });
   await userEvent.click(row);
-  await expect(await page().findByRole("dialog", {}, { timeout: 5000 })).toBeVisible();
+  await waitFor(() => expect(page().getByRole("dialog")).toBeVisible(), { timeout: 5000 });
 }
 
 /** A row opened: its instructions and settings, with Runs beside them. */
@@ -217,6 +217,47 @@ export const RunWaitsForAi: StoryObj = screen(path, {
     await openWeekly();
     await userEvent.click(page().getByRole("tab", { name: new RegExp(`^${t("routines.panel.tabs.runs")}`) }));
     await expect(await page().findByText(t("routines.outcome.waitingAiBack"))).toBeVisible();
+  },
+});
+
+/** A run that waits for its agent's plan: another AI as words on the outcome's line. */
+export const RunWaitsForPlan: StoryObj = screen(path, {
+  prepare: (api) => {
+    api.routines.runs = async () => [
+      routineRun({ at: "2026-10-12T12:01:00Z", status: "waiting", code: "waiting_plan" }),
+      routineRun({ at: "2026-10-05T12:00:00Z", status: "reported" }),
+    ];
+  },
+  play: async (context) => {
+    const { t } = storyI18n(context);
+    await openWeekly();
+    await userEvent.click(page().getByRole("tab", { name: new RegExp(`^${t("routines.panel.tabs.runs")}`) }));
+    await expect(await page().findByRole("button", { name: t("noAi.useAnother") })).toBeVisible();
+  },
+});
+
+/** Actual models remain on their runs after the routine's choice changes; older runs can have no model. */
+export const RecordedRunModels: StoryObj = screen(path, {
+  prepare: (api) => {
+    api.routines.runs = async () => [
+      routineRun({
+        id: "recorded",
+        at: "2026-10-12T12:01:00Z",
+        status: "silent",
+        models: ["claude-haiku-5-5", "custom:workspace-endpoint:long-model-name-that-wraps-on-a-small-screen"],
+      }),
+      routineRun({ id: "without-usage", at: "2026-10-12T12:00:00Z", status: "skipped", code: "previous_running" }),
+      routineRun({ id: "empty-models", at: "2026-10-12T11:59:00Z", status: "skipped", models: [] }),
+    ];
+  },
+  play: async (context) => {
+    const { t } = storyI18n(context);
+    await openWeekly();
+    await userEvent.click(page().getByRole("tab", { name: new RegExp(`^${t("routines.panel.tabs.runs")}`) }));
+    const times = await within(page().getByRole("dialog")).findAllByRole("time");
+    await expect(page().queryByText(/Haiku 5\.5/)).not.toBeInTheDocument();
+    await userEvent.hover(times[0] as HTMLElement);
+    await waitFor(() => expect(page().getByText(/Haiku 5\.5/)).toBeVisible());
   },
 });
 

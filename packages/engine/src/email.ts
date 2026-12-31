@@ -28,6 +28,7 @@ import { agentOwnerIds } from "./audience";
 import { type BrainKind, isComputerBrain, planName } from "./brains/types";
 import { confidentialRoots } from "./confidential";
 import { invitationMailProof } from "./crypto";
+import { osName } from "./device-resolve";
 import { inertSender, inertText } from "./email/inert";
 import {
   ASSISTANT_LOOK,
@@ -100,6 +101,12 @@ export interface PlanWaitingPick {
 }
 
 /**
+ * What happened to an account's second step: `ending`, it goes off in some days unless they keep it on; `provider`, one
+ * was linked, which signs in without it.
+ */
+export type TwoStepChange = "on" | "off" | "codes" | "recovery" | "ending" | "provider" | "locked";
+
+/**
  * Transactional emails in pt-BR or English (`locale`, the recipient's; jobs
  * queued before it existed have none and stay pt-BR), rendered when the
  * `email.send` job runs: a job queued before a deploy carries the payload of
@@ -146,7 +153,16 @@ export type EmailTemplate =
    * Someone opened an expired email invitation and asked for a new one. `email` is empty only in jobs queued
    * from an invitation link before links asked to join instead.
    */
-  | { kind: "invite_request"; locale?: EmailLocale; orgName: string; email: string; url: string; personal?: true }
+  | {
+      kind: "invite_request";
+      locale?: EmailLocale;
+      orgName: string;
+      email: string;
+      /** It didn't expire: the workspace has no seat left, or the link (no `email`) took all the people it may. */
+      full?: "seats" | "link";
+      url: string;
+      personal?: true;
+    }
   /**
    * Someone asks to join through the workspace's invitation link (ADR 0068), to its owners and admins at most
    * once an hour. Approve and Refuse open the request in the app: a link in an email never acts by itself, because
@@ -227,6 +243,35 @@ export type EmailTemplate =
    * `deletion_code`'s. Its outbox row goes like `join_code`'s.
    */
   | { kind: "sign_in_code"; locale: EmailLocale; code: string; email: string; support: string | null; url: string }
+  /**
+   * A code to type on the sign-in page, after the password, by who lost their authenticator app and recovery codes: it
+   * starts the days after which two-step sign-in goes off (ADR 0352). With `on`, by a signed-in person with no password,
+   * before they set it up. As `sign_in_code` otherwise.
+   */
+  | {
+      kind: "two_step_code";
+      locale: EmailLocale;
+      code: string;
+      email: string;
+      support: string | null;
+      url: string;
+      on?: true;
+    }
+  /**
+   * Two-step sign-in changed on the account `email`, or wrong codes locked it for a while (`TwoStepChange`): `left`,
+   * the recovery codes left (`recovery`); `offAt` (ISO), when it goes off (`ending`); `provider`, its name
+   * (`provider`). `url`: Your account.
+   */
+  | {
+      kind: "two_step";
+      locale: EmailLocale;
+      change: TwoStepChange;
+      email: string;
+      left?: number;
+      offAt?: string;
+      provider?: string;
+      url: string;
+    }
   /** The link that makes this address the account's own, to the new address (`verify_email`'s words are a sign-up's). */
   | { kind: "email_change_link"; locale: EmailLocale; url: string }
   /**
@@ -245,6 +290,23 @@ export type EmailTemplate =
       login: string;
       at: string;
       timeZone: string;
+      url: string;
+    }
+  /**
+   * The account was signed in from a program new to it (ADR 0353) at `at` (ISO), shown in the reader's `timeZone`: with
+   * what (`program`, a browser's name, and `os`), from where (`address`, and `country`'s two letters where known).
+   * `url` is Your account's recent sign-ins.
+   */
+  | {
+      kind: "new_sign_in";
+      locale: EmailLocale;
+      at: string;
+      timeZone: string;
+      client: schema.AccessClient;
+      program: string | null;
+      os: string | null;
+      address: string | null;
+      country: string | null;
       url: string;
     }
   /**
@@ -779,6 +841,16 @@ function docOf(t: EmailTemplate, sender: string | null, help?: EmailHelp): Email
     case "invite_request": {
       const c = inMode(w.inviteRequest, t.personal);
       const org = inertText(t.orgName);
+      if (t.full) {
+        const f = c.full[t.full];
+        return doc(
+          f.headline,
+          f.next,
+          f.headline,
+          [{ p: f.body(inertText(t.email)) }, { p: f.next }, { button: c.full.button, url: t.url }],
+          c.why(org),
+        );
+      }
       return doc(
         c.subject,
         c.preheader,
@@ -1077,6 +1149,55 @@ function docOf(t: EmailTemplate, sender: string | null, help?: EmailHelp): Email
         c.why,
       );
     }
+    case "two_step_code": {
+      const c = t.on ? { ...w.twoStep.code, ...w.twoStep.codeOn } : w.twoStep.code;
+      return doc(
+        c.subject(t.code),
+        c.preheader,
+        c.headline,
+        [
+          { p: c.body(inertText(t.email)) },
+          { code: t.code },
+          { small: t.support ? w.signInCode.support(t.support) : w.signInCode.noSupport },
+        ],
+        c.why,
+      );
+    }
+    case "two_step": {
+      const c = w.twoStep;
+      const provider = t.provider ?? "";
+      const subject = t.change === "provider" ? c.provider.subject(provider) : c[t.change].subject;
+      const email = inertText(t.email);
+      const body =
+        t.change === "provider"
+          ? c.provider.body(email, provider)
+          : t.change === "recovery"
+            ? c.recovery.body(email, t.left ?? 0)
+            : t.change === "ending"
+              ? c.ending.body(email, dayAndTime(new Date(t.offAt ?? Date.now()), "UTC", lang).day)
+              : c[t.change].body(email);
+      return doc(
+        subject,
+        c.preheader,
+        subject,
+        [
+          { p: body },
+          {
+            note:
+              t.change === "ending"
+                ? c.ending.keep
+                : t.change === "provider"
+                  ? c.provider.notYou(provider)
+                  : t.change === "locked"
+                    ? c.locked.notYou
+                    : c.notYou,
+          },
+          { button: c.button, url: t.url },
+          fallback(t.url),
+        ],
+        t.change === "locked" ? c.locked.why : c.why,
+      );
+    }
     case "email_change_link": {
       const c = w.emailChange.link;
       return doc(
@@ -1112,6 +1233,38 @@ function docOf(t: EmailTemplate, sender: string | null, help?: EmailHelp): Email
         c.headline,
         [
           { p: c.body(inertText(t.login), day, time) },
+          { note: c.notYou },
+          { button: c.button, url: t.url },
+          fallback(t.url),
+        ],
+        c.why,
+      );
+    }
+    case "new_sign_in": {
+      const c = w.newSignIn;
+      const { day, time } = dayAndTime(new Date(t.at), t.timeZone, lang);
+      const name =
+        t.client === "phone"
+          ? c.phoneApp
+          : t.client === "desktop"
+            ? c.desktopApp
+            : t.program && t.program.charAt(0).toUpperCase() + t.program.slice(1);
+      const using = [name, t.os && osName(t.os)].filter(Boolean).join(" · ");
+      const country = t.country && new Intl.DisplayNames([lang], { type: "region" }).of(t.country);
+      const place = [country, t.address].filter(Boolean).join(" · ");
+      return doc(
+        c.subject,
+        c.preheader,
+        c.headline,
+        [
+          { p: c.body },
+          {
+            facts: [
+              [c.facts.when, `${day}, ${time}`],
+              ...(using ? [[c.facts.using, using] as [string, string]] : []),
+              ...(place ? [[c.facts.place, inertText(place)] as [string, string]] : []),
+            ],
+          },
           { note: c.notYou },
           { button: c.button, url: t.url },
           fallback(t.url),
@@ -1241,10 +1394,11 @@ function docOf(t: EmailTemplate, sender: string | null, help?: EmailHelp): Email
             ]
           : [];
       const noise = t.noise.find((m) => m.metric === "noiseRuns")?.today ?? 0;
+      const day = new Date(t.day).toLocaleDateString(lang, { dateStyle: "long", timeZone: "UTC" });
       return doc(
-        c.subject(t.day, num(t.totalStalls), num(noise)),
+        c.subject(day, num(t.totalStalls), num(noise)),
         c.preheader,
-        c.headline(t.day),
+        c.headline(day),
         [
           { p: c.body },
           { h2: c.stalls },
@@ -1546,8 +1700,10 @@ export async function queueEmail(
 }
 
 export const PLAN_WAITING_JOB = "plan.waiting";
-/** An hour after the first team or kept message, then on the third day: two, then silence. */
+/** An hour after the first team or kept message (or `queuePlanEmailNow`), then on the third day: two, then silence. */
 const PLAN_WAITING_AFTER_MS = [3600_000, 3 * 24 * 3600_000];
+
+const planWaitingKey = (orgId: string, step: number) => `${PLAN_WAITING_JOB}:${orgId}:${step}`;
 
 /** Queues both reminders, in the caller's transaction: only the first team or kept message of a workspace counts. */
 export async function queuePlanWaiting(db: Executor, orgId: string) {
@@ -1556,10 +1712,28 @@ export async function queuePlanWaiting(db: Executor, orgId: string) {
       orgId,
       kind: PLAN_WAITING_JOB,
       payload: { step },
-      dedupeKey: `${PLAN_WAITING_JOB}:${orgId}:${step}`,
+      dedupeKey: planWaitingKey(orgId, step),
       runAt: new Date(Date.now() + after),
     });
   }
+}
+
+/**
+ * The first reminder now, asked for by an app that can't say where the plan is chosen as its owner ends the setup
+ * there (the iPhone's, App Store 3.1.3): the two queued as ever, the hour's one due at once unless it already went.
+ * An owner whose address isn't confirmed yet keeps the hour, or it would go to nobody.
+ */
+export async function queuePlanEmailNow(db: Database, userId: string, orgId: string) {
+  if ((await billingHold(db, orgId)) !== "payment") return;
+  const [owner] = await db.select({ verified: users.emailVerified }).from(users).where(eq(users.id, userId));
+  await db.transaction(async (tx) => {
+    await queuePlanWaiting(tx, orgId);
+    if (!owner?.verified) return;
+    await tx
+      .update(schema.outbox)
+      .set({ nextAttemptAt: new Date() })
+      .where(and(eq(schema.outbox.dedupeKey, planWaitingKey(orgId, 0)), eq(schema.outbox.status, "pending")));
+  });
 }
 
 /** The AI a first agent's proposal came from, by its app's verified mark: the assistants people ask, not an editor. */

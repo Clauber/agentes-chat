@@ -8,8 +8,10 @@ import {
   eq,
   gte,
   inArray,
+  isAnyOf,
   isNull,
   or,
+  readTogether,
   rowsOf,
   type SQL,
   schema,
@@ -21,7 +23,8 @@ import { plainLines } from "@agenteschat/ui/markdown";
 import { linkRunActions, publishMessageActions } from "./agent-actions";
 import { notifiedIds } from "./approvals";
 import { type AuthorityRun, runAuthority, samePrincipal, sentViaApp } from "./authority";
-import { callOfRun } from "./calls/tools";
+import { askingCallOf, callOfRun } from "./calls/waiting";
+import { openedCard } from "./coding/place";
 import { confidentialThreadSql, threadIsConfidential } from "./confidential";
 import { answersHandOffs, consultationOrigin, settleHandedWorkTrace } from "./consultations";
 import { getChannelCached } from "./context";
@@ -441,164 +444,154 @@ async function workHold(
   return null;
 }
 
+const NOTHING_ASKED = { pending: [], questions: [], lines: [], issues: [], reported: [], consultations: [] };
+
 /** Views of these works (by id), with their current runs' sub-states. */
 export async function workViews(db: Executor, orgId: string, ids: string[]): Promise<Map<string, WorkView>> {
   const out = new Map<string, WorkView>();
   const unique = [...new Set(ids)];
   if (unique.length === 0) return out;
-  const rows = await db
-    .select()
-    .from(agentWorks)
-    .where(and(eq(agentWorks.orgId, orgId), inArray(agentWorks.id, unique)));
+  const { rows, runs } = await readTogether(
+    db,
+    {
+      rows: db
+        .select()
+        .from(agentWorks)
+        .where(and(eq(agentWorks.orgId, orgId), isAnyOf(agentWorks.id, unique))),
+      runs: db
+        .select({
+          id: agentRuns.id,
+          workId: agentRuns.workId,
+          status: agentRuns.status,
+          error: agentRuns.error,
+          waitingMachineId: agentRuns.waitingMachineId,
+          code: sql<string | null>`${runState}->'waitingForBrain'->>'code'`,
+          until: sql<
+            string | null
+          >`coalesce(${runState}->'waitingForBrain'->>'resetsAt', ${runState}->'waitingForBrain'->>'until')`,
+          createdAt: agentRuns.createdAt,
+        })
+        .from(agentRuns)
+        .where(isAnyOf(agentRuns.workId, unique, { check: eq(agentRuns.orgId, orgId) }))
+        .orderBy(desc(agentRuns.createdAt)),
+    },
+    { planOnce: true },
+  );
   if (rows.length === 0) return out;
-  const runs = await db
-    .select({
-      id: agentRuns.id,
-      workId: agentRuns.workId,
-      status: agentRuns.status,
-      error: agentRuns.error,
-      waitingMachineId: agentRuns.waitingMachineId,
-      code: sql<string | null>`${runState}->'waitingForBrain'->>'code'`,
-      until: sql<
-        string | null
-      >`coalesce(${runState}->'waitingForBrain'->>'resetsAt', ${runState}->'waitingForBrain'->>'until')`,
-      createdAt: agentRuns.createdAt,
-    })
-    .from(agentRuns)
-    .where(
-      and(
-        eq(agentRuns.orgId, orgId),
-        inArray(
-          agentRuns.workId,
-          rows.map((r) => r.id),
-        ),
-      ),
-    )
-    .orderBy(desc(agentRuns.createdAt));
   const asking = runs.filter((r) => r.status === "waiting_input" && !r.code && !r.waitingMachineId).map((r) => r.id);
   const approving = runs.filter((r) => r.status === "waiting_approval").map((r) => r.id);
+  const queued = rows.filter((r) => r.status === "queued");
+  const issueIds = rows.flatMap((r) => (r.issueId ? [r.issueId] : []));
+  const reportIds = rows.flatMap((r) => (r.resultMessageId ? [r.resultMessageId] : []));
+  const handedIds = rows.flatMap((r) => (r.consultationId ? [r.consultationId] : []));
+  const asks = approving.length + asking.length + queued.length + issueIds.length + reportIds.length + handedIds.length;
+  const { pending, questions, lines, issues, reported, consultations } =
+    asks === 0
+      ? NOTHING_ASKED
+      : await readTogether(
+          db,
+          {
+            pending: db
+              .select({
+                approval: approvals,
+                messageId: messages.id,
+                channelId: messages.channelId,
+                threadId: messages.threadId,
+              })
+              .from(approvals)
+              .leftJoin(
+                messages,
+                and(eq(messages.orgId, orgId), eq(messages.id, approvals.messageId), isNull(messages.deletedAt)),
+              )
+              .where(
+                and(
+                  isAnyOf(approvals.runId, approving, {
+                    check: and(eq(approvals.orgId, orgId), eq(approvals.status, "pending")),
+                  }),
+                  sql`${approvals.expiresAt} > now()`,
+                ),
+              )
+              .orderBy(asc(approvals.createdAt), asc(approvals.id)),
+            questions: db
+              .select({
+                runId: agentQuestions.runId,
+                channelId: agentQuestions.channelId,
+                threadId: agentQuestions.threadId,
+                text: agentQuestions.text,
+                messageId: agentQuestions.messageId,
+                requestedForUserId: agentQuestions.requestedForUserId,
+              })
+              .from(agentQuestions)
+              .leftJoin(messages, and(eq(messages.orgId, orgId), eq(messages.id, agentQuestions.messageId)))
+              .where(
+                and(
+                  isAnyOf(agentQuestions.runId, asking, { check: eq(agentQuestions.orgId, orgId) }),
+                  eq(agentQuestions.status, "open"),
+                  sql`${agentQuestions.expiresAt} > now()`,
+                  // A card still being posted has no id yet. Never link to a removed or relocated one.
+                  or(
+                    isNull(agentQuestions.messageId),
+                    and(
+                      eq(messages.channelId, agentQuestions.channelId),
+                      sql`${messages.threadId} is not distinct from ${agentQuestions.threadId}`,
+                      isNull(messages.deletedAt),
+                    ),
+                  ),
+                ),
+              )
+              .orderBy(asc(agentQuestions.createdAt), asc(agentQuestions.id)),
+            lines: db
+              .select({ id: agentWorks.id, agentId: agentWorks.agentId })
+              .from(agentWorks)
+              .where(
+                and(
+                  eq(agentWorks.orgId, orgId),
+                  // Written out: as a parameter, a plan for any values can't use the index of the works not over.
+                  sql`${agentWorks.status} = 'queued'`,
+                  isAnyOf(agentWorks.agentId, [...new Set(queued.map((q) => q.agentId))]),
+                ),
+              )
+              .orderBy(asc(agentWorks.createdAt), asc(agentWorks.id)),
+            issues: db
+              .select({ id: schema.issues.id, number: schema.issues.number })
+              .from(schema.issues)
+              .where(isAnyOf(schema.issues.id, issueIds, { check: eq(schema.issues.orgId, orgId) })),
+            // A sealed reply may have been delivered under the original request. Follow the actual visible report
+            // in this channel, including after a move or continuation. A deleted result must not leave a dead link.
+            reported: db
+              .select({
+                id: messages.id,
+                channelId: messages.channelId,
+                threadId: messages.threadId,
+                body: sql<string>`case when ${messages.meta} ? 'confidential' then '' else ${messages.body} end`,
+                code: sql<string | null>`${messages.meta}->'workEnd'->>'errorCode'`,
+              })
+              .from(messages)
+              .where(and(eq(messages.orgId, orgId), isAnyOf(messages.id, reportIds), isNull(messages.deletedAt))),
+            consultations: db
+              .select({
+                id: agentConsultations.id,
+                agentId: agentConsultations.askerAgentId,
+                runId: agentConsultations.askerRunId,
+              })
+              .from(agentConsultations)
+              .where(isAnyOf(agentConsultations.id, handedIds, { check: eq(agentConsultations.orgId, orgId) })),
+          },
+          { planOnce: true },
+        );
   const askedOf = new Map<string, Set<string>>();
   const approvalCards = new Map<string, { channelId: string; messageId: string; threadId: string | null }>();
-  if (approving.length) {
-    const pending = await db
-      .select({
-        approval: approvals,
-        messageId: messages.id,
-        channelId: messages.channelId,
-        threadId: messages.threadId,
-      })
-      .from(approvals)
-      .leftJoin(
-        messages,
-        and(eq(messages.orgId, orgId), eq(messages.id, approvals.messageId), isNull(messages.deletedAt)),
-      )
-      .where(
-        and(
-          eq(approvals.orgId, orgId),
-          inArray(approvals.runId, approving),
-          eq(approvals.status, "pending"),
-          sql`${approvals.expiresAt} > now()`,
-        ),
-      )
-      .orderBy(asc(approvals.createdAt), asc(approvals.id));
-    for (const { approval: a, messageId, channelId, threadId } of pending) {
-      if (!a.runId) continue;
-      if (messageId && channelId && !approvalCards.has(a.runId))
-        approvalCards.set(a.runId, { messageId, channelId, threadId });
-      const ids = askedOf.get(a.runId) ?? new Set<string>();
-      for (const id of await notifiedIds(db, a)) ids.add(id);
-      askedOf.set(a.runId, ids);
-    }
+  for (const { approval: a, messageId, channelId, threadId } of pending) {
+    if (!a.runId) continue;
+    if (messageId && channelId && !approvalCards.has(a.runId))
+      approvalCards.set(a.runId, { messageId, channelId, threadId });
+    const ids = askedOf.get(a.runId) ?? new Set<string>();
+    for (const id of await notifiedIds(db, a)) ids.add(id);
+    askedOf.set(a.runId, ids);
   }
-  const questions = asking.length
-    ? await db
-        .select({
-          runId: agentQuestions.runId,
-          channelId: agentQuestions.channelId,
-          threadId: agentQuestions.threadId,
-          text: agentQuestions.text,
-          messageId: agentQuestions.messageId,
-          requestedForUserId: agentQuestions.requestedForUserId,
-        })
-        .from(agentQuestions)
-        .leftJoin(messages, and(eq(messages.orgId, orgId), eq(messages.id, agentQuestions.messageId)))
-        .where(
-          and(
-            eq(agentQuestions.orgId, orgId),
-            inArray(agentQuestions.runId, asking),
-            eq(agentQuestions.status, "open"),
-            sql`${agentQuestions.expiresAt} > now()`,
-            // A card still being posted has no id yet. Never link to a removed or relocated one.
-            or(
-              isNull(agentQuestions.messageId),
-              and(
-                eq(messages.channelId, agentQuestions.channelId),
-                sql`${messages.threadId} is not distinct from ${agentQuestions.threadId}`,
-                isNull(messages.deletedAt),
-              ),
-            ),
-          ),
-        )
-        .orderBy(asc(agentQuestions.createdAt), asc(agentQuestions.id))
-    : [];
-  const queued = rows.filter((r) => r.status === "queued");
-  const lines = queued.length
-    ? await db
-        .select({ id: agentWorks.id, agentId: agentWorks.agentId })
-        .from(agentWorks)
-        .where(
-          and(
-            eq(agentWorks.orgId, orgId),
-            eq(agentWorks.status, "queued"),
-            inArray(agentWorks.agentId, [...new Set(queued.map((q) => q.agentId))]),
-          ),
-        )
-        .orderBy(asc(agentWorks.createdAt), asc(agentWorks.id))
-    : [];
-  const issueIds = rows.flatMap((r) => (r.issueId ? [r.issueId] : []));
-  const numbers = issueIds.length
-    ? new Map(
-        (
-          await db
-            .select({ id: schema.issues.id, number: schema.issues.number })
-            .from(schema.issues)
-            .where(and(eq(schema.issues.orgId, orgId), inArray(schema.issues.id, issueIds)))
-        ).map((i) => [i.id, i.number]),
-      )
-    : new Map<string, number>();
-  // A sealed reply may have been delivered under the original request. Follow the actual visible report
-  // in this channel, including after a move or continuation. A deleted result must not leave a dead link.
-  const reportIds = rows.flatMap((r) => (r.resultMessageId ? [r.resultMessageId] : []));
-  const reports = new Map(
-    (reportIds.length
-      ? await db
-          .select({
-            id: messages.id,
-            channelId: messages.channelId,
-            threadId: messages.threadId,
-            body: sql<string>`case when ${messages.meta} ? 'confidential' then '' else ${messages.body} end`,
-            code: sql<string | null>`${messages.meta}->'workEnd'->>'errorCode'`,
-          })
-          .from(messages)
-          .where(and(eq(messages.orgId, orgId), inArray(messages.id, reportIds), isNull(messages.deletedAt)))
-      : []
-    ).map((m) => [m.id, m]),
-  );
-  const handedIds = rows.flatMap((r) => (r.consultationId ? [r.consultationId] : []));
-  const handOffs = handedIds.length
-    ? new Map(
-        (
-          await db
-            .select({
-              id: agentConsultations.id,
-              agentId: agentConsultations.askerAgentId,
-              runId: agentConsultations.askerRunId,
-            })
-            .from(agentConsultations)
-            .where(and(eq(agentConsultations.orgId, orgId), inArray(agentConsultations.id, handedIds)))
-        ).map((c) => [c.id, c]),
-      )
-    : new Map<string, { id: string; agentId: string; runId: string }>();
+  const numbers = new Map(issues.map((i) => [i.id, i.number]));
+  const reports = new Map(reported.map((m) => [m.id, m]));
+  const handOffs = new Map(consultations.map((c) => [c.id, c]));
   for (const w of rows) {
     const run = runs.find((r) => r.workId === w.id);
     const status = w.status as WorkStatus;
@@ -740,6 +733,8 @@ export async function workEligible(db: Executor, run: RunLike): Promise<boolean>
   if (run.workId || isTerminal(run.status)) return false;
   // Asked out loud in a call: people wait to hear it there, and its move would post lines in the call's chat.
   if (await movableRun(db, run)) return (await callOfRun(db, run)) === null;
+  // Another agent's, that the call waits to hear: in the background it could say no line there.
+  if (await askingCallOf(db, run)) return false;
   return Boolean(await handedHome(db, run));
 }
 
@@ -773,6 +768,16 @@ export async function handedHome(db: Executor, run: RunLike) {
   if (surfaceOn() && (await surfaceConversationNow(db, run.orgId, origin.channelId))) return null;
   const authority = await runAuthority(db, run);
   return authority.kind === "person" ? { ...origin, personId: authority.personId, consultationId: started.id } : null;
+}
+
+/** The conversation a run's last words are posted in as its report on handed work (`handOverWork`). Null: it has none. */
+export async function reportHome(db: Executor, run: Pick<AgentRun, "id" | "orgId">): Promise<string | null> {
+  const [work] = await db
+    .select({ channelId: agentWorks.channelId })
+    .from(agentRuns)
+    .innerJoin(agentWorks, and(eq(agentWorks.id, agentRuns.workId), eq(agentWorks.how, "handed")))
+    .where(and(eq(agentRuns.orgId, run.orgId), eq(agentRuns.id, run.id)));
+  return work?.channelId ?? null;
 }
 
 /** Whether a run's work may leave where it answers now (`moveRun`, `moveToBackground`). */
@@ -1514,6 +1519,8 @@ export async function endWork(
       });
       resultId = end.id;
     }
+    // It said all it had to as it opened a coding session there: that card is where the work goes on (ADR 0320).
+    if (!resultId && status === "done" && work.how === "handed") resultId = (await openedCard(tx, run))?.id ?? null;
     // Its request was deleted and it ended without a word: a line saying it ended would answer what nobody asks.
     if (!resultId && !(status === "done" && (await askTakenBack(tx, run)))) {
       const detail = status === "failed" ? runErrorDetail(run.error) : null;

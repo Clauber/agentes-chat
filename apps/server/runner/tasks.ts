@@ -19,7 +19,7 @@ import {
 } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { ASK_AGAIN, MISSION_DENY_RULES, PUSH_ASK_RULES } from "@agenteschat/adapters/command-policy";
+import { ASK_AGAIN, PUSH_ASK_RULES, SENSITIVE_ASK_RULES, TOKEN_DENY_RULES } from "@agenteschat/adapters/command-policy";
 import {
   type AccountKind,
   type AgentScope,
@@ -54,8 +54,9 @@ import {
   withSignIn,
   yieldRoute,
 } from "./accounts";
+import { codexRepoInstructions } from "./brain";
 import { codexThreadKey, unwrapShell } from "./brain-codex";
-import { CODEX_EXEC_NO_ANALYTICS } from "./brain-route";
+import { CODEX_EXEC_NEVER_ASKS, CODEX_EXEC_NO_ANALYTICS } from "./brain-route";
 import { coAuthorLines } from "./co-authors";
 import { commandApproval, ownBranches } from "./command-gate";
 import { gb } from "./computer-now";
@@ -70,6 +71,7 @@ import {
   CODEX_MCP_ENV,
   claudeMcpConfig,
   claudePermissionSettings,
+  codexOwnSettings,
   codexWritableRoots,
   MCP_TOKEN_FILE,
   type McpTaskInfo,
@@ -583,10 +585,11 @@ export function executorCommand(
   }
   // `extra`: a mission task's MCP server and rules (already quoted for the shell).
   if (executor === "codex") {
-    // `codex exec` (JSONL events) runs unattended with approval_policy=never: the sandbox is the limit, so
+    // `codex exec` (JSONL events) runs unattended and never asks: the sandbox is the limit, so
     // workspace-write with network (git push, installs) for work, read-only for a plan. No `--full-auto` (removed).
     // Nothing in the Codex home lifts it: no one's own rules (an allow there runs a command outside it), no folder
-    // but the agent's. Global options go before `resume`; the prompt comes on stdin (`-`). Always resumed by id.
+    // but the agent's, no settings of a project's (`codexOwnSettings`). Global options go before `resume`; the prompt
+    // comes on stdin (`-`). Always resumed by id.
     const q = (v: string) => shellArg(v, options.platform);
     const c = options.codex;
     return [
@@ -597,7 +600,9 @@ export function executorCommand(
       "--ignore-rules",
       "-c",
       q(CODEX_EXEC_NO_ANALYTICS),
-      ...(c ? ["-C", q(c.cwd), "--sandbox", c.sandbox] : []),
+      "-c",
+      q(CODEX_EXEC_NEVER_ASKS),
+      ...(c ? ["-C", q(c.cwd), "--sandbox", c.sandbox, "-c", q(codexOwnSettings(c.cwd, options.platform))] : []),
       ...(c?.sandbox === "workspace-write"
         ? ["-c", q("sandbox_workspace_write.network_access=true"), "-c", q(codexWritableRoots(addDirs))]
         : []),
@@ -1300,7 +1305,9 @@ export class TaskManager {
     const agentTools = !missionId && !hosted && Boolean(serverToken && this.opts.mcp);
     let extra: string[] = [];
     let mcpToken: string | undefined;
-    const input = [where, agentTools ? AGENT_TOOLS_LINE : "", prompt].filter(Boolean).join("\n\n");
+    // Codex reads its project's AGENTS.md here, on a resumed thread too: it may have begun without it.
+    const project = executor === "codex" ? codexRepoInstructions(cwd).trim() : "";
+    const input = [project, where, agentTools ? AGENT_TOOLS_LINE : "", prompt].filter(Boolean).join("\n\n");
     // On an account, Claude Code's endpoint and proxies are pinned in its own `--settings`, as a turn's: a project's
     // settings never send its sign-in elsewhere.
     const accountSettings =
@@ -1381,9 +1388,9 @@ export class TaskManager {
         resumed: Boolean(codexThread),
       });
     } else if (executor === "claude" && this.opts.mcp) {
-      // Outside a mission, Claude Code keeps the computer owner's own settings, plus the deny list, and every
-      // push asks our prompt tool, which answers on this computer alone (ADR 0053 §3). With the server's token it
-      // also gets the agent's own tools through the bridge.
+      // Outside a mission, Claude Code keeps the computer owner's own settings, plus the token rules; every push and
+      // what a person approves first ask our prompt tool, which answers on this computer alone (ADR 0053 §3). With the
+      // server's token it also gets the agent's own tools through the bridge.
       if (agentTools) {
         mcpToken = newMcpToken();
         writeFileSync(path.join(dir, MCP_TOKEN_FILE), mcpToken, { mode: 0o600 });
@@ -1405,7 +1412,7 @@ export class TaskManager {
       writeFileSync(
         settingsFile,
         JSON.stringify({
-          permissions: { ask: [...PUSH_ASK_RULES], deny: [...MISSION_DENY_RULES] },
+          permissions: { ask: [...PUSH_ASK_RULES, ...SENSITIVE_ASK_RULES], deny: [...TOKEN_DENY_RULES] },
           ...accountSettings,
         }),
         { mode: 0o600 },

@@ -2,7 +2,8 @@ import { type SignInOptions, type SignInProvider, useApi, useAuthConfig } from "
 import { deviceFailure, networkThrow } from "@agenteschat/client/lib/errors";
 import { withHumanCheck } from "@agenteschat/client/lib/human-check";
 import { emailTypoFix, isEmail } from "@agenteschat/client/lib/text";
-import { Stack, useFocusEffect, useIsFocused, useNavigation } from "expo-router";
+import { Stack, useIsFocused, useNavigation } from "expo-router";
+import { useFocusEffect } from "expo-router/react-navigation";
 import { type ComponentRef, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { BackHandler, Keyboard, Platform, StyleSheet, type TextInput, useWindowDimensions, View } from "react-native";
@@ -440,6 +441,7 @@ export function SignInScreen({
               onWrong={setWrong}
               onWorking={setWorking}
               onForgot={() => push("forgot", email, options, "password")}
+              onSecondStep={() => push("twoStep", email, options)}
             />
           ) : null}
 

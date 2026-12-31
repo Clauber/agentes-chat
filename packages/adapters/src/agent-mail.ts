@@ -17,6 +17,12 @@ const REQUEST_TIMEOUT_MS = 30_000;
 const ATTACHMENT_MAX_BYTES = 10 * 1024 * 1024;
 /** What MillionSend takes of files on one email, before base64. */
 export const AGENT_MAIL_FILES_MAX_BYTES = 10 * 1024 * 1024;
+/**
+ * What an agent's own signature picture is called on its email, as a file and by its content id. An email that comes
+ * back quotes it under one of the two, and it is no file of that one.
+ */
+export const signaturePictureName = (sha256: string) => `signature-${sha256.slice(0, 16)}`;
+const SIGNATURE_PICTURE = /^<?signature-[0-9a-f]{16}(?:@|\.|>|$)/;
 /** How long to wait for a request that is still running under the same key. */
 const SAME_KEY_RETRY_MS = 5000;
 
@@ -116,6 +122,9 @@ export type AgentMailEvent =
   | { kind: "bounced"; emailId: string; permanent: boolean }
   | { kind: "other" };
 
+/** A file of an email that leaves. `contentId`: a picture its `html` shows (`cid:`). */
+export type AgentMailFile = MailFile & { contentId?: string };
+
 /** Recipients and content of a draft; `answers` makes it a reply in that thread. */
 export interface AgentMailDraft {
   inboxId: string;
@@ -124,9 +133,11 @@ export interface AgentMailDraft {
   bcc: string[];
   subject: string;
   text: string;
+  /** The same words, for a mail program that shows pictures. */
+  html?: string;
   answers?: { threadId: string; emailId: string };
   /** `AGENT_MAIL_FILES_MAX_BYTES` in all; a program or a script among them is refused (`validation_error`). */
-  attachments?: MailFile[];
+  attachments?: AgentMailFile[];
 }
 
 /** A domain at MillionSend. */
@@ -154,11 +165,16 @@ export interface AgentMailDomain {
 export interface AgentMail {
   readonly domain: string;
   /**
-   * Creates it, or takes over the one that already has this address, with these names. `fromNames`: what recipients see, the one wanted
-   * first. MillionSend refuses a name that reads like an address, a link or a phone number: the next one is tried.
+   * Creates it, or takes over the one that already has this address, with these names and receiving. `fromNames`: what
+   * recipients see, the one wanted first. MillionSend refuses a name that reads like an address, a link or a phone
+   * number: the next one is tried.
    */
   createInbox(i: { address: string; fromNames: string[] }): Promise<{ inboxId: string }>;
-  renameInbox(inboxId: string, fromNames: string[]): Promise<void>;
+  /**
+   * By its address or its id: its names, as in `createInbox`, and whether it takes email or its server refuses it while
+   * the sender's hands it over (550 5.2.1). Does nothing for an address that has no inbox.
+   */
+  updateInbox(ref: string, i: { fromNames: string[]; receiving: boolean }): Promise<void>;
   /** By its address or its id. */
   deleteInbox(ref: string): Promise<void>;
   /** The id of the team's domain called `name`; null when the team has none. */
@@ -200,6 +216,8 @@ export interface AgentMail {
     threadId: string;
     emailId: string;
     text: string;
+    html?: string;
+    attachments?: AgentMailFile[];
     key: string;
   }): Promise<AgentMailSent | AgentMailHeld>;
   /** One unsent draft answers an email: a second one takes its place, with its own content. */
@@ -237,6 +255,22 @@ function retryAfterMs(res: Response): number | undefined {
 }
 
 const addressesOf = (value: unknown) => parseAddressList(value).map((a) => a.address);
+
+/** What an email says, as MillionSend takes it: without HTML or files it is the text alone. */
+const contentOf = ({ text, html, attachments = [] }: Pick<AgentMailDraft, "text" | "html" | "attachments">) => ({
+  text,
+  ...(html === undefined ? {} : { html }),
+  ...(attachments.length === 0
+    ? {}
+    : {
+        attachments: attachments.map(({ filename, contentType, data, contentId }) => ({
+          filename,
+          content: Buffer.from(data).toString("base64"),
+          content_type: contentType,
+          ...(contentId === undefined ? {} : { content_id: contentId }),
+        })),
+      }),
+});
 
 /**
  * The most a MillionSend before 0.33 gives of `extracted_text`. It cuts there, or one before inside a pair, and doesn't
@@ -509,6 +543,7 @@ export function createAgentMail(options: {
       attachments: readable
         ? arr(data.attachments)
             .map(obj)
+            .filter((a) => ![a.content_id, a.filename].some((name) => SIGNATURE_PICTURE.test(str(name) ?? "")))
             .map((a) => ({
               id: str(a.id) ?? "",
               name: str(a.filename) ?? "attachment",
@@ -519,8 +554,22 @@ export function createAgentMail(options: {
     };
   }
 
-  async function renameInbox(inboxId: string, fromNames: string[]): Promise<void> {
-    const answer = await named(fromNames, (from_name) => request("PATCH", `/inboxes/${idOf(inboxId)}`, { from_name }));
+  /** The id of the inbox with this address or id; null when there is none. */
+  async function findInbox(ref: string): Promise<string | null> {
+    const inbox = await request("GET", `/inboxes/${encodeURIComponent(ref)}`);
+    if (inbox.status === 404) return null;
+    if (!ok(inbox)) throw refused(inbox);
+    return idIn(inbox.data, "id");
+  }
+
+  async function updateInbox(ref: string, i: { fromNames: string[]; receiving: boolean }): Promise<void> {
+    const inboxId = ref.includes("@") ? await findInbox(ref) : ref;
+    if (!inboxId) return;
+    const receiving = i.receiving ? "enabled" : "disabled";
+    // Never `receiving` alone: a MillionSend that doesn't have it passes over it, and refuses a change of nothing else.
+    const answer = await named(i.fromNames, (from_name) =>
+      request("PATCH", `/inboxes/${idOf(inboxId)}`, { from_name, receiving }),
+    );
     if (!ok(answer)) throw refused(answer);
   }
 
@@ -548,23 +597,20 @@ export function createAgentMail(options: {
         if (!ok(answer)) throw refused(answer);
         return { inboxId: idIn(answer.data, "id") };
       }
-      const existing = await request("GET", `/inboxes/${encodeURIComponent(address)}`);
+      const inboxId = await findInbox(address);
       // Held by another team, or deleted this moment.
-      if (existing.status === 404) throw new AgentMailError(`${address} is taken`, true, "address_taken");
-      if (!ok(existing)) throw refused(existing);
-      const inboxId = idIn(existing.data, "id");
-      // Made by an attempt whose answer was lost, maybe with names that changed since.
-      await renameInbox(inboxId, fromNames);
+      if (!inboxId) throw new AgentMailError(`${address} is taken`, true, "address_taken");
+      // Made by an attempt whose answer was lost: its names may have changed since, and it may have been turned off.
+      await updateInbox(inboxId, { fromNames, receiving: true });
       return { inboxId };
     },
 
-    renameInbox,
+    updateInbox,
 
     async deleteInbox(ref) {
-      const inbox = await request("GET", `/inboxes/${encodeURIComponent(ref)}`);
-      if (inbox.status === 404) return;
-      if (!ok(inbox)) throw refused(inbox);
-      const deleted = await request("DELETE", `/inboxes/${idIn(inbox.data, "id")}`);
+      const inboxId = await findInbox(ref);
+      if (!inboxId) return;
+      const deleted = await request("DELETE", `/inboxes/${inboxId}`);
       if (deleted.status !== 404 && !ok(deleted)) throw refused(deleted);
     },
 
@@ -658,9 +704,9 @@ export function createAgentMail(options: {
       };
     },
 
-    async reply({ inboxId, threadId, emailId, text, key }) {
+    async reply({ inboxId, threadId, emailId, key, ...said }) {
       const path = `/threads/${idOf(threadId)}/emails/${idOf(emailId)}/reply`;
-      const answer = await post(inboxId, path, { text }, key);
+      const answer = await post(inboxId, path, contentOf(said), key);
       if (!ok(answer)) throw refused(answer);
       const { status, data } = answer;
       if (status !== 202) return sentOf(data, "email_id", "id");
@@ -676,13 +722,8 @@ export function createAgentMail(options: {
       };
     },
 
-    async createDraft({ inboxId, to, cc, bcc, subject, text, answers, attachments = [] }) {
-      const files = attachments.map(({ filename, contentType, data }) => ({
-        filename,
-        content: Buffer.from(data).toString("base64"),
-        content_type: contentType,
-      }));
-      const content = { to, cc, bcc, subject, text, ...(files.length > 0 ? { attachments: files } : {}) };
+    async createDraft({ inboxId, to, cc, bcc, subject, answers, ...said }) {
+      const content = { to, cc, bcc, subject, ...contentOf(said) };
       const made = await post(inboxId, "/drafts", {
         ...content,
         ...(answers ? { thread_id: idOf(answers.threadId), reply_to_email_id: idOf(answers.emailId) } : {}),
@@ -692,7 +733,7 @@ export function createAgentMail(options: {
       if (made.status === 200) {
         // The unsent one that already answers this email, as it was.
         const path = `/inboxes/${idOf(inboxId)}/drafts/${draftId}`;
-        const patched = await request("PATCH", path, { attachments: null, ...content });
+        const patched = await request("PATCH", path, { html: null, attachments: null, ...content });
         if (patched.status === 409) {
           throw draftChanged();
         }

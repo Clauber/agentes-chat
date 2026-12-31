@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { AgentBrain, MachineAccount } from "@agenteschat/client";
+import { type AgentBrain, ApiError, type MachineAccount } from "@agenteschat/client";
 import { fakeAgentBrain, fakeMachinesOf } from "../../../web/test/fake-api";
 import { ATLAS_ID, asked, controls, meWithRole, ORG_ID, phone, press, seedState, show, words } from "../render";
 
@@ -27,7 +27,7 @@ const account = (id: string, over: Partial<MachineAccount> = {}): MachineAccount
 /** Atlas, mine, thinking with nothing, with `mine` accounts of mine there, one of João's and a workspace key. */
 async function page(
   ui: React.ReactElement,
-  { mine = 2, admin = true, params = {}, brain = {} as Partial<AgentBrain> } = {},
+  { mine = 2, admin = true, keys = true, params = {}, brain = {} as Partial<AgentBrain> } = {},
 ) {
   const state = seedState();
   for (const a of state.agents) a.ownerUserId = "u-walter";
@@ -48,6 +48,10 @@ async function page(
     params: { agentId: ATLAS_ID, ...params },
     server: (api) => {
       fakeMachinesOf.get(api)?.pair({ id: "machine_1", name: "MacBook" });
+      if (!keys)
+        api.agents.credentials = async () => {
+          throw new ApiError(403, "forbidden", "Refused");
+        };
       api.agents.brain = async () =>
         fakeAgentBrain(ATLAS_ID, {
           accounts: [
@@ -100,6 +104,18 @@ test("the workspace's keys are there only for who may add them", async () => {
   ]);
 });
 
+test("who manages the agent and not the workspace's keys has none to pick, and is told of no failure", async () => {
+  await page(<ConnectAiStart />, { keys: false });
+  expect(controls()).toEqual([
+    "mine1@example.com, Max",
+    "mine2@example.com, Max",
+    ...PLANS,
+    "API key",
+    "Start free with OpenCode",
+  ]);
+  expect(words()).not.toContain("Couldn't load");
+});
+
 test("many are the three with most room and one row that opens them all", async () => {
   await page(<ConnectAiStart />, { mine: 5 });
   expect(controls().slice(0, 4)).toEqual([
@@ -143,7 +159,8 @@ test("two people with one first name are two groups, each with its own line of w
     },
   });
   const group = "João'sClaude · MaxJoão's";
-  expect(words()).toEndWith(`${group}1 more of João's accounts only João can give.${group}`);
+  expect(words()).toContain(`${group}1 more of João's accounts only João can give.${group}`);
+  expect(words().split("can give.")).toHaveLength(2);
 });
 
 test("the key's maker is picked over the key's page, which goes on for that maker", async () => {
@@ -161,5 +178,12 @@ test("asked for a key, the flow opens on its field only for who may add one to t
     await page(<ConnectAiStart />, { admin, params: { intent: "api_key" } });
     expect(document.querySelectorAll("input")).toHaveLength(admin ? 1 : 0);
     expect(words()).toContain(admin ? "Paste" : "Claude");
+  }
+});
+
+test("a later page opened with no flow under it goes to the first one", async () => {
+  for (const name of ["have", "key", "plan"] as const) {
+    await page(<ConnectAiPushed page={name} />, { params: { s: "gone", d: "2" } });
+    expect(phone.opened).toEqual(["/connect-ai"]);
   }
 });

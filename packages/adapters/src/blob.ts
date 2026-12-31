@@ -1,3 +1,5 @@
+import type { PartAddress } from "./machine-protocol";
+
 /**
  * Object storage for files (artifact versions, uploads). Objects are private:
  * the app hands out short-lived signed URLs after its own org and visibility
@@ -65,6 +67,16 @@ export interface BlobParts {
   put(upload: PartedUpload, number: number, body: Uint8Array): Promise<void>;
   /** A short-lived URL that takes one part in a `PUT`, straight to the bucket; null where `signedUrl` would be. */
   signedUrl(upload: PartedUpload, number: number, options: { expiresInSeconds: number }): Promise<string | null>;
+  /**
+   * One part's `PUT` as the bucket takes it, for a program that sends these headers as they are: good for bytes of
+   * this hash and size alone, and for 15 minutes (how old a signature a bucket accepts). Null, or absent, where
+   * `signedUrl` would be null.
+   */
+  signedPart?(
+    upload: PartedUpload,
+    number: number,
+    part: { sha256: string; size: number },
+  ): Promise<PartAddress | null>;
   /** The parts kept so far, by number. A `StorageError` `not_found` once the upload ended. */
   list(upload: PartedUpload): Promise<StoredPart[]>;
   /** Makes the object of `parts` (all of `list`'s). Again after it was made: does nothing. */
@@ -106,7 +118,11 @@ const asciiName = (name: string) => name.replace(/[^\x20-\x7e]|["\\;]/g, "_");
 
 /** `Content-Disposition: attachment` with the name as is (RFC 6266 `filename*`) and an ASCII fallback. */
 export function attachmentDisposition(filename: string) {
-  return `attachment; filename="${asciiName(filename)}"; filename*=UTF-8''${encodeURIComponent(filename)}`;
+  const encoded = encodeURIComponent(filename).replace(
+    /['()*]/g,
+    (character) => `%${character.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
+  return `attachment; filename="${asciiName(filename)}"; filename*=UTF-8''${encoded}`;
 }
 
 /**

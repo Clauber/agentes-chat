@@ -32,11 +32,13 @@ import {
   listApprovals,
   type McpConnect,
   mcpSessionOver,
+  NotFoundError,
   type RoutineBrief,
   type RunAuthority,
   refreshCustomServer,
   rememberKinds,
   removeApprovalRule,
+  restoreAgentRule,
   revokeConnection,
   saveCustomTools,
   setAgentAccess,
@@ -735,6 +737,8 @@ describe("Aprovar sempre", () => {
     expect(rule).toMatchObject({ tool: "close_ticket", action: "" });
     await removeApprovalRule(f.db, member.id, f.org.id, f.agent.id, rule?.id ?? "");
     expect(await rules(f)).toEqual([]);
+    await restoreAgentRule(f.db, member.id, f.org.id, f.agent.id, rule?.id ?? "");
+    expect(await rules(f)).toHaveLength(1);
   });
 
   test("a rule is kept by the server's own tool name: it outlives a renamed connection", async () => {
@@ -882,8 +886,19 @@ describe("Aprovar sempre", () => {
       .from(schema.auditLog)
       .where(and(eq(schema.auditLog.action, "agent.approval_rule_removed"), eq(schema.auditLog.targetId, f.agent.id)));
     expect(removed.map((r) => r.details)).toEqual([
-      { connectionId: serverId, tool: COMPOSIO_EXECUTOR, action: "GITHUB_CREATE_AN_ISSUE_COMMENT" },
+      { ruleId: rule?.id, connectionId: serverId, tool: COMPOSIO_EXECUTOR, action: "GITHUB_CREATE_AN_ISSUE_COMMENT" },
     ]);
+
+    // Undo, for the person who took it off alone: the same action again, never the whole executor.
+    const undo = (actorId: string) => restoreAgentRule(f.db, actorId, f.org.id, f.agent.id, rule?.id ?? "");
+    const admin = await addMember(f.db, f.org.id, "admin", "rui");
+    for (const other of [member, admin]) await expect(undo(other.id)).rejects.toBeInstanceOf(NotFoundError);
+    await undo(f.owner.id);
+    await undo(f.owner.id);
+    const [again] = await listApprovalRules(f.db, f.owner.id, f.org.id, f.agent.id);
+    expect(await rules(f)).toHaveLength(1);
+    expect(again).toMatchObject({ tool: COMPOSIO_EXECUTOR, action: "GITHUB_CREATE_AN_ISSUE_COMMENT" });
+    await removeApprovalRule(f.db, f.owner.id, f.org.id, f.agent.id, again?.id ?? "");
     await always();
 
     // Without access to the server, a rule gives nothing: the call is refused before any rule is read.

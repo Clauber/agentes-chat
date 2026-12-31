@@ -79,24 +79,6 @@ export function moveStep(draft: ChoiceDraft, by: -1 | 1): ChoiceDraft {
   return { ...draft, step };
 }
 
-/** What was picked, or written instead, question by question, as the answered card shows it. */
-export function choiceSummary(
-  questions: readonly ChoiceQuestion[],
-  picks: readonly number[],
-  others: readonly (string | null)[] = [],
-) {
-  return questions.map((q, i) => {
-    const pick = picks[i] ?? -1;
-    const written = pick === otherChoice(q) ? others[i] : null;
-    return {
-      question: q.question,
-      letter: pick >= 0 ? choiceLetter(pick) : "",
-      label: written ?? q.options[pick]?.label ?? "",
-      ...(written ? { written: true } : {}),
-    };
-  });
-}
-
 /** The person's reply as its compact line shows it: without the agent's @handle the server put in front. */
 export const choiceReplyLine = (body: string) => body.replace(/^@[\w.-]+\s+/, "");
 
@@ -126,27 +108,26 @@ export function choiceReplyRows(
 }
 
 /**
- * When the very next row already says every question and answer, the person's own message is the
- * record. Omit just that card from the agent's row. Keep the original message and all its files intact
- * for links and actions. If either row goes away, the card still makes sense by itself.
+ * Whether the row right above a pick's message is the agent's message with its card: the card says what was picked, so
+ * the message says nothing again. Away from it (other messages came between, its page isn't loaded, the card was
+ * deleted) the message is the record.
  */
-export function choiceAnsweredBelow(card: Message, reply: Message): string | undefined {
+export function pickedOnCardAbove(card: Message, reply: Message): boolean {
   const id = (reply.meta?.choiceReply as { id?: unknown } | undefined)?.id;
-  if (
-    typeof id !== "string" ||
-    !id ||
-    reply.local ||
-    card.local ||
-    card.author.type !== "agent" ||
-    reply.author.type !== "person" ||
-    card.channelId !== reply.channelId ||
-    card.threadId !== reply.threadId ||
-    !card.body.trim() ||
-    !choiceReplyRows(reply.body, reply.meta)
-  )
-    return;
   const files = card.meta?.artifacts;
-  if (Array.isArray(files) && files.some((f) => f?.id === id && !f.deleted)) return id;
+  return (
+    typeof id === "string" &&
+    id !== "" &&
+    !reply.local &&
+    !reply.deleted &&
+    !card.local &&
+    card.author.type === "agent" &&
+    reply.author.type === "person" &&
+    card.channelId === reply.channelId &&
+    card.threadId === reply.threadId &&
+    Array.isArray(files) &&
+    files.some((f) => f?.id === id && !f.deleted)
+  );
 }
 
 /** Someone answered first (409 `choices.answered`): not a failure to retry, the card just shows their pick. */

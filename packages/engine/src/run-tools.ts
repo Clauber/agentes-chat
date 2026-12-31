@@ -1,5 +1,17 @@
 import { PERMISSION_TOOL, type PubSub } from "@agenteschat/adapters";
-import { and, type Database, type Executor, eq, inArray, isNull, type SQL, schema, sql } from "@agenteschat/db";
+import {
+  and,
+  type Database,
+  type Executor,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  ne,
+  type SQL,
+  schema,
+  sql,
+} from "@agenteschat/db";
 import { linkRunActions, publishMessageActions } from "./agent-actions";
 import { announceAgentStatus, followWork } from "./agent-status";
 import { PLAN_ANSWER_TOOL } from "./ai-accounts/reply";
@@ -12,6 +24,7 @@ import {
 } from "./approvals";
 import { authorityOfRun, mailFed } from "./authority";
 import type { BrainTool, ToolResult } from "./brains/types";
+import { PERSONAL_BROWSER } from "./browser/types";
 import { CALL_PERSON_TOOL } from "./calls/tool-names";
 import { withCallSignal } from "./cancel";
 import { readableChannelIds } from "./channels";
@@ -28,9 +41,12 @@ import type { ContactOffer } from "./feedback-tools";
 import { inertLinks, pgSafeStringify } from "./format";
 import type { Judge } from "./judge";
 import { queueLiveActivityRun } from "./live-activity-queue";
-import { insertMessage, type Message, messageView, workRequest } from "./messages";
+import { firstTaskOf } from "./machine-tasks";
+import { insertMessage, type Message, messageView, type PostedMessage, workRequest } from "./messages";
 import { notifyMissionApproval } from "./mission-tools";
 import { notifyQuestion } from "./notification-producers";
+import { releaseOffers } from "./offer-cards";
+import { enqueue, runJobAtWork } from "./outbox";
 import {
   type AgentQuestionRow,
   ASK_USER_TOOL,
@@ -47,21 +63,21 @@ import { BOUNDARY_IN_FLIGHT, heldHereIds } from "./run-inbox";
 import { type RunRow, runColumns } from "./run-state";
 import { type BridgeIdentity, runTokenRevoked } from "./run-tool-tokens";
 import { type AgentRun, replyThreadOf } from "./runs";
-import { isSayNow, type SaidNow } from "./say-now";
+import { isSayNow, isWorkCall, type SaidNow } from "./say-now";
 import { publishSecret, type SecretRequestRow, secretLabelOf, secretRequestView, syncSecretMessage } from "./secrets";
 import type { SurfaceViewRef } from "./surfaces/views";
 import { artifactToolDetail, promptAnswer, promptPoll, toolCode, toolCommand, toolDetail } from "./tool-detail";
 import { directoryRole, HARNESS_PREFIX, ON_DEMAND_USE, resolveDirectoryTool } from "./tools/directory";
 import {
   type Approval,
-  emailLine,
+  emailOnCard,
   type InvokeResult,
   isSensitive,
   TASK_CANT_ASK,
   type ToolGateway,
 } from "./tools/gateway";
-import { WIDGET_UP_FRONT_MAX, widgetUpFront, withWhy } from "./tools/run-policy";
-import type { LeftCommand, ToolContext, ToolDefinition, ToolOutput } from "./tools/types";
+import { toolOnlyReads, WIDGET_UP_FRONT_MAX, widgetUpFront, withWhy } from "./tools/run-policy";
+import type { LeftCommand, LiveInput, ToolContext, ToolDefinition, ToolOutput } from "./tools/types";
 import { WEB_READ_TOOLS } from "./web-tools";
 import { withWikiLinks } from "./wiki-links";
 import { lockWorkPlace } from "./work-thread";
@@ -128,6 +144,7 @@ export const brainToolOf = (t: ToolDefinition): BrainTool => ({
     isSensitive(t) || (t.name === ASK_USER_TOOL && t.scope === "" && !t.connectionId)
       ? withWhy(t.inputSchema)
       : t.inputSchema,
+  ...(t.live ? { live: t.live } : {}),
 });
 
 // ── Side effects of tools ────────────────────────────────────────────────────
@@ -138,6 +155,7 @@ export interface ToolSideEffects {
   memoryUpdates?: MemoryUpdate[];
   /** Artifacts created or changed (`meta.artifacts`). */
   artifacts?: ArtifactLink[];
+  reviewedImageUploaded?: boolean;
   /** A mission proposed with its home elsewhere: its link card (`meta.missionLink`). */
   missionLink?: { missionId: string; threadId: string } | null;
   /** A code session it suggested (`suggest_code_session`, ADR 0215 §11): the person's card on its reply. */
@@ -358,6 +376,7 @@ export function absorbToolData(t: ToolSideEffects, data: Record<string, unknown>
   // Several files from one call (pictures made in a conversation, ADR 0197): each a card on the reply.
   const links = linksOf(data);
   if (links.length > 0) t.artifacts = withArtifacts(t.artifacts, links);
+  if (data.reviewedImageUploaded === true) t.reviewedImageUploaded = true;
   const link = data.missionLink as { missionId: string; threadId: string } | undefined;
   if (link?.missionId && link.threadId) t.missionLink = link;
   // A code session it suggested (ADR 0215 §11): the newest one rides on the reply.
@@ -447,6 +466,7 @@ const withView = (list: SurfaceViewRef[], view: SurfaceViewRef) =>
 export function mergeToolEffects(t: ToolSideEffects, e: ToolSideEffects | null | undefined) {
   if (!e) return;
   if (e.artifacts?.length) t.artifacts = withArtifacts(t.artifacts, e.artifacts);
+  if (e.reviewedImageUploaded) t.reviewedImageUploaded = true;
   if (e.memoryUpdates?.length) t.memoryUpdates = [...(t.memoryUpdates ?? []), ...e.memoryUpdates];
   if (e.missionLink) t.missionLink = e.missionLink;
   if (e.codeSuggestion) t.codeSuggestion = e.codeSuggestion;
@@ -473,6 +493,7 @@ export function mergeToolEffects(t: ToolSideEffects, e: ToolSideEffects | null |
 const hasEffects = (e: ToolSideEffects) =>
   Boolean(
     e.artifacts?.length ||
+      e.reviewedImageUploaded ||
       e.memoryUpdates?.length ||
       e.missionLink ||
       e.codeSuggestion ||
@@ -496,7 +517,10 @@ const hasEffects = (e: ToolSideEffects) =>
       e.views?.length,
   );
 
-/** The transcript key where the bridge leaves a computer-brain turn's side effects for the engine. */
+/**
+ * The transcript keys where a server from before `agent_runs.bridge` leaves a computer-brain turn's side effects for
+ * the engine, and where the `agent_runs_bridge` trigger puts them for one.
+ */
 const BRIDGE_EFFECTS = "bridgeEffects";
 /** How many calls the runner made through the bridge during the turn. */
 const BRIDGE_CALLS = "bridgeCalls";
@@ -505,7 +529,7 @@ const USAGE_GRANT = "usageGrant";
 
 /**
  * A bridged call's side effects (a computer brain's tool through the runner
- * bridge): kept on the run (`transcript.bridgeEffects`) until the engine ends
+ * bridge): kept on the run (`agent_runs.bridge`) until the engine ends
  * the turn and takes them (`takeBridgeResult`), exactly as the loop keeps its
  * own (`absorbToolData`): the reply carries the cards, and a `react` closes the
  * turn silently. The memory update is announced now.
@@ -520,52 +544,36 @@ async function recordBridgeEffects(
   const effects: ToolSideEffects = {};
   absorbBrowserCall(effects, call, outcome.type === "result" ? outcome.output.isError === true : null);
   const update = outcome.type === "result" ? absorbToolData(effects, outcome.output.data) : null;
-  // Its line on the way (`say_now`, ADR 0207) is talk, never counted as work done.
-  const executed = outcome.type === "result" && !isSayNow(call.name) ? 1 : 0;
+  const executed = outcome.type === "result" && isWorkCall(call.name) ? 1 : 0;
+  // No transcript: the engine never ran this run (it builds one before a computer turn), nothing to keep.
+  const ran = and(eq(agentRuns.id, run.id), isNotNull(agentRuns.transcript));
+  const kept = (calls: number, all?: ToolSideEffects) =>
+    sql`coalesce(${agentRuns.bridge}, '{}'::jsonb) || ${pgSafeStringify(all ? { effects: all } : {})}::jsonb
+      || jsonb_build_object('calls', coalesce((${agentRuns.bridge}->>'calls')::int, 0) + ${calls}::int)`;
   if (!hasEffects(effects)) {
-    if (executed === 0) return;
-    // The usual call leaves nothing to merge: counted in place, the transcript (tens of KB) never leaving the database.
-    const calls = sql`${agentRuns.transcript} -> ${BRIDGE_CALLS}::text`;
-    await deps.db
-      .update(agentRuns)
-      .set({
-        transcript: sql`${agentRuns.transcript} || jsonb_build_object(${BRIDGE_CALLS}::text,
-          case when jsonb_typeof(${calls}) = 'number' then (${calls})::int else 0 end + ${executed}::int)`,
-        updatedAt: new Date(),
-      })
-      .where(and(eq(agentRuns.id, run.id), sql`jsonb_typeof(${agentRuns.transcript}) = 'object'`));
+    if (executed > 0)
+      await deps.db
+        .update(agentRuns)
+        .set({ bridge: kept(executed), updatedAt: new Date() })
+        .where(ran);
     return;
   }
   await deps.db.transaction(async (tx) => {
-    const [row] = await tx
-      .select({ transcript: agentRuns.transcript })
-      .from(agentRuns)
-      .where(eq(agentRuns.id, run.id))
-      .for("update");
-    // No transcript: the engine never ran this run (it builds one before a computer turn), nothing to keep.
-    const t = row?.transcript as Record<string, unknown> | null | undefined;
-    if (!t) return;
-    const kept = { ...((t[BRIDGE_EFFECTS] ?? {}) as ToolSideEffects) };
-    mergeToolEffects(kept, effects);
-    const calls = (typeof t[BRIDGE_CALLS] === "number" ? t[BRIDGE_CALLS] : 0) + executed;
+    const [row] = await tx.select({ bridge: agentRuns.bridge }).from(agentRuns).where(ran).for("update");
+    if (!row) return;
+    const merged = { ...row.bridge?.effects } as ToolSideEffects;
+    mergeToolEffects(merged, effects);
     await tx
       .update(agentRuns)
-      .set({
-        transcript: {
-          ...t,
-          ...(hasEffects(kept) ? { [BRIDGE_EFFECTS]: kept } : {}),
-          ...(calls > 0 ? { [BRIDGE_CALLS]: calls } : {}),
-        },
-        updatedAt: new Date(),
-      })
-      .where(eq(agentRuns.id, run.id));
+      .set({ bridge: kept(executed, merged), updatedAt: new Date() })
+      .where(ran);
   });
   if (update) await publishChannelEvent(deps.pubsub, { type: "memory.updated", ...where, update });
 }
 
 /**
- * The run's transcript to store from the engine's own copy. The bridge keeps a
- * computer brain's side effects on the row (`bridgeEffects`) while the engine
+ * The run's transcript to store from the engine's own copy. A bridge from before
+ * `agent_runs.bridge` keeps side effects in the row's (`bridgeEffects`) while the engine
  * holds that copy, so a save never writes the key from memory: a stale copy
  * would bring files it already took back (the same file twice on the reply) or
  * drop ones kept since. The row's value stays as it is, as for the messages a
@@ -595,18 +603,30 @@ export interface BridgeResult {
 /** Takes (and clears) both the calls and side effects the bridge kept for this run. */
 export async function takeBridgeResult(db: Database, runId: string): Promise<BridgeResult> {
   return db.transaction(async (tx) => {
+    const old = (key: string) => sql<unknown>`${agentRuns.transcript} -> ${key}::text`;
     const [row] = await tx
-      .select({ transcript: agentRuns.transcript })
+      .select({ bridge: agentRuns.bridge, effects: old(BRIDGE_EFFECTS), calls: old(BRIDGE_CALLS) })
       .from(agentRuns)
       .where(eq(agentRuns.id, runId))
       .for("update");
-    const t = row?.transcript as Record<string, unknown> | null | undefined;
-    const kept = t?.[BRIDGE_EFFECTS] as ToolSideEffects | undefined;
-    const calls = typeof t?.[BRIDGE_CALLS] === "number" ? t[BRIDGE_CALLS] : 0;
-    if (!t || (!kept && calls === 0)) return { effects: null, calls: 0 };
-    const { [BRIDGE_EFFECTS]: _taken, [BRIDGE_CALLS]: _counted, ...rest } = t;
-    await tx.update(agentRuns).set({ transcript: rest, updatedAt: new Date() }).where(eq(agentRuns.id, runId));
-    return { effects: kept ?? null, calls };
+    const inTranscript = row?.effects != null || row?.calls != null;
+    if (!row || (!row.bridge && !inTranscript)) return { effects: null, calls: 0 };
+    await tx
+      .update(agentRuns)
+      .set({
+        bridge: null,
+        ...(inTranscript
+          ? { transcript: sql`${agentRuns.transcript} - ${BRIDGE_EFFECTS}::text - ${BRIDGE_CALLS}::text` }
+          : {}),
+        updatedAt: new Date(),
+      })
+      .where(eq(agentRuns.id, runId));
+    const effects = { ...(row.effects as ToolSideEffects | null) };
+    mergeToolEffects(effects, row.bridge?.effects as ToolSideEffects | undefined);
+    return {
+      effects: hasEffects(effects) ? effects : null,
+      calls: (typeof row.calls === "number" ? row.calls : 0) + (row.bridge?.calls ?? 0),
+    };
   });
 }
 
@@ -819,7 +839,7 @@ const codeSessionOf = async (
 
 /**
  * The tool context of an identity. A run: its row (org and agent must match).
- * A mission task (`taskId`): the task's channel and thread, no run (the
+ * A task (`taskId`): the task's channel and thread, no run (the
  * gateway records no steps), marked as the task's bridge call. `read`: the run's
  * row, when the token's check just read it.
  */
@@ -833,6 +853,7 @@ async function locate(db: Database, id: BridgeIdentity, read?: RunRow): Promise<
       );
     if (!task) throw new NotFoundError("Task not found");
     const codeSession = await codeSessionOf(db, task.orgId, task.channelId, task.agentId, { taskId: task.id });
+    const first = await firstTaskOf(db, task);
     return {
       run: null,
       ctx: {
@@ -844,7 +865,12 @@ async function locate(db: Database, id: BridgeIdentity, read?: RunRow): Promise<
         threadRootId: task.threadRootId ?? "",
         triggerMessageId: "",
         ...(codeSession ? { codeSession } : {}),
-        bridge: { machineId: id.machineId, taskId: task.id },
+        bridge: {
+          machineId: id.machineId,
+          taskId: task.id,
+          // A mission's tools keep the mission's own gates.
+          ...(task.missionId ? {} : { startedByRunId: first.runId ?? "", firstTaskId: first.id }),
+        },
       },
     };
   }
@@ -887,8 +913,9 @@ const loadedGroupsOf = (state: unknown): string[] | null => {
 
 /**
  * What a background task outside a mission (`agentTools`) leaves out of the agent's tools, neither listed nor called:
- * tools that ask a person, or that work from the run, the message or the thread a call comes from (a task has none of
- * them, and such a call would fail on an empty id).
+ * tools that ask a person, that change how the team works on what a person typed, or that work from the run, its reply,
+ * or the message or thread a call comes from (a task has none of them: such a call would fail, or promise what never
+ * comes).
  */
 const TASK_HIDDEN_TOOLS: ReadonlySet<string> = new Set([
   "ask_user",
@@ -917,7 +944,76 @@ const TASK_HIDDEN_TOOLS: ReadonlySet<string> = new Set([
   "remember",
   "save_how_to",
   "upload_file",
+  "ask_agent",
+  "tell_agent",
+  "release_waiting_agent",
+  "react",
+  "start_poll",
+  "propose_agent",
+  "offer_connect_ai",
+  "offer_connect_app",
+  "offer_answers",
+  "offer_install_skill",
+  "offer_invites",
+  "offer_proxy",
+  "propose_team",
+  "create_dashboard",
+  "create_widget",
+  "share_artifact",
+  "show_block",
+  "show_image",
+  "browser_ask_person",
+  "browser_profile",
+  "browser_solve",
+  "desktop_ask_person",
+  "wait_for_device",
+  "add_agent_to_channel",
+  "set_channel_lead",
+  "update_thread",
+  "create_channel",
+  "create_skill",
+  "update_skill",
+  "update_skill_from_source",
+  "change_skill_scope",
+  "set_reply_style",
+  "commit_co_author",
+  "workspace_action",
+  "ignore_usage_limit",
+  "propose_instruction_change",
+  "propose_settings_change",
+  "request_settings_change",
+  "propose_member_changes",
+  "propose_remove_agents",
+  "request_approval",
+  "request_public_link",
+  "propose_event",
+  "offer_approvals",
+  "offer_open_page",
+  "offer_voice_setup",
+  "set_team_week",
+  "send_feedback",
+  "offer_feedback",
+  "offer_contact_us",
+  "stop_outside_chat",
 ]);
+
+/**
+ * In hand from the first round, never behind a computer brain's tool search: the line before slow work (ADR 0207), the
+ * call a person asked for (ADR 0298), which a quick turn that never searches answers in writing, and the person's
+ * browser, whose request waits beside the page (ADR 0341 §7).
+ */
+const inHand = (name: string) => isSayNow(name) || name === CALL_PERSON_TOOL || name === PERSONAL_BROWSER;
+
+/**
+ * A tool as the bridge lists it. Our own reads say so, by the rule the model loop runs a step's calls side by side with
+ * (ADR 0109, addendum of 2026-12-28). A connected app's don't: that loop holds them to a few at a time for the app's
+ * rate limit, and a CLI holds them to none.
+ */
+const bridgeToolOf = (t: ToolDefinition, upFront: boolean): BrainTool => ({
+  ...brainToolOf(t),
+  ...(upFront ? { upFront } : {}),
+  ...(!t.connectionId && toolOnlyReads(t) ? { readOnly: true } : {}),
+});
 
 /**
  * The tools of a bridge identity, as `BrainTool[]`: a run's (the Tool Gateway
@@ -937,15 +1033,11 @@ export async function bridgeToolsFor(deps: RunToolsDeps, id: BridgeIdentity, rea
   // Our own tools before the connectors': a cap on the list (`MCP_TOOLS_MAX`) only ever drops connector tools.
   const ordered = [...tools.filter((t) => !t.connectionId), ...tools.filter((t) => t.connectionId)];
   const authority = await behind;
-  // In hand from the first round, never behind a computer brain's tool search: the line before slow work (ADR 0207), and
-  // the call a person asked for (ADR 0298), which a quick turn that never searches answers in writing.
   if (!(authority?.kind === "routine" && authority.brief?.widget))
-    return ordered.map((t) =>
-      isSayNow(t.name) || t.name === CALL_PERSON_TOOL ? { ...brainToolOf(t), upFront: true } : brainToolOf(t),
-    );
+    return ordered.map((t) => bridgeToolOf(t, inHand(t.name)));
   // A widget's refresh (ADR 0135 §5): what it reads with and answers through, in hand from the first round.
   let room = WIDGET_UP_FRONT_MAX;
-  return ordered.map((t) => (widgetUpFront(t) && room-- > 0 ? { ...brainToolOf(t), upFront: true } : brainToolOf(t)));
+  return ordered.map((t) => bridgeToolOf(t, widgetUpFront(t) && room-- > 0));
 }
 
 /** The gateway's own refusals, as codes (the gateway returns them as plain error text). */
@@ -965,13 +1057,15 @@ function codeOf(content: string, data?: Record<string, unknown>) {
  * (`recordBridgeEffects`), and a gated call (approval, `ask_user`,
  * `request_secret`, a mission tool's own wait) suspends the run
  * (`suspendRunForTool`). A mission task's tools are never gated (their waits
- * are the mission's own). `read`: see `locate`.
+ * are the mission's own). `read`: see `locate`. `live`: its input as the model writes it, `call.input` being what
+ * there is of it.
  */
 export async function invokeToolForRun(
   deps: RunToolsDeps,
   id: BridgeIdentity,
   call: { id: string; name: string; input: unknown },
   read?: RunRow,
+  live?: LiveInput,
 ): Promise<BridgeCallResult> {
   const tools = deps.tools;
   if (!tools) return { result: { content: "No tools are available in this run.", isError: true }, code: "tool.none" };
@@ -979,6 +1073,7 @@ export async function invokeToolForRun(
     return { result: { content: `Unknown tool ${call.name}`, isError: true }, code: "tool.unknown" };
   }
   const { ctx, run } = await locate(deps.db, id, read);
+  if (live) ctx.live = live;
   const input = (
     call.input && typeof call.input === "object" && !Array.isArray(call.input) ? call.input : {}
   ) as Record<string, unknown>;
@@ -1085,6 +1180,8 @@ export interface PauseRequests {
 
 /** The cards one pause posted (in the caller's transaction): `publishPauseCards` announces them after the commit. */
 export interface PostedPause {
+  /** What it had offered before it stopped (`releaseOffers`): above the cards it waits on, the newest thing there. */
+  offers: Message[];
   messages: Message[];
   approvals: Approval[];
   questions: AgentQuestionRow[];
@@ -1151,10 +1248,18 @@ export function runMessageMeta(
  * posts them where it reports (`brief.deliverTo`), never in its room. Each approval card carries the agent's
  * `why` and where it came from (`origin`); a consulted agent's approvals, questions and secret requests go to
  * whoever asked (ADR 0034), and its question and secret rows with them: answered from there, they resume it.
- * Runs inside the caller's transaction; nothing is published here (`publishPauseCards`).
+ * Runs inside the caller's transaction; nothing is published here (`publishPauseCards`). `lead`: what the run wrote
+ * right before asking, over the cards it offered (posted here, or with it already: `after`); null when it wrote
+ * nothing. None while its turn goes on: they wait for what it writes (`suspendedByBridge`).
  */
-export async function postPauseCards(tx: Executor, run: RunRow, requests: PauseRequests): Promise<PostedPause> {
+export async function postPauseCards(
+  tx: Executor,
+  run: RunRow,
+  requests: PauseRequests,
+  lead?: PostedMessage | null,
+): Promise<PostedPause> {
   const out: PostedPause = {
+    offers: [],
     messages: [],
     approvals: [],
     questions: [],
@@ -1163,6 +1268,8 @@ export async function postPauseCards(tx: Executor, run: RunRow, requests: PauseR
     superseded: [],
   };
   if (requests.approvals.length + requests.questions.length + requests.secretRequestIds.length === 0) return out;
+  if (lead !== undefined) out.offers = await releaseOffers(tx, run.id, lead);
+  const offered = (out.offers.at(-1) ?? lead?.after?.at(-1))?.createdAt.getTime();
   const trigger = await runTriggerOf(tx, run);
   const extra = runMessageMeta(run, trigger);
   const brief = run.background ? routineBriefOf(trigger?.meta) : null;
@@ -1189,7 +1296,8 @@ export async function postPauseCards(tx: Executor, run: RunRow, requests: PauseR
       : null;
   const asked = origin ? { channelId: origin.channelId, threadId: origin.threadId } : home;
   // The email itself stays in a room nobody opens: a question's card says whose it is, as an approval's does.
-  const email = fromEmail ? inertLinks(await emailLine(tx, run.orgId, authority)) : "";
+  const email = fromEmail ? await emailOnCard(tx, run.orgId, authority) : null;
+  const emailLine = email?.line ?? "";
   // Whoever wrote it can steer the agent's words on the card: no address in them is a link, and each text is one line
   // with nothing hidden, so none of them passes for the server's line about the email.
   const shown = (text: string) => (fromEmail ? inertLinks(stripInvisible(text)) : text);
@@ -1214,6 +1322,7 @@ export async function postPauseCards(tx: Executor, run: RunRow, requests: PauseR
         ...extra,
         ...(request && to.channelId === run.channelId && !to.threadId ? { replyTo: request } : {}),
       },
+      ...(offered ? { createdAt: new Date(offered + out.messages.length + 1) } : {}),
     });
     // Act with undo (ADR 0037): what the run changed so far rides on its first message (its receipts).
     if ((await linkRunActions(tx, run.orgId, run.id, message.id)) > 0) out.withReceipts.push(message.id);
@@ -1272,30 +1381,32 @@ export async function postPauseCards(tx: Executor, run: RunRow, requests: PauseR
         : ((await reader(ask.requestedForUserId)) ??
           (await impliedAddressee(tx, run, asked, ask.text)) ??
           (await reader(work?.asker))));
-    const [inserted] = await tx
-      .insert(agentQuestions)
-      .values({
-        id: ask.id,
-        orgId: run.orgId,
-        runId: run.id,
-        agentId: run.agentId,
-        // Whoever can read that conversation may answer it, unless it is for one person (`answerQuestion`).
-        channelId: asked.channelId,
-        threadId: asked.threadId,
-        toolUseId: ask.toolUseId,
-        text: shown(ask.text),
-        choices: ask.kind === "location" ? null : (ask.choices?.map(shown) ?? null),
-        ...(ask.kind === "location" ? { kind: "location" as const } : {}),
-        requestedForUserId,
-        expiresAt: new Date(Date.now() + QUESTION_TTL_MS),
-      })
-      .onConflictDoNothing()
-      .returning();
-    if (!inserted) continue;
-    const why = [email, shown(ask.why ?? "")].filter(Boolean).join("\n\n");
-    const message = await card(asked, inserted.text, {
-      ...questionCardMeta(inserted, why),
-      ...(email ? { emailLine: email } : {}),
+    const values = {
+      ...questionValues(run, ask),
+      // Whoever can read that conversation may answer it, unless it is for one person (`answerQuestion`).
+      channelId: asked.channelId,
+      threadId: asked.threadId,
+      text: shown(ask.text),
+      choices: ask.kind === "location" ? null : (ask.choices?.map(shown) ?? null),
+      requestedForUserId,
+    };
+    const [inserted] = await tx.insert(agentQuestions).values(values).onConflictDoNothing().returning();
+    // Its card was held (`HeldCard`): its row is there, and waits for a card only while it has none.
+    const [question] = inserted
+      ? [inserted]
+      : await tx
+          .update(agentQuestions)
+          .set(values)
+          .where(
+            and(eq(agentQuestions.id, ask.id), eq(agentQuestions.status, "open"), isNull(agentQuestions.messageId)),
+          )
+          .returning();
+    if (!question) continue;
+    const why = [emailLine, shown(ask.why ?? "")].filter(Boolean).join("\n\n");
+    const message = await card(asked, question.text, {
+      ...questionCardMeta(question, why),
+      // The line in its parts too, which the card shows apart (`questionEmailOf`).
+      ...(email && emailLine ? { emailLine, emailFrom: email.from, emailSubject: email.subject } : {}),
       ...(fromEmail ? { readOutside: true } : {}),
     });
     const [linked] = await tx
@@ -1370,14 +1481,15 @@ export async function postPauseCards(tx: Executor, run: RunRow, requests: PauseR
 export async function publishPauseCards(deps: { db: Database; pubsub?: PubSub }, run: RunRow, posted: PostedPause) {
   const { db, pubsub } = deps;
   if (pubsub) {
-    for (const m of await withWikiLinks(db, run.orgId, posted.messages.map(messageView))) {
+    for (const m of await withWikiLinks(db, run.orgId, [...posted.offers, ...posted.messages].map(messageView))) {
       await publishMessageCreated(pubsub, m);
     }
   }
   for (const id of posted.withReceipts) await publishMessageActions(deps, run.orgId, id).catch(() => {});
   if (pubsub) {
     for (const card of posted.approvals) {
-      await publishApproval({ db, pubsub }, card, "approval.created");
+      // Decided on the Approvals page while its card waited for the turn's words (`heldCard`): it goes up decided.
+      await publishApproval({ db, pubsub }, card, card.status === "pending" ? "approval.created" : "approval.decided");
       // A mission's approval (agent mode): its owner hears it waits.
       if (card.missionId) await notifyMissionApproval({ db, pubsub }, card).catch(() => undefined);
     }
@@ -1391,12 +1503,183 @@ export async function publishPauseCards(deps: { db: Database; pubsub?: PubSub },
 }
 
 /**
+ * How long a computer brain's cards wait for the words of the turn that asked (`suspendRunForTool`). It is told to end
+ * its turn there, which takes seconds; one that writes on for longer has its cards go up without its words.
+ */
+const CARD_HOLD_MS = 30_000;
+/** The end of that wait for one call: posts the run's cards still held, whatever became of its turn. */
+export const HELD_CARDS_JOB = "agent_run.cards";
+
+/** On a pending call whose card isn't posted yet. `question`: what its card is made of (`heldQuestion` is its row). */
+export interface HeldCard {
+  question?: PauseRequests["questions"][number];
+}
+
+const questionValues = (run: RunRow, ask: PauseRequests["questions"][number]) => ({
+  id: ask.id,
+  orgId: run.orgId,
+  runId: run.id,
+  agentId: run.agentId,
+  toolUseId: ask.toolUseId,
+  kind: ask.kind === "location" ? ("location" as const) : ("question" as const),
+  expiresAt: new Date(Date.now() + QUESTION_TTL_MS),
+});
+
+/**
+ * The row of a question whose card is held. It is open from the moment it is asked, like an approval's and a secret's:
+ * whether a run still waits is read from these rows alone, also by a process of another version that takes the run
+ * during a release, and one it didn't find would read as a question nobody answered. No person has seen it, so it is
+ * for none of them (the agent's own id), and nothing they write is taken as its answer. Its day to be answered
+ * starts with its card (`postPauseCards`): one still waiting for it a day later, with only a version that can't post it
+ * at work, must not close as a question nobody answered.
+ */
+const heldQuestion = (run: RunRow, ask: PauseRequests["questions"][number]) => ({
+  ...questionValues(run, ask),
+  channelId: run.channelId,
+  threadId: run.threadRootId,
+  text: ask.text,
+  choices: ask.choices,
+  requestedForUserId: run.agentId,
+  expiresAt: new Date(Date.now() + 30 * QUESTION_TTL_MS),
+});
+
+/** The cards this process holds: each posts itself after `CARD_HOLD_MS`, unless the end of its turn did. */
+const heldHere = new Set<() => Promise<void>>();
+
+/**
+ * The process that holds a card also ends its wait: during a release no other may know how (`HELD_CARDS_JOB` is left
+ * to the versions that do). The job is for a process that dies meanwhile.
+ */
+function postLater(deps: { db: Database; pubsub?: PubSub }, runId: string, callId: string) {
+  const post = async () => {
+    clearTimeout(timer);
+    heldHere.delete(post);
+    await postLateCards(deps, runId, callId).catch(() => {});
+  };
+  const timer = setTimeout(post, CARD_HOLD_MS);
+  timer.unref();
+  heldHere.add(post);
+}
+
+/** A stopping server posts the cards it still holds: the next one may be of a version that can't. */
+export const postCardsHeldHere = () => Promise.all([...heldHere].map((post) => post()));
+
+/** A pending call, as holding its card reads and writes it. */
+interface CardCall {
+  toolUseId?: string;
+  approvalId?: string;
+  secretRequestId?: string;
+  waitId?: string;
+  heldCard?: HeldCard;
+}
+type CardsTranscript = Record<string, unknown> & { pending?: { calls: CardCall[] }; postedCount?: number };
+
+/**
+ * The cards a paused run's bridged calls still hold, its row locked: whoever takes them posts them in the same
+ * transaction. Null when there is none to post: they are up already, or the run ended or was taken back meanwhile.
+ * `callId`: only while that call's own card is among them.
+ */
+export async function takeHeldCards(tx: Executor, runId: string, callId?: string) {
+  const [row] = await tx
+    .select({ run: runColumns, transcript: agentRuns.transcript })
+    .from(agentRuns)
+    .where(eq(agentRuns.id, runId))
+    .for("update");
+  const transcript = row?.transcript as CardsTranscript | null | undefined;
+  const status = row?.run.status;
+  if (!row || !transcript?.pending || row.run.mailSetAside) return null;
+  if (status !== "waiting_approval" && status !== "waiting_input") return null;
+  const held = transcript.pending.calls.filter((c) => c.heldCard);
+  if (held.length === 0 || (callId && !held.some((c) => c.toolUseId === callId))) return null;
+  const approvalIds = held.flatMap((c) => c.approvalId ?? []);
+  const secretIds = held.flatMap((c) => c.secretRequestId ?? []);
+  // As they are now: one may have been decided or taken back while it waited.
+  const asked = approvalIds.length
+    ? await tx
+        .select()
+        .from(approvals)
+        .where(
+          and(
+            inArray(approvals.id, approvalIds),
+            ne(approvals.status, "canceled"),
+            // Up already: a version that knows no held cards ends a turn by writing back the mark of one posted meanwhile.
+            isNull(approvals.messageId),
+          ),
+        )
+    : [];
+  const secrets = secretIds.length
+    ? await tx
+        .select({ id: secretRequests.id })
+        .from(secretRequests)
+        .where(and(inArray(secretRequests.id, secretIds), ne(secretRequests.status, "canceled")))
+    : [];
+  const requests: PauseRequests = {
+    // In the order the brain asked.
+    approvals: approvalIds.flatMap((id) => asked.find((a) => a.id === id) ?? []),
+    questions: held.flatMap((c) => c.heldCard?.question ?? []),
+    secretRequestIds: secretIds.filter((id) => secrets.some((s) => s.id === id)),
+  };
+  const calls = transcript.pending.calls.map(({ heldCard: _, ...call }) => call);
+  return { run: row.run, status, requests, transcript: { ...transcript, pending: { calls } } };
+}
+
+/** The turn that asked is still going after `CARD_HOLD_MS`, or never came back to post its cards: they go up now. */
+export async function postLateCards(
+  deps: { db: Database; pubsub?: PubSub },
+  runId: string,
+  callId?: string,
+): Promise<void> {
+  const posted = await deps.db.transaction(async (tx) => {
+    const held = await takeHeldCards(tx, runId, callId);
+    if (!held) return null;
+    const { run, status, requests, transcript } = held;
+    // No turn left to write (no `callId`): what it offered goes above them now. Else it still waits for its words.
+    const pause = await postPauseCards(tx, run, requests, callId ? undefined : null);
+    const postedCount = (transcript.postedCount ?? 0) + pause.messages.length;
+    await tx
+      .update(agentRuns)
+      .set({ transcript: { ...transcript, postedCount }, updatedAt: new Date() })
+      .where(eq(agentRuns.id, runId));
+    return { run, status, pause };
+  });
+  if (!posted) return;
+  await publishPauseCards(deps, posted.run, posted.pause);
+  await announcePause(deps, posted.run, posted.status);
+}
+
+/**
+ * It parked mid-turn: the conversation, its face and the lists say so now, and so does the conversation that handed it
+ * the work (its own events reach only the agents' DM, which nobody has open). The turn's end says it again.
+ */
+async function announcePause(
+  deps: { db: Database; pubsub?: PubSub },
+  run: RunRow,
+  status: "waiting_approval" | "waiting_input",
+): Promise<void> {
+  await publishChannelEvent(deps.pubsub, {
+    type: "agent.run",
+    ...runWhere(run),
+    status,
+    ...(run.background ? { background: true as const } : {}),
+  });
+  await announceAgentStatus(deps.pubsub, run.orgId, run.agentId).catch(() => {});
+  await queueLiveActivityRun(deps.db, run).catch(() => {});
+  await announceConsultationChange(deps, run).catch(() => {});
+}
+
+/**
  * A computer brain's gated call (through the bridge) pauses the run exactly
  * like the model path does: the cards are posted by the same function
  * (`postPauseCards`), the call joins the transcript's pending calls, and the
  * run moves to `waiting_approval` / `waiting_input`. On the decision the
  * engine resumes the run, and the brain session gets the result
  * ("approved: …" / "refused: …").
+ *
+ * The brain asks mid-turn and still writes what its card is about, so the
+ * cards wait for the end of its turn (`suspendedByBridge` posts its words,
+ * then them), at most `CARD_HOLD_MS`: until then nobody hears it asked. With
+ * no words to wait for (background work, a mission's own wait, no turn at
+ * work) or a card of this pause already up, they go up at once.
  *
  * The run row is locked first and its state decides before anything is
  * posted: `running` → it suspends; already waiting on a call bridged in this
@@ -1414,7 +1697,6 @@ export async function suspendRunForTool(
   gated: RunPause,
 ): Promise<ToolResult> {
   const { db } = deps;
-  const where = runWhere(run);
   const wanted = gated.type === "approval" ? "waiting_approval" : "waiting_input";
   const questionId = gated.type === "question" ? Bun.randomUUIDv7() : null;
 
@@ -1427,7 +1709,7 @@ export async function suspendRunForTool(
       .for("update");
     const transcript = locked?.transcript as
       | (Record<string, unknown> & {
-          pending?: { calls: Record<string, unknown>[] };
+          pending?: { calls: (CardCall & { bridged?: boolean })[] };
           postedCount?: number;
           waitingForBrain?: unknown;
         })
@@ -1454,24 +1736,40 @@ export async function suspendRunForTool(
       }
       return null;
     }
+    const question =
+      gated.type === "question" && questionId
+        ? {
+            id: questionId,
+            toolUseId: call.id,
+            text: gated.text,
+            choices: gated.choices,
+            requestedForUserId: gated.requestedForUserId,
+            why: gated.why,
+            ...(gated.kind ? { kind: gated.kind } : {}),
+          }
+        : null;
+    const earlier = joinsPause ? (transcript?.pending?.calls ?? []) : [];
+    const hold =
+      gated.type !== "wait" &&
+      Boolean(transcript) &&
+      !run.background &&
+      earlier.every((c) => c.waitId || c.heldCard) &&
+      (await runJobAtWork(tx, run.id));
     const pause = await postPauseCards(tx, run, {
-      approvals: gated.type === "approval" ? [gated.approval] : [],
-      questions:
-        gated.type === "question" && questionId
-          ? [
-              {
-                id: questionId,
-                toolUseId: call.id,
-                text: gated.text,
-                choices: gated.choices,
-                requestedForUserId: gated.requestedForUserId,
-                why: gated.why,
-                ...(gated.kind ? { kind: gated.kind } : {}),
-              },
-            ]
-          : [],
-      secretRequestIds: gated.type === "secret" ? [gated.requestId] : [],
+      approvals: gated.type === "approval" && !hold ? [gated.approval] : [],
+      questions: question && !hold ? [question] : [],
+      secretRequestIds: gated.type === "secret" && !hold ? [gated.requestId] : [],
     });
+    if (hold) {
+      if (question) await tx.insert(agentQuestions).values(heldQuestion(run, question)).onConflictDoNothing();
+      await enqueue(tx, {
+        orgId: run.orgId,
+        kind: HELD_CARDS_JOB,
+        payload: { runId: run.id, callId: call.id },
+        dedupeKey: `${HELD_CARDS_JOB}:${run.id}:${call.id}`,
+        runAt: new Date(Date.now() + CARD_HOLD_MS),
+      });
+    }
     // The engine's resume reads the pending calls from the transcript.
     const pendingCall = {
       toolUseId: call.id,
@@ -1486,6 +1784,7 @@ export async function suspendRunForTool(
       ...(gated.type === "question" && gated.kind === "coding" ? { codingLaunch: gated.launch } : {}),
       ...(gated.type === "secret" ? { secretRequestId: gated.requestId } : {}),
       ...(gated.type === "wait" ? { waitId: gated.id } : {}),
+      ...(hold ? { heldCard: question ? { question } : {} } : {}),
     };
     // Waiting on an answer as well as an approval: the run waits for input (the resume checks every call).
     const status: "waiting_approval" | "waiting_input" =
@@ -1509,7 +1808,9 @@ export async function suspendRunForTool(
       .where(
         and(eq(agentRuns.id, run.id), inArray(agentRuns.status, ["running", "waiting_approval", "waiting_input"])),
       );
-    return { pause, status, changed: locked.status !== status };
+    // Nothing is said while a card waits: the run is still at work for everyone.
+    const quiet = hold || earlier.some((c) => c.heldCard);
+    return { pause, status, hold, tell: !quiet && locked.status !== status };
   });
 
   if (!posted) {
@@ -1518,20 +1819,9 @@ export async function suspendRunForTool(
       isError: true,
     };
   }
+  if (posted.hold) postLater(deps, run.id, call.id);
   await publishPauseCards(deps, run, posted.pause);
-  if (posted.changed) {
-    await publishChannelEvent(deps.pubsub, {
-      type: "agent.run",
-      ...where,
-      status: posted.status,
-      ...(run.background ? { background: true as const } : {}),
-    });
-    // It parked mid-turn: its face and lists say so now, and so does the conversation that handed it the work (its
-    // own events reach only the agents' DM, which nobody has open). The turn's end says it again.
-    await announceAgentStatus(deps.pubsub, run.orgId, run.agentId).catch(() => {});
-    await queueLiveActivityRun(deps.db, run).catch(() => {});
-    await announceConsultationChange(deps, run).catch(() => {});
-  }
+  if (posted.tell) await announcePause(deps, run, posted.status);
 
   if (gated.type === "approval") {
     return {

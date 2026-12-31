@@ -1,8 +1,10 @@
 import { and, eq, schema } from "@agenteschat/db";
 import {
   type AgentGroupPatch,
+  type AgentGroupView,
   createAgentGroup,
   deleteAgentGroup,
+  listAgentGroups,
   mergeAgentGroups,
   updateAgentGroup,
 } from "../agent-groups";
@@ -10,9 +12,11 @@ import { duplicateChannel } from "../channel-duplicate";
 import { archiveChannel, joinChannel, removeChannelMember, unarchiveChannel } from "../channels";
 import { setChannelMuted } from "../dms";
 import { ConflictError, NotFoundError } from "../errors";
+import { can, getMembership, requirePermission } from "../organizations";
 import { ROLE_COLORS, ROLE_ICONS } from "../permissions";
 import { pinMessage, unpinMessage } from "../pins";
 import { place } from "../places";
+import { readsAlone } from "../right-hand";
 import { setThreadFollow } from "../threads";
 import type { ToolContext } from "../tools/types";
 import type { ActionDeps, WorkspaceAction } from "../workspace-actions";
@@ -43,7 +47,9 @@ const groupLook = (g: GroupRow) => ({
   icon: g.icon,
   leadUserId: g.leadUserId,
   backupUserId: g.backupUserId,
+  monthlyBudgetNanoUsd: g.monthlyBudgetNanoUsd,
 });
+const NANO_PER_USD = 1_000_000_000;
 
 /** The department of this name: a name is one department's alone from the moment it is made (`createAgentGroup`). */
 const groupNamed = async (db: ToolContext["db"], orgId: string, name: string) =>
@@ -57,6 +63,25 @@ async function leadOf(ctx: Pick<ToolContext, "db" | "orgId">, who: unknown) {
   return typeof person === "string" ? person : { id: person.userId, name: person.name };
 }
 
+/** Makes a department with all it was asked with, or nothing: its budget takes a right that making one doesn't. */
+async function makeDepartment(deps: ActionDeps, actorId: string, orgId: string, look: AgentGroupPatch) {
+  const { name = "", color, icon, ...rest } = look;
+  if (rest.monthlyBudgetNanoUsd !== undefined) await requirePermission(deps.db, actorId, orgId, "view_usage");
+  await createAgentGroup(deps, actorId, orgId, { name, color, icon });
+  const made = await groupNamed(deps.db, orgId, name);
+  if (made && Object.keys(rest).length) await updateAgentGroup(deps, actorId, orgId, made.id, rest);
+  return made;
+}
+
+/** A department's month against its budget, for the model: amounts only for a person who sees them and reads alone. */
+function budgetLine(g: AgentGroupView, alone: boolean) {
+  if (g.budgetUsedPercent === undefined) return `${g.name} has no monthly budget.`;
+  const usd = (nano = 0) => `US$${(nano / NANO_PER_USD).toFixed(2)}`;
+  const amounts =
+    alone && g.monthlyBudgetNanoUsd != null ? ` (${usd(g.spentNanoUsd)} of ${usd(g.monthlyBudgetNanoUsd)})` : "";
+  return `${g.name} used ${g.budgetUsedPercent}% of its monthly budget${amounts}. It warns at 80% and 100% and stops no agent.`;
+}
+
 /** What a department is made with, and what a change to one may set. */
 const DEPARTMENT_FIELDS = {
   name: { type: "string", minLength: 1, maxLength: 80, description: "The new or created name." },
@@ -64,16 +89,22 @@ const DEPARTMENT_FIELDS = {
   icon: { enum: [...ROLE_ICONS] },
   lead: { type: "string", maxLength: 200, description: 'The person who leads it ("" for none).' },
   backup: { type: "string", maxLength: 200, description: 'Who covers for the lead ("" for none).' },
+  monthly_budget_usd: {
+    type: "number",
+    minimum: 0,
+    maximum: 1_000_000,
+    description: "What its agents may spend a month together (0 for none). It warns and stops nobody.",
+  },
 };
 
 const departmentAction: WorkspaceAction = {
   id: "department",
-  does: `Create a department (Setor) of agents, rename it, change its color or icon, set who leads it and who covers for them, merge it into another (its agents and channels move there), or delete it (its agents and channels go back to none). Names are unique: reuse one that exists. People manage them in ${place("sectors")}. Moving an agent into one is propose_settings_change group.`,
+  does: `Create a department (Setor) of agents, rename it, change its color or icon, set who leads it, who covers for them and its monthly budget (budget reads how much of it was used), merge it into another (its agents and channels move there), or delete it (its agents and channels go back to none). Names are unique: reuse one that exists. People manage them in ${place("sectors")}. Moving an agent into one is propose_settings_change group.`,
   input: {
     type: "object",
     properties: {
-      op: { enum: ["create", "update", "merge", "delete"] },
-      department: { type: "string", maxLength: 80, description: "Its name (update, merge, delete)." },
+      op: { enum: ["create", "update", "merge", "delete", "budget"] },
+      department: { type: "string", maxLength: 80, description: "Its name (update, merge, delete, budget)." },
       into: { type: "string", maxLength: 80, description: "The department it merges into (merge)." },
       ...DEPARTMENT_FIELDS,
     },
@@ -88,8 +119,21 @@ const departmentAction: WorkspaceAction = {
     const group = input.op === "create" ? await groupNamed(db, orgId, str(input.name)) : undefined;
     return group ? `a department called ${group.name}` : null;
   },
-  async resolve(ctx, _person, input) {
+  forThemAlone: (input) => input.monthlyBudgetNanoUsd !== undefined,
+  async look(ctx, person, input) {
+    if (input.op !== "budget") return null;
+    const group = oneNamed(await listAgentGroups(ctx.db, person, ctx.orgId), str(input.department), "department");
+    if (typeof group === "string") return group;
+    return budgetLine(group, await readsAlone(ctx.db, ctx.channelId, person, ctx.agentId));
+  },
+  async resolve(ctx, person, input) {
     const op = str(input.op);
+    if (input.monthly_budget_usd !== undefined) {
+      const membership = await getMembership(ctx.db, person, ctx.orgId);
+      // No card to send on: it would go to who manages agents, whether or not they see amounts.
+      if (!membership || !can(membership, "manage_agents") || !can(membership, "view_usage"))
+        return "Only someone who both manages agents and sees what the workspace spends sets a department's monthly budget, and they don't: say so. Nothing changed and there is no card for it. What else they asked of the department can go without it.";
+    }
     const lead = await leadOf(ctx, input.lead);
     const backup = await leadOf(ctx, input.backup);
     if (typeof lead === "string") return lead;
@@ -100,6 +144,9 @@ const departmentAction: WorkspaceAction = {
       ...(str(input.icon) ? { icon: str(input.icon) } : {}),
       ...(lead ? { leadUserId: lead.id } : {}),
       ...(backup ? { backupUserId: backup.id } : {}),
+      ...(typeof input.monthly_budget_usd === "number"
+        ? { monthlyBudgetNanoUsd: Math.round(input.monthly_budget_usd * NANO_PER_USD) || null }
+        : {}),
     };
     // The rest of what its card shows: who leads and covers, and the mark it ends with.
     const more = (now = { color: "graphite", icon: "person" }) => ({
@@ -147,18 +194,16 @@ const departmentAction: WorkspaceAction = {
       return `There is already a department called ${look.name}: merge into it instead.`;
     if (op === "delete")
       return { input: { op, groupId: group.id }, words: words({ name: group.name, variant: "delete" }) };
-    if (Object.keys(look).length === 0) return "Say what changes: its name, color, icon, lead or backup.";
+    if (Object.keys(look).length === 0)
+      return "Say what changes: its name, color, icon, lead, backup or monthly budget.";
     return { input: { op, groupId: group.id, ...look }, words: words({ name: group.name, ...more(group) }) };
   },
   async run(deps, actorId, orgId, input) {
     const op = str(input.op);
     const { op: _, groupId: __, ...look } = input;
     if (op === "create") {
-      const { name = "", color, icon, ...people } = look as Record<string, string>;
-      await createAgentGroup(deps, actorId, orgId, { name, color, icon });
-      const made = await groupNamed(deps.db, orgId, name);
+      const made = await makeDepartment(deps, actorId, orgId, look);
       if (!made) throw new Error("department insert returned nothing");
-      if (Object.keys(people).length) await updateAgentGroup(deps, actorId, orgId, made.id, people);
       return {
         target: { type: "workspace", id: made.id, title: made.name },
         words: words({ name: made.name, variant: "create" }),
@@ -199,13 +244,7 @@ const departmentAction: WorkspaceAction = {
     const groups = await groupsOf(deps.db, a.orgId);
     const group = groups.find((g) => g.id === (str(obj(a.state).groupId) || a.targetId));
     if (obj(a.params).variant === "create") {
-      if (direction === "redo") {
-        const { name = "", color, icon, ...people } = obj(a.after) as Record<string, string>;
-        await createAgentGroup(deps, actorId, a.orgId, { name, color, icon });
-        const made = await groupNamed(deps.db, a.orgId, name);
-        if (made && Object.keys(people).length) await updateAgentGroup(deps, actorId, a.orgId, made.id, people);
-        return { groupId: made?.id };
-      }
+      if (direction === "redo") return { groupId: (await makeDepartment(deps, actorId, a.orgId, obj(a.after)))?.id };
       if (!group) throw new NotFoundError("The department is gone", "action.target_gone");
       // Agents or channels moved into it since: deleting it would take them out.
       const [inIt] = await deps.db

@@ -20,6 +20,7 @@ import {
   readMerges,
   rowHeights,
   rowIds,
+  type SheetBlock,
   type SheetData,
   type SheetEngine,
   type SheetLocale,
@@ -176,6 +177,11 @@ export class DocSource implements GridSource {
     const colId = this.colIds[c];
     if (rowId === undefined || colId === undefined) return null;
     return this.engine.value(this.sheet, rowId, colId);
+  }
+
+  /** What the cell's formula reads of this sheet. */
+  reads(r: number, c: number): SheetBlock[] {
+    return this.engine.readsAt(this.sheet, r, c);
   }
 
   *values(range: GridRange): Iterable<{ value: CellValue; nf?: string }> {

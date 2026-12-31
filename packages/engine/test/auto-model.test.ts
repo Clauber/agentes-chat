@@ -36,6 +36,7 @@ import {
   needsAutoChoice,
   normalizeBrainModel,
   operatorRunTrace,
+  playsFirst,
   postPersonMessage,
   QUICK_TURN_NOTE,
   updateAgent,
@@ -200,6 +201,51 @@ describe("chooseAutoModel", () => {
     expect(await chooseAutoModel(judged("medium", 0.4), { ...asked, mission: true })).toMatchObject({ effort: "high" });
   });
 
+  test("beside a page it is asked whether the agent can act at once, and does only when the judge is sure", async () => {
+    const page = (choice: string, probabilities?: Record<string, number>) =>
+      createFakeJudge((kind, id) => {
+        if (kind !== "auto_model") return undefined;
+        return id === "tier" ? "large" : id === "effort" ? "high" : { choice, probabilities };
+      });
+    const beside = { ...input, mission: false, page: true };
+    const sure = await chooseAutoModel(page("act", { act: 0.9, answer: 0.1 }), beside);
+    expect(sure).toMatchObject({ tier: "large", effort: "high", acts: true });
+    expect((await chooseAutoModel(page("act", { act: 0.5, answer: 0.4 }), beside)).acts).toBeUndefined();
+    expect((await chooseAutoModel(page("work_out", { act: 0.1, work_out: 0.9 }), beside)).acts).toBeUndefined();
+    // One of several who got the message: what a colleague has to work out is no reason for it to wait.
+    const byPiece: Judge = {
+      name: "by piece",
+      ask: async ({ questions }) => {
+        const owes = JSON.stringify(questions.page?.instructions).includes("what each person owes");
+        const page = owes ? "work_out" : "act";
+        return {
+          tier: { choice: "medium" },
+          effort: { choice: "medium" },
+          page: { choice: page, probabilities: { [page]: 0.99 } },
+        };
+      },
+    };
+    const shared = { ...beside, message: "Work out what each person owes and paint the paid rows green." };
+    expect((await chooseAutoModel(byPiece, { ...shared, piece: "paint the paid rows green" })).acts).toBe(true);
+    expect(
+      (await chooseAutoModel(byPiece, { ...shared, piece: "work out what each person owes" })).acts,
+    ).toBeUndefined();
+    // Not sent from beside a page: not asked.
+    const judge = page("act", { act: 1 });
+    expect((await chooseAutoModel(judge, input)).acts).toBeUndefined();
+    expect(Object.keys(judge.calls[0]?.questions ?? {})).not.toContain("page");
+  });
+
+  test("with no judge to ask, it acts first on a page that is an instrument and thinks as usual on any other", () => {
+    const piano = 'Controls:\ne1 button "Save"\n\nInstrument: a keyboard of 84 keys, C1 to B7.';
+    for (const source of ["none", "error", "timeout"] as const) {
+      expect(playsFirst(fallbackChoice(source), piano)).toMatchObject({ tier: "medium", effort: "low", acts: true });
+      expect(playsFirst(fallbackChoice(source), "Text:\nInstruments: how to choose one").acts).toBeUndefined();
+    }
+    // A judge that answered is believed: "what is this page for?" is asked beside a piano too.
+    expect(playsFirst({ ...fallbackChoice("none"), source: "judge" }, piano).acts).toBeUndefined();
+  });
+
   test("never blocks the run: a timeout, a failure or an answer off the list is medium/medium, and says why", async () => {
     const slow: Judge = { name: "slow", ask: () => new Promise(() => {}) };
     expect(await chooseAutoModel(slow, { ...input, timeoutMs: 5 })).toEqual({
@@ -305,6 +351,8 @@ describe("one decision, mapped per brain", () => {
     expect(modelForTier("anthropic", "large")).toBe("claude-opus-5-5");
     expect(modelForTier("openai", "small")).toBe("gpt-6-luna");
     expect(modelForTier("openai", "large")).toBe("gpt-6.2-sol");
+    // Argon refuses a Google project made since 2026-12-15.
+    expect(modelForTier("gemini", "large")).toBe("gemini-4-carbon");
     expect(modelForTier("nobody", "large")).toBeNull();
   });
 
@@ -362,6 +410,37 @@ describe("one decision, mapped per brain", () => {
     expect(autoApplied(agent, plan, { ...choice, apiModel: "claude-opus-5-5" }, "openai").apiModel).toBe(
       "claude-opus-5-5",
     );
+  });
+
+  test("acting first: only Claude Code on Automático, on the model that can, and a pinned model stays", () => {
+    const auto = { model: "auto", brain: "claude_code", brainModel: "auto", brainEffort: "auto" } as const;
+    const acts = { tier: "large", effort: "high", acts: true } as const;
+    const on = (agent: Parameters<typeof autoApplied>[0], plan: Parameters<typeof autoApplied>[1]) =>
+      autoApplied(agent, plan, acts, "anthropic");
+    expect(on(auto, { kind: "claude_code", model: "auto" })).toEqual({
+      brainModel: "claude-sonnet-5-5",
+      effort: "high",
+      thinking: "between_tools",
+    });
+    expect(on({ ...auto, brainModel: "sonnet" }, { kind: "claude_code", model: "sonnet" })).toEqual({
+      effort: "high",
+      thinking: "between_tools",
+    });
+    // A model the person chose always thinks, an effort they chose is how hard, and another provider's has neither.
+    expect(on({ ...auto, brainModel: "opus" }, { kind: "claude_code", model: "opus" })).toEqual({ effort: "high" });
+    expect(on({ ...auto, brainEffort: "medium" }, { kind: "claude_code", model: "auto" })).toEqual({
+      brainModel: "opus",
+    });
+    expect(on(auto, { kind: "claude_code", model: "auto", account: { id: "x", provider: "zai" } as never })).toEqual({
+      brainModel: "opus",
+      effort: "high",
+    });
+    expect(on({ ...auto, brain: "codex" }, { kind: "codex", model: "auto" }).thinking).toBeUndefined();
+    // The next message that asks for words goes back to the conversation's own choice.
+    const before = { updatedAt: new Date(), autoModel: { ...acts, source: "judge", chosenAt: Date.now() } };
+    const next = keptAutoChoice({ tier: "medium", effort: "low", reason: "", source: "judge" }, before as never);
+    expect(next).toMatchObject({ tier: "large", effort: "high", source: "conversation" });
+    expect(next.acts).toBeUndefined();
   });
 
   test("a computer brain: its model and effort when they are auto; never another brain", () => {

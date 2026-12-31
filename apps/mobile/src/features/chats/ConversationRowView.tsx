@@ -1,5 +1,4 @@
 import { usePrefetchConversation } from "@agenteschat/client";
-import { upperFirst } from "@agenteschat/client/lib/format";
 import { Link } from "expo-router";
 import { memo, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -10,20 +9,16 @@ import { hydrateSavedChat } from "@/lib/snapshot";
 import {
   Count,
   haptics,
-  LIST_PREVIEW,
   LIST_TITLE_VARIANT,
   LineIcon,
   ListRow,
   POP_IN,
   ROOMY_ROW,
   Tag,
-  TakesOver,
   Text,
-  type TextTone,
   useChanges,
   useRowSize,
   useTheme,
-  weights,
 } from "@/ui";
 import { router } from "@/ui/navigation";
 import { withAlpha } from "@/ui/palette";
@@ -33,14 +28,14 @@ import { AgentFace, Face } from "../shared/Face";
 import { GroupFace } from "../shared/GroupFace";
 import { useColors, useOrgId } from "../shared/hooks";
 import { ChannelTile, PickMark } from "../shared/parts";
+import { CHOSEN_TINT } from "../shared/SplitPanes";
 import type { ConversationRow } from "./logic";
 import { chatPress, openChatRow, startChatPush } from "./push";
-import { lineWords, type RowFacts, type RowLine } from "./rowFacts";
+import type { RowFacts } from "./rowFacts";
+import { SecondLine } from "./SecondLine";
 import { chatOfRow, useChatOpener, useIsChosen } from "./split";
 import { useOwnWords } from "./useOwnWords";
 
-/** The open conversation's row beside the list (ADR 0212): the ink this faint over the page, in both themes. */
-const CHOSEN_TINT = 0.08;
 /**
  * How tall the conversation shows in the iPhone's press preview: its last messages, over its actions. As tall as the
  * screen, which is what the system asks for by itself, a short one stood at the foot of an empty plate.
@@ -69,7 +64,7 @@ export interface ConversationItemProps {
   fresh?: boolean;
   /** Told when the row opens its conversation. */
   onOpen?: () => void;
-  /** The long press's actions for iOS's own menu under the preview (`onHold`'s sheet elsewhere). */
+  /** The long press's actions for iOS's own menu under the preview (`onHold`'s at the finger elsewhere). */
   holdActions?: (row: ConversationRow) => RowAction[];
   /** A small pin at its end: one of Favoritos leading Recentes while their strip is hidden. */
   pinned?: boolean;
@@ -261,89 +256,6 @@ function RowCount({ value, mention, pops }: { value: number; mention: boolean; p
   return pops && !reducedMotion ? <Animated.View entering={POP_IN}>{count}</Animated.View> : count;
 }
 
-/** The second line, whose new words fade in where the old ones stood (what only ticks, as how long, just changes). */
-function SecondLine({ line, fresh, lines }: { line: RowLine; fresh: boolean; lines: number }) {
-  const changes = useChanges(lineWords(line));
-  const words = <LineWords line={line} fresh={fresh} lines={lines} />;
-  return changes === 0 ? words : <TakesOver key={changes}>{words}</TakesOver>;
-}
-
-/** What the second line says, in one tone: quiet, or in the ink when it is new or waits on you. */
-function LineWords({ line: l, fresh, lines }: { line: RowLine; fresh: boolean; lines: number }) {
-  const { i18n } = useTranslation();
-  const c = useColors();
-  const say = (tone: TextTone, words: ReactNode) => (
-    <Text variant="small" tone={tone} numberOfLines={lines} style={[LIST_PREVIEW, styles.shrink]}>
-      {words}
-    </Text>
-  );
-  switch (l.kind) {
-    case "draft":
-      return say(
-        "muted",
-        <>
-          <Text variant="small" tone="ink" style={[LIST_PREVIEW, styles.lead]}>
-            {l.lead}
-          </Text>
-          {` ${l.text}`}
-        </>,
-      );
-    case "wait":
-      return say(
-        "ink",
-        <>
-          <Text variant="small" tone="ink" style={[LIST_PREVIEW, styles.lead]}>
-            {l.lead}
-          </Text>
-          {` ${l.text}`}
-        </>,
-      );
-    case "state": {
-      // It starts the line: its first letter up, as every status word that does ("Waiting for you").
-      const word = (
-        <Text
-          variant="small"
-          tone={l.tone === "quiet" ? "muted" : "ink"}
-          style={[LIST_PREVIEW, l.tone === "you" ? styles.lead : null]}
-        >
-          {upperFirst(l.word, i18n.language)}
-        </Text>
-      );
-      return (
-        <View style={styles.marked}>
-          {l.clock ? <LineIcon name="clock" size={15} color={c.faint} variant="small" text={LIST_PREVIEW} /> : null}
-          {say(
-            "muted",
-            <>
-              {word}
-              {l.rest}
-            </>,
-          )}
-        </View>
-      );
-    }
-    case "away":
-    case "unsent":
-    case "call":
-      return (
-        <View style={styles.marked}>
-          <LineIcon
-            name={l.kind === "call" ? "call" : "clock"}
-            size={15}
-            color={l.kind === "call" ? c.ok : c.faint}
-            variant="small"
-            text={LIST_PREVIEW}
-          />
-          {say(fresh ? "ink" : "muted", l.text)}
-        </View>
-      );
-    case "doing":
-      return say("ink", l.text);
-    default:
-      return say(fresh ? "ink" : "muted", l.lead ? `${l.lead}: ${l.text}` : l.text);
-  }
-}
-
 /** A long press for screen readers and away from iOS: the row's menu (`onHold`'s sheet). */
 export interface HoldProps {
   onLongPress?: () => void;
@@ -513,8 +425,4 @@ function RowTrigger({
 const styles = StyleSheet.create({
   // The line of the name aligns its parts by their words; a mark has none, so it stands at that line's top.
   muted: { alignSelf: "flex-start" },
-  shrink: { flexShrink: 1 },
-  // The mark is as tall as a line of the words and stays on their first.
-  marked: { flexDirection: "row", alignItems: "flex-start", gap: 4, minWidth: 0 },
-  lead: { fontWeight: weights.semibold },
 });

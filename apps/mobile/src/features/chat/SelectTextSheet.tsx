@@ -13,7 +13,7 @@ import {
   View,
   type ViewProps,
 } from "react-native";
-import { SheetBar, Text } from "@/ui";
+import { SheetTitle, Text } from "@/ui";
 import { AppMark } from "@/ui/AppMark";
 import { SPACE } from "@/ui/rhythm";
 import { useSavedWhen } from "../files/actions";
@@ -55,13 +55,11 @@ export function SelectTextSheet({
   message,
   look,
   onQuote,
-  onClose,
 }: {
   message: Message;
   /** The conversation's look: its words are set here as they are there. */
   look: { style: RowLook["style"]; text: ChatText };
   onQuote: ((passage: string) => void) | undefined;
-  onClose: () => void;
 }) {
   const { t, i18n } = useTranslation();
   const dir = useDirectory();
@@ -70,13 +68,14 @@ export function SelectTextSheet({
   const name = app?.name ?? (dir.nameOf(message.author) || t("mobile.chat.someone"));
   // The words its row shows (`rowWordsOf`), a reminder's without the mentions it opens with.
   const body = useMemo(() => {
-    // Of one that only passes another on (ADR 0337), that one's.
-    const words = rowWordsOf(message, t, i18n.language, false).body || (forwardedOf(message.meta)?.body ?? "");
+    const shown = rowWordsOf(message, t, i18n.language, false);
+    // Of one whose card says them, the message's own. Of one that only passes another on (ADR 0337), that one's.
+    const words = shown.body || shown.said || (forwardedOf(message.meta)?.body ?? "");
     return isReminderMessage(message.meta) && reminderOf(message.meta) && words ? reminderWords(words) : words;
   }, [message, t, i18n.language]);
   return (
     <>
-      <SheetBar inset title={t("channel.selectText")} onClose={onClose} />
+      <SheetTitle title={t("channel.selectText")} />
       <View style={styles.author}>
         {app ? (
           <AppMark color={app.color} name={app.name} size={FACE} />
@@ -164,7 +163,7 @@ function Words({
 }
 
 const styles = StyleSheet.create({
-  author: { flexDirection: "row", alignItems: "center", gap: SPACE[3], marginTop: SPACE[4] },
+  author: { flexDirection: "row", alignItems: "center", gap: SPACE[3] },
   who: { flexShrink: 1 },
-  words: { marginTop: SPACE[4] },
+  words: { marginTop: SPACE[1] },
 });

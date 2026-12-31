@@ -1,4 +1,7 @@
-import { expect, test } from "bun:test";
+import { expect, setSystemTime, spyOn, test } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { vector } from "@electric-sql/pglite-pgvector";
 import { readMigrationFiles } from "drizzle-orm/migrator";
@@ -150,3 +153,78 @@ test("the mailbox's migration holds no two tables at once, and ends the same whe
     await pg.close();
   }
 }, 180_000);
+
+/**
+ * PGlite is one session, so nothing there can hold a lock against a migration: this one ends as `lock_timeout` ends it,
+ * by its SQLSTATE, on its first `locked` tries, counted by a sequence, which no rollback takes back.
+ */
+async function lockedMigration(locked: number, code = "55P03") {
+  const folder = mkdtempSync(join(tmpdir(), "agentes-migrations-"));
+  mkdirSync(join(folder, "meta"));
+  const entries = ["0000_first", "0001_locked"].map((tag, idx) => ({ idx, version: "7", when: idx + 1, tag }));
+  writeFileSync(join(folder, "meta/_journal.json"), JSON.stringify({ entries }));
+  writeFileSync(join(folder, "0000_first.sql"), "create table first (id int);");
+  writeFileSync(
+    join(folder, "0001_locked.sql"),
+    `do $$ begin if nextval('tries') <= ${locked} then raise exception 'locked' using errcode = '${code}'; end if; end $$;`,
+  );
+  const pg = new PGlite();
+  await pg.exec("create sequence tries");
+  let now = Date.now();
+  setSystemTime(now);
+  const sleep = spyOn(Bun, "sleep").mockImplementation(async (ms) => {
+    now += Number(ms);
+    setSystemTime(now);
+  });
+  /** Whether each try that gave up had left the first migration's table behind. */
+  const left: Promise<unknown>[] = [];
+  /** What each of them was told to be. */
+  const deadlocks: boolean[] = [];
+  const failed = await migrateInSteps(drizzle(pg), folder, undefined, (deadlock) => {
+    deadlocks.push(deadlock);
+    left.push(pg.query("select to_regclass('first') as t").then(({ rows }) => (rows[0] as { t: unknown }).t));
+  }).then(
+    () => null,
+    (e: Error & { cause?: { code?: string } }) => e.cause?.code,
+  );
+  const [state] = (
+    await pg.query<{ tries: number; applied: number }>(
+      `select (select last_value::int from tries) as tries,
+              (select count(*)::int from drizzle.__drizzle_migrations) as applied`,
+    )
+  ).rows;
+  sleep.mockRestore();
+  setSystemTime();
+  await pg.close();
+  rmSync(folder, { recursive: true });
+  return { failed, left: await Promise.all(left), deadlocks, ...state };
+}
+
+test("a step that waited too long for a lock is rolled back whole and tried again, for minutes at most", async () => {
+  expect(await lockedMigration(2)).toEqual({
+    failed: null,
+    left: [null, null],
+    deadlocks: [false, false],
+    tries: 3,
+    applied: 2,
+  });
+  const stuck = await lockedMigration(1_000);
+  expect(stuck).toMatchObject({ failed: "55P03", applied: 0 });
+  expect(stuck.left.length).toBe(30);
+  // Of two that wait for each other, Postgres may end the migration.
+  expect(await lockedMigration(1, "40P01")).toEqual({
+    failed: null,
+    left: [null],
+    deadlocks: [true],
+    tries: 2,
+    applied: 2,
+  });
+  // Any other error is final.
+  expect(await lockedMigration(1, "23505")).toEqual({
+    failed: "23505",
+    left: [],
+    deadlocks: [],
+    tries: 1,
+    applied: 0,
+  });
+}, 60_000);

@@ -34,4 +34,4 @@ ADR 0031 §7 kept the person's real desktop behind two opt-ins, a session approv
 ## Addendum 2026-12-22: the way left when no browser can
 
 - The apps tools are named in "What you can do" as the fallback for a web task that neither the agent's browser nor the person's own Chrome can do: the agent opens the person's browser app with `apps_act` and works in it like any app.
-- On a Mac, "Prepare this Mac" asks for Accessibility up front with the other permissions (ADR 0265 §7), read with `AXIsProcessTrusted` and turned on in its System Settings pane, so app control doesn't stop on a permission the first time it is needed. The pairing card lists app control among what agents get on the computer.
+- On a Mac, "Prepare this Mac" asks for Accessibility up front with the other permissions (ADR 0265 §7), read with `AXIsProcessTrusted` and turned on in its System Settings pane, which its button leads to after forgetting an earlier build's entry (ADR 0255, addendum 2026-12-30), so app control doesn't stop on a permission the first time it is needed. The pairing card lists app control among what agents get on the computer.

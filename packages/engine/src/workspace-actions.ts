@@ -45,10 +45,10 @@ import { continueRun } from "./continue-run";
 import { deleteCredential, listCredentials } from "./credentials";
 import { publishDelivery } from "./delivery";
 import { updateComputerDevice } from "./devices";
-import { personAgentDmKey } from "./dms";
+import { openPersonAgentDm, personAgentDmKey } from "./dms";
 import { queueInvitationEmail } from "./email";
 import { ConflictError, cardRefusal, ForbiddenError, NotFoundError, ValidationError } from "./errors";
-import { publishChannelEvent, publishMessageCreated } from "./events";
+import { publishChannelEvent } from "./events";
 import { approveJoinRequest, denyJoinRequest } from "./invite-requests";
 import { stopKpiAction, trackKpiAction } from "./kpis";
 import { CHANNEL_ACTIONS } from "./lodi-actions/channels";
@@ -78,10 +78,10 @@ import type { MailDeps } from "./mail/accounts";
 import { isEmailAddress } from "./mail/text";
 import { getOrgSettings, updateChannel, updateOrgSettings } from "./management";
 import { AVAILABILITIES, type Availability, setMyStatus } from "./member-status";
-import { getMessage, insertMessage, messageView } from "./messages";
+import { getMessage } from "./messages";
 import { NOTICE_CATEGORIES, type NoticeCategory, noticePrefsView, setNoticePref } from "./notice-prefs";
-import { notifyCardWaits } from "./notification-producers";
 import { notify, resolveNotifications } from "./notifications";
+import { postOffer } from "./offer-cards";
 import {
   announceMembers,
   can,
@@ -107,6 +107,7 @@ import {
 } from "./permissions";
 import { place } from "./places";
 import { personBehindCall, relayedRefusal, relayedRequest } from "./requester";
+import { readsAlone } from "./right-hand";
 import { liveLodiSwitches } from "./right-hand-lane";
 import {
   createRole,
@@ -266,6 +267,11 @@ export interface WorkspaceAction {
    * one that doesn't know the action reads "a change in the workspace", so its click is refused (`knows`).
    */
   mustBeRead?: true;
+  /**
+   * The card of this resolved input says what only some of the workspace may read (an amount): it goes to the person's
+   * own DM with the agent, never where others read.
+   */
+  forThemAlone?(input: Input): boolean;
   /** Only a look: what it tells the model, as `person` sees it. Null: `input` asks for a change. */
   look?(ctx: ToolContext, person: string, input: Input): Promise<string | null>;
   /** Whether this workspace has what it changes; left out, it always does. Without it the action isn't offered. */
@@ -292,7 +298,7 @@ export interface WorkspaceAction {
 
 /** What each key lets a role's people do, for the model choosing them. */
 const KEY_WORDS =
-  "post: write in channels; create_channels; record_calls: record a call (everyone in it is told); bring_agents_out: send Lodi to a Google Meet or Teams meeting; mention_everyone; manage_channels: rename, archive and arrange channels; talk_to_agents: call agents by name in channels; dm_agents: write to agents in DMs (their right hand always); assign_work: give agents long work; manage_routines: the routines of agents they talk to; approve_actions: decide agents' approvals (merges, deploys, emails); create_agents; manage_agents: change the agents they talk to (owners and administrators: every agent); pair_computers; own_browsers, own_computers: their own agents' browser or computer; control_browsers, control_computers: every agent's; manage_connectors: connect apps; manage_credentials: AI keys; edit_wiki; upload_files; review_memory: agents' memory and instructions; invite_people; view_usage; view_audit; configure: the workspace's settings; manage_members: people's roles and removing people; manage_roles; manage_billing; administrator: all of them.";
+  "post: write in channels; create_channels; record_calls: record a call (everyone in it is told); bring_agents_out: send Lodi to a Google Meet or Teams meeting; mention_everyone; manage_channels: rename, archive and arrange channels; talk_to_agents: call agents by name in channels; dm_agents: write to agents in DMs (their right hand always); assign_work: delete tasks agents or apps created; manage_routines: the routines of agents they talk to; approve_actions: decide agents' approvals (merges, deploys, emails); create_agents; manage_agents: change the agents they talk to (owners and administrators: every agent); pair_computers; own_browsers, own_computers: their own agents' browser or computer; control_browsers, control_computers: every agent's; manage_connectors: connect apps; manage_credentials: AI keys; edit_wiki; upload_files; review_memory: agents' memory and instructions; invite_people; view_usage; view_audit; configure: the workspace's settings; manage_members: people's roles and removing people; manage_roles; manage_billing; administrator: all of them.";
 
 const KEYS = { type: "array", items: { enum: [...ROLE_PERMISSIONS] }, maxItems: ROLE_PERMISSIONS.length };
 
@@ -935,7 +941,7 @@ const notificationsAction: WorkspaceAction = {
       category: {
         enum: [...NOTICE_CATEGORIES],
         description:
-          "waiting: approvals and questions for them; waitingEmail: the email about approvals still waiting; replies: agents' answers; mentions: people's mentions and DMs; agentMentions: agents' mentions and DMs; agentCalls: whether agents may ring them, in a call, when something is urgent; threads: threads they follow; tasks; routines: routines and missions; computers; reactions.",
+          "waiting: approvals and questions for them; waitingEmail: the email about approvals still waiting; replies: agents' answers; mentions: people's mentions; directMessages: people's DMs; agentMentions: agents' mentions; agentMessages: agents' DMs; routineReports: what routines report; agentCalls: whether agents may ring them, in a call, when something is urgent; threads: threads they follow; tasks; routines: routines that stopped or failed; computers; reactions.",
       },
       on: { type: "boolean" },
     },
@@ -2092,7 +2098,7 @@ async function ownHelpComputers(db: Database, orgId: string, person: string) {
 
 const computerHelpAction: WorkspaceAction = {
   id: "set_computer_help",
-  does: "How one of their own computers helps their agents. first: their agents' asks, routines and long work start there whenever it is free (a reply to a person still starts on the agent's own computer, unless that one is full or away). help: only when the agent's own computer is full or away. off: never. Runs there use their own AI sign-in on that computer, and missions, code sessions and agents with repositories stay on the agent's own computer. Use it when work waits in line on the team's computer and they have a computer of their own.",
+  does: "How one of their own computers helps their agents. first: their agents' asks, routines and long work start there whenever it is free (a reply to a person still starts on the agent's own computer, unless that one is full or away). help: only when the agent's own computer is full or away. off: never. Runs there use their own AI sign-in on that computer, and code sessions and agents with repositories stay on the agent's own computer. Use it when work waits in line on the team's computer and they have a computer of their own.",
   input: {
     type: "object",
     properties: {
@@ -2868,7 +2874,11 @@ export async function offerWorkspaceAction(
   const may = !refused && mayDo(await getMembership(ctx.db, person, ctx.orgId), a);
   const full = await deps.cardsLeft(ctx, a.id === INVITE_ACTION);
   if (full) return full;
-  const at = await cardPlace(ctx);
+  const moved =
+    a.forThemAlone?.(resolved.input) === true && !(await readsAlone(ctx.db, ctx.channelId, person, ctx.agentId));
+  const at = moved
+    ? { channelId: (await openPersonAgentDm(ctx.db, ctx.orgId, person, ctx.agentId)).id, threadId: null }
+    : await cardPlace(ctx);
   if (!at) return { content: NO_PERSON_READS, isError: true };
   const card: WorkspaceActionCard = {
     kind: "workspace_action",
@@ -2886,27 +2896,20 @@ export async function offerWorkspaceAction(
     decidedByUserId: null,
     decidedAt: null,
   };
-  const message = await postActionCard(deps, ctx, at, card, extra);
-  await notifyCardWaits(
-    { db: ctx.db, pubsub: deps.pubsub },
-    {
-      orgId: ctx.orgId,
-      messageId: message,
-      ...at,
-      agentId: ctx.agentId,
-      forUserId: person,
-      groupKey: `${ASK_GROUP}${message}`,
-      why,
-      of: { action: a.id },
-    },
-  ).catch(() => {});
+  const { messageId, where } = await postOffer(deps, ctx, at, {
+    body: `Proposed ${a.id} (${describe(resolved.words)})${why ? `: ${why}` : ""}`,
+    meta: { ...bodyCode(WORKSPACE_ACTION_CARD), actionCard: card, ...extra },
+    waits: { what: "action", forUserId: person, why, of: { action: a.id } },
+    apart: moved,
+  });
   return {
-    content: `Posted a card to ${a.id} (${describe(resolved.words)}). ${
-      may
-        ? "They apply it there."
-        : `They can't make this change${refused ? ` (the app says: ${refused})` : ""}: the card lets them send it to whoever may. Say so.`
-    } Nothing has changed yet.${a.makes?.(resolved.input) ? WOKEN_ONCE_MADE : ""}`,
-    data: { actionCard: { messageId: message } },
+    content:
+      `Posted a card to ${a.id} (${describe(resolved.words)})${moved ? " in their own conversation with you, since others who read this one may not see what it says: tell them it is there" : ""}. ${
+        may
+          ? "They apply it there."
+          : `They can't make this change${refused ? ` (the app says: ${refused})` : ""}: the card lets them send it to whoever may. Say so.`
+      } Nothing has changed yet.${a.makes?.(resolved.input) ? WOKEN_ONCE_MADE : ""} ${where}`.trim(),
+    data: { actionCard: { messageId } },
   };
 }
 
@@ -2915,24 +2918,6 @@ const describe = (words: Record<string, string>) =>
     .filter(([, v]) => v)
     .map(([k, v]) => `${k}: ${v}`)
     .join(", ");
-
-async function postActionCard(
-  deps: { pubsub?: PubSub } & CardTools,
-  ctx: ToolContext,
-  at: { channelId: string; threadId: string | null },
-  card: WorkspaceActionCard,
-  extra: Record<string, unknown> = {},
-) {
-  const message = await insertMessage(ctx.db, {
-    orgId: ctx.orgId,
-    ...at,
-    author: { type: "agent", agentId: ctx.agentId, runId: ctx.runId, hop: await deps.hopOf(ctx) },
-    body: `Proposed ${card.params.action} (${describe(card.params.words)})${card.params.why ? `: ${card.params.why}` : ""}`,
-    meta: { ...bodyCode(WORKSPACE_ACTION_CARD), actionCard: card, ...extra },
-  });
-  if (deps.pubsub) await publishMessageCreated(deps.pubsub, messageView(message));
-  return message.id;
-}
 
 // ── The card ─────────────────────────────────────────────────────────────────
 

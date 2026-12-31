@@ -25,6 +25,7 @@ import { hookMethodsOf, routineHookKeys } from "./routine-hooks";
 import { nextRoutineTime, requireHearingsOwner, requireTrustSetter, updateRoutine } from "./routines";
 import { enqueueIndex } from "./search";
 import { revertSettings } from "./settings-proposals";
+import { changeRedone, changeUndone } from "./skill-changes";
 import { restoreSkillSnapshot, type SkillSnapshot } from "./skill-updates";
 import { sameSkillScope, writeSkillBody } from "./skills";
 import { closeThread, getThread, reopenThread, updateThread } from "./threads";
@@ -481,8 +482,7 @@ const handlers: Record<string, Handler> = {
     const { methods: toMethods, groupBy: toGroupBy, trusted: toTrusted, ...toRow } = to;
     const now = routineSnapshot(row);
     if (Object.keys(fromRow).some((k) => !same(now[k], fromRow[k]))) throw changedSince();
-    const { event, target } = { ...row, ...toRow } as typeof row;
-    await requireHearingsOwner(deps.db, userId, row, { event, target });
+    requireHearingsOwner(userId, row, { ...row, ...toRow } as typeof row);
     if (Array.isArray(toMethods) || "groupBy" in to || "trusted" in to) {
       const hook = (await routineHookKeys(deps.db, [row.id])).get(row.id);
       if (Array.isArray(toMethods) && !same(hook?.methods, fromMethods)) throw changedSince();
@@ -679,7 +679,11 @@ handlers["skill.updated"] = async (deps, a, _userId, direction) => {
     const [from, to] = (direction === "undo" ? [a.after, a.before] : [a.before, a.after]) as SkillSnapshot[];
     const at = direction === "undo" ? skill.version === from?.version : skill.body === from?.body;
     if (!from || !to || !at || (direction === "redo" && skill.description !== from.description)) throw changedSince();
-    await restoreSkillSnapshot(deps.db, skill, to);
+    const row = await restoreSkillSnapshot(deps.db, skill, to);
+    // One a person had approved waits for them again, as undone on the skill's page (`undoSkillUpdate`).
+    const { changeId } = obj(a.params);
+    if (typeof changeId === "string")
+      await (direction === "undo" ? changeUndone(deps, skill, changeId) : changeRedone(deps.db, changeId, row.version));
     return undefined;
   }
   const [from, to] =
@@ -754,7 +758,7 @@ async function requireMayUndo(db: Database, userId: string, a: Row) {
   if (a.requestedByUserId === userId) return;
   if (agent && ownsAgent(agent, userId, membership.roleIds)) return;
   throw new ForbiddenError(
-    "Only the person the agent worked for, its owner or an admin can undo this",
+    "Only the person the agent worked for, the agent's owner or an admin can undo this",
     "action.not_allowed",
   );
 }

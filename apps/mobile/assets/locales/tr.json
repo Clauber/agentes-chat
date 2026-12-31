@@ -6,10 +6,13 @@
     "NSMicrophoneUsageDescription": "Sesli mesaj kaydetmek ve aramalarda konuşmak için.",
     "NSLocationWhenInUseUsageDescription": "Konumunuzu bir ajanla paylaşmak için, yalnızca isteğinde Paylaş'a dokunduğunuzda.",
     "Localizable.strings": {
-      "Dashboard widget": "Pano araç takımı",
+      "Content": "İçerik",
+      "Automatic": "Otomatik",
       "Choose a widget": "Bir araç takımı seç",
-      "See the latest data from a dashboard.": "Panodaki en güncel verileri gör.",
-      "Open a widget in agentes and add it to your Home Screen.": "agentes’te bir araç takımı açıp ana ekranına ekle."
+      "Your team and dashboards": "Ekibiniz ve panolar",
+      "Your agents at work, or the latest data from a dashboard.": "Çalışan ajanlarınız ya da bir panodaki en güncel veriler.",
+      "Your team": "Ekibiniz",
+      "Open the app to see your agents": "Ajanlarınızı görmek için uygulamayı açın"
     }
   }
 }

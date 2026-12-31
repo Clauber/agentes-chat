@@ -95,6 +95,11 @@ test("no semicolon, no em dash in what the phone shows", () => {
   expect(trees.flatMap((tree) => unplainLeaves(tree))).toEqual([]);
 });
 
+test("in English the phone never calls an agent he or she", () => {
+  const said = [featureKeysEn, mobileEn, nativeEn].flatMap((tree) => entries(tree));
+  expect(said.filter(([, v]) => /\b(he|she|him|his|hers?|himself|herself)\b/i.test(String(v)))).toEqual([]);
+});
+
 test("Portuguese spells it e-mail", () => {
   const trees = [featureKeysPtBR, mobilePtBR, nativePtBR];
   expect(trees.flatMap((tree) => unplainLeaves(tree, EMAIL_WITHOUT_HYPHEN))).toEqual([]);
@@ -145,6 +150,5 @@ test("the plan's notifications have their own Activity line in both languages, n
       expect(kind[`${k}_one`]).toBeString();
       expect(kind[`${k}_other`]).toBeString();
     }
-    expect(kind.plan_near_limit).toBeString();
   }
 });

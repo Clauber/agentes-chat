@@ -5,15 +5,16 @@ setupDom();
 
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { COMPACT_QUERY } from "@/components/NavDrawer";
-import { createFakeApi, ENG_ID, GENERAL_ID, ORG_ID, seedState } from "./fake-api";
-import { renderApp, screen, settle } from "./render";
+import { DM_SIDE_NARROW_QUERY } from "@/hooks/useMembersColumn";
+import { ADA_ID, createFakeApi, ENG_ID, GENERAL_ID, ORG_ID, seedState } from "./fake-api";
+import { openMore, renderApp, screen, settle } from "./render";
 
-/** A phone: only the compact query matches (the rest goes to the real `matchMedia`). */
+/** A phone: the drawer and the floating DM sidebar both use their narrow layouts. */
 let restore: (() => void) | null = null;
 function onPhone() {
   const real = window.matchMedia.bind(window);
   window.matchMedia = ((query: string) =>
-    query === COMPACT_QUERY
+    query === COMPACT_QUERY || query === DM_SIDE_NARROW_QUERY
       ? ({
           matches: true,
           media: query,
@@ -47,6 +48,141 @@ const nav = () => screen().getByRole("navigation", { name: "Navegação do works
 const menuButton = () => screen().getAllByRole("button", { name: "Abrir menu" })[0] as HTMLElement;
 
 describe("the sidebar on a phone (drawer)", () => {
+  test("a right swipe from mid-chat opens the drawer and a left swipe closes it", async () => {
+    onPhone();
+    await go(`c/${GENERAL_ID}`);
+    const main = document.querySelector(".shell__work") as HTMLElement;
+    await act(async () => {
+      fireEvent.touchStart(main, { touches: [{ clientX: 180, clientY: 360, identifier: 1 }] });
+      fireEvent.touchEnd(main, { touches: [], changedTouches: [{ clientX: 288, clientY: 375, identifier: 1 }] });
+    });
+    expect(nav().getAttribute("data-open")).toBe("true");
+    await act(async () => {
+      fireEvent.touchStart(nav(), { touches: [{ clientX: 170, clientY: 300 }] });
+      fireEvent.touchEnd(nav(), { changedTouches: [{ clientX: 45, clientY: 310 }] });
+    });
+    expect(nav().getAttribute("data-open")).toBe("false");
+  });
+
+  const swipe = async (el: Element, direction: "left" | "right") => {
+    const [start, middle, end] = direction === "left" ? [360, 306, 225] : [100, 154, 235];
+    await act(async () => {
+      fireEvent.touchStart(el, { touches: [{ clientX: start, clientY: 300, identifier: 1 }] });
+      fireEvent.touchMove(el, { touches: [{ clientX: middle, clientY: 305, identifier: 1 }] });
+      fireEvent.touchEnd(el, { touches: [], changedTouches: [{ clientX: end, clientY: 309, identifier: 1 }] });
+    });
+    await settle(3);
+  };
+
+  test("left swipes close navigation first, then open channel details and keep them open", async () => {
+    onPhone();
+    await go(`c/${GENERAL_ID}`);
+    const details = () => screen().queryByRole("dialog", { name: /Membros de #/ });
+    await click(menuButton());
+    await swipe(document.querySelector(".shell__scrim") as HTMLElement, "left");
+    expect(nav().getAttribute("data-open")).toBe("false");
+    expect(details()).toBeNull();
+    const main = document.querySelector(".shell__work") as HTMLElement;
+    await swipe(main, "left");
+    expect(details()).toBeTruthy();
+    await swipe(main, "left");
+    expect(details()).toBeTruthy();
+  });
+
+  for (const [view, path, role] of [
+    ["a channel", `c/${GENERAL_ID}`, "dialog"],
+    ["an agent DM", `dm/agent/${ADA_ID}`, "complementary"],
+  ] as const) {
+    test(`in ${view}, right swipes close details first, then open the menu`, async () => {
+      onPhone();
+      await go(path);
+      const chat = document.querySelector(".channel__body") as HTMLElement;
+      const details = () => screen().queryByRole(role, { name: /Membros de #|Detalhes/ });
+      await swipe(chat, "left");
+      const panel = screen().getByRole(role, { name: /Membros de #|Detalhes/ });
+      await swipe(panel, "right");
+      expect(details()).toBeNull();
+      expect(nav().getAttribute("data-open")).toBe("false");
+      await swipe(chat, "right");
+      expect(nav().getAttribute("data-open")).toBe("true");
+    });
+  }
+
+  test("a right swipe closes agent details opened from the More menu", async () => {
+    onPhone();
+    await go(`dm/agent/${ADA_ID}`);
+    const menu = await openMore(document.querySelector(".channel__header") as HTMLElement);
+    await click(menu.getByRole("menuitem", { name: "Mostrar detalhes" }));
+    await settle(3);
+    const details = { name: "Detalhes" };
+    await swipe(screen().getByRole("complementary", details), "right");
+    expect(screen().queryByRole("complementary", details)).toBeNull();
+    expect(nav().getAttribute("data-open")).toBe("false");
+  });
+
+  for (const path of ["calendar?view=week", "drive"]) {
+    test(`left swipes leave ${path} alone without a right sidebar`, async () => {
+      onPhone();
+      await go(path);
+      await swipe(document.querySelector(".shell__work") as HTMLElement, "left");
+      expect(nav().getAttribute("data-open")).toBe("false");
+      expect(screen().queryByRole("dialog", { name: /Membros de #/ })).toBeNull();
+      expect(screen().queryByRole("complementary", { name: "Detalhes" })).toBeNull();
+    });
+  }
+
+  test("panning inside a touch-controlled graphic leaves both sidebars closed", async () => {
+    onPhone();
+    await go(`c/${GENERAL_ID}`);
+    const chat = document.querySelector(".channel__body") as HTMLElement;
+    const svg = chat.appendChild(document.createElementNS("http://www.w3.org/2000/svg", "svg"));
+    svg.setAttribute("width", "0");
+    svg.setAttribute("height", "0");
+    // As on a zoomed wiki graph. The test DOM does not load the stylesheet.
+    svg.style.touchAction = "none";
+    const node = svg.appendChild(document.createElementNS(svg.namespaceURI, "circle"));
+    await swipe(node, "right");
+    expect(nav().getAttribute("data-open")).toBe("false");
+    await swipe(node, "left");
+    expect(screen().queryByRole("dialog", { name: /Membros de #/ })).toBeNull();
+  });
+
+  test("scrolling, short drags, editing, overlays and interrupted gestures keep the drawer closed", async () => {
+    onPhone();
+    await go(`c/${GENERAL_ID}`);
+    const main = document.querySelector(".shell__work") as HTMLElement;
+    const swipe = async (target: Element, dx = 90, dy = 0, interrupt = "") => {
+      await act(async () => {
+        fireEvent.touchStart(target, { touches: [{ clientX: 160, clientY: 300 }] });
+        if (interrupt === "cancel") fireEvent.touchCancel(target);
+        if (interrupt === "multi") fireEvent.touchMove(target, { touches: [{ clientX: 170, clientY: 300 }, {}] });
+        if (interrupt === "scroll") fireEvent.touchMove(target, { touches: [{ clientX: 162, clientY: 350 }] });
+        fireEvent.touchEnd(target, { touches: [], changedTouches: [{ clientX: 160 + dx, clientY: 300 + dy }] });
+      });
+      expect(nav().getAttribute("data-open")).toBe("false");
+    };
+    await swipe(main, 25);
+    await swipe(main, 90, 150);
+    await swipe(main, -25);
+    await swipe(main, -120, 150);
+    for (const reason of ["cancel", "multi", "scroll"]) await swipe(main, 90, 0, reason);
+    const field = main.appendChild(document.createElement("textarea"));
+    await swipe(field);
+    field.remove();
+    const strip = main.appendChild(document.createElement("div"));
+    strip.style.overflowX = "auto";
+    Object.defineProperty(strip, "scrollWidth", { value: 1000 });
+    await swipe(strip);
+    await swipe(strip, -120);
+    strip.remove();
+    const dialog = main.appendChild(document.createElement("div"));
+    dialog.setAttribute("role", "dialog");
+    await swipe(main);
+    await swipe(main, -120);
+    dialog.remove();
+    expect(document.querySelector(".channel__side-toggle")?.getAttribute("aria-pressed")).toBe("false");
+  });
+
   test("wide screens have no menu button: the sidebar is always there", async () => {
     await go(`c/${GENERAL_ID}`);
     expect(screen().queryByRole("button", { name: "Abrir menu" })).toBeNull();

@@ -1,21 +1,21 @@
 import { type AgentLineChange, useSetAgentLines, useTeam } from "@agenteschat/client";
 import { managesAgent } from "@agenteschat/client/lib/audience";
+import { joinNames } from "@agenteschat/client/lib/format";
 import { rightHandOf } from "@agenteschat/client/lib/right-hand";
 import { mayReportTo, mayUndoLines, reportsOf, supervisorOf } from "@agenteschat/client/lib/team-views";
-import { useEffect, useLayoutEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { GroupedFooter, GroupedList, GroupedRow, useToast } from "@/ui";
-import { router } from "@/ui/navigation";
 import { useFailed } from "../routines/hooks";
 import { Gap } from "../settings/parts";
 import { useDirectory, useOrgId } from "../shared/hooks";
-import { closeAgentChoose, openAgentChoose } from "./agent-choose";
+import { pickOne } from "../shared/PickerSheet";
+import { useLatest } from "../shared/parts";
+import { agentOptions, NOBODY, nobodyOption } from "../shared/pick-options";
 
 /**
  * Responde a (ADR 0148 addendum), as the web's field: who manages the agent (the server's `canManage`) picks the agent
- * it reports to on a screen of its own (the agents it may report to, and nobody), applied at once, with Desfazer in the
- * toast while the server would take it back (`mayUndoLines`); anyone else reads it. A supervisor lists who reports to
- * it. No drag on the phone.
+ * it reports to (the agents it may report to, and nobody), applied at once, with Desfazer in the toast while the server
+ * would take it back (`mayUndoLines`); anyone else reads it. A supervisor lists who reports to it. No drag on the phone.
  */
 export function ReportsToSection({ agentId }: { agentId: string }) {
   const { t } = useTranslation();
@@ -27,10 +27,10 @@ export function ReportsToSection({ agentId }: { agentId: string }) {
   const set = useSetAgentLines(orgId);
   const lodiId = rightHandOf(dir.agents)?.id;
   const agent = team.find((a) => a.id === agentId);
-  const apply = (changes: AgentLineChange[], undoing = false) =>
-    set.mutate(changes, {
-      onError: failed,
-      onSuccess: ({ previous }) => {
+  // What is picked is applied to the team as it is then.
+  const apply = useLatest(
+    (changes: AgentLineChange[], undoing = false): void =>
+      void set.mutateAsync(changes).then(({ previous }) => {
         const to = changes[0]?.reportsToAgentId;
         const name = agent?.name ?? "";
         toast({
@@ -44,20 +44,14 @@ export function ReportsToSection({ agentId }: { agentId: string }) {
             ? {}
             : { action: { label: t("agentGroups.undo"), onPress: () => apply(previous, true) } }),
         });
-      },
-    });
-  // The screen's choice reaches the latest `apply` (the team as it is then), whenever it comes.
-  const latest = useRef(apply);
-  useLayoutEffect(() => {
-    latest.current = apply;
-  });
-  useEffect(() => () => closeAgentChoose(), []);
+      }, failed),
+  );
   if (!agent || agent.id === lodiId) return null;
   const manages = managesAgent(agent);
   const current = supervisorOf(agent, team);
   const reports = reportsOf(agentId, team);
   if (!manages && !current && reports.length === 0) return null;
-  const choose = () => {
+  const choose = async () => {
     // Only supervisors the person manages, the current one kept (ADR 0085 addendum of 2026-11-17).
     const choices = team.filter(
       (a) =>
@@ -66,22 +60,18 @@ export function ReportsToSection({ agentId }: { agentId: string }) {
         mayReportTo(team, agentId, a.id) &&
         (a.canManage === true || a.id === agent.reportsToAgentId),
     );
-    const now = agent.reportsToAgentId ?? null;
-    openAgentChoose({
+    const now = agent.reportsToAgentId ?? NOBODY;
+    const to = await pickOne({
       title: t("team.reportsTo.label"),
-      ids: choices.map((a) => a.id),
-      picked: now ? [now] : [],
-      none: t("team.reportsTo.none"),
       note: t("team.reportsTo.help"),
-      apply: ([to]) => {
-        if ((to ?? null) !== now) latest.current([{ agentId, reportsToAgentId: to ?? null }]);
-      },
+      options: [nobodyOption(t("team.reportsTo.none")), ...agentOptions(choices, { roles: true })],
+      value: now,
     });
-    router.push("/agent-choose");
+    if (to && to !== now) apply([{ agentId, reportsToAgentId: to === NOBODY ? null : to }]);
   };
   return (
     <>
-      {/* Its one row says its name: a headerless group's gap, as Settings' `loneGroup`, never the name twice. */}
+      {/* Its one row says its name: a headerless group's gap, never the name twice. */}
       <Gap />
       <GroupedList>
         <GroupedRow
@@ -89,12 +79,18 @@ export function ReportsToSection({ agentId }: { agentId: string }) {
           label={t("team.reportsTo.label")}
           hint={{ name: t("common.about", { label: t("team.reportsTo.label") }), text: t("team.reportsTo.help") }}
           value={current?.name ?? t("team.reportsTo.none")}
-          {...(manages ? { chevron: true, disabled: set.isPending, onPress: choose } : {})}
+          {...(manages ? { menu: true, disabled: set.isPending, onPress: () => void choose() } : {})}
         />
       </GroupedList>
       {reports.length > 0 ? (
         <GroupedFooter>
-          {`${t("team.reportsTo.reports", { name: agent.name })}: ${reports.map((r) => r.name).join(", ")}.`}
+          {t("mobile.agentEdit.reports", {
+            name: agent.name,
+            names: joinNames(
+              reports.map((r) => r.name),
+              t,
+            ),
+          })}
         </GroupedFooter>
       ) : null}
     </>

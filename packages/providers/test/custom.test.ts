@@ -396,6 +396,93 @@ describe("calls", () => {
     expect(seen.map((r) => [r.body.reasoning_effort, r.status])).toEqual([["high", 200]]);
   });
 
+  /** An endpoint that answers 400 while `refuses(body)`, and what it was sent. */
+  const refusing = (style: "openai" | "anthropic", refusal: string, refuses: (effort: unknown) => boolean) => {
+    const seen: [effort: unknown, status: number][] = [];
+    const usage = { input_tokens: 5, output_tokens: 1 };
+    const message = { id: "m", type: "message", role: "assistant", model: "x", content: [], stop_reason: null, usage };
+    const stream =
+      style === "openai"
+        ? chat([
+            { choices: [{ index: 0, delta: { content: "ok" }, finish_reason: "stop" }] },
+            { choices: [], usage: { prompt_tokens: 10, completion_tokens: 2 } },
+          ])
+        : sse([
+            { type: "message_start", message },
+            { type: "message_delta", delta: { stop_reason: "end_turn", stop_sequence: null }, usage },
+            { type: "message_stop" },
+          ]);
+    const fetcher = (async (_url: string | URL | Request, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body ?? "{}"));
+      const effort = style === "openai" ? body.reasoning_effort : body.output_config?.effort;
+      const status = refuses(effort) ? 400 : 200;
+      seen.push([effort, status]);
+      return status === 400
+        ? Response.json({ error: { message: refusal, type: "invalid_request_error" } }, { status })
+        : new Response(stream, { headers: { "content-type": "text/event-stream" } });
+    }) as unknown as typeof fetch;
+    const provider = createCustomProvider({ fetch: fetcher, maxRetries: 0 });
+    const call = (model: string) =>
+      provider.stream(
+        {
+          model: customModelId(CRED, model),
+          system: "s",
+          messages: [{ role: "user", content: "hi" }],
+          maxTokens: 100,
+          effort: "low",
+        },
+        { apiKey: "k-123456789", endpoint: { style, baseURL: `https://${style}.example/v1` }, onDelta: () => {} },
+      );
+    return { seen, call };
+  };
+
+  for (const [style, model, refusal] of [
+    // Ollama, of a model without thinking; then its versions before 0.18, of one that thinks but has no levels.
+    ["openai", "qwen2.5:1.5b", '"qwen2.5:1.5b" does not support thinking'],
+    ["openai", "qwen3:4b", 'think value "low" is not supported for this model'],
+    ["openai", "gpt-4.1", "Unrecognized request argument supplied: reasoning_effort"],
+    ["anthropic", "claude-haiku-4-5", "This model does not support the effort parameter."],
+  ] as const)
+    test(`a model that takes no effort is asked again without one, and for none since (${refusal})`, async () => {
+      const { seen, call } = refusing(style, refusal, (effort) => effort !== undefined);
+      await call(model);
+      expect(seen).toEqual([
+        ["low", 400],
+        [undefined, 200],
+      ]);
+      seen.length = 0;
+      await call(model);
+      expect(seen).toEqual([[undefined, 200]]);
+      // Another model of the same endpoint is still asked for its own.
+      seen.length = 0;
+      await call(`${model}-other`);
+      expect(seen[0]).toEqual(["low", 400]);
+    });
+
+  test("a refusal that lasts without the effort is the turn's own, and teaches nothing", async () => {
+    for (const style of ["openai", "anthropic"] as const) {
+      let down = true;
+      const words = "phi-4-reasoning does not support tools";
+      const { seen, call } = refusing(style, words, () => down);
+      await expect(call("phi-4-reasoning")).rejects.toThrow(words);
+      down = false;
+      seen.length = 0;
+      await call("phi-4-reasoning");
+      expect(seen).toEqual([["low", 200]]);
+    }
+  });
+
+  test("an effort refused among others the model takes, or thinking sent back wrong, never goes without one", async () => {
+    for (const words of [
+      "Unsupported value: 'reasoning_effort' does not support 'low' with this model. Supported values are: 'high'.",
+      "The `reasoning_content` in the thinking mode must be passed back to the API.",
+    ]) {
+      const { seen, call } = refusing("openai", words, (effort) => effort !== undefined);
+      await expect(call("picky")).rejects.toThrow(words.slice(0, 40));
+      expect(seen).toEqual([["low", 400]]);
+    }
+  });
+
   test("Chat Completions: a 400 that isn't about the effort is the turn's own failure", async () => {
     const fetcher = (async () =>
       new Response(JSON.stringify({ object: "error", message: "Model not found" }), {

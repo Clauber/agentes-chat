@@ -1,8 +1,10 @@
 import { cleanDescription, DEVICE_DESCRIPTION_MAX } from "@agenteschat/client/lib/devices";
+import { errorText } from "@agenteschat/client/lib/errors";
 import { SettingRow, Textarea } from "@agenteschat/ui";
-import { useEffect, useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useTextLimit } from "@/hooks/useTextLimit";
+import { useToast } from "@/lib/toast";
 
 /**
  * A device's description ("the build Mac for the iOS app"), which its agents read with its name. Whoever may change
@@ -17,23 +19,35 @@ export function DescriptionRow({
   id: string;
   description: string;
   editable: boolean;
-  onSave: (description: string) => void;
+  onSave: (description: string) => Promise<unknown>;
 }) {
   const { t } = useTranslation();
   const limit = useTextLimit(DEVICE_DESCRIPTION_MAX);
-  const [draft, setDraft] = useState(description);
-  // Saved here or elsewhere (another tab, a phone): the field follows unless it is being typed in.
-  const [typing, setTyping] = useState(false);
-  useEffect(() => {
-    if (!typing) setDraft(description);
-  }, [description, typing]);
+  const toast = useToast();
+  // Only what is typed here and not saved yet: an untouched field follows what is saved here or elsewhere (another tab,
+  // a phone), and a save that fails keeps the words, sent again the next time the field is left.
+  const [draft, setDraft] = useState<string | null>(null);
+  const sending = useRef<string | null>(null);
   const fieldId = `${id}-field`;
   const save = () => {
-    setTyping(false);
+    if (draft === null) return;
     const clean = cleanDescription(draft);
     if (clean.length > DEVICE_DESCRIPTION_MAX) return;
+    // Shown as saved while its save is on its way: the words stay until the answer, which may be a refusal.
+    if (clean === description) return sending.current === null ? setDraft(null) : undefined;
     setDraft(clean);
-    if (clean !== description) onSave(clean);
+    sending.current = clean;
+    void onSave(clean)
+      .then(
+        () => {
+          setDraft((now) => (now === clean ? null : now));
+          toast.show(t("devices.description.saved"));
+        },
+        (err) => toast.show(errorText(t, err), "error"),
+      )
+      .finally(() => {
+        if (sending.current === clean) sending.current = null;
+      });
   };
   return (
     <SettingRow
@@ -49,9 +63,8 @@ export function DescriptionRow({
             rows={2}
             autoGrow
             limit={limit}
-            value={draft}
+            value={draft ?? description}
             placeholder={t("devices.description.placeholder")}
-            onFocus={() => setTyping(true)}
             onChange={(e) => setDraft(e.target.value)}
             onBlur={save}
           />

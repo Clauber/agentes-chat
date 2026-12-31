@@ -146,8 +146,19 @@ export function splitMatch(value: string, range: { start: number; end: number } 
  */
 const REF_WINDOW = 128;
 
-/** The "#channel" or "@who" being typed right before the caret (`sigil: "#"` for a channel); null when neither. */
-export function refQuery(text: string, caret: number): { start: number; query: string; sigil?: "#" } | null {
+/** What a pick replaces: where it starts, what follows its sign, and the sign when it isn't "@". */
+interface RefToken {
+  start: number;
+  query: string;
+  sigil?: "#" | "/";
+}
+
+/**
+ * The "#channel" or "@who" being typed right before the caret, or the "/word" that is the whole message so far (as the
+ * web's commands); null when none.
+ */
+export function refQuery(text: string, caret: number): RefToken | null {
+  if (/^\/\S*$/.test(text)) return { start: 0, query: text.slice(1), sigil: "/" };
   const from = Math.max(0, caret - REF_WINDOW);
   // A window that starts inside the text never reads as its start: no token is long enough to fill it.
   const head = text.slice(from, caret);
@@ -156,11 +167,8 @@ export function refQuery(text: string, caret: number): { start: number; query: s
   return token && from > 0 ? { ...token, start: token.start + from } : token;
 }
 
-/** The text after picking from either list: "#name " for a channel, "@handle " for someone. */
-export function insertRef(
-  text: string,
-  token: { start: number; query: string; sigil?: "#" },
-  value: string,
-): { text: string; caret: number } {
+/** The text after a pick: "#name " for a channel, "@handle " for someone, for a skill the words that ask for it. */
+export function insertRef(text: string, token: RefToken, value: string): { text: string; caret: number } {
+  if (token.sigil === "/") return { text: value, caret: value.length };
   return token.sigil === "#" ? insertChannelRef(text, token, value) : insertMention(text, token, value);
 }

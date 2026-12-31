@@ -1,8 +1,14 @@
 import { afterEach, expect, test } from "bun:test";
-import { chmodSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import type { RunnerFrame } from "@agenteschat/adapters/machine-protocol";
-import { CODEX_MCP_SERVER, codexMcpOverrides, handleMcpMessage, missionExecutorArgs } from "../../runner/mcp";
+import { MCP_READ_ONLY, type RunnerFrame } from "@agenteschat/adapters/machine-protocol";
+import {
+  CODEX_MCP_SERVER,
+  codexMcpOverrides,
+  codexOwnSettings,
+  handleMcpMessage,
+  missionExecutorArgs,
+} from "../../runner/mcp";
 import { agentWorkspace } from "../../runner/paths";
 import { executorCommand, parseOutputLine, TaskManager } from "../../runner/tasks";
 import { removeDirs, tempDir, waitFor } from "./helpers";
@@ -72,7 +78,7 @@ test("Codex command lines: first turn, resume by id (options before resume), pla
   });
   // No one's own rules, and no folder but the agent's, whatever the Codex home's config says.
   expect(first).toBe(
-    "codex exec --json --skip-git-repo-check --ignore-rules -c 'analytics.enabled=false' -C '/w/my app' --sandbox workspace-write -c 'sandbox_workspace_write.network_access=true' -c 'sandbox_workspace_write.writable_roots=[]' -c 'x=1' -o '/r/tasks/t/last.txt' -",
+    "codex exec --json --skip-git-repo-check --ignore-rules -c 'analytics.enabled=false' -c 'approval_policy=\"never\"' -C '/w/my app' --sandbox workspace-write -c 'projects={\"/w/my app\"={trust_level=\"untrusted\"},\"/w\"={trust_level=\"untrusted\"},\"/\"={trust_level=\"untrusted\"}}' -c 'sandbox_workspace_write.network_access=true' -c 'sandbox_workspace_write.writable_roots=[]' -c 'x=1' -o '/r/tasks/t/last.txt' -",
   );
   const resumed = executorCommand("codex", {
     platform: "linux",
@@ -88,9 +94,42 @@ test("Codex command lines: first turn, resume by id (options before resume), pla
   expect(plan).not.toContain("network_access");
   for (const c of [first, resumed, plan]) {
     expect(c).toContain(" --ignore-rules ");
+    expect(c).toContain(` -c '${codexOwnSettings(c === first ? "/w/my app" : "/w/app", "linux")}' `);
     expect(c).not.toContain("--full-auto");
     expect(c).not.toContain("--last");
   }
+});
+
+test.skipIf(!posix)("only our own settings are read: Codex's folder and every one above it is named untrusted", () => {
+  const untrusted = (...folders: string[]) =>
+    `projects={${folders.map((f) => `${JSON.stringify(f)}={trust_level="untrusted"}`).join(",")}}`;
+  expect(codexOwnSettings("/w/app", "linux")).toBe(untrusted("/w/app", "/w", "/"));
+  // Its name in quotes stays one key.
+  expect(codexOwnSettings('/w/a "b".c', "linux")).toBe(untrusted('/w/a "b".c', "/w", "/"));
+
+  // Codex looks up the name it was given and the real one.
+  const root = realpathSync(tempDir("own-settings-"));
+  dirs.push(root);
+  mkdirSync(path.join(root, "real", "app"), { recursive: true });
+  symlinkSync(path.join(root, "real"), path.join(root, "link"));
+  const linked = codexOwnSettings(path.join(root, "link", "app"), "linux");
+  for (const f of ["link/app", "link", "real/app", "real", "."]) {
+    expect(linked).toContain(`${JSON.stringify(path.join(root, f))}={trust_level="untrusted"}`);
+  }
+
+  // Windows: as given and in lower case, as Codex writes it.
+  expect(codexOwnSettings("C:\\Users\\Ana\\app", "win32")).toBe(
+    untrusted(
+      "C:\\Users\\Ana\\app",
+      "c:\\users\\ana\\app",
+      "C:\\Users\\Ana",
+      "c:\\users\\ana",
+      "C:\\Users",
+      "c:\\users",
+      "C:\\",
+      "c:\\",
+    ),
+  );
 });
 
 test("Codex MCP overrides: a unique server name, env by name, tools approved, rules as developer_instructions on the first turn", () => {
@@ -132,6 +171,30 @@ test("tools/list marks the web's reads as read only: Claude Code and Codex then 
   )) as { result: { tools: { name: string; annotations?: { readOnlyHint?: boolean } }[] } };
   const marked = list.result.tools.filter((t) => t.annotations?.readOnlyHint).map((t) => t.name);
   expect(marked).toEqual(["web_search", "web_fetch", "image_search"]);
+});
+
+test("tools/list marks what the server says only reads, such as a skill: several load at the same time", async () => {
+  const tool = (name: string, _meta?: Record<string, unknown>) => ({
+    name,
+    description: name,
+    inputSchema: { type: "object" },
+    ...(_meta ? { _meta } : {}),
+  });
+  const list = (await handleMcpMessage(
+    { jsonrpc: "2.0", id: 1, method: "tools/list" },
+    async () => ({ ok: true, text: "" }),
+    undefined,
+    async () => [
+      tool("load_skill", { [MCP_READ_ONLY]: true }),
+      tool("run_skill_script"),
+      tool("odd", { [MCP_READ_ONLY]: "yes" }),
+    ],
+  )) as { result: { tools: { name: string; annotations?: { readOnlyHint?: boolean } }[] } };
+  expect(list.result.tools.map((t) => [t.name, t.annotations])).toEqual([
+    ["load_skill", { readOnlyHint: true }],
+    ["run_skill_script", undefined],
+    ["odd", undefined],
+  ]);
 });
 
 test("tools/list marks our read-only tools (Codex runs them without an approval)", async () => {

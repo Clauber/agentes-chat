@@ -4,6 +4,7 @@ import { eq, schema } from "@agenteschat/db";
 import {
   addChannelMember,
   askToTalk,
+  createAgent,
   decideTalkAsk,
   listNotifications,
   postPersonMessage,
@@ -72,6 +73,31 @@ describe("asking to talk to an agent that doesn't answer you", () => {
     await expect(ask(caio.id, sent.id)).rejects.toMatchObject({ code: "talk_ask.not_yours" });
     const own = await postPersonMessage(deps(), f.owner.id, f.org.id, f.general.id, { body: "@dev oi" });
     await expect(ask(f.owner.id, own.id)).rejects.toMatchObject({ code: "talk_ask.talks" });
+  });
+
+  test("a message that named nobody asks for any agent here; one that named others only doesn't", async () => {
+    const { bia } = await world();
+    const plain = await postPersonMessage(deps(), bia.id, f.org.id, f.general.id, { body: "alguém viu o relatório?" });
+    const asked = await ask(bia.id, plain.id);
+    expect(asked).toMatchObject({ status: "pending", messageId: plain.id });
+    await decideTalkAsk(deps(), f.owner.id, f.org.id, asked.id, "once");
+    expect(await runsOf(plain.id)).toHaveLength(1);
+
+    const elsewhere = await createAgent(
+      f.db,
+      f.owner.id,
+      f.org.id,
+      { name: "Rex", handle: "rex" },
+      { model: "claude-sonnet-5-5" },
+    );
+    await expect(
+      askToTalk(deps(), bia.id, f.org.id, { messageId: plain.id, agentId: elsewhere.id }),
+    ).rejects.toMatchObject({ code: "talk_ask.not_here" });
+    await f.db
+      .update(schema.messages)
+      .set({ mentionedAgentIds: [elsewhere.id] })
+      .where(eq(schema.messages.id, plain.id));
+    await expect(ask(bia.id, plain.id)).rejects.toThrow("doesn't name that agent");
   });
 
   test("refused when this channel's exceptions keep them from calling agents: its owner can't change that", async () => {

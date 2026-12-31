@@ -79,6 +79,20 @@ export const words: EmailWords = {
     next: "Kalau kamu memang menunggunya, kirim undangan baru.",
     button: "Kirim undangan baru",
     why: (org) => `Kamu menerima email ini karena kamu membuat undangan ini, atau mengelola anggota ${org}.`,
+    full: {
+      seats: {
+        headline: "Seseorang menunggu tempat",
+        body: (email) => [{ b: email }, " membuka undangan ke ruang kerjamu, tetapi tidak ada tempat tersisa."],
+        next: "Pengelola ruang kerja bisa menambah tempat, lalu tautan yang sama akan berfungsi.",
+      },
+      link: {
+        headline: "Tautan undangan sudah mencapai batas",
+        body: () =>
+          "Seseorang membuka tautan undangan ke ruang kerjamu, tetapi tautan itu sudah menerima semua orang yang diizinkan.",
+        next: "Naikkan batasnya dan tautan yang sama berfungsi lagi.",
+      },
+      button: "Buka undangan",
+    },
     personal: {
       body: (email) =>
         email
@@ -334,6 +348,76 @@ export const words: EmailWords = {
     noSupport: "Berlaku 10 menit. Kalau bukan kamu, jangan berikan ke siapa pun dan beri tahu pengelola server ini.",
     why: "Kamu menerima email ini karena seseorang meminta kode untuk masuk ke akun agentes.chat milikmu.",
   },
+  twoStep: {
+    preheader: "Jika bukan kamu, periksa akunmu sekarang.",
+    on: {
+      subject: "Masuk dua langkah aktif",
+      body: (email) => ["Akun ", { b: email }, " kini meminta kode dari aplikasi autentikator saat kamu masuk."],
+    },
+    off: {
+      subject: "Masuk dua langkah nonaktif",
+      body: (email) => ["Akun ", { b: email }, " tidak lagi meminta kode kedua saat kamu masuk."],
+    },
+    codes: {
+      subject: "Kamu punya kode pemulihan baru",
+      body: (email) => ["Kode pemulihan baru dibuat untuk akun ", { b: email }, ". Kode lama tidak berlaku lagi."],
+    },
+    recovery: {
+      subject: "Kode pemulihan dipakai untuk masuk",
+      body: (email, left) => ["Seseorang masuk ke akun ", { b: email }, ` dengan kode pemulihan. Sisa kode: ${left}.`],
+    },
+    ending: {
+      subject: "Masuk dua langkah akan dinonaktifkan",
+      body: (email, day) => [
+        "Seseorang yang bisa membuka kotak surat ini mengatakan kehilangan aplikasi autentikator dan kode pemulihan akun ",
+        { b: email },
+        ". Masuk dua langkah nonaktif pada ",
+        { nobr: `${day}.` },
+      ],
+      keep: "Bukan kamu, atau aplikasinya ketemu? Buka Akunmu sebelum hari itu dan tekan Tetap aktifkan. Jika bukan kamu, ganti juga kata sandimu.",
+    },
+    locked: {
+      subject: "Kode yang salah mengunci langkah keduamu",
+      body: (email) => [
+        "Seseorang melewati langkah pertama untuk masuk ke akun ",
+        { b: email },
+        " lalu mengetik 10 kode yang salah. Orang itu tidak berhasil masuk. Selama 15 menit tidak ada kode yang berfungsi, termasuk yang benar.",
+      ],
+      notYou:
+        "Bukan kamu? Mungkin ada yang tahu kata sandimu. Buat yang baru: jika kamu sedang keluar dari akun, tekan Lupa kata sandi di halaman masuk.",
+      why: "Kamu menerima email ini karena ada kode yang salah di langkah kedua akun agentes.chat milikmu.",
+    },
+    provider: {
+      subject: (provider) => `${provider} sekarang bisa masuk ke akunmu`,
+      body: (email, provider) => [
+        "Akun ",
+        { b: email },
+        ` sekarang bisa dibuka dengan ${provider}, yang punya langkah kedua sendiri. Cara masuk ini tidak meminta kode dari aplikasimu.`,
+      ],
+      notYou: (provider) => `Bukan kamu? Lepaskan tautan ${provider} di Akunmu dan ganti kata sandimu.`,
+    },
+    code: {
+      subject: (code) => `${code} adalah kodemu untuk menonaktifkan masuk dua langkah`,
+      preheader: "Ketik di halaman masuk. Berlaku 10 menit.",
+      headline: "Kehilangan aplikasi dan kode pemulihan?",
+      body: (email) => [
+        "Ketik kode ini di halaman masuk untuk menonaktifkan masuk dua langkah di akun ",
+        { b: email },
+        ". Fitur ini nonaktif 7 hari kemudian.",
+      ],
+      why: "Kamu menerima email ini karena seseorang yang masuk ke akun agentes.chat milikmu mengatakan kehilangan aplikasi autentikator.",
+    },
+    codeOn: {
+      subject: (code) => `${code} adalah kodemu untuk mengatur masuk dua langkah`,
+      preheader: "Ketik di agentes.chat. Berlaku 10 menit.",
+      headline: "Atur masuk dua langkah",
+      body: (email) => ["Ketik kode ini untuk mengatur masuk dua langkah di akun ", { b: email }, "."],
+      why: "Kamu menerima email ini karena akunmu meminta pengaturan masuk dua langkah di agentes.chat.",
+    },
+    notYou: "Bukan kamu? Ganti kata sandimu dan periksa masuk dua langkah di Akunmu.",
+    button: "Buka Akunmu",
+    why: "Kamu menerima email ini karena masuk dua langkah berubah di akun agentes.chat milikmu.",
+  },
   emailChange: {
     code: {
       subject: (code) => `${code} adalah kodemu untuk mengganti emailmu`,
@@ -588,6 +672,19 @@ export const words: EmailWords = {
         },
       },
     },
+  },
+  /** A sign-in from a browser or app new to the account (ADR 0353). */
+  newSignIn: {
+    subject: "Login baru ke akun agentes.chat kamu",
+    preheader: "Dari browser atau aplikasi yang belum pernah dipakai akunmu.",
+    headline: "Login baru ke akunmu",
+    body: "Akunmu dimasuki dari browser atau aplikasi yang belum pernah dipakai sebelumnya.",
+    facts: { when: "Kapan", using: "Dengan", place: "Dari" },
+    notYou: "Bukan kamu? Keluarkan perangkatmu yang lain, lalu buat kata sandi baru. Keduanya ada di balik tombol ini.",
+    button: "Lihat login terbaru",
+    why: "Kamu menerima email ini karena akun agentes.chat kamu dimasuki dari browser atau aplikasi baru.",
+    phoneApp: "Aplikasi ponsel",
+    desktopApp: "Aplikasi desktop",
   },
   githubLinked: {
     subject: "Sebuah akun GitHub ditautkan ke akun agentes.chat kamu",

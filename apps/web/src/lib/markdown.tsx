@@ -2,6 +2,7 @@ import { splitChannelRefs } from "@agenteschat/client/lib/channel-refs";
 import { loneIdRef, splitIdRefs } from "@agenteschat/client/lib/id-refs";
 import { linkPill, sitePill } from "@agenteschat/client/lib/link-pills";
 import {
+  calloutOf,
   headingId,
   INLINE,
   type MdBlock,
@@ -16,7 +17,8 @@ import {
 import { parseFileLink, parseMessageLink } from "@agenteschat/client/lib/message-links";
 import { splitPhones } from "@agenteschat/client/lib/phones";
 import { CLOSE_QUOTE, OPEN_QUOTE, splitQuoted, wholeQuote } from "@agenteschat/client/lib/quoted-words";
-import { BoundedMap } from "@agenteschat/ui";
+import { BoundedMap, SolidBubble } from "@agenteschat/ui";
+import { replacedOf } from "@agenteschat/ui/replaced";
 import { type ReactNode, useMemo } from "react";
 import { AppLink } from "@/chat/AppLink";
 import { FileRef } from "@/chat/FileRef";
@@ -25,6 +27,7 @@ import { MessageRef } from "@/chat/MessageRef";
 import { MermaidOrCode } from "@/components/artifacts/Mermaid";
 import { ChartOrCode } from "@/components/ChartBlock";
 import { CodeBlock } from "@/components/CodeBlock";
+import { ReplacedNote } from "@/components/ReplacedNote";
 import { TableCard } from "@/components/TableCard";
 import { ownOrigins } from "@/lib/public-origin";
 import { inAppPath } from "@/lib/web-push";
@@ -268,6 +271,17 @@ export function inlineWords(words: ReactNode, key = "w"): ReactNode {
     : words;
 }
 
+/** `inlineWords` of a text whose start (`written`) is outside words, drawn as they are: no mark or link is read there. */
+export function wordsAfter(written: string, words: string, key = "w"): ReactNode {
+  if (!written || !words.startsWith(written)) return inlineWords(words, key);
+  return (
+    <>
+      {written}
+      {inlineWords(words.slice(written.length), key)}
+    </>
+  );
+}
+
 export interface MarkdownProps {
   source: string;
   /**
@@ -289,6 +303,8 @@ export interface MarkdownProps {
   title?: string;
   /** The first lines of a page (a link's hover card): its ```mermaid blocks stay code, the cut may have split one. */
   excerpt?: boolean;
+  /** Show diagram previews when opening a full wiki page. */
+  autoDrawDiagrams?: boolean;
   /** Added to the wrapper. */
   className?: string;
   /** The blocks without a wrapper of their own: a `<details>`'s body, inside its parent's. */
@@ -297,9 +313,10 @@ export interface MarkdownProps {
   breaks?: boolean;
   /** Its task boxes tick and clear: the box on this line of the source was pressed (`toggleTask` in the wiki's lib). */
   onToggleTask?: (line: number) => void;
+  /** The page, or that part of it ("" = all), holds again after another one had replaced it. For who may edit it. */
+  onHolds?: (part: string) => void;
 }
 
-const CALLOUT = /^\[!([\w-]+)\][+-]?\s*(.*)$/i;
 /**
  * Texts parsed already, by source: a row drawn again (the conversation opened again, scrolled back to) shows its
  * words without parsing them again. Never mutated. Weighed by characters, not texts: the wiki editor's preview parses
@@ -317,14 +334,6 @@ export function parsedMarkdown(source: string, breaks: boolean) {
   return blocks;
 }
 
-/** Obsidian's callout kinds, in our three looks. */
-const calloutKind = (kind: string) =>
-  /^(warning|caution|attention|danger|error|bug|failure|fail|missing|important)$/.test(kind)
-    ? "warning"
-    : /^(tip|hint|success|check|done)$/.test(kind)
-      ? "tip"
-      : "note";
-
 export function Markdown({
   source,
   variant = "document",
@@ -336,10 +345,12 @@ export function Markdown({
   quote,
   title,
   excerpt,
+  autoDrawDiagrams,
   className,
   bare,
   breaks,
   onToggleTask,
+  onHolds,
 }: MarkdownProps) {
   const message = variant === "message";
   const lineBreaks = message || Boolean(breaks);
@@ -450,7 +461,7 @@ export function Markdown({
       case "code": {
         const lang = b.lang.toLowerCase();
         if (lang === "chart") return <ChartOrCode key={k} text={b.text} />;
-        if (lang === "mermaid" && !excerpt) return <MermaidOrCode key={k} text={b.text} />;
+        if (lang === "mermaid" && !excerpt) return <MermaidOrCode key={k} text={b.text} autoDraw={autoDrawDiagrams} />;
         return <CodeBlock key={k} lang={b.lang} text={b.text} />;
       }
       case "list": {
@@ -465,14 +476,25 @@ export function Markdown({
         );
       }
       case "quote": {
+        const replaced = message && !excerpt ? null : replacedOf(b.lines);
+        if (replaced) {
+          const { target, title, part } = replaced;
+          return (
+            <ReplacedNote
+              key={k}
+              replaced={replaced}
+              link={<span>{wikiLink?.(target, title, `${k}l`) ?? title}</span>}
+              onHolds={onHolds && (() => onHolds(part))}
+            />
+          );
+        }
         // "> [!note] Título" + lines → a callout (neutral card with an icon), as in Obsidian.
-        const callout = (b.lines[0] ?? "").match(CALLOUT);
-        if (callout && !message) {
-          const kind = calloutKind((callout[1] ?? "note").toLowerCase());
+        const callout = message ? null : calloutOf(b.lines[0] ?? "");
+        if (callout) {
           const rest = b.lines.slice(1).join(" ").trim();
           return (
-            <aside key={k} className="md__callout" data-kind={kind}>
-              {callout[2] ? <b className="md__callout-title">{inline(callout[2], `${k}t`)}</b> : null}
+            <aside key={k} className="md__callout" data-kind={callout.look}>
+              {callout.title ? <b className="md__callout-title">{inline(callout.title, `${k}t`)}</b> : null}
               {rest ? <span className="md__callout-body">{inline(rest, `${k}b`)}</span> : null}
             </aside>
           );
@@ -504,13 +526,19 @@ export function Markdown({
               embed={embed}
               idRef={idRef}
               excerpt={excerpt}
+              autoDrawDiagrams={autoDrawDiagrams}
               breaks={breaks}
               bare
             />
           </details>
         );
       case "table":
-        return <TableCard key={k} header={b.header} rows={b.rows} align={b.align} inline={inline} preview={message} />;
+        // A table stands on the page's surface, in a solid bubble of mine too.
+        return (
+          <SolidBubble.Provider key={k} value={null}>
+            <TableCard header={b.header} rows={b.rows} align={b.align} inline={inline} preview={message} />
+          </SolidBubble.Provider>
+        );
     }
     return null;
   });

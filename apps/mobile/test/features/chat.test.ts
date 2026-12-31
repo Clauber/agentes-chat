@@ -95,7 +95,7 @@ describe("timeline", () => {
     expect(mergeTimeline([a, c], [[b, a]]).map((m) => m.id)).toEqual(["a", "b", "c"]);
   });
 
-  test("a direct choice reply shows the question once in a DM and inside the thread, in every chat style", () => {
+  test("a pick right under its card is said by the card, once, in a DM and inside the thread, in every chat style", () => {
     for (const threadId of [null, "thread"]) {
       const card = message({
         id: "card",
@@ -113,12 +113,19 @@ describe("timeline", () => {
         meta: { choiceReply: { id: "color", answers: [{ question: "Qual cor?", answer: "Verde" }] } },
       });
       for (const style of ["comfortable", "left", "bubbles", "compact"] as const) {
-        const first = (ms: Message[]) => buildRows(ms, undefined, style).find((r) => r.kind === "message");
-        expect(first([card, reply])).toMatchObject({ message: card, answeredChoiceId: "color" });
-        expect(first([card, message({ id: "other", threadId, createdAt: at(9.5) }), reply])).not.toHaveProperty(
-          "answeredChoiceId",
+        const picked = (ms: Message[]) =>
+          buildRows(ms, undefined, style).find((r) => r.kind === "message" && r.message.id === "answer");
+        expect(picked([card, reply])).toMatchObject({ onCard: true });
+        expect(picked([card, message({ id: "other", threadId, createdAt: at(9.5) }), reply])).not.toHaveProperty(
+          "onCard",
         );
-        expect(first([card])).not.toHaveProperty("answeredChoiceId");
+        expect(picked([reply])).not.toHaveProperty("onCard");
+        // It draws no name: what its author writes next shows theirs.
+        const next = message({ id: "next", threadId, createdAt: at(8) });
+        const grouped = (ms: Message[]) =>
+          buildRows(ms, undefined, style).find((r) => r.kind === "message" && r.message.id === "next");
+        expect(grouped([card, reply, next])).toMatchObject({ grouped: false });
+        expect(grouped([reply, next])).toMatchObject({ grouped: true });
       }
     }
   });
@@ -687,11 +694,15 @@ describe("reactions", () => {
 
 describe("composer", () => {
   test("slash commands stay English identifiers", () => {
-    expect(parseSlash("/mission Página de preços nova")).toEqual({ command: "mission", arg: "Página de preços nova" });
+    expect(parseSlash("/remind Página de preços nova")).toEqual({ command: "remind", arg: "Página de preços nova" });
     expect(parseSlash("  /summary ")).toEqual({ command: "summary", arg: "" });
-    expect(parseSlash("/missão x")).toBeNull();
+    expect(parseSlash("/resumo x")).toBeNull();
     expect(parseSlash("/unknown")).toBeNull();
-    expect(parseSlash("oi /mission")).toBeNull();
+    expect(parseSlash("oi /summary")).toBeNull();
+  });
+  test("what drives a mission is a command only where there is one", () => {
+    expect(parseSlash("/pause", true)).toEqual({ command: "pause", arg: "" });
+    expect(parseSlash("/pause")).toBeNull();
   });
   test("a thread's title from its first words", () => {
     expect(threadTitleFrom("Achei a causa: o Google mudou o endereço de retorno.")).toBe(
@@ -759,6 +770,16 @@ describe("markdown", () => {
       { kind: "link", text: "https://github.com/acme/app/pull/76", href: "https://github.com/acme/app/pull/76" },
       { kind: "text", text: "." },
     ]);
+    for (const [before, address, after] of [
+      ["请看", "https://x.com/文档", "，然后回复。"],
+      ["資料は「", "https://x.com/a%EF%BC%8Cb", "」です。"],
+      ["문서는 ", "https://x.com/문서", ", 확인해 주세요."],
+    ])
+      expect(parseInline(`${before}${address}${after}`)).toEqual([
+        { kind: "text", text: before },
+        { kind: "link", text: address, href: address },
+        { kind: "text", text: after },
+      ]);
     expect(parseInline("(veja https://x.com/a_b_c)")).toEqual([
       { kind: "text", text: "(veja " },
       { kind: "link", text: "https://x.com/a_b_c", href: "https://x.com/a_b_c" },
@@ -874,7 +895,9 @@ describe("markdown", () => {
     ]);
   });
   test("blocks: consecutive quote lines are one quote, a bare > a paragraph break inside it", () => {
-    expect(blocksOf("> a\n>\n> b")).toEqual([{ kind: "quote", inline: [{ kind: "text", text: "a\n\nb" }] }]);
+    expect(blocksOf("> a\n>\n> b")).toEqual([
+      { kind: "quote", inline: [{ kind: "text", text: "a\n\nb" }], text: "a\n\nb" },
+    ]);
     expect(blocksOf(">\n> só\n>\nDepois.").map((b) => b.kind)).toEqual(["quote", "paragraph"]);
   });
   test("blocks: <details> is one collapsed block whose body stays Markdown; a fenced one is code (ADR 0147)", () => {

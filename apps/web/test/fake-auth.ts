@@ -18,6 +18,9 @@ export function createFakeAuth(
     /** What `sendEmailCode` and `signInEmailCode` answer (an account with no password). */
     sendEmailCode?: AuthResult;
     emailCode?: AuthResult;
+    /** What the second step answers (`signIn` answering `TWO_STEP_NEEDED` leads to it), and saying all is lost. */
+    twoStep?: AuthResult;
+    twoStepLost?: (code?: string) => Awaited<ReturnType<AuthClient["twoStepLost"]>>;
     claim?: AuthResult;
     verification?: AuthResult;
     updateName?: AuthResult;
@@ -74,6 +77,16 @@ export function createFakeAuth(
       const result = options.emailCode ?? { ok: true };
       if (result.ok) options.onSignIn?.();
       return result;
+    },
+    twoStep: async (input) => {
+      calls.push({ method: "twoStep", args: [input] });
+      const result = options.twoStep ?? { ok: true };
+      if (result.ok) options.onSignIn?.();
+      return result;
+    },
+    twoStepLost: async (code) => {
+      calls.push({ method: "twoStepLost", args: code ? [code] : [] });
+      return options.twoStepLost?.(code) ?? { ok: true, offAt: code ? "2027-01-05T18:00:00.000Z" : null };
     },
     resetPassword: async (input) => {
       calls.push({ method: "resetPassword", args: [input] });

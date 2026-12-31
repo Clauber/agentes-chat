@@ -1,9 +1,11 @@
+import { WALLPAPER_PAGE } from "@agenteschat/ui/sky/wallpaper";
 import { FilterMode, ImageFormat, MipmapMode, type SkImage, Skia } from "@shopify/react-native-skia";
 import * as ImagePicker from "expo-image-picker";
 import { useEffect, useState } from "react";
 import { appHeaders, readCookie } from "@/lib/auth";
 import { photoSource } from "@/lib/photo";
 import { serverUrl } from "@/lib/server";
+import { drawable } from "../files/redrawn";
 import { PHOTO_MAX_BASE64 } from "../me/logic";
 import { shrunkSize, type WallpaperTarget } from "./wallpaper-logic";
 
@@ -79,19 +81,18 @@ export function useWallpaperPhoto(url: string | null): SkImage | null {
   return url && image?.url === url ? image.image : null;
 }
 
-/** A photo picked for a background, ready to send: shrunk, as JPEG, and decoded for the preview. */
+/** A photo picked to be framed, ready to send: shrunk, as JPEG, and decoded for its preview. */
 export interface PickedPhoto {
   image: SkImage;
   base64: string;
   contentType: "image/jpeg";
-  /** Whose background it becomes. */
-  target: WallpaperTarget;
 }
 
-/** The photo between the picker and its preview (too big for a route's params); one at a time. */
-let picked: PickedPhoto | null = null;
+/** The photo between the picker and its preview (too big for a route's params), and whose background it becomes. */
+type PickedWallpaper = PickedPhoto & { target: WallpaperTarget };
+let picked: PickedWallpaper | null = null;
 export const pickedWallpaperPhoto = () => picked;
-export const setPickedWallpaperPhoto = (next: PickedPhoto | null) => {
+export const setPickedWallpaperPhoto = (next: PickedWallpaper | null) => {
   picked = next;
 };
 
@@ -100,21 +101,25 @@ export const setPickedWallpaperPhoto = (next: PickedPhoto | null) => {
  * as JPEG (lighter if it is still over the server's 2 MB). Null when the person cancels; "failed" when the photo
  * can't be read.
  */
-export async function pickWallpaperPhoto(target: WallpaperTarget): Promise<PickedPhoto | null | "failed"> {
-  const res = await ImagePicker.launchImageLibraryAsync({
-    mediaTypes: ["images"],
-    allowsEditing: false,
-    // Under 1 the system hands a JPEG back, which every phone decodes (never a format Skia may not read).
-    quality: 0.9,
-  });
-  const asset = res.canceled ? null : res.assets[0];
-  if (!asset) return null;
+export async function pickPhoto(): Promise<PickedPhoto | null | "failed"> {
   try {
-    const source = Skia.Image.MakeImageFromEncoded(await Skia.Data.fromURI(asset.uri));
+    // It fails too, for a photo kept in the cloud that doesn't come.
+    const res = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ["images"],
+      allowsEditing: false,
+      quality: 0.9,
+    });
+    const asset = res.canceled ? null : res.assets[0];
+    if (!asset) return null;
+    // Never a format Skia may not read.
+    const { uri } = await drawable({ uri: asset.uri, name: "", type: asset.mimeType ?? "image/jpeg" });
+    const source = Skia.Image.MakeImageFromEncoded(await Skia.Data.fromURI(uri));
     if (!source) return "failed";
     const size = shrunkSize(source.width(), source.height());
     const surface = Skia.Surface.Make(size.width, size.height);
     if (!surface) return "failed";
+    // A picture with clear parts on white, as the web's, not on a JPEG's black.
+    surface.getCanvas().drawColor(Skia.Color(WALLPAPER_PAGE.light));
     surface
       .getCanvas()
       .drawImageRectOptions(
@@ -132,7 +137,7 @@ export async function pickWallpaperPhoto(target: WallpaperTarget): Promise<Picke
     if (!base64 || base64.length > PHOTO_MAX_BASE64) return "failed";
     // Decoded again from the JPEG itself: what the preview shows is what is sent, in memory any thread may draw.
     const image = Skia.Image.MakeImageFromEncoded(Skia.Data.fromBase64(base64));
-    return image ? { image, base64, contentType: "image/jpeg", target } : "failed";
+    return image ? { image, base64, contentType: "image/jpeg" } : "failed";
   } catch {
     return "failed";
   }

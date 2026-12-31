@@ -139,6 +139,85 @@ test("a program that exits ends its hold, reported once and listed as ended", as
   expect(t.holds.report()).toEqual({ live: [], ended: [{ id: HOLD, reason: "exited" }] });
 });
 
+// A full slice refuses the process a lock's wait starts for each look: the lock goes, what it holds doesn't.
+test.each([
+  { of: "program", ask: { pid: 4242 }, keeps: { pids: [4242], browser: false, all: false } },
+  {
+    of: "browser",
+    ask: { browser: true, until: "2026-11-13T12:00:00Z" },
+    keeps: { pids: [], browser: true, all: false },
+  },
+])("a $of's hold whose lock alone is gone goes on, and takes its lock again, until the $of goes", async (hold) => {
+  const t = setup();
+  const browser = `${SLICE}/agents-20001-browser.slice`;
+  t.procs.set(4242, { uid: 20001, cgroup: `${SLICE}/run-u7.scope`, started: "777" });
+  t.populated.add(browser);
+  await t.holds.start(AGENT, USER, { op: "keep.start", holdId: HOLD, ...hold.ask });
+  const waits = t.argv().slice(-2);
+  const loseLock = () => t.procs.delete(t.locks()[0]?.[0] ?? 0);
+  const goesOn = (holds: Holds) => {
+    expect(t.ended).toEqual([]);
+    expect(holds.report()).toEqual({ live: [HOLD], ended: [] });
+    expect(holds.keeps(AGENT.id)).toEqual({ ...hold.keeps, pids: [...hold.keeps.pids] });
+  };
+  loseLock();
+  t.holds.sweep();
+  goesOn(t.holds);
+  expect(t.locks()).toHaveLength(1);
+  expect(t.argv()).toContain(`--unit=agentes-keep-${HOLD}`);
+  expect(t.argv().slice(-2)).toEqual(waits);
+  // Refused again: the next try is a minute after the last one, also by a runner started meanwhile.
+  loseLock();
+  t.now.ms += 59_000;
+  t.holds.sweep();
+  const again = t.make();
+  for (const holds of [t.holds, again]) goesOn(holds);
+  expect(t.locks()).toHaveLength(0);
+  t.now.ms += 1_000;
+  again.sweep();
+  expect(t.locks()).toHaveLength(1);
+  again.sweep();
+  goesOn(again);
+  expect(t.locks()).toHaveLength(1);
+  // What it holds goes too: now it ended.
+  loseLock();
+  t.procs.delete(4242);
+  t.populated.delete(browser);
+  again.sweep();
+  expect(t.ended).toEqual([[HOLD, "exited"]]);
+  expect(again.report().live).toEqual([]);
+  expect(t.locks()).toHaveLength(0);
+});
+
+test("a lock gone alone: a time's hold ends, and so does a program's whose pid is another process's now", async () => {
+  const t = setup();
+  t.procs.set(4242, { uid: 20001, cgroup: `${SLICE}/run-u7.scope`, started: "777" });
+  await t.holds.start(AGENT, USER, { op: "keep.start", holdId: HOLD, pid: 4242 });
+  await t.holds.start(AGENT, USER, { op: "keep.start", holdId: OTHER, until: "2026-11-12T14:00:00Z" });
+  for (const [pid] of t.locks()) t.procs.delete(pid);
+  t.procs.set(4242, { uid: 20001, cgroup: `${SLICE}/run-u8.scope`, started: "999" });
+  t.holds.sweep();
+  expect(t.ended).toEqual([
+    [HOLD, "exited"],
+    [OTHER, "exited"],
+  ]);
+  expect(t.locks()).toHaveLength(0);
+});
+
+test("a hold being ended takes no new lock, though its program lives on", async () => {
+  const t = setup();
+  t.procs.set(4242, { uid: 20001, cgroup: `${SLICE}/run-u7.scope`, started: "777" });
+  await t.holds.start(AGENT, USER, { op: "keep.start", holdId: HOLD, pid: 4242 });
+  const ending = t.holds.end({ op: "keep.end", holdId: HOLD });
+  // Its lock is gone already, and `end` still waits for the command that ended it.
+  expect(t.locks()).toHaveLength(0);
+  t.holds.sweep();
+  expect(await ending).toEqual({ ended: true });
+  expect(t.locks()).toHaveLength(0);
+  expect(t.holds.report().live).toEqual([]);
+  expect(t.ended).toEqual([]);
+});
+
 test("a time's hold sleeps until then and ends as expired; the runner ends it itself at its time", async () => {
   const t = setup();
   await t.holds.start(AGENT, USER, { op: "keep.start", holdId: HOLD, until: "2026-11-12T14:00:00Z" });
@@ -187,7 +266,8 @@ test("holds outlive the runner: one restarted goes on with those still living an
   await t.holds.start(AGENT, USER, { op: "keep.start", holdId: HOLD, pid: 4242 });
   await t.holds.start(AGENT, USER, { op: "keep.start", holdId: OTHER, until: "2026-11-13T12:00:00Z" });
   expect(JSON.parse(readFileSync(path.join(t.home, HOLDS_FILE), "utf8")).holds).toHaveLength(2);
-  // While no runner ran, the program's lock went.
+  // While no runner ran, the program went, and its lock with it.
+  t.procs.delete(4242);
   t.procs.delete(t.locks()[0]?.[0] ?? 0);
   const again = t.make();
   expect(again.report()).toEqual({ live: [OTHER], ended: [{ id: HOLD, reason: "exited" }] });
@@ -229,6 +309,25 @@ test("a hold changed while the sweep looks stays live, its old lock's end not re
   expect(ended).toEqual([]);
   expect(holds.report()).toEqual({ live: [HOLD], ended: [] });
   expect(fake.locks()).toHaveLength(1);
+});
+
+test("what an agent's holds keep: its programs, its browser, or everything for a time", async () => {
+  const t = setup();
+  t.procs.set(4242, { uid: 20001, cgroup: `${SLICE}/run-u7.scope`, started: "777" });
+  const until = "2026-11-12T13:00:00Z";
+  // Its browser is open.
+  t.populated.add(`${SLICE}/agents-20001-browser.slice`);
+  expect(t.holds.keeps(AGENT.id)).toEqual({ pids: [], browser: false, all: false });
+  await t.holds.start(AGENT, USER, { op: "keep.start", holdId: HOLD, pid: 4242 });
+  expect(t.holds.keeps(AGENT.id)).toEqual({ pids: [4242], browser: false, all: false });
+  await t.holds.start(AGENT, USER, { op: "keep.start", holdId: OTHER, browser: true, until });
+  expect(t.holds.keeps(AGENT.id)).toEqual({ pids: [4242], browser: true, all: false });
+  await t.holds.start(AGENT, USER, { op: "keep.start", holdId: OTHER, until });
+  // Also for a runner started again.
+  for (const holds of [t.holds, t.make()]) {
+    expect(holds.keeps(AGENT.id)).toEqual({ pids: [4242], browser: false, all: true });
+    expect(holds.keeps("another")).toEqual({ pids: [], browser: false, all: false });
+  }
 });
 
 test("a different time takes the lock again, the old one first", async () => {

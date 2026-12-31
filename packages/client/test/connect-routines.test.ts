@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { en, ptBR } from "@agenteschat/i18n";
+import { loadStrings } from "@agenteschat/i18n/load";
+import { LOCALES } from "@agenteschat/i18n/locale";
 import { nextOccurrences } from "@agenteschat/ui/recurrence";
-import type { TFunction } from "i18next";
+import i18next, { type TFunction } from "i18next";
 import type { Agent } from "../src/api/types";
 import {
   CONNECT_ROUTINES,
@@ -9,11 +11,13 @@ import {
   connectRoutineInput,
   connectRoutineMade,
   connectRoutineOf,
+  connectRoutineOffer,
   connectRoutineRules,
   connectRule,
   suggestedAgent,
   todayYmd,
 } from "../src/lib/connect-routines";
+import { formatWallTime } from "../src/lib/format";
 import { ROUTINE_TEMPLATES } from "../src/lib/routine-templates";
 
 const t = ((key: string, values?: Record<string, string>) =>
@@ -60,15 +64,46 @@ describe("the routine each app brings", () => {
     });
   });
 
-  test("each is a schedule template with its words and its line, in the source and in pt-BR", () => {
+  test("each is a schedule template with its words, in the source and in pt-BR", () => {
     for (const r of CONNECT_ROUTINES) {
       const template = ROUTINE_TEMPLATES.find((x) => x.key === r.template);
       expect(template?.kind).toBe("schedule");
       for (const strings of [en, ptBR]) {
-        expect(strings.connectFlow.routine[r.template]).toContain("{{name}}");
         expect(Object.keys(strings.routines.presets[r.template]).sort()).toEqual(["name", "prompt", "text"]);
       }
     }
+  });
+
+  test("its offer says when, by its own rule, and who, in every language", async () => {
+    for (const { code } of LOCALES) {
+      const i18n = i18next.createInstance();
+      await i18n.init({
+        lng: code,
+        resources: { [code]: { translation: await loadStrings[code]() } },
+        interpolation: { escapeValue: false },
+      });
+      for (const r of CONNECT_ROUTINES) {
+        const { title, text } = connectRoutineOffer(i18n.t, code, r, { agent: "Ada" });
+        expect(title).not.toContain("connectFlow");
+        expect(text).toContain("Ada");
+        for (const time of connectRoutineRules(r)[0]?.times ?? [])
+          expect(text.replace(/\s/g, " ")).toContain(formatWallTime(code, time).replace(/\s/g, " "));
+        expect(text).not.toContain("{{");
+      }
+    }
+  });
+
+  test("its offer follows the time picked, and reads as well with no agent yet", async () => {
+    const i18n = i18next.createInstance();
+    await i18n.init({ lng: "en", resources: { en: { translation: en } }, interpolation: { escapeValue: false } });
+    const said = (pick: Parameters<typeof connectRoutineOffer>[3]) =>
+      connectRoutineOffer(i18n.t, "en", of("mailbox"), pick).text.replace(/\s/g, " ");
+    expect(said({ rule: ruleOf("mailbox", 1) })).toStartWith(
+      "Monday to Friday, at 9:00 AM, the agent you pick sends you",
+    );
+    expect(said({ agent: "Ada" })).toStartWith(
+      "Monday to Friday, at 9:00 AM and 2:00 PM, Ada sends you a direct message",
+    );
   });
 
   test("an app is in one routine at most", () => {

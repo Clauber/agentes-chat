@@ -1,4 +1,5 @@
 import type { UsageCuts } from "@agenteschat/client/lib/usage-parts";
+import type { AgentColorName } from "@agenteschat/ui/agent/engine";
 import { agentTone, dayInk, focusTone, stepTone } from "@agenteschat/ui/usage/tones";
 import { useMemo } from "react";
 import { useTheme } from "@/ui";
@@ -10,14 +11,19 @@ export function useCutTones(cuts: UsageCuts) {
   const dir = useDirectory();
   const dark = useTheme().scheme === "dark";
   return useMemo(() => {
-    const agents = cuts.by === "agents";
-    const color = (id: string) => agentLook(dir.anyAgent(id)).color;
+    const color = (key: string) =>
+      cuts.by === "agents"
+        ? agentLook(dir.anyAgent(key)).color
+        : ((cuts.shown.find((c) => c.key === key)?.mark?.color as AgentColorName | undefined) ?? null);
     return {
       page: new Map(
-        cuts.shown.map((c, i): [string, string] => [c.key, agents ? agentTone(color(c.key), i) : stepTone(i, dark)]),
+        cuts.shown.map((c, i): [string, string] => {
+          const own = color(c.key);
+          return [c.key, own ? agentTone(own, i) : stepTone(i, dark)];
+        }),
       ),
       rest: dayInk(dark).rest,
-      alone: (key: string) => focusTone(agents ? color(key) : null, dark),
+      alone: (key: string) => focusTone(color(key), dark),
     };
   }, [cuts, dir, dark]);
 }

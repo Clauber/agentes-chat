@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   foldText,
   KEY_SHAPES,
+  keyShapes,
   maskKeyShapes,
   normalizeUrl,
   outboundUrlProblem,
@@ -9,6 +10,7 @@ import {
   SIGNED_SHAPES,
   TextPrints,
   urlsIn,
+  writtenUrls,
 } from "../src/outbound-url";
 
 const prints = (...texts: string[]) => {
@@ -98,6 +100,13 @@ describe("outboundUrlProblem", () => {
     expect(p.copiedIn("448812. Use it within 10 minutes")).toBe(true);
   });
 
+  test("full-width punctuation ends an address, a letter of any script or an encoded mark doesn't", () => {
+    expect(writtenUrls("请看https://example.com/文档，资料（https://example.com/a%EF%BC%8Cb）です。")).toEqual([
+      "https://example.com/文档",
+      "https://example.com/a%EF%BC%8Cb",
+    ]);
+  });
+
   test("urlsIn drops an address's trailing punctuation, however long the run, and keeps a run inside it", () => {
     const run = "!".repeat(200_000);
     expect(urlsIn(`see https://example.com/a${run}b${run} and https://example.com/c?).`)).toEqual([
@@ -125,17 +134,18 @@ describe("outboundUrlProblem", () => {
   });
 
   test("replaceShapes replaces what String.replace does, on random texts", () => {
-    const both = new RegExp(`${KEY_SHAPES.source}|${SIGNED_SHAPES.source}`, "g");
+    const signed = keyShapes(...SIGNED_SHAPES);
+    const both = keyShapes(...KEY_SHAPES, ...SIGNED_SHAPES);
     const by = (found: string) => `<${found}>`;
     // A Slack key that holds `-eyJ` and ends at `_` inside a run doesn't hide a JWT later in that run.
     const slack = "xoxb-1234567890-eyJab_c-eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJl";
-    expect(replaceShapes(slack, both, by)).toBe(slack.replace(both, by));
+    expect(replaceShapes(slack, both, by)).toBe(slack.replace(both.keys, by));
     const words = ["eyJ", "-eyJ", "-", "_", ".", "a", "aaaaaaaaaa", "AKIA", "ABCDEFGHIJKLMNOP", "xoxb-", "sk-", " "];
-    for (let round = 0; round < 2000; round++) {
+    words.push("ghp_", "github_pat_", "sk-ant-", "ação", "😀");
+    for (let round = 0; round < 4000; round++) {
       const n = Math.floor(Math.random() * 40);
       const text = Array.from({ length: n }, () => words[Math.floor(Math.random() * words.length)]).join("");
-      for (const shapes of [SIGNED_SHAPES, both])
-        expect(replaceShapes(text, shapes, by)).toBe(text.replace(shapes, by));
+      for (const shapes of [signed, both]) expect(replaceShapes(text, shapes, by)).toBe(text.replace(shapes.keys, by));
     }
   });
 

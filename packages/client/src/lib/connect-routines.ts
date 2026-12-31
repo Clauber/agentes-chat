@@ -1,6 +1,7 @@
 import type { TFunction } from "i18next";
 import type { Agent, ApiRule, Routine, RoutineInput } from "../api/types";
 import { createsRoutinesFor } from "./audience";
+import { ruleSentence } from "./recurrence";
 import {
   ANALYTICS,
   CRM,
@@ -24,7 +25,7 @@ import {
  */
 type ScheduleTemplate = Extract<RoutineTemplateItem, { kind: "schedule" }>;
 
-/** The templates apps bring, each with its line in `connectFlow.routine`. */
+/** The templates apps bring, each with its words in `connectFlow.routine.offer`. */
 export type ConnectRoutineKey = Extract<
   ScheduleTemplate["key"],
   "inbox" | "dayPlan" | "failed" | "leads" | "tickets" | "late" | "traffic" | "openPrs" | "errors"
@@ -103,6 +104,26 @@ export function suggestedAgent<A extends Candidate>(agents: readonly A[]): A | n
 
 /** The routine's name, in the person's language: its template's. */
 export const connectRoutineName = (t: TFunction, r: ConnectRoutine) => t(`routines.presets.${r.template}.name`);
+
+/**
+ * How it is offered: a switch that says what the person will be told, over when the message comes (`rule`, as every
+ * routine says it), who sends it and what is in it. The routine made keeps its own name (`connectRoutineName`).
+ */
+export function connectRoutineOffer(
+  t: TFunction,
+  locale: string,
+  r: ConnectRoutine,
+  { agent, rule = connectRoutineRules(r)[0] }: { agent?: string | null; rule?: TemplateRule },
+) {
+  const today = todayYmd();
+  return {
+    title: t(`connectFlow.routine.offer.${r.template}.title`),
+    text: t(`connectFlow.routine.offer.${r.template}.text`, {
+      when: rule ? ruleSentence(t, locale, connectRule(rule, "UTC", today), new Date(), false) : "",
+      name: agent ?? t("connectFlow.routine.picked"),
+    }),
+  };
+}
 
 /**
  * Whether it was made already (connecting again, a second account): one of the routines I see has its name. A

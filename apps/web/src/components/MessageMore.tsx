@@ -6,11 +6,12 @@ import { can } from "@agenteschat/client/lib/permissions";
 import { listedText } from "@agenteschat/client/lib/voice";
 import { Button, EmojiPickerPopover, MessageBarTime, MoreMenu } from "@agenteschat/ui";
 import { chartBlocksOf, chartBlockToWidgetSpec } from "@agenteschat/ui/widgets/spec";
-import { useMemo, useState } from "react";
+import { Suspense, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useChannelActions } from "@/components/channel-actions";
 import { MenuEntries } from "@/components/DesktopMenus";
 import { ResolveButton } from "@/components/live/media/ResolveBits";
+import { reportable } from "@/components/moderation/reportable";
 import { useOrg } from "@/components/org-context";
 import { PinToDashboard } from "@/components/widgets/PinToDashboard";
 import {
@@ -21,15 +22,17 @@ import {
   selectedTextAt,
   tidy,
 } from "@/lib/context-menu";
+import { lazyDialog } from "@/lib/lazy-dialog";
 import { publicOrigin } from "@/lib/public-origin";
 import { useToast } from "@/lib/toast";
 import { ForwardDialog } from "./ForwardDialog";
 import { CorrectionDialog } from "./MessageFeedback";
 import { selectionSource } from "./QuoteSelection";
 import { DOWN, type MessageReactionState, ReactButton, reactionOf } from "./Reactions";
-import { SaveToWikiDialog } from "./SaveToWiki";
 import { useFollowToggle } from "./threads/ThreadBits";
 import { useChannelThread } from "./threads/ThreadLines";
+
+const SaveToWikiDialog = lazyDialog(() => import("./SaveToWiki").then((m) => m.SaveToWikiDialog));
 
 /** A message's address (`messagePath`): its conversation, or a reply's thread, with `?m=` (it scrolls to it). */
 export const messageLink = (
@@ -96,10 +99,11 @@ export function PersonMessageActions({
 /**
  * A message's menu (lib/context-menu.ts), one list for its right click and its "…" (`more`): reactions with every
  * emoji, Responder, Editar mensagem (mine), Seguir thread (on a thread's root), Encaminhar, Copiar texto, Copiar link,
- * Fixar mensagem, Salvar na wiki, Apagar mensagem (`mayDelete`). With text selected in it, the selection's own menu
- * (Copiar, Citar, Responder; Salvar na wiki saves the selection). `touch` is the same menu for a long press on touch, where it
- * stands in for the bar, so an agent's reply (`feedback`) also has the bar's Não ajudou and Corrigir resposta. `dialog`
- * goes with the message. Fixar needs `post` (the server's rule) and a conversation that isn't read only.
+ * Fixar mensagem, Salvar na wiki, Apagar mensagem (`mayDelete`) and, last, Denunciar (`reportable`). With text selected
+ * in it, the selection's own menu (Copiar, Citar, Responder; Salvar na wiki saves the selection). `touch` is the same
+ * menu for a long press on touch, where it stands in for the bar, so an agent's reply (`feedback`) also has the bar's
+ * Não ajudou and Corrigir resposta. `dialog` goes with the message. Fixar needs `post` (the server's rule) and a
+ * conversation that isn't read only.
  */
 export function useMessageMenu(
   message: Message,
@@ -320,6 +324,19 @@ export function useMessageMenu(
             },
           ] satisfies MenuEntry[])
         : []),
+      ...(actions?.report && reportable(message, me.user.id)
+        ? ([
+            { kind: "separator" },
+            {
+              kind: "item",
+              id: "report-message",
+              label: t("moderation.report.action"),
+              icon: "flag",
+              danger: true,
+              run: () => actions.report?.(message),
+            },
+          ] satisfies MenuEntry[])
+        : []),
     ];
   };
   const onContextMenu = contextMenuHandler((e) => entries(selectedTextAt(e.target)));
@@ -330,13 +347,15 @@ export function useMessageMenu(
   const dialog = (
     <>
       {saving !== null && (
-        <SaveToWikiDialog
-          open
-          onClose={() => setSaving(null)}
-          text={saving}
-          source={{ kind: "message", channelId: message.channelId, messageId: message.id }}
-          from={t("wiki.fromMessage", { channel: channelName })}
-        />
+        <Suspense fallback={null}>
+          <SaveToWikiDialog
+            open
+            onClose={() => setSaving(null)}
+            text={saving}
+            source={{ kind: "message", channelId: message.channelId, messageId: message.id }}
+            from={t("wiki.fromMessage", { channel: channelName })}
+          />
+        </Suspense>
       )}
       {forwarding && <ForwardDialog message={message} onClose={() => setForwarding(false)} />}
       {pinningChart && chart && message.author.id && (

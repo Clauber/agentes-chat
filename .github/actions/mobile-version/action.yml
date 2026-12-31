@@ -78,8 +78,8 @@ runs:
           # rebased over the other's always conflicted. Commit and tag go up together (--atomic), so a rejected push
           # never leaves a tag outside main.
           for attempt in 1 2 3; do
-            git fetch --quiet origin main
-            git reset --quiet --hard origin/main
+            git fetch --quiet origin refs/heads/main
+            git reset --quiet --hard refs/remotes/origin/main
             if [ "$(jq -r --arg p "$PLATFORM" '.[$p]' "$FILE")" != "$CURRENT" ]; then
               echo "::error::main's $PLATFORM version is no longer $CURRENT: another release went first"
               exit 1
@@ -89,7 +89,7 @@ runs:
             git diff --stat
             git commit --quiet -am "chore(mobile): $PLATFORM $NEXT"
             git tag -f -a "$TAG" -m "${NOTES:-$TAG}"
-            if git push --atomic origin HEAD:main "refs/tags/$TAG"; then break; fi
+            if git push --atomic origin HEAD:refs/heads/main "refs/tags/$TAG"; then break; fi
             if [ "$attempt" = 3 ]; then echo "::error::Couldn't push the version to main"; exit 1; fi
           done
           echo "Released $PLATFORM $NEXT (tag $TAG)" >> "$GITHUB_STEP_SUMMARY"

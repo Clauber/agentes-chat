@@ -1,0 +1,117 @@
+/* A tiny drawing of a setting's own row (a phone's, ChatGPT's), in the app's look: the row to find is ringed, with a
+   tap count or the switch's state. */
+.dv-setting {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 280px;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--raised);
+  box-shadow:
+    inset 0 0 0 1.5px color-mix(in srgb, var(--agent) 45%, transparent),
+    var(--e1);
+}
+.dv-setting__text {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+.dv-setting__name {
+  font-size: var(--text-sm);
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.dv-setting__text > small {
+  font-size: var(--text-xs);
+  line-height: 16px;
+  color: var(--ink-muted);
+  overflow-wrap: anywhere;
+}
+.dv-setting__tap {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex: none;
+  font-size: var(--text-xs);
+  font-weight: 650;
+  color: var(--agent);
+  font-variant-numeric: tabular-nums;
+}
+.dv-setting__tap > .ac-icon {
+  width: 14px;
+  height: 14px;
+}
+.dv-setting__switch {
+  position: relative;
+  flex: none;
+  width: 28px;
+  height: 16px;
+  border-radius: var(--radius-full);
+  background: var(--line2);
+}
+.dv-setting__switch::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: var(--radius-full);
+  background: var(--raised);
+  box-shadow: var(--e1);
+}
+.dv-setting__switch[data-on] {
+  background: var(--agent);
+}
+.dv-setting__switch[data-on]::after {
+  left: 14px;
+}
+
+/* Android's own prompt (dv-setting--dialog): title, the ticked row, then its text buttons on the right. */
+.dv-setting--dialog {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-2);
+  width: 300px;
+  padding: var(--space-3);
+}
+.dv-setting__title {
+  font-size: var(--text-sm);
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.dv-setting__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-xs);
+  line-height: 16px;
+  color: var(--ink2);
+}
+.dv-setting__row > .ac-check {
+  margin: 0;
+  flex: none;
+}
+.dv-setting__btns {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--space-4);
+  font-size: var(--text-xs);
+  line-height: 16px;
+  font-weight: 650;
+  color: var(--ink-muted);
+}
+/* A drawing on a step that hasn't come yet stays quiet: the ring and the tap mark only on the step at hand. */
+.dv-step[data-state="waiting"] .dv-setting {
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.dv-step[data-state="waiting"] .dv-setting__tap {
+  color: var(--ink-muted);
+}

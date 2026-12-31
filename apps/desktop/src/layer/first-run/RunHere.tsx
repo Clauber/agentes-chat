@@ -24,6 +24,7 @@ import {
   type LocalServerStatus,
   OLD_PROCESSOR,
   type ReachWay,
+  SLOW_DATABASE,
   type StepChange,
   setupSteps,
 } from "../../control/local-server";
@@ -192,7 +193,15 @@ export function RunHere({
           setStatus((s) => s && { ...s, oldProcessor: true });
           setSetup(null);
         } else
-          setSetup((s) => s && { ...s, end: "failed", foreign: e === "foreign" || e === "otherApp" ? e : undefined });
+          setSetup(
+            (s) =>
+              s && {
+                ...s,
+                end: "failed",
+                foreign: e === "foreign" || e === "otherApp" ? e : undefined,
+                slowDatabase: e === SLOW_DATABASE,
+              },
+          );
       }
     },
     [host, ask, usage, backToSteps],

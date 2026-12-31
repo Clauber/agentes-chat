@@ -1,6 +1,6 @@
 # 0120. Agents learn on their own
 
-- Status: Accepted (built)
+- Status: Accepted (built). A skill's own switch and its lock are one level since [0348](0348-who-edits-a-skill.md), and an agent's change to a skill is evaluated first.
 - Date: 2026-11-01
 - Amends: 0017 (proactive writes and the trust rule), 0020 (agent-made skills, `update_skill`, promotion), 0097 §4 (the `remember` policy), 0028 (the background job only adds)
 - Code: `packages/engine/src/context/learn.ts` (`learnTrust`, `afterTurnDone`, `learnRun`), `context/learned-skills.ts` (`changeSkillAsAgent`, `revertSkillChange`, `promoteHowTos`, `shareAcrossAgents`, `decayAgentSkills`), `context/items.ts` (`mayReplace`, low trust never verifies, `person` scope), `context/tools.ts` (memory tools, retrieval), `context/consolidate.ts`, `continuation.ts` (the `learn` question, `runCalls`), `executor.ts` (`learnLater`), `jobs.ts` (`context.learn`), `skill-tools.ts` (`update_skill`, use counting), `skills.ts`, `context/proposals.ts` (target `skill`), `agent-actions.ts` / `agent-undo.ts` (`skill.created`, `skill.updated`), `message-memories.ts`, `context.ts` (`HOW_YOU_WORK`), `capabilities.ts`; routes `apps/server/src/routes/app/knowledge.ts`, `memory.ts`, `skills.ts`; web `apps/web/src/pages/agent/MemoryTab.tsx`; migration `0173_agent_learning.sql`
@@ -182,3 +182,12 @@ The working rules and the notebook tool now direct the agent to apply a lasting 
 It calls `propose_instruction_change` with the exact old words in `replaces`, or `update_skill` for a skill.
 Existing checks on who can edit, trust, review and Undo apply. A one-off exception leaves the shared rule alone.
 This guidance affects future turns. It cannot identify or rewrite old conflicts automatically.
+
+## Addendum (2026-12-26): learning on plans-only workspaces and after `judge_error`
+
+- A turn ending with `judge_error` falls back to code-signal learning (`afterTurnDone` with `judged: false`) in the
+  same way as `no_judge`, so a missing or failing turn-end judge never blocks how-to reuse counting or code-signal
+  learning.
+- When a workspace has no summary-model API key, `context.learn` (`learnRun`) falls back to `answerOnPlan` using the
+  plan of the person behind the run (or the agent's owner / thinking agent). While plans are busy it retries for up to
+  20 minutes without consuming the daily cap.

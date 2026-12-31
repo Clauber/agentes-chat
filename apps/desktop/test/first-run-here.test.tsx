@@ -395,7 +395,7 @@ describe("A server by its address", () => {
         expect(el.querySelector(".dk-linksheet__question")?.textContent).toBe("Open the workspace you installed?");
         // The question first, then what it means: the owner made now.
         expect([...el.querySelectorAll(".dk-linksheet__body p")].map((p) => p.textContent)).toEqual([
-          "You create its owner account now.",
+          "Next, create its owner account.",
         ]);
         expect([...el.querySelectorAll(".dk-sh__acts button")].map((b) => b.textContent)).toEqual([
           "Cancel",
@@ -791,7 +791,7 @@ describe("Local setup", () => {
           ]),
         ).toEqual([
           ["Through Tailscale", "true"],
-          ["Through an address of mine", "false"],
+          ["Through my own address", "false"],
         ]);
         expect(el.querySelector(".dk-way__now")?.textContent).toBe("Waiting for Tailscale…");
         expect(foot()).toEqual(["Back", "Install only on this Mac", "Open Tailscale"]);
@@ -1167,6 +1167,59 @@ describe("Setting everything up", () => {
       },
     );
   });
+
+  test("a database that fails or takes too long: what happened and what to do, then Cancel and Try again", async () => {
+    for (const [fail, says] of [
+      [
+        "database",
+        "The database wasn't prepared. Try again. If it happens again, check that this Mac has free disk space.",
+      ],
+      [
+        "slowDatabase",
+        "The database took more than 30 minutes to prepare, so setup stopped. Close other programs on this Mac and try again.",
+      ],
+    ] as const)
+      await firstRun(
+        "first",
+        async (screen) => {
+          const { el, button, foot, title } = screen;
+          await toSetup(screen);
+          await until(() => button("Try again"));
+          const failed = stepOf(el, "Preparing your data") as HTMLElement;
+          expect(failed.dataset.state).toBe("failed");
+          expect(failed.querySelector(".dk-honest")?.textContent).toBe(says);
+          expect(title()).toBe("Setup didn't finish");
+          expect(foot()).toEqual(["Cancel", "Try again"]);
+        },
+        { here: { fail, pace: 10 } },
+      );
+  });
+
+  test("a database still being created after 5 minutes: its time, the slow line, and Cancel stops it", () =>
+    firstRun(
+      "first",
+      async (screen) => {
+        const { el, foot, press, step } = screen;
+        await toSetup(screen);
+        await until(() => stepOf(el, "Preparing your data")?.dataset.state === "active");
+        setSystemTime(new Date(Date.now() + 5 * 60_000));
+        try {
+          await until(() => stepOf(el, "Preparing your data")?.querySelector(".dk-fr__steptime"));
+          const creating = stepOf(el, "Preparing your data") as HTMLElement;
+          expect(creating.dataset.state).toBe("active");
+          expect(creating.querySelector(".dk-fr__steptime")?.textContent).toMatch(/^5:0\d$/);
+          expect(creating.querySelector(".dk-fr__stepline")?.textContent).toBe(
+            "Taking a little longer than expected · Copy details",
+          );
+          expect(foot()).toEqual(["Cancel"]);
+        } finally {
+          setSystemTime();
+        }
+        await press("Cancel");
+        await until(() => step() === "net");
+      },
+      { here: { hold: "database", pace: 10 } },
+    ));
 
   test("a failed step says where help is: Send a report shows the report over the window, GitHub its issues", async () => {
     await firstRun(
@@ -1576,7 +1629,7 @@ describe("Run here as it already is", () => {
         await until(() => step() === "net");
         await press("Start and turn on access");
         await until(() => foot().includes("Try again"));
-        expect(title()).toBe("agentes.chat already runs on this Mac");
+        expect(title()).toBe("agentes.chat is already running on this Mac");
         expect(foot()).toEqual(["Open agentes.chat", "Change the address", "Try again"]);
         await press("Change the address");
         await until(() => step() === "net");
@@ -1629,7 +1682,7 @@ describe("Run here as it already is", () => {
   test("running here already: one sentence, never its address, and Open agentes.chat", () =>
     firstRun("here", async ({ press, title, lead, button }) => {
       await press("Run free on this Mac");
-      await until(() => title() === "agentes.chat already runs on this Mac");
+      await until(() => title() === "agentes.chat is already running on this Mac");
       expect(lead()).toBe("This app runs it. Open it to sign in.");
       expect(button("Open agentes.chat")).toBeTruthy();
     }));

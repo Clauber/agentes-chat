@@ -3,7 +3,6 @@ import { keys, useApi, useComputerSetup, useSetPlanCredits } from "@agenteschat/
 import { computerEdition } from "@agenteschat/client/lib/computer";
 import { errorText, type keyRefusal } from "@agenteschat/client/lib/errors";
 import { planHoldOf, planHoldPhoneLine } from "@agenteschat/client/lib/no-ai";
-import { can } from "@agenteschat/client/lib/permissions";
 import { type CodingPlan, planReplies } from "@agenteschat/client/lib/plans";
 import { useQueryClient } from "@tanstack/react-query";
 import * as Clipboard from "expo-clipboard";
@@ -11,7 +10,7 @@ import type { TFunction } from "i18next";
 import { type ReactElement, type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AccessibilityInfo, Alert, Pressable, StyleSheet, TextInput, View } from "react-native";
-import { paysHere } from "@/lib/store";
+import { planNextHere } from "@/lib/store";
 import { useOrg } from "@/providers/org";
 import {
   ACT_LINE,
@@ -27,8 +26,10 @@ import {
   ProviderLogo,
   Text,
   textLineOf,
+  UnderGroup,
   useTheme,
   useToast,
+  useUnderGroup,
 } from "@/ui";
 import { BUTTON_SIZES } from "@/ui/Button";
 import { router } from "@/ui/navigation";
@@ -81,7 +82,7 @@ export function PlanHoldNote({
   const { t } = useTranslation();
   return (
     <Note icon="pause" inset={inset}>
-      {planHoldPhoneLine(t, org ? paysHere(can(org, "manage_billing")) : false, keys ? "keys" : "plan")}
+      {planHoldPhoneLine(t, planNextHere(org), keys ? "keys" : "plan")}
     </Note>
   );
 }
@@ -107,7 +108,7 @@ export function AiRow({
   const { t } = useTranslation();
   return (
     <GroupedRow
-      leading={<ProviderLogo id={row.mark} size="row" off={row.off} />}
+      logo={<ProviderLogo id={row.mark} size="row" off={row.off} />}
       label={row.label}
       labelLines={0}
       faint={row.unnamed === true}
@@ -134,8 +135,8 @@ export const openRenameAiAccount = (machineId: string, accountId: string) =>
 
 /**
  * A line with its icon (the web's `SettingNote`): why something waits, what is safe, what went wrong. `icon` may be
- * a mark of its own, 15 pt (the orbit of work under way). `inset`: on a grouped screen, where it reads as a group's
- * footer: its words start on the groups' headers and footers (16 in from the cards' side), 8 under the card above.
+ * a mark of its own, 15 pt (the orbit of work under way). It starts on the groups' headers and footers; `inset`: right
+ * under a group, as far under it as its footer is.
  */
 export function Note({
   icon,
@@ -149,8 +150,12 @@ export function Note({
   inset?: boolean;
 }) {
   const c = useColors();
+  const { paddingTop, paddingHorizontal } = useUnderGroup();
   return (
-    <View style={[styles.note, inset && styles.noteInset]} accessibilityLiveRegion={live ? "polite" : undefined}>
+    <View
+      style={[styles.note, { paddingHorizontal }, inset && { paddingTop }]}
+      accessibilityLiveRegion={live ? "polite" : undefined}
+    >
       {/* On the words' first line, where the eye reads it, never at the line's top; a mark on its capitals. */}
       {typeof icon === "string" ? (
         <LineIcon name={icon} variant="small" size={15} color={icon === "x" ? c.danger : c.muted} />
@@ -207,13 +212,12 @@ export function PlanReplies({
       <GroupedList>
         <GroupedRow
           label={t("aiAccounts.share.switch")}
-          labelLines={2}
           toggle={on}
           disabled={disabled}
           onPress={() => onChange(!on)}
         />
       </GroupedList>
-      <View style={styles.foot}>
+      <UnderGroup>
         <InfoHint
           name={t("common.about", { label: t("aiAccounts.share.terms.about") })}
           text={says.text}
@@ -223,7 +227,7 @@ export function PlanReplies({
             {says.line}
           </Text>
         </InfoHint>
-      </View>
+      </UnderGroup>
     </View>
   );
 }
@@ -251,13 +255,14 @@ export function AnswersLine({
   onPress: () => void;
 }) {
   const { t } = useTranslation();
+  const under = useUnderGroup();
   const words = (
     <Text variant="subhead" tone="muted">
       {line}
     </Text>
   );
   return (
-    <View style={[ACT_LINE.row, styles.answers, inset && styles.noteInset]}>
+    <View style={[ACT_LINE.row, styles.answers, inset && under]}>
       <View style={ACT_LINE.text}>
         {text === null ? (
           words
@@ -322,7 +327,12 @@ export function Step({
   const { t } = useTranslation();
   const c = useColors();
   const head = (
-    <Text variant="callout" tone="ink" style={styles.bold}>
+    <Text
+      variant="callout"
+      tone="ink"
+      style={styles.bold}
+      accessibilityLabel={state === "done" ? `${title} ${t("onboarding.stepDone")}` : undefined}
+    >
       {title}
     </Text>
   );
@@ -355,7 +365,7 @@ export function Step({
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityState={{ expanded: false, checked: state === "done" }}
+      accessibilityState={{ expanded: false }}
       style={({ pressed }) => [styles.step, pressed && styles.pressed]}
     >
       {row}
@@ -406,6 +416,7 @@ export function OpenPage({
       size="sm"
       variant={primary ? "primary" : "secondary"}
       wide={wide}
+      wrap={wide}
       icon="out"
       label={label}
       onPress={() => {
@@ -509,11 +520,7 @@ const FIELD = 46;
 const PASTE_INSET = (FIELD - BUTTON_SIZES.sm.height) / 2;
 
 const styles = StyleSheet.create({
-  note: { flexDirection: "row", alignItems: "flex-start", gap: 8, paddingHorizontal: 4 },
-  // As a group's footer (`GroupedFooter`): the same sides and the same room under the card.
-  noteInset: { paddingHorizontal: 16, paddingTop: 8 },
-  // As a group's footer (`GroupedFooter`).
-  foot: { paddingTop: 8, paddingHorizontal: 16 },
+  note: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
   answers: { alignItems: "center", columnGap: SPACE[2], rowGap: SPACE[1] },
   grow: { flex: 1, minWidth: 0 },
   card: { borderRadius: 14, overflow: "hidden" },
@@ -582,7 +589,6 @@ export function CreditsRow({
     <GroupedList>
       <GroupedRow
         label={label}
-        labelLines={2}
         hint={{ name: t("common.about", { label }), text: hint }}
         toggle={shown}
         disabled={!mine || save.isPending}

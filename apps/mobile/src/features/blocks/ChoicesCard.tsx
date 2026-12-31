@@ -5,7 +5,6 @@ import {
   choiceDetail,
   choiceFailure,
   choiceLetter,
-  choiceSummary,
   emptyDraft,
   moveStep,
   otherChoice,
@@ -16,31 +15,29 @@ import { MAX_MESSAGE_LENGTH } from "@agenteschat/client/lib/message-length";
 import { breaksAfterSlashes } from "@agenteschat/client/lib/text";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ActivityIndicator, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { Button, Text, useToast } from "@/ui";
-import { AskButtons, AskCard, AskFoot } from "../chat/asks";
+import { type AskAnswer, AskButtons, AskCard, AskFoot } from "../chat/asks";
 import { AskChoices, type AskOption } from "../chat/cards";
-import { markName } from "../chat/logic";
-import { useMessageCardFrame } from "../chat/look";
 import { useRowDirectory, useRowMeId } from "../chat/row-data";
-import { useColors, useOrgId } from "../shared/hooks";
+import { useOrgId } from "../shared/hooks";
 import { PromptForm } from "../shared/PromptForm";
 import { useSheetIfAny } from "../shared/SheetHost";
+import { BlockWaiting } from "./BlockWaiting";
 
 /**
  * An agent asks the person to pick (ADR 0124), as an agent's question reads (`QuestionCard`): the request card with
  * the question as its title (with several, which one after it: "2 of 3"), then its options numbered as full-width rows
  * (`AskChoices`, what one adds a muted line under its words), and "Another answer" their last line, which opens a
  * sheet to write the answer instead. One question at a time, Back and Next under them; the × at the first line's end
- * puts the card away here (Show again brings it back). A tap answers at once, as the person's own message to the
- * agent, once every question has its pick.
+ * puts the card away here (Show again brings it back, and so does its answer, which only the card says). A tap answers
+ * at once, as the person's own message to the agent, once every question has its pick.
  *
- * Answered, the same card for everyone: the questions still its words, and one line with who picked what, and when.
+ * Answered, the card stays as it was, on the step it was answered on, for everyone: what was picked marked, who picked it
+ * and when in the last line's place, Back and Next still going through the questions.
  */
 export function ChoicesCard({ id, version }: { id: string; version?: number }) {
-  const card = useMessageCardFrame();
   const { t, i18n } = useTranslation();
-  const c = useColors();
   const orgId = useOrgId();
   const meId = useRowMeId();
   const dir = useRowDirectory();
@@ -54,53 +51,12 @@ export function ChoicesCard({ id, version }: { id: string; version?: number }) {
   const [closed, setClosed] = useState(false);
   const a = artifact.data;
   if (a?.content.kind !== "choices" || !query.data) {
-    return (
-      <View style={[styles.card, styles.loading, card.style]}>
-        <ActivityIndicator color={c.faint} />
-        <Text variant="footnote" tone="muted">
-          {t("mobile.blocks.building")}
-        </Text>
-      </View>
-    );
+    return <BlockWaiting reads={[artifact, query]} />;
   }
   const { questions } = a.content;
   const answered = query.data.answer;
 
-  if (answered) {
-    const by =
-      answered.userId === meId ? null : (dir.memberById.get(answered.userId)?.name ?? t("mobile.blocks.someone"));
-    // What was picked (or written instead), question by question, in their order.
-    const said = markName(
-      breaksAfterSlashes(
-        choiceSummary(questions, answered.picks, answered.others)
-          .map((s) => s.label)
-          .join(" · "),
-      ),
-    );
-    const words = by
-      ? t("mobile.chat.question.answered", { name: by, answer: said })
-      : t("mobile.chat.question.answeredByYou", { answer: said });
-    return (
-      <AskCard
-        id={id}
-        kind="question"
-        agentId={a.createdBy.id}
-        waitsFor={null}
-        lead={questions.map((q) => q.question).join("\n")}
-        answer={{ done: true, words, time: whenAt(t, i18n.language, answered.at) }}
-        // In a conversation it folds to one line: what was picked for one question, how many for several, as the web's.
-        receipt={
-          questions.length > 1
-            ? by
-              ? t("choices.receiptBy", { name: by, count: questions.length })
-              : t("choices.receipt", { count: questions.length })
-            : words
-        }
-      />
-    );
-  }
-
-  if (closed) {
+  if (closed && !answered) {
     return (
       <View style={styles.closed}>
         <Text variant="footnote" tone="faint" style={styles.flex}>
@@ -111,10 +67,26 @@ export function ChoicesCard({ id, version }: { id: string; version?: number }) {
     );
   }
 
-  const d = draft ?? emptyDraft(questions);
+  const by =
+    !answered || answered.userId === meId
+      ? null
+      : (dir.memberById.get(answered.userId)?.name ?? t("mobile.blocks.someone"));
+  const told: AskAnswer | null = answered
+    ? {
+        done: true,
+        words: by ? t("question.answered", { name: by }) : t("question.answeredByYou"),
+        time: whenAt(t, i18n.language, answered.at),
+      }
+    : null;
+  const open = draft ?? emptyDraft(questions);
+  const d: ChoiceDraft = answered
+    ? { step: open.step, picks: answered.picks, others: answered.others ?? questions.map(() => null) }
+    : open;
   const q = questions[d.step];
   if (!q) return null;
   const other = otherChoice(q);
+  const wrote = d.picks[d.step] === other;
+  const written = wrote ? d.others[d.step] : null;
   const several = questions.length > 1;
   const pick = (option: number, written?: string) => {
     if (answer.isPending) return;
@@ -123,6 +95,7 @@ export function ChoicesCard({ id, version }: { id: string; version?: number }) {
     if (next.send)
       answer.mutate(next.send, {
         onError: (e) => {
+          setDraft(d);
           if (!answeredFirst(e)) {
             const words = { failed: t("mobile.choices.failed"), fix: t("mobile.choices.tooLongFix") };
             toast({ title: choiceFailure(t, i18n.language, e, words), icon: "x" });
@@ -147,7 +120,7 @@ export function ChoicesCard({ id, version }: { id: string; version?: number }) {
       />,
     );
   // Its options numbered, and "Another answer" their last line, as the web's: back on a question answered in words,
-  // what was written shows under it, picked; pressed, the sheet opens again with it.
+  // it is what was written, picked; pressed, the sheet opens again with it.
   const mark = t(a.content.goOn ? "choices.goingWith" : "choices.recommended");
   const options: AskOption[] = q.options.map((o, i) => ({
     label: o.label,
@@ -159,11 +132,12 @@ export function ChoicesCard({ id, version }: { id: string; version?: number }) {
       id={id}
       kind="question"
       agentId={a.createdBy.id}
-      waitsFor="you"
+      waitsFor={answered ? null : "you"}
+      ended={told !== null}
       kindNote={several ? t("mobile.choices.step", { step: d.step + 1, total: questions.length }) : undefined}
       lead={q.question}
-      // Close puts the card away here, an × at its first line's end, as the web's.
-      close={{ label: t("mobile.choices.close"), onPress: () => setClosed(true) }}
+      // Close puts the card away here, an × at its first line's end, as the web's. Answered, its room stays.
+      close={answered ? "room" : { label: t("mobile.choices.close"), onPress: () => setClosed(true) }}
       body={
         // Not `Locked`: it closes the keyboard, and in a conversation that's the composer's.
         <View style={answer.isPending && styles.sending}>
@@ -171,17 +145,18 @@ export function ChoicesCard({ id, version }: { id: string; version?: number }) {
             options={options}
             picked={d.picks[d.step] ?? null}
             busy={answer.isPending}
+            readOnly={told !== null}
             onPick={pick}
             other={
-              sheet
+              wrote || (sheet && !told)
                 ? {
-                    label: t("ask.otherAnswer"),
+                    label: written ? breaksAfterSlashes(written) : t("ask.otherAnswer"),
                     onPress: write,
-                    picked: d.picks[d.step] === other,
-                    detail: d.picks[d.step] === other ? d.others[d.step] : null,
+                    picked: wrote,
                   }
                 : null
             }
+            told={told}
           />
         </View>
       }
@@ -190,7 +165,6 @@ export function ChoicesCard({ id, version }: { id: string; version?: number }) {
         several ? (
           <AskFoot>
             <AskButtons
-              request
               primary={
                 <Button
                   variant="ghost"
@@ -221,15 +195,6 @@ export function ChoicesCard({ id, version }: { id: string; version?: number }) {
 
 const styles = StyleSheet.create({
   // While it loads: as wide as the message, under what comes before it (the files' cards keep the same gap).
-  card: {
-    alignSelf: "stretch",
-    marginTop: 8,
-    overflow: "hidden",
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 16,
-    borderTopLeftRadius: 4,
-  },
-  loading: { flexDirection: "row", alignItems: "center", gap: 10, padding: 14 },
   flex: { flex: 1, minWidth: 0 },
   sending: { opacity: 0.6 },
   closed: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 2 },

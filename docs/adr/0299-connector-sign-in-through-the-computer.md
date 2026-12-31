@@ -64,10 +64,10 @@ The product decision is to offer this way to every such vendor, each going live 
    request whose `state` doesn't hash to one armed here gets a 404 whose one line, in the browser's language, says to
    paste the page's address in agentes.chat, and changes nothing: another program that binds the port first, or a page
    that sends someone here, gets nothing forwarded. A matching one is a 302 to that origin's callback with only
-   `state`, `code`, `iss`, `error` and `error_description`, each bounded (200, 2000, 2000, 100, 300). Each connection
+   `state`, `code`, `iss`, `error` and `error_description`, each bounded (200, 8000, 2000, 100, 300). Each connection
    has its own thread, at most 16 at once (more are closed unread), and 5 seconds for its whole request head (a
    browser's speculative connection sends nothing; a client that drips bytes is cut off too); the request line is
-   capped at 8 KB, and every answer says `Connection: close`, `Cache-Control: no-store` and `Referrer-Policy:
+   capped at 16 KB, and every answer says `Connection: close`, `Cache-Control: no-store` and `Referrer-Policy:
    no-referrer`. The window then posts `relay-ready` with this computer's name (at most 64 UTF-16 units, else the
    system's kind) and the app's id for this run, or `busy` when another program holds the port; the server checks the
    sign-in is the caller's and publishes `connector.relay.ready`. The site knows the app does this by `connectorRelay` in
@@ -154,3 +154,30 @@ The product decision is to offer this way to every such vendor, each going live 
   vendor's page and sends automated requests to vendors (ADR 0297). The preset flag and the person's "Conectar pelo
   computador" decide instead.
 - **The loopback address in our CIMD document**: see Decision 1.
+
+## Addendum of 2026-12-28: the server tries the computer by itself
+
+"Connect through the computer" was offered for every registration a server refused, and pressing it asked that server
+again. At one that refuses every registration, whatever the return address (Meta Ads: its server answers our https and
+loopback addresses alike), it could never work, and the same refusal came back without a word. What a refusal means is
+now known before anyone sees it:
+
+- **One request, three questions.** `registerClient` asks with every address, then with the https callback alone, then,
+  where our CIMD document (ADR 0297) can't stand in, with the desktop app's two addresses alone, whoever started the
+  sign-in. Taken only that way, the sign-in goes through the computer at once (`via: "computer"`), with no refusal
+  first. Not after a 408 or a 429, which say nothing of our address: a client for the computer alone would send every
+  later sign-in that way. `not_approved` therefore says that neither way gets in, and no screen offers the computer
+  after it. The detail it carries is the server's answer about our own address.
+- **What a page's own refusal leaves.** A server may take the registration and refuse the return address later, on its
+  page (Decision 1). The start says what is left to try then, `ifRefused`: `own_app` when it went with the workspace's
+  own app, `computer` when its client is registered for the desktop app's address too, nothing otherwise. Coming back
+  without connecting offers that one thing: check that app (who manages connectors), the computer, or the same sign-in
+  again. `viaComputer` stays for the second, and for a vendor that lists the AI apps it lets in.
+- **The way out of `not_approved`.** Who manages connectors makes the workspace's own app there, in three steps on the
+  web and on the phone (make it, give it this server's return address, paste its ID). Anyone else asks an admin: the
+  `connector` ask (`POST …/admin-asks`) takes a service by its catalog id or a server by its address, the admin's inbox
+  row opens it there, and the team's connection answers it. An API key is offered only where the catalog doesn't say
+  the server takes none: `ownAppOnly` presets take only that app. A self-hosted server without Composio names it to who
+  manages connectors where it would connect the service (`composioOffers`).
+- **"It didn't work"** in the computer's dialog says so, then leads to the same steps.
+- **The phone's link** for a server by its address no longer asks for the computer: the server finds that out.

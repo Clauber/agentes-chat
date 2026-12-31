@@ -206,6 +206,41 @@ test("editing happens in the message field, and what I was writing comes back af
   expect(box().value).toBe("metade de uma ideia");
 });
 
+test("a passage a message quotes stays its card while the message is edited, and in what is saved", async () => {
+  const source = { kind: "message", messageId: "theirs", threadId: null, authorName: "Ada" };
+  const { state, hear } = await open((s) => {
+    const mine = s.messages.find((m) => m.id === "mine");
+    if (!mine) throw new Error("no message of mine");
+    mine.body = "> ten minutes apart\nMake it twenty.";
+    mine.meta = {
+      quotes: [{ text: "ten minutes apart", source: { ...source, author: { type: "agent", id: ADA_ID } } }],
+    };
+  });
+  await pick("mine", "Editar mensagem");
+  expect(box().value).toBe("Make it twenty.");
+  expect(document.querySelector(".draft-quotes .fwd")?.textContent).toMatch(/Ada.*ten minutes apart/);
+  const said = document.querySelector('[data-message-id="agent"] .ac-msg__text') as Element;
+  await act(async () => {
+    window.getSelection()?.selectAllChildren(said);
+    document.dispatchEvent(new Event("selectionchange"));
+  });
+  await act(async () => fireEvent.keyDown(document.body, { key: "q" }));
+  await settle(4);
+  // Saved, a passage added now has no source: its card says so already.
+  const cards = () => [...document.querySelectorAll(".draft-quotes .fwd")];
+  expect(cards()).toHaveLength(2);
+  expect(cards()[1]?.querySelector("time, .ac-avatar")).toBeNull();
+  await act(async () => fireEvent.keyDown(cards()[1] as Element, { key: "Delete" }));
+  await settle(4);
+  await hear({ type: "message.deleted", channelId: ENG_ID, threadId: null, messageId: "theirs" });
+  expect(cards().map((c) => c.textContent)).toEqual([expect.stringContaining("Mensagem original apagada")]);
+  await type("Make it thirty.");
+  await key("Enter");
+  expect(calls(state, "chat.editMessage").map((c) => c.args.slice(1))).toEqual([
+    ["mine", "> ten minutes apart\nMake it thirty."],
+  ]);
+});
+
 test("Esc leaves the edit, unchanged words ask the server nothing, and a refusal keeps what I wrote", async () => {
   const { state, api } = await open();
   await type("rascunho");
@@ -238,6 +273,28 @@ test("Esc leaves the edit, unchanged words ask the server nothing, and a refusal
   expect(box().disabled).toBe(false);
   expect(document.activeElement).toBe(box());
   expect(screen().getByText("Editando mensagem")).toBeTruthy();
+});
+
+test("while an edit is on its way, neither Cancel nor Esc closes it as if nothing changed", async () => {
+  const { api } = await open();
+  let refuse = () => {};
+  api.chat.editMessage = () =>
+    new Promise((_, no) => {
+      refuse = () => no(new Error("down"));
+    });
+  await pick("mine", "Editar mensagem");
+  await type("outra coisa");
+  await key("Enter");
+  const cancel = () => screen().getByRole("button", { name: "Cancelar" }) as HTMLButtonElement;
+  expect(cancel().disabled).toBe(true);
+  await act(async () => fireEvent.keyDown(document.body, { key: "Escape" }));
+  await settle(4);
+  expect(box().value).toBe("outra coisa");
+  await act(async () => refuse());
+  await settle(4);
+  expect(cancel().disabled).toBe(false);
+  await click(cancel());
+  expect(box().value).toBe("");
 });
 
 test("an Esc meant for something nearer keeps the edit: a word being composed, the buttons over the selection", async () => {
@@ -347,6 +404,20 @@ test("a right click inside a message's history is not the message's: its menu st
   await act(async () => fireEvent.contextMenu(version));
   await settle(2);
   expect(screen().queryByRole("menu")).toBeNull();
+});
+
+test("the history open on a message shows none of its words once it is deleted, its place kept", async () => {
+  const { api, hear, state } = await open();
+  const m = state.messages.find((x) => x.id === "many") as Message;
+  await click(within(row("many")).getByRole("button", { name: "Editada" }));
+  await settle(6);
+  expect(screen().getByRole("dialog").textContent).toContain("Release");
+  api.chat.messageVersions = async () => {
+    throw new ApiError(404, "not_found", "Message not found");
+  };
+  const tombstone = { ...m, body: "Message deleted", meta: {}, editedAt: null, deleted: true as const };
+  await hear({ type: "message.deleted", channelId: ENG_ID, threadId: null, messageId: "many", tombstone });
+  await waitFor(() => expect(screen().queryByRole("dialog")?.textContent ?? "").not.toContain("Release"));
 });
 
 test("two messages deleted in a row: each has its own Undo", async () => {

@@ -10,10 +10,10 @@ import {
 } from "@agenteschat/client/lib/request-headers";
 import { useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, StyleSheet, TextInput, type TextInputInstance, View } from "react-native";
+import { StyleSheet, type TextInputInstance, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
-import { Button, fieldText, Icon, IconButton, Text, TOOL_H, TOUCH, useTheme } from "@/ui";
-import { tapHaptic } from "../shared/parts";
+import { Button, CODE_INPUT, IconButton, Text, TextField, TOOL_H, UnderGroup, useTheme } from "@/ui";
+import { SPACE } from "@/ui/rhythm";
 import { headerNamesText } from "./logic";
 
 /**
@@ -44,14 +44,13 @@ export function RequestHeaders({
   onChange: (rows: HeaderRow[], dropSaved: boolean) => void;
 }) {
   const { t, i18n } = useTranslation();
-  const { colors: c, reducedMotion } = useTheme();
+  const { reducedMotion } = useTheme();
   // The keyboard's "next" on a name goes to its value, by the row's id.
   const values = useRef(new Map<number, TextInputInstance | null>());
   const appear = reducedMotion ? undefined : FadeIn.duration(160);
   const full = rows.length >= MAX_REQUEST_HEADERS;
   const line = savedHeadersLine(rows, dropSaved, unreadable !== null);
   const tooMany = t("errors.connector.headersTooMany", { max: MAX_REQUEST_HEADERS });
-  const field = [styles.field, { backgroundColor: c.raised, color: c.ink, borderColor: c.line }];
   const set = (id: number, patch: Partial<RequestHeader>) =>
     onChange(
       rows.map((row) => (row.id === id ? { ...row, ...patch } : row)),
@@ -64,31 +63,22 @@ export function RequestHeaders({
   );
   return (
     <View>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ expanded: open }}
-        onPress={() => {
-          tapHaptic();
-          onOpen(!open);
-        }}
-        // 32 tall among the sheet's fields: 44 to the finger.
-        hitSlop={{ top: (TOUCH - TOOL_H) / 2, bottom: (TOUCH - TOOL_H) / 2 }}
-        style={({ pressed }) => [styles.head, pressed ? styles.pressed : null]}
-      >
-        <Text variant="subhead" tone="muted" style={[styles.grow, styles.bold]}>
-          {t("connectFlow.headers.title")}
-        </Text>
-        <View style={open ? styles.flip : null}>
-          <Icon name="chev" size={15} color={c.muted} />
-        </View>
-      </Pressable>
+      <UnderGroup>
+        <Button
+          variant="text"
+          size="sm"
+          label={t("connectFlow.headers.title")}
+          expanded={open}
+          onPress={() => onOpen(!open)}
+        />
+      </UnderGroup>
       {open ? (
         <Animated.View entering={appear} style={styles.body}>
-          <Text variant="small" tone="muted">
+          <Text variant="small" tone="muted" style={styles.words}>
             {t("connectFlow.headers.help")}
           </Text>
           {saved.length > 0 ? (
-            <View>
+            <View style={styles.words}>
               {line.says === "unreadable" && unreadable ? (
                 why(unreadable)
               ) : (
@@ -114,10 +104,10 @@ export function RequestHeaders({
             <View style={styles.labeled}>
               {/* Each field says its own name and row to a screen reader. */}
               <View aria-hidden style={styles.row}>
-                <Text variant="footnote" tone="faint" style={styles.name}>
+                <Text variant="footnote" tone="faint" style={[styles.name, styles.words]}>
                   {t("connectFlow.name")}
                 </Text>
-                <Text variant="footnote" tone="faint" style={styles.value}>
+                <Text variant="footnote" tone="faint" style={[styles.value, styles.words]}>
                   {t("connectFlow.headers.value")}
                 </Text>
                 <View style={styles.removeRoom} />
@@ -128,34 +118,31 @@ export function RequestHeaders({
                   return (
                     <Animated.View key={row.id} entering={appear} style={styles.entry}>
                       <View style={styles.row}>
-                        <TextInput
+                        <TextField
+                          bare
+                          label={t("connectFlow.headers.nameOf", { n: i + 1 })}
                           value={row.name}
                           onChangeText={(name) => set(row.id, { name })}
                           placeholder={HEADER_NAME_EXAMPLE}
-                          placeholderTextColor={c.faint}
                           maxLength={MAX_HEADER_NAME}
-                          autoCapitalize="none"
-                          autoCorrect={false}
-                          autoComplete="off"
-                          spellCheck={false}
+                          {...CODE_INPUT}
                           returnKeyType="next"
                           submitBehavior="submit"
                           onSubmitEditing={() => values.current.get(row.id)?.focus()}
-                          accessibilityLabel={t("connectFlow.headers.nameOf", { n: i + 1 })}
-                          style={[field, styles.name, wrong?.field === "name" ? { borderColor: c.danger } : null]}
+                          invalid={wrong?.field === "name"}
+                          style={styles.name}
                         />
-                        <TextInput
+                        <TextField
+                          bare
+                          secret
                           ref={(input) => {
                             values.current.set(row.id, input);
                           }}
+                          label={t("connectFlow.headers.valueOf", { n: i + 1 })}
                           value={row.value}
                           onChangeText={(value) => set(row.id, { value })}
-                          secureTextEntry
-                          autoCapitalize="none"
-                          autoCorrect={false}
-                          autoComplete="off"
-                          accessibilityLabel={t("connectFlow.headers.valueOf", { n: i + 1 })}
-                          style={[field, styles.value, wrong?.field === "value" ? { borderColor: c.danger } : null]}
+                          invalid={wrong?.field === "value"}
+                          style={styles.value}
                         />
                         <IconButton
                           icon="x"
@@ -169,14 +156,14 @@ export function RequestHeaders({
                           }
                         />
                       </View>
-                      {wrong ? why(wrong) : null}
+                      {wrong ? <View style={styles.words}>{why(wrong)}</View> : null}
                     </Animated.View>
                   );
                 })}
               </View>
             </View>
           ) : null}
-          {refused && refused.row === null ? why(refused) : null}
+          {refused && refused.row === null ? <View style={styles.words}>{why(refused)}</View> : null}
           <View style={styles.add}>
             <Button
               variant="secondary"
@@ -192,7 +179,7 @@ export function RequestHeaders({
               }
             />
             {full ? (
-              <Text variant="footnote" tone="muted">
+              <Text variant="footnote" tone="muted" style={styles.words}>
                 {tooMany}
               </Text>
             ) : null}
@@ -204,12 +191,9 @@ export function RequestHeaders({
 }
 
 const styles = StyleSheet.create({
-  grow: { flex: 1, minWidth: 0 },
-  bold: { fontWeight: "600" },
-  head: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: TOOL_H },
-  pressed: { opacity: 0.6 },
-  flip: { transform: [{ rotate: "180deg" }] },
   body: { gap: 12 },
+  // On the edge of the page's headings, its fields on their cards'.
+  words: { paddingHorizontal: SPACE[1] },
   labeled: { gap: 6 },
   rows: { gap: 8 },
   // A row with what the server said about it, right under.
@@ -220,12 +204,5 @@ const styles = StyleSheet.create({
   value: { flex: 2, minWidth: 0 },
   // The remove button's column, kept over the labels so each stands over its field.
   removeRoom: { width: TOOL_H },
-  field: {
-    borderRadius: 14,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    ...fieldText("body"),
-  },
   add: { gap: 6 },
 });

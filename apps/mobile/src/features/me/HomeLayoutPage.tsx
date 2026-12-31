@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { readValueSync, STORED } from "@/lib/storage";
 import { useOrg } from "@/providers/org";
-import { GroupedHeader, GroupedList, GroupedRow } from "@/ui";
+import { GROUPED_ROW, GroupedHeader, GroupedList, GroupedRow } from "@/ui";
 import { ReorderList } from "@/ui/ReorderList";
 import {
   DEFAULT_LAYOUT,
@@ -20,14 +20,13 @@ import {
 } from "../chats/home-layout";
 import { homeViewChoiceOf, homeViewOf } from "../chats/logic";
 import { setHomeLayout, useHomeLayout } from "../chats/useHomeLayout";
+import { useMyList } from "../chats/useMyList";
+import { Gap } from "../settings/parts";
 import { AgentFace } from "../shared/Face";
 import { useDirectory, useOrgId } from "../shared/hooks";
 import { Page } from "./parts";
 
 type Item = HomePart | typeof LAST_PART;
-
-/** The right hand's face before its field's switch, the size of a row's icon tile. */
-const FACE = 30;
 
 /**
  * Personalizar Conversas, pushed from Você › Preferências, a part's held header or a team's view menu: the right hand's
@@ -36,7 +35,8 @@ const FACE = 30;
  * views) always shows: it is the list of conversations. Other channels, for an administrator who has some, can be
  * hidden and always stands last. Favoritos' switch puts them on their strip of faces; off, as it starts, they lead the
  * list. Where the agents are listed is the view menu's (Setores). "Voltar ao padrão" once
- * anything of this phone's changed. Kept on this phone (`useHomeLayout`), shown on Conversas at once.
+ * anything of this phone's changed. Kept on this phone (`useHomeLayout`), shown on Conversas at once. Last, the agents
+ * the person took off their list, on every device: Show puts one back, as in the web's Customize sidebar.
  */
 export function HomeLayoutPage() {
   const { t } = useTranslation();
@@ -46,6 +46,8 @@ export function HomeLayoutPage() {
   const dir = useDirectory();
   const rightHand = rightHandOf(dir.agents);
   const field = rightHand && canTalk(rightHand) ? rightHand : null;
+  const { hidden, show } = useMyList();
+  const offList = [...dir.agentById.values()].filter((a) => hidden.has(a.id));
   const others = (useChannels(orgId).data ?? []).some((c) => c.seenAsAdmin);
   const hasSectors = (useAgentGroups(orgId).data?.length ?? 0) > 0;
   const view = isPersonal(org)
@@ -73,7 +75,7 @@ export function HomeLayoutPage() {
           <GroupedHeader>{t("mobile.homeLayout.top")}</GroupedHeader>
           <GroupedList>
             <GroupedRow
-              leading={<AgentFace agentId={field.id} size={FACE} live={false} />}
+              leading={<AgentFace agentId={field.id} size={GROUPED_ROW.lead} live={false} />}
               label={t("mobile.homeLayout.field", { name: field.name })}
               sub={t("mobile.homeLayout.fieldHint", { name: field.name })}
               subLines={0}
@@ -83,11 +85,12 @@ export function HomeLayoutPage() {
           </GroupedList>
         </>
       ) : (
-        <View style={styles.gap} />
+        <Gap />
       )}
       <GroupedHeader>{t("mobile.homeLayout.parts")}</GroupedHeader>
       <GroupedList>
         <ReorderList
+          bare
           items={items}
           keyOf={(item) => item}
           movable={layout.order.length}
@@ -111,16 +114,39 @@ export function HomeLayoutPage() {
         <>
           <View style={styles.reset} />
           <GroupedList>
-            <GroupedRow label={t("mobile.homeLayout.reset")} accent onPress={() => setHomeLayout(DEFAULT_LAYOUT)} />
+            <GroupedRow
+              icon="undo"
+              label={t("mobile.homeLayout.reset")}
+              onPress={() => setHomeLayout(DEFAULT_LAYOUT)}
+            />
           </GroupedList>
         </>
       )}
+      {offList.length > 0 ? (
+        <>
+          <GroupedHeader>{t("shell.sidebarSetup.hiddenAgents")}</GroupedHeader>
+          <GroupedList>
+            {offList.map((a) => (
+              <GroupedRow
+                key={a.id}
+                leading={<AgentFace agentId={a.id} size={GROUPED_ROW.lead} live={false} />}
+                label={a.name}
+                labelLines={0}
+                action={{
+                  label: t("shell.sidebarSetup.showAgent"),
+                  said: `${t("contextMenu.showInList")}: ${a.name}`,
+                  onPress: () => show(a.id),
+                }}
+              />
+            ))}
+          </GroupedList>
+        </>
+      ) : null}
     </Page>
   );
 }
 
 const styles = StyleSheet.create({
-  gap: { height: 14 },
   // "Voltar ao padrão" alone, a block's step under the footer.
   reset: { height: 28 },
 });

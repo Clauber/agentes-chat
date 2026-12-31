@@ -44,7 +44,7 @@ import { cutText, editDistance } from "./format";
 import type { MachineCaller, MachineStatus } from "./machine-hub";
 import { parseMentionHandles } from "./messages";
 import { getMembership, requirePermission } from "./organizations";
-import { maySql } from "./permissions";
+import { adminReadsSql } from "./own-reach";
 import { PLUGIN_NAMES } from "./plugins/catalog";
 import { matchingPlugins, pluginMatchesFor } from "./plugins/context";
 import { personBehindCall, routineCreatorOfCall } from "./requester";
@@ -220,7 +220,7 @@ async function pageSettings(db: Database, agent: Agent, reader: string) {
       agent.monthlyBudgetNanoUsd === null
         ? "the workspace's default"
         : `US$ ${(agent.monthlyBudgetNanoUsd / NANO_PER_USD).toFixed(2)}`
-    }. GIFs and stickers: ${agent.mediaReplies ? "on" : "off"}. Learns on its own: ${agent.learnsSkills ? "on" : "off"}.${
+    }. GIFs and stickers: ${agent.mediaReplies ? "on" : "off"}. Learns on their own: ${agent.learnsSkills ? "on" : "off"}.${
       agent.archivedAt ? " Archived." : ""
     }`,
   ].join("\n");
@@ -806,7 +806,7 @@ export async function getTeam(db: Database, actorId: string, orgId: string) {
               eq(channels.kind, "channel"),
               isNull(channels.archivedAt),
               isNull(channels.deletedAt),
-              sql`(${channels.visibility} = 'public' or exists (select 1 from ${channelMembers} me where me.channel_id = ${channels.id} and me.user_id = ${actorId}) or ${channelAudienceSql("channels", sql`${actorId}`)} or ${maySql(sql`${orgId}::uuid`, sql`${actorId}::text`, "administrator")})`,
+              sql`(${channels.visibility} = 'public' or exists (select 1 from ${channelMembers} me where me.channel_id = ${channels.id} and me.user_id = ${actorId}) or ${channelAudienceSql("channels", sql`${actorId}`)} or ${adminReadsSql(sql`${orgId}::uuid`, sql`${actorId}::text`)})`,
             ),
           )
           .orderBy(asc(channels.position), asc(channels.name)),

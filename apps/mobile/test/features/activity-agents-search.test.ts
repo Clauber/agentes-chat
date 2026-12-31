@@ -15,18 +15,9 @@ import {
   improvementHistory,
   type SayWords,
   subtitleOf,
-  waitingRowWords,
   whoOf,
 } from "../../src/features/activity/logic";
-import {
-  agoOf,
-  busyAgents,
-  busyChannels,
-  canUse,
-  spendOf,
-  teamLines,
-  workingNow,
-} from "../../src/features/agents/logic";
+import { agoOf, busyAgents, busyChannels, canUse, spendOf, workingNow } from "../../src/features/agents/logic";
 import { featureKeysEn } from "../../src/features/i18n/keys.en";
 import { featureKeysPtBR } from "../../src/features/i18n/keys.pt-BR";
 import { notificationHref, waitingHref } from "../../src/features/links/logic";
@@ -90,19 +81,6 @@ describe("Atividade", () => {
     expect(briefCounts(t, brief)).toBe("2 coisas esperando você · 1 atualização");
     expect(brief.updates.map((n) => n.id)).toEqual(["today"]);
     expect(brief.first?.id).toBe("question");
-    const question = notification({
-      id: "q",
-      waiting: true,
-      kind: "agent_question",
-      latest: { text: "Qual lista?" },
-      source: { label: "#avisos" },
-    });
-    expect(waitingRowWords(t, question, "pt-BR", "Ada", "Qual lista?", null)).toEqual({
-      title: "Qual lista?",
-      sub: "Ada · #avisos",
-      badge: "Resposta",
-      label: "Qual lista?, Ada · #avisos, Resposta",
-    });
   });
 
   test("a request and a question open on screens of their own; anything else opens where it happened", () => {
@@ -363,35 +341,6 @@ describe("who is working", () => {
     expect(queued?.since).toBe(ago(2));
   });
 
-  test("Agentes: working ones with since when, then free ones by their last conversation, then by name", () => {
-    const agents = [
-      agent({ id: "bento", name: "Bento" }),
-      agent({ id: "nina", name: "Nina" }),
-      agent({ id: "iris", name: "Iris" }),
-      agent({ id: "ana", name: "Ana" }),
-      agent({ id: "theo", name: "Theo" }),
-    ];
-    const work = workingNow([run("r1", "theo", "running", "t9", ago(0.1)), run("r2", "ghost", "running", "t2")], []);
-    const dm = (id: string, hours: number | null, body = "**Pronto**, mandei.") => ({
-      with: { type: "agent" as const, id, name: id, handle: id },
-      lastMessage: hours === null ? null : { id: `m-${id}`, body, createdAt: ago(hours), authorType: "agent" },
-    });
-    const { working, free } = teamLines(agents, work, [
-      dm("nina", 5),
-      dm("iris", 1),
-      dm("theo", 0.5),
-      dm("ana", null),
-      { ...dm("x", 1), with: { type: "person" as const, id: "bento", name: "B", handle: null } },
-    ]);
-    expect(working.map((l) => [l.agent.id, l.at])).toEqual([["theo", ago(0.1)]]);
-    expect(free.map((l) => [l.agent.id, l.at, l.preview])).toEqual([
-      ["iris", ago(1), "Pronto, mandei."],
-      ["nina", ago(5), "Pronto, mandei."],
-      ["ana", null, null],
-      ["bento", null, null],
-    ]);
-  });
-
   test("how long ago, in the largest whole unit", () => {
     const now = NOW.getTime();
     expect(agoOf(ago(0.001), now)).toEqual({ unit: "now" });
@@ -483,6 +432,14 @@ describe("Busca", () => {
     at: null,
     unread: 0,
     working: false,
+  });
+
+  test("an agent is found by their department too, their conversation saying it", () => {
+    const agents = [agent({ id: "ada", name: "Ada", role: "Dev" }), agent({ id: "lia", name: "Lia", role: "Copy" })];
+    const departments = [{ id: "g", name: "Marketing", agentIds: ["ada", "lia"] }];
+    const found = find("market", { agents, departments }, [dm("agent", "ada", "Ada")]);
+    expect(found.conversations).toEqual([["Ada", "Marketing"]]);
+    expect(found.agents).toEqual(["lia"]);
   });
 
   test("a name that starts with the words, then one with a word that does, then one that has them inside", () => {

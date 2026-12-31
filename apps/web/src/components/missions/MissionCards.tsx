@@ -50,6 +50,7 @@ import {
   taskNoticeOf,
   viaText,
 } from "@agenteschat/client/lib/missions";
+import { MISSIONS_RETIRED } from "@agenteschat/client/lib/missions-retired";
 import { edit, patchIn } from "@agenteschat/client/lib/optimistic";
 import {
   AvatarStack,
@@ -82,7 +83,7 @@ import { useChannelActions } from "@/components/channel-actions";
 import { ErrorState } from "@/components/Loading";
 import { MachineIcon, TerminalFallback } from "@/components/machine-bits";
 import { useOrg } from "@/components/org-context";
-import { ShowRequestsButton, useIsThisMac } from "@/components/ThisMac";
+import { ShowRequestsAction, useIsThisMac } from "@/components/ThisMac";
 import { useNamesComputers } from "@/components/WorkspaceComputer";
 import { useDirectory } from "@/hooks/useDirectory";
 import { inlineWords } from "@/lib/markdown";
@@ -163,8 +164,10 @@ export function MissionPlanCard({ plan: meta }: { plan: MissionPlanMeta }) {
   const executor = executorName(current, agentName);
   // "do Claude Code", "da Ada": its words in Portuguese.
   const xg = agentGrammar(executor);
-  // Before Start the owner may switch who programs, among those the computer can run.
-  const choices = m?.role === "owner" && m.status === "proposed" ? (m.machine?.executors ?? []) : [];
+  // Before Start the owner may switch who programs, among those the computer can run. No proposal starts since missions
+  // were retired: its card is only read, and its owner cancels it from its header.
+  const starts = !MISSIONS_RETIRED;
+  const choices = starts && m?.role === "owner" && m.status === "proposed" ? (m.machine?.executors ?? []) : [];
   const items = (plan.data?.current?.items ?? []).filter((i) => i.status !== "dropped");
   const computer = m?.machine?.name ?? meta.computer;
   // The computer by its name only where the workspace has more than one; else its state only when it's offline.
@@ -314,7 +317,7 @@ export function MissionPlanCard({ plan: meta }: { plan: MissionPlanMeta }) {
             />
           </div>
         )}
-        {m?.canAct && (
+        {starts && m?.canAct && (
           <div className="mi-plan__meta">
             <span className="mi-plan__label">
               <Icon name="shield" size={14} />
@@ -324,11 +327,37 @@ export function MissionPlanCard({ plan: meta }: { plan: MissionPlanMeta }) {
           </div>
         )}
       </div>
-      <Locked when={control.isPending}>
-        {investigated ? (
-          <>
-            {/* Start first, then Adjust: the plan's own card (below) and every request card lead with the main action. */}
-            <div className="mi-plan__foot mi-findings__foot">
+      {starts && (
+        <Locked when={control.isPending}>
+          {investigated ? (
+            <>
+              {/* Start first, then Adjust: the plan's own card (below) and every request card lead with the main action. */}
+              <div className="mi-plan__foot mi-findings__foot">
+                {m?.role === "owner" && (
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    icon="check"
+                    loading={control.isPending}
+                    disabled={waitPlan}
+                    onClick={start}
+                  >
+                    {t("missions.findings.start")}
+                  </Button>
+                )}
+                {adjust && (
+                  <Button size="sm" icon="edit" onClick={adjust}>
+                    {t("missions.findings.adjust")}
+                  </Button>
+                )}
+                {m && m.role !== "owner" && owner && (
+                  <span className="mi-hint">{t("missions.plan.ownerStarts", { name: owner })}</span>
+                )}
+              </div>
+              <p className="mi-findings__note">{t("missions.findings.note")}</p>
+            </>
+          ) : (
+            <div className="mi-plan__foot">
               {m?.role === "owner" && (
                 <Button
                   variant="primary"
@@ -338,50 +367,26 @@ export function MissionPlanCard({ plan: meta }: { plan: MissionPlanMeta }) {
                   disabled={waitPlan}
                   onClick={start}
                 >
-                  {t("missions.findings.start")}
+                  {t("missions.plan.start")}
                 </Button>
               )}
-              {adjust && (
-                <Button size="sm" icon="edit" onClick={adjust}>
-                  {t("missions.findings.adjust")}
+              {m?.canAct && actions?.replyToMission && (
+                <Button
+                  size="sm"
+                  icon="edit"
+                  onClick={() => actions.replyToMission?.(meta.missionId, t("missions.plan.label"))}
+                >
+                  {t("missions.plan.change")}
                 </Button>
               )}
+              {m?.role === "owner" && waitPlan && <span className="mi-hint">{t("missions.plan.waitPlan")}</span>}
               {m && m.role !== "owner" && owner && (
                 <span className="mi-hint">{t("missions.plan.ownerStarts", { name: owner })}</span>
               )}
             </div>
-            <p className="mi-findings__note">{t("missions.findings.note")}</p>
-          </>
-        ) : (
-          <div className="mi-plan__foot">
-            {m?.role === "owner" && (
-              <Button
-                variant="primary"
-                size="sm"
-                icon="check"
-                loading={control.isPending}
-                disabled={waitPlan}
-                onClick={start}
-              >
-                {t("missions.plan.start")}
-              </Button>
-            )}
-            {m?.canAct && actions?.replyToMission && (
-              <Button
-                size="sm"
-                icon="edit"
-                onClick={() => actions.replyToMission?.(meta.missionId, t("missions.plan.label"))}
-              >
-                {t("missions.plan.change")}
-              </Button>
-            )}
-            {m?.role === "owner" && waitPlan && <span className="mi-hint">{t("missions.plan.waitPlan")}</span>}
-            {m && m.role !== "owner" && owner && (
-              <span className="mi-hint">{t("missions.plan.ownerStarts", { name: owner })}</span>
-            )}
-          </div>
-        )}
-      </Locked>
+          )}
+        </Locked>
+      )}
       {stamp.node}
     </div>
   );
@@ -1216,15 +1221,11 @@ export function TaskNoticeLine({ message }: { message: Message }) {
       data-message-id={message.id}
       mark={<Icon name={NOTICE_ICON[notice.code] ?? "computer"} size={14} />}
       time={formatTime(i18n.language, message.createdAt)}
+      actions={notice.code === "machine_access_requested" && here ? <ShowRequestsAction /> : undefined}
       below={
         <>
           {blocked.length > 0 && task?.missionId && (
             <BlockedCommands missionId={task.missionId} taskId={task.id} blocked={blocked} />
-          )}
-          {notice.code === "machine_access_requested" && here && (
-            <span className="mi-evt__act">
-              <ShowRequestsButton />
-            </span>
           )}
           {notice.code === "machine_access_requested" && !here && onComputer && requestId && (
             <span className="mi-evt__act">
@@ -1404,7 +1405,7 @@ export function MissionLinkCard({ link }: { link: MissionLinkMeta }) {
   const agentName = dir.agentById.get(m.agentId)?.name ?? "";
   const offline = Boolean(m.machine && !m.machine.online);
   // Before Start: still planning, or the plan is there and waits for the person who asked.
-  const proposed = m.status === "proposed" ? (m.plan.total > 0 ? "ready" : "planning") : null;
+  const proposed = m.status === "proposed" && !MISSIONS_RETIRED ? (m.plan.total > 0 ? "ready" : "planning") : null;
   return (
     <section className="mi-card ac-msgcard mi-linkcard" aria-label={t("missions.link.label", { title: m.title })}>
       <MissionHead

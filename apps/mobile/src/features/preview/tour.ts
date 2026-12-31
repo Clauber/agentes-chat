@@ -32,7 +32,7 @@ export function noteStep(name: string): string {
   logPerf("previewStep", name);
   const line = `${Date.now()} ${name}`;
   try {
-    new File(Paths.document, "preview-step.txt").write(`${line}\n`);
+    new File(Paths.document, "preview-step.txt").writeSync(`${line}\n`);
   } catch {
     // The log line is still there.
   }
@@ -81,7 +81,7 @@ export function noteError(error: unknown) {
   const words = error instanceof Error ? `${error.message}\n${error.stack ?? ""}` : String(error);
   logPerf("screenError", words);
   try {
-    new File(Paths.document, "preview-error.txt").write(words);
+    new File(Paths.document, "preview-error.txt").writeSync(words);
   } catch {
     // The log line is still there.
   }

@@ -5,7 +5,10 @@
   Amended 2026-12-13: in a conversation a request is one more of the agent's messages, one width, no sky or face
   (addendum). Amended 2026-12-14: one anatomy for every request, its decision side by side (addendum), and its second
   round: a request reads its title first and is the agent's bubble itself in Bubbles, its decision halves of the card,
-  what a message is and the work behind it quiet on the name's line (addendum).
+  what a message is and the work behind it quiet on the name's line (addendum). Amended 2026-12-27 by ADR 0339: on the
+  phone a request's sheet says its details and its whole text in place, so `RequestScreens.tsx` and its two routes are
+  gone, and capsules are no longer only a request's two buttons. Amended 2026-12-29: an answered question, location or
+  secret keeps its whole card and its height (last addendum).
 - Date: 2026-12-01
 - Code: client `lib/approval-words.ts` (`approvalTitle`, `approvalDoing`, GitHub titles), `lib/approval-review.ts`
   (`approvalPlace`, `whereOnCard`, `approvalDetail`, `approvalChange`, `approvalWarning`), `lib/approval-kind.ts`
@@ -16,7 +19,7 @@
   `pages/ApprovalsPage.tsx`, `pages/ChannelPage.tsx` (`RequestHeadContext`); ui `components/Message.tsx` (`cardHead`);
   phone
   `features/chat/asks.tsx` (`AskCard`), `chat/cards.tsx`, `chat/SecretCard.tsx`, `approvals/ApprovalSheet.tsx`,
-  `approvals/RequestScreens.tsx` (routes `approval-details/[id]`, `approval-text/[id]`), `activity/ActivityScreen.tsx`,
+  `approvals/{RequestPaper,RequestDetails}.tsx`, `activity/ActivityScreen.tsx`,
   `shared/WaitingCard.tsx`, `ai/OfferApprovals.tsx`, `task-manager/TaskScreen.tsx`; tests
   `apps/web/test/approval-cards.test.tsx`, `vault.test.tsx`, `agent-proposal.test.tsx`, `apps/mobile/test/features/approval-review-phone.test.ts`,
   `approval-card-fold.test.ts`, `packages/client/test/approval-review.test.ts`
@@ -348,7 +351,7 @@ names nobody shows its time alone. The same on the web, the phone and an outside
 
 Code: `packages/client/src/lib/calendar.ts` (`proposalDetail`, `proposalConfirmText`, `proposalConfirmedText`), web
 `components/calendar/ProposalCard.tsx`, `pages/CalendarPage.tsx`, phone `features/ai/OfferCard.tsx`,
-`features/calendar/CalendarScreen.tsx`, `packages/engine/src/surfaces/questions.ts`; tests
+`features/calendar/EventBlock.tsx`, `packages/engine/src/surfaces/questions.ts`; tests
 `packages/client/test/calendar-lib.test.ts`, `apps/web/test/action-card.test.tsx`,
 `packages/engine/test/surfaces-questions.test.ts`.
 
@@ -467,3 +470,57 @@ field's start, a box of its own with an empty half beside it.
    web and the phone, when it says the agent's own words.
 
 Code: web `components/request-dock.css`, `components/RequestCard.tsx`; phone `features/chat/asks.tsx`.
+
+## Addendum 2026-12-26: one line and its button share a row
+
+An offer to open a screen says one short step, and its button stood alone on a row under it: a card mostly empty.
+
+1. **A note that is one line** (an offer's reason, or a sentence, with no title over it) **ends that line with its
+   button**, the words centred on it, while both fit. When they don't, the button goes under the words: from their edge
+   on a wide screen, as wide as the card on a phone. The kit's action line, on the web and the phone.
+2. **A note with a title and a sentence, and every request to decide**, keep the row of actions under the words.
+3. **A note with no words** (an offer with no reason) **is as wide as its button** and the room around it, the one card
+   narrower than the others. On a phone the button fills the card, as in the cards over and under it. The geometry
+   check's `emptycard` holds this for every card in a message.
+
+Code: web `components/RequestCard.tsx` (`RequestNote`), `request-card.css` (`.rq__line`); phone
+`features/chat/asks.tsx` (`AskNote`), `ui/ActLine.ts` (`LONE_LINE`).
+
+## Addendum 2026-12-29: the phone's cards show the first lines of what goes out
+
+The phone's card said to whom an email goes and named its files, and none of its words: they were one touch on the
+card's own words away, with nothing saying so.
+
+1. **Where a request that writes a text is decided on the phone, its first lines show**: an email's subject and how it
+   starts, a connector's message, a post, a comment, a file's text, or what the agent says it will do. Three lines,
+   then "Read all", which opens the request's tray, as an email's subject past its two lines does. A short text shows
+   whole, with no such button: words that come after a long run of empty lines or a long address still count. A request
+   in a card of several shows two lines, its row being what opens it. A link reads as its name and the site it leads to
+   ("October (files.example.com)"), and "Read all" stands under a short text too when the action writes another one. A
+   task's card keeps an email's recipients when they are several.
+2. **A strip of the inbox that hasn't the room for them opens the request** instead of approving it, as it does for a
+   long reason. So does one whose action writes another text.
+3. **One to read first shows none of its words on a card**: they show only where all of them do. An action that writes
+   no text shows nothing more.
+
+Web: its card has "See details" in sight, which opens the whole text in place, and a post already shows on it.
+
+Code: client `lib/table.ts` (`linkedName`), `lib/approval-review.ts` (`writesSeveral`); phone
+`features/approvals/logic.ts` (`writtenWords`), `RequestLines.tsx`, `RequestCard.tsx`,
+`features/chat/cards.tsx`, `features/task-manager/TaskScreen.tsx`; test `test/features/approval-first-lines.test.tsx`.
+
+## Addendum (2026-12-29): an answered question, location or secret keeps its card
+
+These three (`KEEPS` in `RequestCard.tsx` and `asks.tsx`) no longer fold to a line or to their title once answered. The card
+stays at the height it was asked with, so nothing moves under the person who answers:
+
+1. The question, the agent's why and the choices stay, the chosen one marked in its place (ADR 0124, addendum of the same
+   date). Skipped, expired or taken back, every choice is quiet and none is marked.
+2. Who answered and when, or whom it waits for, stand on the buttons' own row. Someone who can't answer reads the same
+   choices while it waits, so the answer changes only that line for them too.
+3. A location says "Shared" on that row, with the place when the device named one, for whoever may read it.
+4. A secret never shows its value: a row of dots of one fixed length, whatever it is, or the Vault's entry that was
+   shared, marked among the ones offered. Declined or expired while on screen, its fields stay, empty and off, and are
+   gone the next time the card is drawn.
+
+An approval keeps its own decided card (point 3 of the 2026-12-03 addendum): it was never replaced by a line.

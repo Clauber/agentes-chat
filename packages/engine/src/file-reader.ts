@@ -52,7 +52,7 @@ import { untrustedBlock } from "./untrusted";
 /** A file past this is never read whole to be shown: a note says so. */
 export const MODEL_FILE_READ_BYTES = 50_000_000;
 /** The longest side a picture shown to an AI may have: past it Anthropic refuses a request with over 20 pictures. */
-const MODEL_IMAGE_SIDE = 3_000;
+export const MODEL_IMAGE_SIDE = 3_000;
 /** The longest side of the copy made of a picture past either limit. */
 const SMALLER_SIDE = 2_000;
 /** Bigger pictures aren't decoded here: their pixels alone would take hundreds of MB. */
@@ -288,7 +288,7 @@ export function readForModel(file: ReadFile): ModelFile {
 let decoding: Promise<unknown> = Promise.resolve();
 
 /** A picture's smaller copy, one at a time (each takes 4 bytes a pixel while it decodes); null when none can be made. */
-function smallerPicture(bytes: Uint8Array): Promise<Uint8Array | null> {
+export function smallerPicture(bytes: Uint8Array): Promise<Uint8Array | null> {
   const made = decoding.then(() =>
     new Bun.Image(bytes, { maxPixels: DECODE_PIXELS })
       .resize(SMALLER_SIDE, SMALLER_SIDE, { fit: "inside", withoutEnlargement: true })

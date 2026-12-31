@@ -10,7 +10,7 @@ import Animated, {
 import { useLivePaused } from "@/agent/live";
 import { useDrawingClock } from "@/sky/clock";
 import { useRowSize } from "./RoomyPage";
-import { SCREEN_X } from "./rhythm";
+import { GROUPED_ROW, SCREEN_X } from "./rhythm";
 import { useReducedMotion, useTheme } from "./theme";
 
 /**
@@ -47,6 +47,45 @@ export function SkeletonList({ rows = 4, roomy }: { rows?: number; roomy?: boole
         <SkeletonRow key={i} name={s[0]} preview={s[1]} roomy={roomy} />
       ))}
     </View>
+  );
+}
+
+/**
+ * A grouped row's shape while it loads (a mark, the label and its small line), for a list whose rows are `GroupedRow`.
+ * `oneLine`: a label alone, its mark where a line icon stands. `bare`: words alone, with no mark before them.
+ */
+export function RowBones({
+  name = 44,
+  oneLine = false,
+  bare = false,
+}: {
+  name?: number;
+  oneLine?: boolean;
+  bare?: boolean;
+}) {
+  const { colors } = useTheme();
+  const pulse = usePulse();
+  const bone = { backgroundColor: colors.plate };
+  return (
+    <Animated.View
+      style={[styles.grouped, pulse]}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      {bare ? null : oneLine ? (
+        <View style={styles.icon}>
+          <View style={[styles.glyph, bone]} />
+        </View>
+      ) : (
+        <View style={styles.lead}>
+          <View style={[styles.mark, bone]} />
+        </View>
+      )}
+      <View style={styles.tx}>
+        <View style={[styles.bar12, bone, { width: `${name}%` }]} />
+        {oneLine ? null : <View style={[styles.bar10, bone, { width: "72%" }]} />}
+      </View>
+    </Animated.View>
   );
 }
 
@@ -100,14 +139,26 @@ export function SkeletonOver({ leaving, children }: { leaving: boolean; children
 
 /** A kept list shows it is loading after this long: a quick switch never blinks. As the web's skeletons wait. */
 const REFRESH_DELAY_MS = 150;
+/** A search asks again at each letter: what is answered before the next one never flashes a bar. */
+const TYPED_DELAY_MS = 600;
 
 /**
  * A list kept on screen while its next tab or filter loads (`busy`: the query's `isPlaceholderData`): after 150 ms
  * what it held dims and a thin bar pulses along its top (on Android Material's linear progress indicator sweeps across
  * it), so the switch answers at once and nothing moves when the rows land. Every tabbed or filtered list loads this
- * way, as on the web; its first load is `SkeletonList`.
+ * way, as on the web; its first load is `SkeletonList`. `typed`: what it holds goes by words one is typing.
  */
-export function Refreshing({ busy, label, children }: { busy: boolean; label: string; children: ReactNode }) {
+export function Refreshing({
+  busy,
+  label,
+  typed = false,
+  children,
+}: {
+  busy: boolean;
+  label: string;
+  typed?: boolean;
+  children: ReactNode;
+}) {
   const { colors } = useTheme();
   const reduced = useReducedMotion();
   const [shown, setShown] = useState(false);
@@ -116,9 +167,9 @@ export function Refreshing({ busy, label, children }: { busy: boolean; label: st
       setShown(false);
       return;
     }
-    const timer = setTimeout(() => setShown(true), REFRESH_DELAY_MS);
+    const timer = setTimeout(() => setShown(true), typed ? TYPED_DELAY_MS : REFRESH_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [busy]);
+  }, [busy, typed]);
   const dim = useSharedValue(1);
   useEffect(() => {
     const to = shown ? 0.5 : 1;
@@ -280,6 +331,21 @@ const styles = StyleSheet.create({
   // The same box as `ListRow` (`list-row.ts`): its sides, its face, the gap to its words, its height.
   row: { flexDirection: "row", alignItems: "center" },
   tx: { flex: 1, minWidth: 0, gap: 8 },
+  // The same box as `GroupedRow`.
+  grouped: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    minHeight: GROUPED_ROW.minHeight,
+    paddingHorizontal: GROUPED_ROW.padX,
+    paddingVertical: GROUPED_ROW.padY,
+  },
+  lead: { width: GROUPED_ROW.lead, alignItems: "center" },
+  mark: { width: 30, height: 30, borderRadius: 15 },
+  icon: { width: 24, alignItems: "center" },
+  glyph: { width: 22, height: 22, borderRadius: 7 },
+  bar12: { height: 12, borderRadius: 6 },
+  bar10: { height: 10, borderRadius: 6 },
   line: { borderRadius: 6 },
   // Where the 17-point name and the 15-point preview sit.
   name: { height: 14 },

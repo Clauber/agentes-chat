@@ -1,4 +1,11 @@
-import { type Message, newClientId, useChannels, useDms, useForwardMessage } from "@agenteschat/client";
+import {
+  type Message,
+  newClientId,
+  useBlockedPeople,
+  useChannels,
+  useDms,
+  useForwardMessage,
+} from "@agenteschat/client";
 import { errorText } from "@agenteschat/client/lib/errors";
 import {
   type ForwardPlace,
@@ -10,20 +17,11 @@ import {
   placeName,
 } from "@agenteschat/client/lib/forward";
 import { formatList } from "@agenteschat/i18n/format";
-import {
-  Button,
-  Checkbox,
-  Dialog,
-  DialogBody,
-  DialogFooter,
-  DialogSearchList,
-  Icon,
-  Input,
-  Locked,
-} from "@agenteschat/ui";
+import { Button, Dialog, DialogBody, DialogFooter, DialogSearchList, Icon, Input, Locked } from "@agenteschat/ui";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActorAvatar, AuthorFace } from "@/components/AgentAvatar";
+import { CheckRow } from "@/components/CheckRow";
 import { ErrorState, LoadingList } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
@@ -46,6 +44,7 @@ export function ForwardDialog({ message, onClose }: { message: Message; onClose:
   const openConversation = useOpenConversation();
   const channels = useChannels(org.id);
   const dms = useDms(org.id);
+  const blocked = useBlockedPeople(org.id);
   const send = useForwardMessage(org.id);
   const failed = [channels, dms].find((q) => q.isError && !q.data);
   const [query, setQuery] = useState("");
@@ -63,8 +62,9 @@ export function ForwardDialog({ message, onClose }: { message: Message; onClose:
         dms: dms.data ?? [],
         members: dir.members,
         agents: dir.agents,
+        blocked,
       }),
-    [org, me.user.id, message.channelId, channels.data, dms.data, dir.members, dir.agents],
+    [org, me.user.id, message.channelId, channels.data, dms.data, dir.members, dir.agents, blocked],
   );
   const shown = matchPlaces(places, query);
   const full = picked.length >= MAX_FORWARD_PLACES;
@@ -139,31 +139,24 @@ export function ForwardDialog({ message, onClose }: { message: Message; onClose:
             <ErrorState error={failed.error} onRetry={() => void failed.refetch()} />
           ) : (
             shown.map((p) => {
-              const id = `forward-${p.key}`;
               const checked = picked.some((x) => x.key === p.key);
               return (
-                <label
+                <CheckRow
                   key={p.key}
-                  htmlFor={id}
-                  className="scope-row fwd-row"
-                  data-off={(full && !checked) || undefined}
-                >
-                  <Checkbox
-                    id={id}
-                    checked={checked}
-                    disabled={full && !checked}
-                    onCheckedChange={(on) => toggle(p, on === true)}
-                  />
-                  <span className="fwd-row__lead">
-                    {p.kind === "channel" ? (
+                  id={`forward-${p.key}`}
+                  lead={
+                    p.kind === "channel" ? (
                       <Icon name="channel" size={20} />
                     ) : (
                       <ActorAvatar actor={{ type: p.kind, id: p.id }} name={p.name} size="sm" />
-                    )}
-                  </span>
-                  <span className="fwd-row__name">{p.name}</span>
-                  {p.about && <span className="fwd-row__about">{p.about}</span>}
-                </label>
+                    )
+                  }
+                  name={p.name}
+                  about={p.about}
+                  checked={checked}
+                  off={full && !checked}
+                  onChange={(on) => toggle(p, on)}
+                />
               );
             })
           )}

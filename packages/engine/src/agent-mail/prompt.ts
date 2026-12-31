@@ -74,7 +74,7 @@ const withoutAnswer = (member: boolean) =>
     member
       ? "If only a person here would know what they ask (opening hours, a price, where an order is), call ask_user"
       : "For a fact you don't have (opening hours, a price, a rule), first search here once: what every member can read may hold it, and a person shouldn't be asked what is written down. If it isn't there, or it is something only a person here knows or does (where an order is, a call, a meeting), call ask_user"
-  }, and say in the question who asks and what they want to know: a person answers in words and you go on. If a person must say yes or no to something, call request_approval: their decision tells you no facts.${
+  } with only what you need to know: its card already says who wrote and the subject. A person answers in words and you go on. If a person must say yes or no to something, call request_approval: their decision tells you no facts.${
     member
       ? ""
       : " Don't answer that you can't help, or send them to look elsewhere, before you asked: to them, you are who they wrote to. No one here hears of this email unless you ask with a tool. What you still don't have after that, say you don't have, and never make it up."

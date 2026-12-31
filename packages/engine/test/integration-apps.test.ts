@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { createMemoryRateLimiter, verifyStandardWebhook } from "@agenteschat/adapters";
 import { and, eq, schema } from "@agenteschat/db";
+import { systemText } from "@agenteschat/providers";
 import type { FakeReply } from "@agenteschat/providers/testing";
 import {
   archiveThread,
@@ -26,6 +27,7 @@ import {
   locksTurn,
   messageRoot,
   PermanentJobError,
+  pauseAgents,
   postAsApp,
   postPersonMessage,
   type RouterStrategy,
@@ -399,6 +401,47 @@ describe("what an app posts is its own, answered, never obeyed", () => {
       .where(eq(schema.agentRuns.id, appRun?.id ?? ""));
     expect(taken?.pendingMessageIds).toEqual([second.message.id]);
     expect(await runsOf(other.message.id)).toHaveLength(1);
+  });
+
+  test("while its run waits on a question, what it posts there gets a run of its own, once agents aren't paused", async () => {
+    const question = "What is your order number?";
+    const why = "Only the customer knows it, and the order can not be found without it.";
+    f = await setup({
+      askUser: true,
+      reply: scripted({ chunks: [], toolUses: [{ name: "ask_user", input: { question, why } }] }),
+    });
+    const { principal } = await bot();
+    const events = f.listen(f.general.id);
+    const asked = await postAsApp(traffic(), principal, { channelId: f.general.id, text: "@dev where is my order" });
+    await drainOutbox(f.db, f.handlers);
+    const waiting = async () => (await runsOf(asked.message.id))[0];
+    expect(await waiting()).toMatchObject({ status: "waiting_input", pendingMessageIds: [] });
+    const at = { channelId: f.general.id, threadId: asked.message.id };
+    const said = await postAsApp(traffic(), principal, {
+      ...at,
+      text: "@dev it's 1042, and can I change the address?",
+    });
+    expect(await waiting()).toMatchObject({ status: "waiting_input", pendingMessageIds: [] });
+    const own = await runsOf(said.message.id);
+    expect(own).toHaveLength(1);
+    await Bun.sleep(5);
+    expect(events.filter((e) => e.type === "message.routed").at(-1)).toMatchObject({ runs: [{ runId: own[0]?.id }] });
+    await drainOutbox(f.db, f.handlers);
+    const read = f.provider.calls.at(-1)?.request;
+    expect(JSON.stringify(read?.messages)).toContain("can I change the address?");
+    expect(systemText(read?.system ?? "")).toMatch(/# Your open requests[\s\S]*What is your order number\?/);
+
+    // Every agent paused: a run of the app's parks with the rest, so its next words wait in that one's inbox.
+    await pauseAgents(deps(), f.owner.id, f.org.id);
+    const late = await postAsApp(traffic(), principal, { channelId: f.general.id, text: "@dev are you open today?" });
+    await drainOutbox(f.db, f.handlers);
+    const more = await postAsApp(traffic(), principal, {
+      channelId: f.general.id,
+      threadId: late.message.id,
+      text: "@dev and tomorrow?",
+    });
+    expect((await runsOf(late.message.id))[0]).toMatchObject({ pendingMessageIds: [more.message.id] });
+    expect(await runsOf(more.message.id)).toEqual([]);
   });
 
   test("it posts only where it may, and goes to the router like a person's message", async () => {

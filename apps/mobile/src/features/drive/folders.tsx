@@ -1,18 +1,23 @@
 import { type Artifact, type DriveFolder, keys, useApi, useDriveArrange, useDriveFolders } from "@agenteschat/client";
-import { folderAndInside, folderOutline } from "@agenteschat/client/lib/drive";
+import { folderAndInside, folderOutline, whoSees } from "@agenteschat/client/lib/drive";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { Platform, Pressable, StyleSheet, View } from "react-native";
-import { GroupedList, GroupedRow, SCREEN_X, Text, useToast } from "@/ui";
+import { StyleSheet, View } from "react-native";
+import { confirmAction, type HeaderMenuItem, PAGE_X, Pressable, Text, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
+import { TOUCH } from "@/ui/rhythm";
+import { useRowDirectory } from "../chat/row-data";
+import { useFileActions, useZipDownload } from "../files/actions";
+import { type FileRuns, fileMenuOf } from "../files/logic";
 import { shareFile } from "../files/source";
-import { useOrgId } from "../shared/hooks";
+import { useMeId, useOrgId, useTakesPicksAndZips } from "../shared/hooks";
 import { pickOne, showActionSheet } from "../shared/PickerSheet";
 import { PromptForm } from "../shared/PromptForm";
 import { useSheet } from "../shared/SheetHost";
 import { folderSteps } from "./logic";
 
+const NO_FOLDERS: DriveFolder[] = [];
 /** The top level, as a pick (a key can't be null). */
 const TOP = "top";
 
@@ -23,7 +28,7 @@ export const openFolder = (id: string) => router.push({ pathname: "/folder/[id]"
  * A step of the path: back to that folder's screen when it is in the stack, else to it; the top level is the Drive tab
  * (`/drive`), under every folder pushed over it.
  */
-const goTo = (id: string | null) =>
+export const backToFolder = (id: string | null) =>
   router.dismissTo(id ? { pathname: "/folder/[id]", params: { id } } : { pathname: "/drive" });
 
 /**
@@ -39,7 +44,12 @@ export function useFolderActions() {
   const qc = useQueryClient();
   const folders = useDriveFolders(orgId);
   const arrange = useDriveArrange(orgId);
-  const all = folders.data ?? [];
+  const files = useFileActions(undefined);
+  const zip = useZipDownload();
+  const zips = useTakesPicksAndZips();
+  const dir = useRowDirectory();
+  const me = useMeId() ?? "";
+  const all = folders.data ?? NO_FOLDERS;
   const failed = (e: unknown) => toast({ title: errorText(t, e), icon: "x" });
 
   const askName = (title: string, initial: string, submitLabel: string, save: (name: string) => Promise<unknown>) =>
@@ -105,13 +115,7 @@ export function useFolderActions() {
     }
   };
 
-  const deleteFolder = async (f: DriveFolder) => {
-    const sure = await pickOne({
-      title: t("drive.deleteFolderTitle", { name: f.name }),
-      note: t("drive.deleteFolderBody"),
-      options: [{ key: "delete", label: t("drive.deleteFolder"), destructive: true }],
-    });
-    if (sure !== "delete") return;
+  const deleteFolder = async (f: DriveFolder, onDeleted?: () => void) => {
     try {
       const r = await arrange.deleteFolder.mutateAsync(f.id);
       toast({
@@ -123,22 +127,28 @@ export function useFolderActions() {
               : t("drive.folderDeletedEmpty"),
         icon: "check",
       });
+      onDeleted?.();
     } catch (e) {
       failed(e);
     }
   };
 
-  const deleteFile = async (a: Artifact) => {
-    const sure = await pickOne({
-      title: t("artifacts.deleteTitle", { title: a.title }),
-      note: t("artifacts.deleteBody"),
-      options: [{ key: "delete", label: t("artifacts.deleteConfirm"), destructive: true }],
-    });
-    if (sure !== "delete") return;
+  const deleteFile = async (a: Artifact, onDeleted?: () => void) => {
     try {
       await api.artifacts.remove(orgId, a.id);
       void qc.invalidateQueries({ queryKey: keys.artifacts(orgId) });
-      toast({ title: t("artifacts.deleted"), icon: "check" });
+      toast({
+        title: t("artifacts.deleted"),
+        icon: "check",
+        action: {
+          label: t("channelCategories.undo"),
+          onPress: () =>
+            void api.artifacts
+              .restore(orgId, a.id)
+              .then(() => qc.invalidateQueries({ queryKey: keys.artifacts(orgId) }), failed),
+        },
+      });
+      onDeleted?.();
     } catch (e) {
       failed(e);
     }
@@ -158,112 +168,111 @@ export function useFolderActions() {
       arrange.rename.mutateAsync({ id: a.id, title }),
     );
 
-  const folderArrange = (f: DriveFolder) => [
+  /** What changes a file, by who may: a new name, another folder, the trash (`onDeleted`, once it is there). */
+  const fileRuns = (a: Artifact, may: boolean, onDeleted?: () => void): FileRuns => ({
+    ...(may ? { rename: () => renameFile(a), move: () => void moveFile(a) } : {}),
+    ...(a.canDelete
+      ? {
+          delete: () =>
+            confirmAction({
+              title: t("artifacts.deleteTitle", { title: a.title }),
+              text: t("artifacts.deleteBody"),
+              action: t("artifacts.deleteConfirm"),
+              onConfirm: () => void deleteFile(a, onDeleted),
+            }),
+        }
+      : {}),
+  });
+
+  /** A folder and all inside it, as one zip: for whoever sees it, where the server makes one. */
+  const folderDownload = (f: DriveFolder): HeaderMenuItem[] =>
+    zips
+      ? [
+          {
+            label: t("artifacts.download"),
+            icon: "download",
+            sf: "arrow.down.to.line",
+            section: "folder",
+            disabled: zip.busy,
+            onPress: () => void zip.download(() => api.artifacts.zip(orgId, { folders: [f.id] })),
+          },
+        ]
+      : [];
+
+  /** What changes a folder, for who adds to the Drive (`onDeleted`, once it is gone). */
+  const folderArrange = (f: DriveFolder, onDeleted?: () => void): HeaderMenuItem[] => [
     {
       label: t("drive.rename"),
-      icon: "pen" as const,
+      icon: "pen",
+      sf: "pencil",
+      section: "change",
       onPress: () =>
         askName(t("drive.renameFolder"), f.name, t("drive.rename"), (name) =>
           arrange.updateFolder.mutateAsync({ id: f.id, name }),
         ),
     },
-    { label: t("drive.moveToMenu"), icon: "right" as const, onPress: () => void moveFolder(f) },
-    { label: t("drive.deleteFolder"), icon: "trash" as const, destructive: true, onPress: () => void deleteFolder(f) },
+    {
+      label: t("drive.moveToMenu"),
+      icon: "drive",
+      sf: "folder",
+      section: "change",
+      onPress: () => void moveFolder(f),
+    },
+    {
+      label: t("drive.deleteFolder"),
+      icon: "trash",
+      sf: "trash",
+      section: "change",
+      destructive: true,
+      onPress: () =>
+        confirmAction({
+          title: t("drive.deleteFolderTitle", { name: f.name }),
+          text: t("drive.deleteFolderBody"),
+          action: t("drive.deleteFolder"),
+          onConfirm: () => void deleteFolder(f, onDeleted),
+        }),
+    },
   ];
 
   return {
     folders: all,
     loaded: folders.isSuccess,
+    refetch: folders.refetch,
     newFolder: (parentId: string | null) =>
       askName(t("drive.newFolder"), "", t("drive.create"), (name) =>
         arrange.createFolder.mutateAsync({ name, parentId }),
       ),
-    /** A folder's actions: its "…" and its long press. `may`: who adds to the Drive arranges it. */
+    folderDownload,
+    folderArrange,
+    /** A folder's own menu, at the finger that holds it. `may`: who adds to the Drive arranges it. */
     folderMenu: (f: DriveFolder, may: boolean) =>
       showActionSheet(f.name, [
         { label: t("drive.openFolder"), icon: "drive", onPress: () => openFolder(f.id) },
-        ...(may ? folderArrange(f) : []),
+        ...folderDownload(f),
+        ...(may ? folderArrange(f).map((c, i) => ({ ...c, starts: i === 0 })) : []),
       ]),
-    /**
-     * A file's long press: the web's right click. Open, Compartilhar (who sees it, ADR 0157) and send a copy for all;
-     * the rest by permission.
-     */
+    fileRuns,
+    /** A file's own menu, at the finger that holds it: what sharing it would change says who sees it now. */
     fileMenu: (a: Artifact, open: () => void, may: boolean) =>
-      showActionSheet(a.title, [
-        { label: t("artifacts.openFile"), icon: "doc", onPress: open },
-        ...(a.inDrive !== false
-          ? [
-              {
-                label: t("share.button"),
-                icon: "person" as const,
-                onPress: () => router.push({ pathname: "/file-share", params: { id: a.id } }),
-              },
-            ]
-          : []),
-        { label: t("mobile.files.sendCopy"), icon: "share", onPress: () => void sendCopy(a) },
-        ...(may
-          ? [
-              { label: t("drive.rename"), icon: "pen" as const, onPress: () => renameFile(a) },
-              { label: t("drive.moveToMenu"), icon: "right" as const, onPress: () => void moveFile(a) },
-            ]
-          : []),
-        ...(a.canDelete
-          ? [
-              {
-                label: t("artifacts.delete"),
-                icon: "trash" as const,
-                destructive: true,
-                onPress: () => void deleteFile(a),
-              },
-            ]
-          : []),
-      ]),
+      showActionSheet(
+        a.title,
+        fileMenuOf("other", a.inDrive !== false, {
+          open,
+          download: () => void files.download(a),
+          sendCopy: () => void sendCopy(a),
+          share: () => router.push({ pathname: "/file-share", params: { id: a.id } }),
+          ...fileRuns(a, may),
+        }).map((c, i, all) => ({
+          ...c,
+          label: t(c.label),
+          sub: c.key === "share" ? (whoSees(t, a, dir.nameOf, me) ?? undefined) : undefined,
+          starts: i > 0 && all[i - 1]?.section !== c.section,
+        })),
+      ),
   };
 }
 
-/**
- * The folders of where the person is, each a row that opens it; a long press for its actions, and "…" for them too
- * for who arranges the Drive (`more`).
- */
-export function FolderRows({
-  folders,
-  onMenu,
-  more,
-}: {
-  folders: readonly DriveFolder[];
-  onMenu: (f: DriveFolder) => void;
-  more: boolean;
-}) {
-  const { t } = useTranslation();
-  if (folders.length === 0) return null;
-  const rows = folders.map((f) => (
-    <GroupedRow
-      key={f.id}
-      icon="drive"
-      label={f.name}
-      labelLines={0}
-      // One centred line for the folder's tile, its name and its "…" (a long name still wraps): as a wrapping
-      // row, the tile and the "…" sat a few points under a one-line name's middle.
-      media
-      chevron={!more}
-      onPress={() => openFolder(f.id)}
-      onLongPress={() => onMenu(f)}
-      {...(more
-        ? {
-            buttons: [
-              { icon: "more" as const, label: t("drive.folderMore", { name: f.name }), onPress: () => onMenu(f) },
-            ],
-          }
-        : {})}
-    />
-  ));
-  return (
-    // Android: the rows alone, flat on the page in both looks (a list's containers showed only in dark, edge to edge).
-    <View style={styles.rows}>{Platform.OS === "android" ? rows : <GroupedList>{rows}</GroupedList>}</View>
-  );
-}
-
-/** "Drive / Reports" under a folder's title ("2026"): the folders above it, each going back there (`folderSteps`). */
+/** "Drive / Reports" by a folder's title ("2026"): the folders above it, each going back there (`folderSteps`). */
 export function FolderPath({ trail }: { trail: readonly DriveFolder[] }) {
   const { t } = useTranslation();
   const steps = folderSteps(trail, t("drive.title"));
@@ -271,31 +280,23 @@ export function FolderPath({ trail }: { trail: readonly DriveFolder[] }) {
   return (
     <View style={styles.path} accessibilityRole="toolbar" accessibilityLabel={t("drive.path")}>
       {steps.map((s, i) => (
-        <View key={s.id ?? TOP} style={styles.step}>
-          {i > 0 ? (
-            <Text variant="footnote" tone="faint">
-              {" / "}
-            </Text>
-          ) : null}
-          {/* An 18-point line: 13 above and under reach the 44 a finger needs, as the crumb's own room (a hitSlop
-              past a parent as tall as the line is cut at the parent's edge on Android). */}
-          <Pressable accessibilityRole="link" style={styles.crumbTouch} onPress={() => goTo(s.id)}>
-            <Text variant="footnote" tone="muted">
-              {s.name}
-            </Text>
-          </Pressable>
-        </View>
+        <Pressable key={s.id ?? TOP} accessibilityRole="link" style={styles.crumb} onPress={() => backToFolder(s.id)}>
+          <Text variant="footnote" tone="muted" accessibilityLabel={s.name}>
+            {i > 0 ? (
+              <Text variant="footnote" tone="faint">
+                {"  /  "}
+              </Text>
+            ) : null}
+            {s.name}
+          </Text>
+        </Pressable>
       ))}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  crumbTouch: { paddingVertical: 13, marginVertical: -13, paddingHorizontal: 6, marginHorizontal: -6 },
-  // 16 under the chips (their own 4 and these 12); under the folders, the next header's own 24.
-  // Android's list rows lie on the page's white with no card to see, so they reach its edges and their tiles start on
-  // the page's margin, as the search and the files under them do; iOS's inset card shows its edge.
-  rows: { paddingHorizontal: Platform.OS === "android" ? 0 : SCREEN_X, paddingTop: 12 },
-  path: { flexDirection: "row", flexWrap: "wrap", paddingHorizontal: SCREEN_X, paddingBottom: 10 },
-  step: { flexDirection: "row", alignItems: "center" },
+  path: { flexDirection: "row", flexWrap: "wrap", paddingHorizontal: PAGE_X },
+  // A line of small words, as tall as a finger needs.
+  crumb: { minHeight: TOUCH, justifyContent: "center" },
 });

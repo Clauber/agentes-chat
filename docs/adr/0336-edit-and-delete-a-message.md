@@ -102,7 +102,7 @@ Agents read `meta` from the row, so what a reply says of the message it answers 
 | Copy | Edited | Deleted (Undo puts it back) |
 |---|---|---|
 | Replies (`meta.replyTo`) | the new line | says it is gone |
-| Quotes (`meta.quotes`) | `editedSince` when it no longer says the passage; the web's card of it says Edited | `deleted`; the passage is in the quoter's own words and stays there, but the web's card in its place says only that the original is gone |
+| Quotes (`meta.quotes`) | `editedSince` when it no longer says the passage; the apps' card of it says Edited | `deleted`; the passage is in the quoter's own words and stays there, but the apps' card in its place says only that the original is gone, also in a message being written |
 | A thread's root | | with replies it keeps its place with no words (`deleted`), and everything that works in its thread goes on (`holdsThreadSql`) |
 | A thread's title a model wrote | asked for again a while later; one of an edited root goes at once | goes, and is asked for again; Undo asks too and brings no old one back |
 | What copied a thread's name: its inbox items, a mission's `mission.md`, which quotes the first message too | says what the thread is called now, whenever the title or the first message changes | the same |

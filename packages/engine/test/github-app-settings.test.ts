@@ -7,6 +7,7 @@ import {
   convertGitHubAppManifest,
   createGitHubAppSettings,
   createLocalKeyWrapper,
+  GITHUB_APP_EVENTS,
   type GitHubAppConfig,
   githubAppManifest,
   issueGitHubLinkState,
@@ -247,8 +248,12 @@ describe("GitHub's manifest flow", () => {
       "discussion_comment",
       "check_run",
     ]);
-    // GitHub can't deliver to plain http; a long host keeps the name within GitHub's 34 characters.
-    expect(githubAppManifest("http://192.168.0.10:3000").hook_attributes.active).toBe(false);
+    // Where GitHub can't reach the server, no webhook and no events: GitHub refuses the app over either.
+    const local = githubAppManifest("http://localhost:3000", undefined, false);
+    expect(local).not.toHaveProperty("hook_attributes");
+    expect(local).not.toHaveProperty("default_events");
+    expect(local.default_permissions).toEqual(manifest.default_permissions);
+    // A long host keeps the name within GitHub's 34 characters.
     expect(githubAppManifest("https://agents.a-very-long-company-name.example").name.length).toBeLessThanOrEqual(34);
   });
 
@@ -257,7 +262,7 @@ describe("GitHub's manifest flow", () => {
       fetch: (async () => Response.json({ slug: SLUG, events, owner })) as unknown as typeof fetch,
       apiUrl: API,
     });
-    const all = githubAppManifest("https://chat.example.com").default_events;
+    const all = [...GITHUB_APP_EVENTS];
     expect(await missingGitHubAppEvents(MADE, answers([]))).toEqual({
       missing: all,
       url: `https://github.com/organizations/acme/settings/apps/${SLUG}/permissions`,

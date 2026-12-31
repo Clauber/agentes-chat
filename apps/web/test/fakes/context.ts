@@ -3,12 +3,33 @@
  * the newer endpoints: artifacts, storage, issues/routines/calendar and custom
  * MCP servers. Same shapes as apps/server/src/routes/app/*; nothing here ships.
  */
-import type { Agent, Channel, Me, Member, Message, WikiGitConflictDetail, WikiGitSync } from "@agenteschat/client";
+import type {
+  Agent,
+  Channel,
+  Me,
+  Member,
+  Message,
+  WikiFolderState,
+  WikiGitConflictDetail,
+  WikiGitFolder,
+  WikiGitPreview,
+  WikiGitRun,
+  WikiGitSync,
+} from "@agenteschat/client";
 
 export interface MockContext {
   seed: boolean;
-  gitSync?: WikiGitSync | null;
+  gitSyncs?: WikiGitSync[];
   gitConflict?: WikiGitConflictDetail;
+  gitPreview?: WikiGitPreview;
+  gitRuns?: WikiGitRun[];
+  /**
+   * Each branch of whatever repository is asked for, with its folders. The first one is the default, `{}` is an empty
+   * repository and null one that doesn't open.
+   */
+  gitBranches?: Record<string, WikiGitFolder[]> | null;
+  /** The wiki's folders with no page, and the ones with an access of their own. */
+  wikiFolders?: WikiFolderState[];
   now: () => Date;
   /** Real data the seeds attach to. */
   lookup: {

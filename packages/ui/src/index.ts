@@ -86,6 +86,7 @@ export {
 } from "./camera/catalog";
 export { channelQuery, insertChannelRef } from "./channel-refs";
 export {
+  type AccessAlways,
   type AccessBase,
   AccessDialog,
   type AccessDialogLabels,
@@ -208,6 +209,7 @@ export {
   type DiffLine,
   diffBlocks,
   diffLines,
+  diffProse,
   diffWords,
 } from "./components/Diff";
 export { Disclosure } from "./components/Disclosure";
@@ -226,6 +228,7 @@ export {
   type EventPillActionProps,
   EventPillMore,
   type EventPillProps,
+  EventPillResult,
 } from "./components/EventPill";
 export { FactLine, type LineFact, type LineFactTone } from "./components/FactLine";
 export { type Fact, FactStrip, type FactTone } from "./components/FactStrip";
@@ -530,6 +533,7 @@ export {
   searchEmoji,
 } from "./emoji-data";
 export { placeList } from "./floating";
+export { footRoom, holdFoot, useFootRoom } from "./foot-room";
 export {
   applyFormat,
   codeBlock,
@@ -545,7 +549,7 @@ export {
   wrapSelection,
 } from "./format";
 export { useCentreCurrent } from "./hooks/useCentreCurrent";
-export { DarkSurface, useDarkTheme } from "./hooks/useDarkTheme";
+export { DarkSurface, SolidBubble, useDarkTheme } from "./hooks/useDarkTheme";
 export { DAWN_MS, useDawn } from "./hooks/useDawn";
 export { useDragScroll } from "./hooks/useDragScroll";
 export {
@@ -609,6 +613,7 @@ export {
   watchSight,
 } from "./sight";
 export { workspaceSky } from "./sky/accent";
+export { agentCoverSky, agentLightGround, agentProfileSky } from "./sky/agent";
 export { pixelBurst, pixelVeil } from "./sky/burst";
 export { ditherCells, ditherSvg, ditherTones, ditherUrl } from "./sky/dither";
 export {
@@ -656,8 +661,13 @@ export {
 } from "./sky/workspace";
 export {
   ACCENT_ATTR,
+  DARK_TONE_ATTR,
+  DARK_TONES,
+  type DarkTone,
+  DEFAULT_DARK_TONE,
   onThemeChange,
   PAINT_ATTRS,
+  switchDarkTone,
   switchTheme,
   THEME_SWITCHING_ATTR,
   type Theme,

@@ -29,7 +29,8 @@ import { WorkspaceSky } from "@/sky/Sky";
 import { Button, type IconName, LineIcon, Text } from "@/ui";
 import { openConnectAi } from "../ai/NoAiCard";
 import { usePlanHold } from "../ai/parts";
-import { AskButtons, AskFoot, AskNote } from "../chat/asks";
+import { AskNote } from "../chat/asks";
+import { AskChoices } from "../chat/cards";
 import { MESSAGE_STICKER } from "../chat/media";
 import { useFailed } from "../routines/hooks";
 import { AgentFace, OpensAgent } from "../shared/Face";
@@ -145,20 +146,14 @@ export function RightHandIntro({ agent, channelId, waveFrom }: { agent: Agent; c
             title={t(modeKey(org, "rightHand.intro.connect.title"))}
             hint={t(modeKey(org, "rightHand.intro.connect.hint"))}
             text={t("rightHand.intro.connect.text")}
-            foot={
-              <AskFoot>
-                <AskButtons
-                  primary={
-                    <Button
-                      variant="primary"
-                      size="card"
-                      wide
-                      label={t("rightHand.intro.connect.action")}
-                      onPress={() => openConnectAi({ agentId: agent.id })}
-                    />
-                  }
-                />
-              </AskFoot>
+            action={
+              <Button
+                variant="primary"
+                size="card"
+                wide
+                label={t("rightHand.intro.connect.action")}
+                onPress={() => openConnectAi({ agentId: agent.id })}
+              />
             }
           />
         )}
@@ -189,46 +184,30 @@ export function RightHandIntro({ agent, channelId, waveFrom }: { agent: Agent; c
   );
 }
 
+const STYLES = ["simple", "technical"] as const satisfies readonly AgentStyle[];
+
 /**
  * "Como prefere que eu fale com você?": two answers, saved for every agent here. Once the person picks (`picked`),
- * the same card says what they answered where the answers were.
+ * the same card marks it.
  */
 function StyleCard({ picked, onPicked }: { picked: AgentStyle | null; onPicked: (style: AgentStyle) => void }) {
   const { t } = useTranslation();
   const { orgId } = useOrg();
-  const c = useColors();
   const failed = useFailed();
   const save = useSetAgentStyle(orgId);
   const pick = (style: AgentStyle) => save.mutate(style, { onSuccess: () => onPicked(style), onError: failed });
   return (
     <IntroCard icon="chat" title={t("rightHand.intro.style.question")} text={t("rightHand.intro.style.text")}>
-      {picked ? (
-        <View style={styles.cardHead}>
-          <LineIcon name="check" size={14} color={c.ok} variant="footnote" />
-          <Text variant="footnote" tone="ink2" style={styles.fill}>
-            {t("mobile.chat.question.answeredByYou", { answer: t(`rightHand.intro.style.${picked}`) })}
-          </Text>
-        </View>
-      ) : (
-        <>
-          <Button
-            variant="primary"
-            size="card"
-            wide
-            label={t("rightHand.intro.style.simple")}
-            disabled={save.isPending}
-            onPress={() => pick("simple")}
-          />
-          <Button
-            variant="secondary"
-            size="card"
-            wide
-            label={t("rightHand.intro.style.technical")}
-            disabled={save.isPending}
-            onPress={() => pick("technical")}
-          />
-        </>
-      )}
+      <AskChoices
+        options={STYLES.map((style) => ({ label: t(`rightHand.intro.style.${style}`) }))}
+        picked={picked ? STYLES.indexOf(picked) : null}
+        busy={save.isPending}
+        readOnly={picked !== null}
+        onPick={(i) => {
+          const style = STYLES[i];
+          if (style) pick(style);
+        }}
+      />
     </IntroCard>
   );
 }

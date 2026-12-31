@@ -117,6 +117,16 @@ export function useUpdateCheck(auto: boolean): UpdateCheck {
   const version = info?.version ?? null;
   const arch = info?.arch ?? null;
   const os = info?.os ?? null;
+  const shown = useRef(true);
+  const asking = useRef<AbortController>(undefined);
+  // A check on its way ends with what shows it.
+  useEffect(() => {
+    shown.current = true;
+    return () => {
+      shown.current = false;
+      asking.current?.abort();
+    };
+  }, []);
 
   const check = useCallback(async (): Promise<UpdateState | null> => {
     if (!version || !arch || !os) return null;
@@ -124,21 +134,23 @@ export function useUpdateCheck(auto: boolean): UpdateCheck {
     setFailed(false);
     // A check that hasn't answered in 15 s failed. A timer, not `AbortSignal.timeout`, which macOS 11's WebKit lacks.
     const quit = new AbortController();
+    asking.current = quit;
     const timer = setTimeout(() => quit.abort(), 15_000);
     try {
       const res = await fetch(latestUrl(os, arch), { headers: { accept: "application/json" }, signal: quit.signal });
       // 404: no release published yet (or the server can't read them): nothing to offer.
       const found = res.ok ? parseLatest(await res.json()) : null;
       if (!res.ok && res.status !== 404) throw new Error(String(res.status));
+      if (!shown.current) return null;
       setLatest(found);
       setCheckedAt(Date.now());
       return updateStateOf(version, found);
     } catch {
-      setFailed(true);
+      if (shown.current) setFailed(true);
       return null;
     } finally {
       clearTimeout(timer);
-      setChecking(false);
+      if (shown.current) setChecking(false);
     }
   }, [version, arch, os]);
 

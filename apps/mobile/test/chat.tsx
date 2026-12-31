@@ -4,7 +4,7 @@
  */
 import type { ActiveRun, ApiClient, ChannelEvent, Message, UserEvent } from "@agenteschat/client";
 import { type ReactNode, useState } from "react";
-import { act } from "../../../packages/ui/node_modules/@testing-library/react";
+import { act, fireEvent } from "../../../packages/ui/node_modules/@testing-library/react";
 import { FakeSocket } from "../../web/test/fake-socket";
 import {
   audio,
@@ -12,6 +12,7 @@ import {
   flickDown as flick,
   gesturesOf,
   given,
+  goesBack,
   goTo,
   isOn,
   longPresses,
@@ -25,6 +26,7 @@ import {
   asked,
   ENG_ID,
   type FakeState,
+  field,
   ORG_ID,
   on,
   phone,
@@ -33,6 +35,7 @@ import {
   seedState,
   settle,
   show,
+  toPress,
   type,
 } from "./render";
 
@@ -87,9 +90,21 @@ export function Before({ set }: { set: () => void }) {
   return null;
 }
 
-/** `over`: what the app keeps over every screen. `keepFiles`: the files left unsent there stay. */
+let leave = () => {};
+/** The person goes to another screen, and the conversation's is gone. */
+export async function leaveChat() {
+  await act(async () => leave());
+  await pass();
+}
+function Conversation(props: Parameters<typeof ChatScreen>[0]) {
+  const [here, setHere] = useState(true);
+  leave = () => setHere(false);
+  return here ? <ChatScreen {...props} /> : null;
+}
+
+/** `over`: what the app keeps over every screen. `keepWords`, `keepFiles`: what was left unsent there stays. */
 type Options = NonNullable<Parameters<typeof show>[1]> &
-  Partial<Parameters<typeof ChatScreen>[0]> & { over?: ReactNode; keepFiles?: boolean };
+  Partial<Parameters<typeof ChatScreen>[0]> & { over?: ReactNode; keepWords?: boolean; keepFiles?: boolean };
 
 /** Opens a conversation (#eng), its list shown and its socket connected. */
 export async function openChat({
@@ -98,6 +113,7 @@ export async function openChat({
   params,
   seed,
   over,
+  keepWords,
   keepFiles,
   channelId = ENG_ID,
   ...props
@@ -105,7 +121,7 @@ export async function openChat({
   sockets.length = 0;
   const drawn = await show(
     <RealtimeProvider>
-      <ChatScreen channelId={channelId} {...props} />
+      <Conversation channelId={channelId} {...props} />
       {over}
     </RealtimeProvider>,
     { state: state ?? seedState(), ...(server ? { server } : {}), ...(params ? { params } : {}), seed: seed ?? true },
@@ -114,7 +130,7 @@ export async function openChat({
   // Behind another app it opens no socket.
   if (now.app === "active") await connect(channelId);
   // What an earlier test left written there, as the app keeps it.
-  if (on().queryByLabelText(FIELD, { selector: "textarea" }) && draft()) await type(FIELD, "");
+  if (!keepWords && on().queryByLabelText(FIELD, { selector: "textarea" }) && draft()) await type(FIELD, "");
   if (!keepFiles) for (const x of on().queryAllByLabelText(/^Remove .+\.\w+$/)) await press(x);
   return drawn;
 }
@@ -130,6 +146,16 @@ const FIELD = /^(Message|Reply)/;
 export async function say(text: string) {
   await type(FIELD, text);
   await press("Send");
+  await pass();
+}
+/** Picks Atlas from the "@" list, or presses what else its row has. */
+export async function pickAtlas(control = "Atlas, @atlas") {
+  const box = field(FIELD);
+  await act(async () => box.focus());
+  await type(FIELD, "@atl");
+  // The phone tells where the caret went after the words.
+  await act(async () => void fireEvent.select(box));
+  await press(control);
   await pass();
 }
 /** Writes in the field and holds Send for as long as its ring takes. */
@@ -174,6 +200,12 @@ export const running = (channelId: string, over: Partial<ActiveRun> = {}): Activ
 /** Closes the sheet on top with a flick down. */
 export async function flickDown() {
   await act(async () => flick());
+  await pass();
+}
+
+/** Goes back with Android's own gesture or button. */
+export async function systemBack() {
+  await act(async () => goesBack());
   await pass();
 }
 
@@ -286,6 +318,26 @@ export async function rest(el: Element, ms: number) {
       await pass();
     },
   };
+}
+
+/** Holds the message that says `text`, up to its menu (`HoldMenu`, in `over`). */
+export async function holdMessage(text: string) {
+  const pan = pansOf(on().getByText(text)).find((p) => p.activateAfterLongPress && isOn(p));
+  await act(async () => pan?.onActivate({ absoluteX: 0, absoluteY: 0 }));
+  await pass();
+  const sized = [...above(toPress("Close"))].find((at) => given.get(at)?.onLayout) as Element;
+  await act(async () => layOut(sized, { width: 390, height: 844 }));
+  await pass();
+}
+
+/** Opens the menu's "More", measured as a phone does. */
+export async function more() {
+  await press("More");
+  const sized = [...document.querySelectorAll("*")].filter(
+    (at) => given.get(at)?.onLayout && at.textContent?.includes("Copy message link"),
+  );
+  await act(async () => layOut(sized.at(-1) as Element, { width: 250, height: 300 }));
+  await pass();
 }
 
 /** A conversation whose request ("Deploy") can't be taken back: its approval is held. */

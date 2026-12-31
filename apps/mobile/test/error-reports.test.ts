@@ -1,7 +1,8 @@
-import { afterAll, afterEach, describe, expect, it, mock, spyOn } from "bun:test";
+import { afterAll, afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
 import * as reports from "@agenteschat/adapters/error-reports";
 import { NetworkError } from "@agenteschat/client";
 import "./app-state";
+import { disk } from "./disk";
 
 mock.module("expo-constants", () => ({ default: {} }));
 mock.module("expo-device", () => ({
@@ -74,6 +75,95 @@ describe("phone error reports: promises nobody awaited", () => {
     };
     catchGlobalErrors(false);
     expect(called).toBe(false);
+  });
+});
+
+describe("phone error reports: an error that closes the app", () => {
+  const KEPT = "file:///documents/unsent-crash.json";
+  const config = { dsn: "https://public@errors.example.com/1", environment: "test", release: "" };
+  type Handler = (error: unknown, isFatal?: boolean) => void;
+  const errors = globalThis as { ErrorUtils?: unknown };
+  const before = errors.ErrorUtils;
+  let handler: Handler;
+  let keptAtExit = false;
+  /** The app closed: what was still on its way went with it. */
+  const reopen = async (where: typeof config | null = config) => {
+    fake.reports.length = 0;
+    await startErrorReports(where);
+  };
+
+  beforeEach(async () => {
+    // The system's own, which closes the app.
+    handler = () => {
+      keptAtExit = disk.has(KEPT);
+    };
+    errors.ErrorUtils = {
+      getGlobalHandler: () => handler,
+      setGlobalHandler: (next: Handler) => {
+        handler = next;
+      },
+    };
+    catchGlobalErrors(false);
+    disk.delete(KEPT);
+    await startErrorReports(config);
+    fake.reports.length = 0;
+  });
+  afterEach(() => {
+    errors.ErrorUtils = before;
+    disk.delete(KEPT);
+  });
+
+  it("is sent again by the next launch, under the same id, and then forgotten", async () => {
+    handler(new TypeError("undefined is not a function"), true);
+    const first = fake.reports[0]?.eventId;
+    await reopen();
+    expect(fake.reports).toHaveLength(1);
+    expect(fake.reports[0]).toMatchObject({ eventId: first, unhandled: true, tags: { fatal: true } });
+    expect(fake.reports[0]?.error).toMatchObject({ name: "TypeError", message: "undefined is not a function" });
+    expect(fake.reports[0]?.tags.crashed_at).toBeString();
+    expect(disk.has(KEPT)).toBe(false);
+    await reopen();
+    expect(fake.reports).toHaveLength(0);
+  });
+
+  it("is on disk by the time the system closes the app", () => {
+    handler(new Error("boom"), true);
+    expect(keptAtExit).toBe(true);
+  });
+
+  it("an error the app goes on after isn't kept", () => {
+    handler(new Error("a tap's"), false);
+    expect(fake.reports).toHaveLength(1);
+    expect(disk.has(KEPT)).toBe(false);
+  });
+
+  it("waits while the send doesn't end, and a crash kept meanwhile isn't forgotten with it", async () => {
+    handler(new Error("first"), true);
+    const flush = spyOn(fake, "flush").mockResolvedValueOnce(false);
+    await reopen();
+    expect(disk.has(KEPT)).toBe(true);
+    flush.mockImplementationOnce(async () => {
+      handler(new Error("second"), true);
+      return true;
+    });
+    await reopen();
+    await reopen();
+    expect(fake.reports.map((r) => (r.error as Error).message)).toEqual(["second"]);
+    flush.mockRestore();
+  });
+
+  it("never goes to another server's project, nor anywhere when the server takes none", async () => {
+    handler(new Error("theirs"), true);
+    await reopen({ ...config, dsn: "https://public@errors.example.org/2" });
+    expect(fake.reports).toHaveLength(0);
+    expect(disk.has(KEPT)).toBe(false);
+
+    await startErrorReports(config);
+    handler(new Error("theirs"), true);
+    await reopen(null);
+    expect(disk.has(KEPT)).toBe(false);
+    handler(new Error("with nowhere to go"), true);
+    expect(disk.has(KEPT)).toBe(false);
   });
 });
 

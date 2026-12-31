@@ -17,6 +17,7 @@ import {
   errorText,
   signInCodeErrorText,
   signInRefusalText,
+  TWO_STEP_NEEDED,
 } from "@agenteschat/client/lib/errors";
 import { signInFor } from "@agenteschat/client/lib/guards";
 import { type HumanAction, isHumanCheckRefusal, withHumanCheck } from "@agenteschat/client/lib/human-check";
@@ -35,7 +36,16 @@ import { Button, Icon, Input, Locked } from "@agenteschat/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
-import { type FormEvent, type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import {
+  type FormEvent,
+  type KeyboardEvent,
+  type ReactNode,
+  Suspense,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "@/auth/context";
 import { AgentAvatar } from "@/components/AgentAvatar";
@@ -55,12 +65,16 @@ import {
   thisMac,
 } from "@/lib/desktop";
 import { useHumanCheck } from "@/lib/human-check";
+import { preloadable } from "@/lib/lazy-dialog";
 import { usePageTitle } from "@/lib/page-title";
 import { ownOrigins, publicOrigin } from "@/lib/public-origin";
 import { softBreaks } from "@/lib/soft-breaks";
 import { STORAGE_KEYS, sessionStore, storage } from "@/lib/storage";
 import { useToast } from "@/lib/toast";
 import { inAppPath } from "@/lib/web-push";
+
+/** Loaded once a right password asks for it: the sign-in pages are in the first load, and few accounts have it on. */
+const SecondStep = preloadable(() => import("@/components/SecondStep").then((m) => m.SecondStep));
 
 /**
  * Sign in and sign up in one flow: the e-mail
@@ -263,6 +277,8 @@ export function AuthPage({
   const [error, setError] = useState<string | null>(refusal);
   const [wrong, setWrong] = useState(false);
   const [pending, setPending] = useState(false);
+  // The password, or the emailed code, was right and the account asks for its second step (ADR 0352).
+  const [second, setSecond] = useState(false);
   const [show, setShow] = useState(false);
   const [caps, setCaps] = useState(false);
   const [passFocus, setPassFocus] = useState(false);
@@ -421,7 +437,10 @@ export function AuthPage({
       (token) => auth.signIn({ email: email.trim(), password }, token),
       options?.pass,
     );
+    const second = !result.ok && result.code === TWO_STEP_NEEDED;
+    if (second) await SecondStep.load().catch(() => null);
     setPending(false);
+    if (second) return setSecond(true);
     if (!result.ok) {
       setWrong(result.status === 401);
       // Checked by code: a refused origin is a 403 too, and its own words tell an admin what to fix.
@@ -498,7 +517,10 @@ export function AuthPage({
     setError(null);
     setResent(false);
     const result = await auth.signInEmailCode({ email: email.trim(), code: mailed });
+    const second = !result.ok && result.code === TWO_STEP_NEEDED;
+    if (second) await SecondStep.load().catch(() => null);
     setPending(false);
+    if (second) return setSecond(true);
     if (!result.ok) {
       setError(emailCodeRefusalText(t, result) ?? authErrorText(t, result));
       return;
@@ -799,6 +821,26 @@ export function AuthPage({
     code: t("auth.signIn"),
     emailCode: t("auth.signIn"),
   };
+
+  if (second)
+    return (
+      <AuthShell>
+        <Suspense fallback={null}>
+          <SecondStep
+            onDone={() => {
+              rememberSignIn("email");
+              void enter(redirect ?? "/");
+            }}
+            onStartOver={(why) => {
+              setSecond(false);
+              setPassword("");
+              go(options?.password ? "password" : "email");
+              if (why) setError(why);
+            }}
+          />
+        </Suspense>
+      </AuthShell>
+    );
 
   return (
     <AuthShell corner={cloudCorner}>

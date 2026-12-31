@@ -1,7 +1,7 @@
 import type { PlanAccountUsage, PlanUseKind } from "@agenteschat/client";
 import { useAiAccounts, useApi, usePlanUsage } from "@agenteschat/client";
 import { computerNameOf } from "@agenteschat/client/lib/computer";
-import { formatTokensShort, formatUsd } from "@agenteschat/client/lib/format";
+import { formatTokensShort } from "@agenteschat/client/lib/format";
 import {
   accountKinds,
   accountName,
@@ -19,27 +19,17 @@ import { gradientOf } from "@agenteschat/ui/agent/engine";
 import { planState } from "@agenteschat/ui/plan-state";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView, StyleSheet, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
-import {
-  GROUPED_ROW,
-  GroupedFooter,
-  GroupedHeader,
-  GroupedList,
-  GroupedRow,
-  RefreshControl,
-  SkeletonList,
-  Text,
-} from "@/ui";
+import { GROUPED_ROW, GroupedFooter, GroupedHeader, GroupedList, GroupedRow, SkeletonList, Text } from "@/ui";
 import { router } from "@/ui/navigation";
 import { CreditsRow } from "../ai/parts";
 import { useOpenDm } from "../new/useOpenDm";
 import { AgentFace } from "../shared/Face";
 import { LoadFailed } from "../shared/FirstUse";
-import { useColors, useDirectory, usePullRefresh } from "../shared/hooks";
+import { useDirectory, usePullRefresh } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
-import { PushedHeader } from "../shared/parts";
+import { PaperScreen } from "../shared/PaperScreen";
 import { PlanMeter, PlanModels } from "./parts";
 
 /*
@@ -55,8 +45,6 @@ export const openUsageAccount = (key: string) => router.push(`/usage-account?key
 export function UsageAccountScreen({ accountKey }: { accountKey: string }) {
   const { t } = useTranslation();
   const { orgId } = useOrg();
-  const c = useColors();
-  const insets = useSafeAreaInsets();
   const api = useApi();
   const usage = usePlanUsage(orgId);
   const mine = useAiAccounts(orgId);
@@ -76,31 +64,25 @@ export function UsageAccountScreen({ accountKey }: { accountKey: string }) {
     .filter(Boolean)
     .join(" · ");
   return (
-    <View style={[styles.screen, { backgroundColor: c.grouped }]}>
-      <PushedHeader
-        title={account ? accountName(t, account) : t("settings.section.usage")}
-        subtitle={subtitle || undefined}
-        solid={false}
-        grouped
-      />
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
-        refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
-        contentContainerStyle={[styles.in, { paddingBottom: insets.bottom + 24 }]}
-      >
+    <PaperScreen
+      title={account ? accountName(t, account) : t("settings.section.usage")}
+      subtitle={subtitle || undefined}
+      pull={pull}
+    >
+      <View style={styles.in}>
         {usage.isLoading ? (
           <SkeletonList rows={3} />
         ) : !account ? (
-          <LoadFailed onRetry={() => void usage.refetch()} />
+          <LoadFailed error={usage.error} onRetry={() => void usage.refetch()} />
         ) : (
-          <Detail account={account} money={usage.data?.money === true} several={several} />
+          <Detail account={account} several={several} />
         )}
-      </ScrollView>
-    </View>
+      </View>
+    </PaperScreen>
   );
 }
 
-function Detail({ account, money, several }: { account: PlanAccountUsage; money: boolean; several: boolean }) {
+function Detail({ account, several }: { account: PlanAccountUsage; several: boolean }) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const dir = useDirectory();
@@ -113,7 +95,6 @@ function Detail({ account, money, several }: { account: PlanAccountUsage; money:
   const computer = several ? computerNameOf(t, org?.name ?? "", account.machineName, isPersonal(org)) : null;
   const where = accountWhere(t, account, computer);
   const tokens = t("usageViews.monthTokens", { tokens: formatTokensShort(t, i18n.language, account.monthTokens) });
-  const priced = money && typeof account.equivalentUsd === "number";
   const near = account.usage ? planState(account.usage).state !== "ok" : false;
   // Every agent, biggest share first: open, nothing left folded.
   const agents = [...shares.shown, ...shares.rest];
@@ -200,20 +181,7 @@ function Detail({ account, money, several }: { account: PlanAccountUsage; money:
               </GroupedList>
             </>
           ) : null}
-          {account.monthTokens > 0 ? (
-            priced ? (
-              <GroupedFooter
-                hint={{
-                  name: t("common.about", { label: t("usageViews.apiPrice") }),
-                  text: t("usageViews.apiPriceHint"),
-                }}
-              >
-                {`${tokens} · ${t("usageViews.equivalent", { amount: formatUsd(i18n.language, account.equivalentUsd ?? 0) })}`}
-              </GroupedFooter>
-            ) : (
-              <GroupedFooter>{tokens}</GroupedFooter>
-            )
-          ) : null}
+          {account.monthTokens > 0 ? <GroupedFooter>{tokens}</GroupedFooter> : null}
           {where ? <GroupedFooter>{where}</GroupedFooter> : null}
         </>
       ) : null}
@@ -264,8 +232,7 @@ function HandoffNudge({ account }: { account: PlanAccountUsage }) {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1 },
-  in: { paddingHorizontal: 16, paddingTop: 8 },
+  in: { paddingHorizontal: 16 },
   // The bars in a grouped row, on its edges.
   meter: { paddingHorizontal: GROUPED_ROW.padX, paddingVertical: 12, gap: 10 },
   // A list without a header: the room of one above it.

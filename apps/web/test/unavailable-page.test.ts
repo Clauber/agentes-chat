@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { LOCALE_CODES } from "@agenteschat/i18n/locale";
+import { serverAwayCrew } from "@agenteschat/ui/agent/crew";
+import { accessoryInk } from "@agenteschat/ui/agent/engine";
 import { setupDom } from "@agenteschat/ui/testing/dom";
 
 setupDom();
@@ -19,6 +21,12 @@ interface Env {
   languages?: string[];
   dark?: boolean;
   desktop?: { platform?: string };
+  /** What `Math.random` gives: 0.5 leaves each wait as it is. */
+  random?: number;
+  /** The tab's sessionStorage and clock, which outlive one load of the page. */
+  tab?: { session: Map<string, string>; now: number };
+  /** A frame sandboxed without its origin: storage and cookies throw. */
+  sandboxed?: boolean;
 }
 
 const flush = async () => {
@@ -30,7 +38,16 @@ function open(env: Env = {}) {
   const url = new URL(env.url ?? "/org/acme/c/general?tab=files#m-1", "https://app.agentes.chat");
   const doc = new DOMParser().parseFromString(PAGE, "text/html");
   let visibility = "visible";
-  Object.defineProperty(doc, "cookie", { get: () => env.cookie ?? "" });
+  const refuse = () => {
+    if (env.sandboxed) throw new DOMException("The document is sandboxed", "SecurityError");
+  };
+  const tab = env.tab ?? { session: new Map<string, string>(), now: 0 };
+  Object.defineProperty(doc, "cookie", {
+    get: () => {
+      refuse();
+      return env.cookie ?? "";
+    },
+  });
   Object.defineProperty(doc, "visibilityState", { get: () => visibility });
 
   let now = 0;
@@ -90,19 +107,31 @@ function open(env: Env = {}) {
     __TAURI_INTERNALS__: env.desktop ? { invoke: async (cmd: string) => void invoked.push(cmd) } : undefined,
   });
   const replaced: string[] = [];
+  const storage = (get: (key: string) => string | null) => ({
+    getItem: (key: string) => {
+      refuse();
+      return get(key);
+    },
+    setItem: (key: string, value: string) => {
+      refuse();
+      tab.session.set(key, value);
+    },
+  });
   const globals = {
     window: win,
     document: doc,
     location: {
+      origin: url.origin,
       pathname: url.pathname,
       search: url.search,
       hash: url.hash,
       replace: (to: string) => replaced.push(to),
     },
     navigator: { languages: env.languages ?? ["pt-BR"], language: env.languages?.[0] ?? "pt-BR" },
-    localStorage: {
-      getItem: (key: string) => ({ "agentes.locale": env.locale, "agentes.theme": env.theme })[key] ?? null,
-    },
+    localStorage: storage((key) => ({ "agentes.locale": env.locale, "agentes.theme": env.theme })[key] ?? null),
+    sessionStorage: storage((key) => tab.session.get(key) ?? null),
+    Math: Object.create(Math, { random: { value: () => env.random ?? 0.5 } }),
+    Date: { now: () => tab.now + now },
     matchMedia: (query: string) => ({ matches: env.dark === true && query.includes("dark") }),
     fetch,
     setTimeout,
@@ -140,6 +169,7 @@ function open(env: Env = {}) {
   };
 }
 
+const HOST = "https://app.agentes.chat";
 const EN = {
   title: "agentes.chat will be right back",
   text: "The server isn't answering right now. This page opens by itself as soon as it's back.",
@@ -202,8 +232,13 @@ describe("the page Caddy serves while the app is down", () => {
     expect(page.asked).toHaveLength(0);
     page.advance(1);
     expect(page.asked).toHaveLength(1);
-    expect(page.asked[0]?.url).toBe("/org/acme/c/general?tab=files");
-    expect(page.asked[0]?.init).toEqual({ cache: "no-store", credentials: "same-origin", redirect: "manual" });
+    expect(page.asked[0]?.url).toBe(`${HOST}/org/acme/c/general?tab=files`);
+    expect(page.asked[0]?.init).toEqual({
+      method: "OPTIONS",
+      cache: "no-store",
+      credentials: "same-origin",
+      redirect: "manual",
+    });
     const waits: number[] = [];
     // Caddy's, Cloudflare's, and no answer at all.
     for (const status of [503, 502, 504, 520, 521, 522, 523, 524, 525, 526, 527, 530, 0]) {
@@ -222,43 +257,90 @@ describe("the page Caddy serves while the app is down", () => {
     const page = open();
     page.advance(3000);
     await page.asked[0]?.answer(200);
-    expect(page.replaced).toEqual(["/org/acme/c/general?tab=files"]);
+    expect(page.replaced).toEqual([`${HOST}/org/acme/c/general?tab=files`]);
     // Any answer of the server's own: it says what it has to say.
     const refused = open({ url: "/settings?x=1" });
     refused.advance(3000);
     await refused.asked[0]?.answer(404);
-    expect(refused.replaced).toEqual(["/settings?x=1"]);
-    expect(refused.doc.getElementById("retry")?.getAttribute("href")).toBe("/settings?x=1");
+    expect(refused.replaced).toEqual([`${HOST}/settings?x=1`]);
+    expect(refused.doc.getElementById("retry")?.getAttribute("href")).toBe(`${HOST}/settings?x=1`);
   });
 
   test("an answer that redirects is the server's: the address loads (the apps' links, another site)", async () => {
     const page = open();
     page.advance(3000);
     await page.asked[0]?.redirect();
-    expect(page.replaced).toEqual(["/org/acme/c/general?tab=files"]);
+    expect(page.replaced).toEqual([`${HOST}/org/acme/c/general?tab=files`]);
   });
 
-  test("an address under /api/ runs once, when it loads: until then the page asks for the server's health", async () => {
-    // A provider's one-time return: asked twice, the load would find its link used.
-    const callback = "/api/app/connectors/oauth/callback?state=s&code=c";
+  test("an address that works once is asked for with OPTIONS, which runs none of its handlers, and runs when it loads", async () => {
+    // A provider's one-time return: asked for twice with GET, the load would find it used.
+    const callback = `${HOST}/api/app/connectors/oauth/callback?state=s&code=c`;
     const page = open({ url: callback });
     expect(page.doc.getElementById("retry")?.getAttribute("href")).toBe(callback);
     page.advance(3000);
-    // The server's own 503 while it shuts down or has no database.
     await page.asked[0]?.answer(503);
     page.advance(page.waiting()[0] ?? 0);
-    await page.asked[1]?.answer(200);
-    expect(page.asked.map((asked) => asked.url)).toEqual(["/api/health", "/api/health"]);
+    await page.asked[1]?.answer(404);
+    expect(page.asked.map((asked) => [asked.init.method, asked.url])).toEqual([
+      ["OPTIONS", callback],
+      ["OPTIONS", callback],
+    ]);
     expect(page.replaced).toEqual([callback]);
   });
 
   test("opened at its own address, it goes to /", async () => {
     const page = open({ url: "/unavailable.html" });
-    expect(page.doc.getElementById("retry")?.getAttribute("href")).toBe("/");
+    expect(page.doc.getElementById("retry")?.getAttribute("href")).toBe(`${HOST}/`);
     page.advance(3000);
-    expect(page.asked[0]?.url).toBe("/");
+    expect(page.asked[0]?.url).toBe(`${HOST}/`);
     await page.asked[0]?.answer(200);
-    expect(page.replaced).toEqual(["/"]);
+    expect(page.replaced).toEqual([`${HOST}/`]);
+  });
+
+  test("a path that starts with two slashes stays on this site, for the question, the load and the button", async () => {
+    const path = "//elsewhere.example/login?next=/";
+    const page = open({ url: `${HOST}${path}` });
+    expect(page.doc.getElementById("retry")?.getAttribute("href")).toBe(HOST + path);
+    page.advance(3000);
+    expect(page.asked[0]?.url).toBe(HOST + path);
+    await page.asked[0]?.answer(200);
+    page.doc.getElementById("retry")?.dispatchEvent(new Event("click", { cancelable: true }));
+    expect(page.replaced).toEqual([HOST + path, HOST + path]);
+  });
+
+  test("an address that answers the question but fails when it loads is opened ever more rarely, up to 30 s", async () => {
+    const tab = { session: new Map<string, string>(), now: 0 };
+    const waits: number[] = [];
+    const load = async () => {
+      const page = open({ tab });
+      const wait = page.waiting()[0] ?? -1;
+      waits.push(wait);
+      page.advance(wait);
+      await page.asked[0]?.answer(404);
+      expect(page.replaced).toHaveLength(1);
+      tab.now += wait;
+    };
+    for (let i = 0; i < 8; i++) await load();
+    expect(waits.slice(0, 4)).toEqual([3000, 4500, 6750, 10125]);
+    expect(waits.at(-1)).toBe(30000);
+    // Another time the server is away, later: it starts over.
+    tab.now += 300_000;
+    await load();
+    expect(waits.at(-1)).toBe(3000);
+  });
+
+  test("tabs that got the page together ask apart: each wait a quarter sooner or later", () => {
+    expect(open({ random: 0 }).waiting()).toEqual([2250]);
+    expect(open({ random: 0.999 }).waiting()[0]).toBeCloseTo(3748.5);
+  });
+
+  test("where storage and cookies throw (a sandboxed frame) it still speaks the browser's language and asks", async () => {
+    const page = open({ sandboxed: true });
+    expect(page.text("title")).toBe(PT.title);
+    page.advance(3000);
+    await page.asked[0]?.answer(200);
+    expect(page.replaced).toHaveLength(1);
   });
 
   test("Tentar agora loads the address at once", () => {
@@ -266,7 +348,14 @@ describe("the page Caddy serves while the app is down", () => {
     const click = new Event("click", { cancelable: true });
     page.doc.getElementById("retry")?.dispatchEvent(click);
     expect(click.defaultPrevented).toBe(true);
-    expect(page.replaced).toEqual(["/org/acme/c/general?tab=files"]);
+    // Off while the address loads.
+    const retry = page.doc.getElementById("retry");
+    expect(retry?.getAttribute("aria-disabled")).toBe("true");
+    retry?.dispatchEvent(new Event("click", { cancelable: true }));
+    expect(page.replaced).toEqual([`${HOST}/org/acme/c/general?tab=files`]);
+    // Still here: the address was a download. It can be pressed again.
+    page.advance(10_000);
+    expect(retry?.hasAttribute("aria-disabled")).toBe(false);
   });
 
   test("a hidden tab doesn't ask; coming back or back online asks at once, one question at a time", async () => {
@@ -320,7 +409,7 @@ describe("the page Caddy serves while the app is down", () => {
     expect(browser.invoked).toEqual([]);
   });
 
-  test("self-contained: nothing loads from elsewhere, nothing Compose would read as a variable, under 16 KB", () => {
+  test("self-contained: nothing loads from elsewhere, nothing Compose would read as a variable, under 32 KB", () => {
     const svgNamespace = "http://www.w3.org/2000/svg";
     const attributes = /\b(?:src|href)="([^"]*)"/g;
     const refs = [...PAGE.matchAll(attributes), ...PAGE.replace(attributes, "").matchAll(/url\("?([^")]*)"?\)/g)].map(
@@ -333,7 +422,7 @@ describe("the page Caddy serves while the app is down", () => {
     }
     expect(PAGE).not.toMatch(/<script[^>]+src=|<link[^>]+stylesheet/);
     expect(PAGE).not.toContain("$");
-    expect(new TextEncoder().encode(PAGE).length).toBeLessThan(16 * 1024);
+    expect(new TextEncoder().encode(PAGE).length).toBeLessThan(32 * 1024);
     expect(PAGE).toContain('<meta name="robots" content="noindex">');
     // Without JavaScript it tries again every 30 s.
     expect(PAGE).toContain('<noscript><meta http-equiv="refresh" content="30"></noscript>');
@@ -346,6 +435,30 @@ describe("the page Caddy serves while the app is down", () => {
       const line = new RegExp(`\\n\\s*"?${code}"?: \\[("[^"]+", ){3}"[^"]+"\\],`).test(script);
       expect([code, line]).toEqual([code, true]);
     }
+  });
+
+  test("its crew is what the app's engines draw (`bun run sync:unavailable`), decorative and with no words", () => {
+    expect(PAGE).toContain(serverAwayCrew());
+    const crew = open().doc.querySelector(".crew");
+    expect(crew?.getAttribute("aria-hidden")).toBe("true");
+    expect(crew?.querySelector("text, title, desc")).toBeNull();
+    // Five bodies of the one drawn, each in its own five tones.
+    expect(crew?.querySelectorAll('use[href="#b"]')).toHaveLength(5);
+    // What they wear takes the engine's lighter inks on the dark theme.
+    const dark = /^\[data-theme=dark\] \.crew\{([^}]*)\}/m.exec(PAGE)?.[1] ?? "";
+    const inks = [...dark.matchAll(/--(\w):(#\w+)/g)].map(([, letter = "", ink]) => [letter, ink]);
+    expect(inks).toHaveLength(5);
+    for (const [letter = "", ink] of inks) expect([letter, ink]).toEqual([letter, accessoryInk(letter, true)]);
+  });
+
+  test("the crew stands under the words, never on them, and moves only for people who didn't ask for less motion", () => {
+    const style = PAGE.match(/<style>([\s\S]*?)<\/style>/)?.[1] ?? "";
+    const [, room] = /padding:96px 16px max\(34vh,calc\((\d+)\*var\(--u\)\)\)/.exec(style) ?? [];
+    const [, height] = /\.crew\{[^}]*height:calc\((\d+)\*var\(--u\)\)/.exec(style) ?? [];
+    expect(Number(room)).toBeGreaterThan(Number(height));
+    const [, moving = ""] = /@media \(prefers-reduced-motion:no-preference\)\{\n([\s\S]*?)\n\}/.exec(style) ?? [];
+    expect(moving.match(/animation:/g)).toHaveLength(2);
+    expect(style.replace(moving, "")).not.toMatch(/\.crew[^{]*\{[^}]*animation/);
   });
 
   test("its colors are the design system's, in both themes", () => {

@@ -60,7 +60,7 @@ export interface ListEnd {
 /**
  * Where the conversation's list ends: always where the composer starts, whatever the keyboard did.
  *
- * Both follow the keyboard library, along two paths. The dock rides its values (`KeyboardStickyView`): a move's end
+ * Both follow the keyboard library, along two paths. The dock rides its values (`composerLift`): a move's end
  * from the system's notification as the move starts, then every change from UIKit's keyboard layout guide, the keys'
  * real top (iOS 26 and later). The list's keyboard room (`KeyboardChatScrollView`) changes only on those
  * notifications. iOS changes the keyboard's height without one: the suggestion row leaves once a message is sent (40

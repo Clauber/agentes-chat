@@ -14,8 +14,8 @@ import { voiceSetupAsk } from "@agenteschat/client/lib/voice";
 import { Button, Dialog, DialogBody, DialogFooter, EventPillAction } from "@agenteschat/ui";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { OfferPill } from "@/components/OfferPill";
 import { useOrg } from "@/components/org-context";
-import { RequestDone, RequestOpen } from "@/components/RequestCard";
 import { inlineWords } from "@/lib/markdown";
 import { voiceSetupSeen } from "@/lib/storage";
 import { useToast } from "@/lib/toast";
@@ -179,18 +179,13 @@ export function VoiceSetupCardView({ card }: { card: VoiceSetupCard }) {
   const install = useInstallSpeechLocal();
   const ask = useAskAdmins(org.id);
   const [dialog, setDialog] = useState(false);
-  if (settings?.speechState === "ready") {
-    return (
-      <RequestDone done label={t("voice.offer.title")}>
-        {t("voice.offer.on")}
-      </RequestDone>
-    );
-  }
-  const fits = local.data?.fit === "fits" && local.data.status.state === "off";
   const installing = settings?.speechState === "installing";
+  const ready = settings?.speechState === "ready";
+  // Also once taken: the button it was taken by keeps its room.
+  const fits = local.data?.fit === "fits" && (local.data.status.state === "off" || installing || ready);
   // The owner's button waits for what fits here, so "Choose how" never flashes before "Download".
   const action =
-    installing || (isOwner && local.isPending) ? undefined : isOwner ? (
+    isOwner && local.isPending ? undefined : isOwner ? (
       fits ? (
         <EventPillAction
           primary
@@ -206,7 +201,6 @@ export function VoiceSetupCardView({ card }: { card: VoiceSetupCard }) {
       )
     ) : owner ? (
       <EventPillAction
-        primary
         disabled={ask.isPending}
         onClick={() =>
           ask.mutate(
@@ -223,20 +217,17 @@ export function VoiceSetupCardView({ card }: { card: VoiceSetupCard }) {
     ) : undefined;
   return (
     <>
-      <RequestOpen
+      <OfferPill
         mine={false}
+        pending={installing && t("voice.local.downloading")}
+        done={ready && t("voiceSetup.here.on")}
         icon="mic"
         label={t("voice.offer.title")}
         action={action}
-        below={
-          <>
-            {card.why && <p>{inlineWords(card.why)}</p>}
-            {installing && <p>{t("voice.local.downloading")}</p>}
-          </>
-        }
+        below={card.why && <p>{inlineWords(card.why)}</p>}
       >
         {t(isOwner ? "voice.offer.askOwner" : "voice.offer.askMember")}
-      </RequestOpen>
+      </OfferPill>
       {dialog && (
         <VoiceSetupDialog
           open

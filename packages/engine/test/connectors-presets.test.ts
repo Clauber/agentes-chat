@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
+import { dark } from "@agenteschat/tokens";
+import { contrastRatio } from "@agenteschat/tokens/accent";
+import { markOnDark } from "@agenteschat/tokens/mark-surface";
 import {
   CONNECTOR_BRANDS,
   type ConnectorDeps,
@@ -33,6 +36,8 @@ describe("one-click MCP connectors", () => {
     expect(mcpPreset("linear")?.serverUrl).toBe("https://mcp.linear.app/mcp");
     expect(presetForServer("https://mcp.linear.app/mcp/")?.id).toBe("linear");
     expect(presetForServer("https://example.com/mcp")).toBeNull();
+    expect(presetForServer("https://backend.composio.dev/api/v3.1/toolkits/unknown_service")).toBeNull();
+    expect(() => presetForServer("not a url")).toThrow(TypeError);
   });
 
   test("Datadog: one preset per site, each at its own site's server", () => {
@@ -260,6 +265,48 @@ describe("one-click MCP connectors", () => {
     expect(classifyByRules({ name: "text_to_speech", readOnlyHint: true })?.level).toBe("read");
   });
 
+  test("Kling AI: credit-spending generations ask even with readOnlyHint, lookups read, uploads write, deletes stay locked", () => {
+    const url = "https://kling.ai/mcp";
+    for (const cloud of [true, false]) {
+      expect(connectorListing({ oauthApps: {}, cloud }).find((e) => e.id === "kling")).toMatchObject({
+        kind: "remote_mcp",
+        label: "Kling AI",
+        category: "marketing",
+        serverUrl: url,
+        available: true,
+        soon: false,
+        auth: ["oauth", "api_key"],
+        iconUrl: "/connectors/kling.svg",
+      });
+    }
+    expect(presetForServer(`${url}/`)).toMatchObject({ id: "kling" });
+    const preset = mcpPreset("kling");
+    const classify = (name: string, readOnlyHint?: boolean) =>
+      classifyByRules({ name, readOnlyHint }, preset?.readTools, [], preset?.askTools);
+    for (const name of [
+      "text_to_image",
+      "text_to_video",
+      "draft_to_final_video",
+      "motion_control",
+      "audio_edit",
+      "logout",
+    ]) {
+      for (const hint of [undefined, true]) {
+        expect(classify(name, hint)).toEqual({
+          level: "approval",
+          source: "preset",
+          reason: "preset_ask",
+          sensitive: false,
+        });
+      }
+    }
+    for (const name of ["who_am_i", "skill_catalog", "query_tasks", "query_membership_and_credits", "element_list"]) {
+      expect(classify(name, true)).toMatchObject({ level: "read" });
+    }
+    expect(classify("file_upload")).toMatchObject({ level: "write", sensitive: false });
+    expect(classify("element_delete")).toMatchObject({ level: "approval", sensitive: true });
+  });
+
   test("Executor: one click at its hosted server, or the address of one's own; code-mode runs ask, lookups read", () => {
     const url = "https://mcp.executor.sh/mcp";
     for (const cloud of [true, false]) {
@@ -293,6 +340,12 @@ describe("one-click MCP connectors", () => {
       .filter((e) => !e.iconUrl)
       .map((e) => e.id);
     expect(missing).toEqual([]);
+  });
+
+  test("every one-color logo in its brand's color reads on a dark tile", () => {
+    for (const [id, { color }] of Object.entries(CONNECTOR_BRANDS)) {
+      if (color) expect([id, contrastRatio(markOnDark(color), dark.raised) >= 3]).toEqual([id, true]);
+    }
   });
 
   test("a server without protected-resource metadata: OAuth at its own origin when it registers clients", async () => {

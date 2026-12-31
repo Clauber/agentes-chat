@@ -1,34 +1,18 @@
-import { type CodeDiffScope, useCodeDiff, useCodeSession } from "@agenteschat/client";
-import { parsePatch } from "@agenteschat/client/lib/artifacts";
-import type { DiffLine } from "@agenteschat/ui/diff";
+import { type CodeDiffFile, type CodeDiffScope, useCodeDiff, useCodeSession } from "@agenteschat/client";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView, StyleSheet, View } from "react-native";
-import {
-  DiffView,
-  GROUPED_ROW,
-  GroupedHeader,
-  GroupedList,
-  GroupedRow,
-  RefreshControl,
-  SCREEN_X,
-  SkeletonList,
-  Text,
-  useTheme,
-} from "@/ui";
+import { StyleSheet } from "react-native";
+import { EmptyState, GroupedList, GroupedRow, SCREEN_X, SkeletonList, Text } from "@/ui";
+import { SPACE } from "@/ui/rhythm";
 import { LoadFailed } from "../shared/FirstUse";
 import { useOrgId, usePullRefresh } from "../shared/hooks";
-import { PushedHeader } from "../shared/parts";
+import { PaperList } from "../shared/PaperList";
+import { FilePatch } from "./FilePatch";
 import { splitPath } from "./logic";
-
-/** A unified patch as the app's diff lines: its hunks run on (the view folds what stays the same). */
-function patchLines(patch: string): DiffLine[] {
-  return parsePatch(patch).flatMap((l) => (l.kind === "hunk" ? [] : [{ kind: l.kind, text: l.text }]));
-}
 
 /**
  * A diff in a session (ADR 0215), pushed from Git: the whole change since its base, one change not committed, or one
- * commit, read in the worktree. Its name in the bar and its size under it; each file under its path, as the app's diff
+ * commit, read in the worktree. Its name and its size under it; each file under its path, as the app's diff
  * draws a change (added lines green, removed ones red and struck). Too large to send: the files that changed, each with
  * its counts.
  */
@@ -44,7 +28,6 @@ export function DiffScreen({
   sha: string | null;
 }) {
   const { t } = useTranslation();
-  const c = useTheme().colors;
   const orgId = useOrgId();
   const session = useCodeSession(orgId, sessionId).data;
   const diff = useCodeDiff(orgId, sessionId, scope, scope !== "commit" || Boolean(sha), sha ?? undefined);
@@ -62,24 +45,29 @@ export function DiffScreen({
       : scope === "uncommitted" && path
         ? splitPath(path).name
         : t("codeSessions.gitTab.all", { base: session?.baseBranch ?? "main" });
+  const all = diff.data;
+  const cut = all?.truncated === true;
   return (
-    <>
-      <PushedHeader title={title} {...(diff.data ? { subtitle: `+${added} −${removed}` } : {})} grouped />
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
-        style={{ backgroundColor: c.grouped }}
-        contentContainerStyle={styles.body}
-        refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
-      >
-        {diff.isLoading ? (
+    <PaperList
+      title={title}
+      subtitle={all ? `+${added} −${removed}` : undefined}
+      pull={pull}
+      side={SCREEN_X}
+      data={all && !cut ? files : NO_FILES}
+      keyExtractor={(f) => f.path}
+      renderItem={({ item: f }) => <FilePatch path={f.path} patch={f.patch} />}
+      // A file's patch is a screen or more by itself.
+      initialNumToRender={2}
+      maxToRenderPerBatch={2}
+      windowSize={5}
+      ListEmptyComponent={
+        diff.isLoading ? (
           <SkeletonList rows={6} />
-        ) : diff.isError || !diff.data ? (
-          <LoadFailed onRetry={() => void diff.refetch()} />
+        ) : diff.isError || !all ? (
+          <LoadFailed error={diff.error} onRetry={() => void diff.refetch()} />
         ) : files.length === 0 ? (
-          <Text variant="callout" tone="muted" style={styles.note}>
-            {t("codeSessions.gitTab.none")}
-          </Text>
-        ) : diff.data.truncated ? (
+          <EmptyState size="page" icon="file" title={t("codeSessions.gitTab.none")} />
+        ) : (
           <>
             <Text variant="callout" tone="muted" style={styles.note}>
               {t("codeSessions.gitTab.tooLarge")}
@@ -90,20 +78,14 @@ export function DiffScreen({
               ))}
             </GroupedList>
           </>
-        ) : (
-          files.map((f) => (
-            <View key={f.path}>
-              <GroupedHeader>{`${f.path}  +${f.added} −${f.removed}`}</GroupedHeader>
-              <DiffView lines={patchLines(f.patch)} />
-            </View>
-          ))
-        )}
-      </ScrollView>
-    </>
+        )
+      }
+    />
   );
 }
 
+const NO_FILES: CodeDiffFile[] = [];
+
 const styles = StyleSheet.create({
-  body: { paddingHorizontal: SCREEN_X, paddingTop: 4, paddingBottom: 40 },
-  note: { paddingHorizontal: GROUPED_ROW.padX, paddingTop: 16, paddingBottom: 12 },
+  note: { paddingHorizontal: SPACE[1], paddingTop: 16, paddingBottom: 12 },
 });

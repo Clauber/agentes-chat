@@ -43,6 +43,41 @@ export function diffLines(before: string[], after: string[]): DiffLine[] {
   return out;
 }
 
+/** A Markdown text in the pieces a change is read by: a line, but a fenced block and a table whole, which cut don't draw. */
+function proseUnits(text: string): string[] {
+  const units: string[] = [];
+  let fence: string | null = null;
+  let table = false;
+  for (const line of text.split("\n")) {
+    const mark = /^\s*(`{3,}|~{3,})/.exec(line)?.[1] ?? null;
+    const row: boolean = !fence && /^\s*\|/.test(line);
+    if (fence || (row && table)) units.push(`${units.pop() ?? ""}\n${line}`);
+    else units.push(line);
+    table = row;
+    if (fence) {
+      if (mark?.startsWith(fence)) fence = null;
+    } else fence = mark;
+  }
+  return units;
+}
+
+/**
+ * `diffLines` of two texts in Markdown, a step's number apart: one step more in a numbered list is one line added, not
+ * every step after it changed. Each line keeps the number its own text has.
+ */
+export function diffProse(before: string, after: string): DiffLine[] {
+  const was = proseUnits(before);
+  const now = proseUnits(after);
+  const bare = (unit: string) => unit.replace(/^(\s*)\d+([.)])/, "$10$2");
+  let i = 0;
+  let j = 0;
+  return diffLines(was.map(bare), now.map(bare)).map(({ kind }) => {
+    if (kind === "del") return { kind, text: was[i++] ?? "" };
+    if (kind === "same") i++;
+    return { kind, text: now[j++] ?? "" };
+  });
+}
+
 /** A run of one kind of line, joined, or a run of unchanged lines folded away (`count` of them). */
 export type DiffBlock = { kind: DiffKind; text: string } | { kind: "fold"; count: number };
 

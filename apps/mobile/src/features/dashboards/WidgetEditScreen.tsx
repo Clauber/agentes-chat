@@ -7,87 +7,44 @@ import {
 } from "@agenteschat/client";
 import { useWidgetModeDraft } from "@agenteschat/client/lib/widget-mode";
 import { readingLayoutsFor } from "@agenteschat/ui/widgets/look";
-import { phoneSpan, sizeToLayout, WIDGET_LIMITS, WIDGET_SCHEDULES } from "@agenteschat/ui/widgets/spec";
-import { type ReactNode, useState } from "react";
+import { phoneSpan, sizeToLayout, WIDGET_LIMITS } from "@agenteschat/ui/widgets/spec";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
-import { GroupedFooter, GroupedHeader, GroupedList, GroupedRow, Segmented, useToast } from "@/ui";
+import { GroupedHeader, GroupedList, GroupedTextField, Segmented } from "@/ui";
 import { useFailed } from "../routines/hooks";
 import { Gap, SettingsPage, useUnsavedGuard } from "../settings/parts";
 import { useOrgId } from "../shared/hooks";
 import { goBack, successHaptic } from "../shared/parts";
-import { TextArea } from "../shared/TextArea";
 import { useAgentLook, useWidgetMode } from "./hooks";
 import { LookPicker } from "./LookPicker";
-import { usePickMenu } from "./menu";
-import { MissingScreen, SizeRow } from "./parts";
+import { MissingScreen, ScheduleRow, SizeRow } from "./parts";
 import { WidgetModePicker } from "./WidgetModePicker";
 import { WidgetCard } from "./WidgetView";
 
-/** The longest alert condition the server takes (ADR 0135). */
-const CONDITION_MAX = 200;
-
-/** Keep existing title links opening the full editor. Alerts have a separate form. */
-export type WidgetField = "title" | "alert";
-
-/** A widget's field to change, pushed from its screen (`/widget-edit/<id>?field=`). */
-export const widgetEditHref = (id: string, field: WidgetField) => `/widget-edit/${id}?field=${field}` as const;
-
-/** Only the people who can edit the widget see the forms, including when a saved link opens them. */
-export function WidgetEditScreen({ id, field }: { id: string; field: WidgetField }) {
+/** Only who can edit the widget sees its form, when a saved link opens it too. */
+export function WidgetEditScreen({ id }: { id: string }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const q = useWidget(useOrgId(), id);
-  const title = field === "alert" ? t("mobile.dashboards.notice.card.alert") : t("widgets.panel.edit");
   if (!q.data?.canEdit || org?.deletion || q.data.draft)
     return (
       <MissingScreen
-        title={title}
+        title={t("widgets.panel.edit")}
         state={q.isLoading ? "loading" : q.isError ? "failed" : "gone"}
         onRetry={() => void q.refetch()}
         gone={t(q.data ? "dashboards.errors.forbidden" : "dashboards.errors.widgetNotFound")}
       />
     );
-  return field === "alert" ? (
-    <AlertForm key={q.data.id} widget={q.data} title={title} />
-  ) : (
-    <WidgetForm key={q.data.id} widget={q.data} title={title} />
-  );
+  return <WidgetForm key={q.data.id} widget={q.data} />;
 }
 
-/**
- * The screen both forms stand on: the settings' form page (the bar with "Salvar", the grouped gray, a field that clears
- * the keyboard on both systems).
- */
-function FormPage({
-  title,
-  ready,
-  busy,
-  onSave,
-  children,
-}: {
-  title: string;
-  ready: boolean;
-  busy: boolean;
-  onSave: () => void;
-  children: ReactNode;
-}) {
+/** Its name, its size, how often it updates and its look, over a preview of them all together. */
+function WidgetForm({ widget: w }: { widget: WidgetDetail }) {
   const { t } = useTranslation();
-  return (
-    <SettingsPage title={title} action={{ label: t("common.save"), disabled: !ready, onPress: onSave }} locked={busy}>
-      {children}
-    </SettingsPage>
-  );
-}
-
-/** Preview settings together. Choosing a size or a schedule opens the same picker as New widget. */
-function WidgetForm({ widget: w, title }: { widget: WidgetDetail; title: string }) {
-  const { t } = useTranslation();
-  const toast = useToast();
   const failed = useFailed();
   const update = useUpdateWidget(useOrgId());
-  const pick = usePickMenu();
   const { color } = useAgentLook(w.agentId);
   const [initial] = useState(() => widgetSettings(w));
   const [draft, setDraft] = useState(initial);
@@ -104,7 +61,6 @@ function WidgetForm({ widget: w, title }: { widget: WidgetDetail; title: string 
     const onSuccess = () => {
       display.save();
       successHaptic();
-      toast({ title: t("common.saved") });
       leave();
       goBack();
     };
@@ -112,7 +68,11 @@ function WidgetForm({ widget: w, title }: { widget: WidgetDetail; title: string 
     update.mutate({ widgetId: w.id, ...patch }, { onSuccess, onError: failed });
   };
   return (
-    <FormPage title={title} ready={ready} busy={update.isPending} onSave={save}>
+    <SettingsPage
+      title={t("widgets.panel.edit")}
+      action={{ label: t("common.save"), disabled: !ready, onPress: save }}
+      locked={update.isPending}
+    >
       <Gap />
       <Segmented
         wide
@@ -156,19 +116,17 @@ function WidgetForm({ widget: w, title }: { widget: WidgetDetail; title: string 
           setOnBoard(true);
         }}
       />
-      <GroupedHeader>{t("widgets.panel.titleLabel")}</GroupedHeader>
-      <TextArea
-        value={draft.title}
-        onChangeText={(value) => setDraft({ ...draft, title: value })}
-        placeholder={t("mobile.dashboards.widget.titlePlaceholder")}
-        accessibilityLabel={t("widgets.panel.titleLabel")}
-        multiline={false}
-        minHeight={50}
-        maxLength={WIDGET_LIMITS.title}
-        returnKeyType="done"
-      />
       <Gap />
       <GroupedList>
+        <GroupedTextField
+          label={t("widgets.panel.titleLabel")}
+          stacked
+          value={draft.title}
+          onChangeText={(value) => setDraft({ ...draft, title: value })}
+          placeholder={t("mobile.dashboards.widget.titlePlaceholder")}
+          maxLength={WIDGET_LIMITS.title}
+          returnKeyType="done"
+        />
         <SizeRow
           value={draft.size}
           onChange={(size) => {
@@ -176,19 +134,7 @@ function WidgetForm({ widget: w, title }: { widget: WidgetDetail; title: string 
             setOnBoard(true);
           }}
         />
-        <GroupedRow
-          label={t("routines.form.frequency")}
-          value={t(`widgets.schedulesShort.${draft.schedule}`)}
-          menu
-          onPress={() =>
-            pick(
-              t("routines.form.frequency"),
-              WIDGET_SCHEDULES.map((s) => ({ key: s, label: t(`widgets.schedules.${s}`) })),
-              draft.schedule,
-              (schedule) => setDraft({ ...draft, schedule }),
-            )
-          }
-        />
+        <ScheduleRow value={draft.schedule} onChange={(schedule) => setDraft({ ...draft, schedule })} />
       </GroupedList>
       <GroupedHeader>{t("widgets.look.label")}</GroupedHeader>
       <LookPicker
@@ -200,65 +146,7 @@ function WidgetForm({ widget: w, title }: { widget: WidgetDetail; title: string 
           if (display.mode === "clean") setOnBoard(false);
         }}
       />
-    </FormPage>
-  );
-}
-
-/** The widget's alert: on or off, and when on, what it watches for ("algo fugir do normal" when left empty). */
-function AlertForm({ widget: w, title }: { widget: WidgetDetail; title: string }) {
-  const { t } = useTranslation();
-  const toast = useToast();
-  const failed = useFailed();
-  const update = useUpdateWidget(useOrgId());
-  const [on, setOn] = useState(w.alert.enabled);
-  const [condition, setCondition] = useState(w.alert.condition);
-  const next = { enabled: on, condition: on ? condition.trim() : "" };
-  const changed = next.enabled !== w.alert.enabled || next.condition !== w.alert.condition.trim();
-  const leave = useUnsavedGuard(changed);
-  const ready = !update.isPending;
-  const save = () => {
-    if (!ready) return;
-    if (!changed) {
-      goBack();
-      return;
-    }
-    update.mutate(
-      { widgetId: w.id, alert: next },
-      {
-        onSuccess: () => {
-          successHaptic();
-          toast({ title: t("mobile.dashboards.widget.alertSaved") });
-          leave();
-          goBack();
-        },
-        onError: failed,
-      },
-    );
-  };
-  return (
-    <FormPage title={title} ready={ready} busy={update.isPending} onSave={save}>
-      <Gap />
-      <GroupedList>
-        <GroupedRow label={t("widgets.alert.label")} labelLines={2} toggle={on} onPress={() => setOn((v) => !v)} />
-      </GroupedList>
-      <GroupedFooter>{t("widgets.alert.hint")}</GroupedFooter>
-      {on ? (
-        <>
-          <GroupedHeader>{t("widgets.alert.condition")}</GroupedHeader>
-          <TextArea
-            value={condition}
-            onChangeText={setCondition}
-            placeholder={t("widgets.alert.placeholder")}
-            accessibilityLabel={t("widgets.alert.condition")}
-            multiline={false}
-            minHeight={50}
-            maxLength={CONDITION_MAX}
-            returnKeyType="done"
-            onSubmitEditing={save}
-          />
-        </>
-      ) : null}
-    </FormPage>
+    </SettingsPage>
   );
 }
 

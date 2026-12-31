@@ -1,119 +1,93 @@
-import { type DriveLinkTarget, useDriveLink } from "@agenteschat/client";
-import { errorText, knownErrorText } from "@agenteschat/client/lib/errors";
+import { useDriveLink } from "@agenteschat/client";
+import { errorText, knownErrorText, restrictionLine } from "@agenteschat/client/lib/errors";
+import { upcomingAt } from "@agenteschat/client/lib/format";
+import type { ReactElement } from "react";
 import { useTranslation } from "react-i18next";
-import { StyleSheet, View } from "react-native";
-import { Button, GroupedFooter, GroupedHeader, IconButton, Locked, SkeletonList, Text, Toggle, useToast } from "@/ui";
-import { confirmAction } from "../settings/parts";
-import { LoadFailed } from "../shared/FirstUse";
+import { confirmAction, GroupedRow, useToast } from "@/ui";
 import { useOrgId } from "../shared/hooks";
-import { copyText, successHaptic } from "../shared/parts";
+import { pickOne } from "../shared/PickerSheet";
+import { successHaptic } from "../shared/parts";
 
-export function PublicLink({ artifactId }: DriveLinkTarget) {
+export interface PublicLink {
+  /** Its address, once there is one to copy. */
+  url: string | null;
+  /** It is being made: the one to copy is on its way. */
+  making: boolean;
+  /** It is being made, dated again or taken back. */
+  busy: boolean;
+  /** Its rows in the share tray's list. */
+  rows: ReactElement[];
+}
+
+/**
+ * A file's link for anyone who has it (ADR 0300, 0309), as rows of its share tray: a switch that makes it at once and
+ * takes it back (which asks first: whoever has it loses it), saying beforehand what it opens and, under it while it is
+ * on, when it ends. Apart from who sees the file in the workspace, which never publishes anything.
+ */
+export function usePublicLink(artifactId: string): PublicLink {
   const { t, i18n } = useTranslation();
   const toast = useToast();
   const { inspection, pending, publicUrl, neverExpires, setNeverExpires, publish, renew, revoke } = useDriveLink(
     useOrgId(),
     { artifactId },
-    {
-      onSuccess: (event) => {
-        successHaptic();
-        toast({ title: t(`publicLink.${event}`) });
-      },
-      onError: (e) => toast({ title: errorText(t, e, i18n.language), icon: "x" }),
-    },
+    { onSuccess: successHaptic, onError: (e) => toast({ title: errorText(t, e, i18n.language), icon: "x" }) },
   );
-  const data = inspection.data;
-  const link = data?.link;
-  if (inspection.isError)
-    return (
-      <LoadFailed
-        title={knownErrorText(t, inspection.error, i18n.language) ?? t("publicLink.failed")}
-        onRetry={() => void inspection.refetch()}
-      />
+  const link = inspection.data?.link;
+  const failed = inspection.isError && !inspection.data;
+  // Ended by whoever runs the server: it says why, with nothing to press.
+  const ended = restrictionLine(t, inspection.data?.ended && "drive.link_ended", inspection.data?.ended);
+  // Where the finger left it, while the server catches up; none before it is known.
+  const on = pending === "publish" || (link !== undefined && link !== null && pending !== "revoke");
+  const flip = () => {
+    if (!on) return publish();
+    confirmAction({
+      title: t("publicLink.revokeTitle"),
+      text: t("publicLink.revokeText"),
+      action: t("publicLink.revoke"),
+      onConfirm: revoke,
+    });
+  };
+  const ends = () =>
+    void pickOne({
+      title: t("invites.expiresIn"),
+      value: neverExpires ? "never" : null,
+      options: [
+        // One that ends gets its day again from now.
+        { key: "day", label: t(neverExpires ? "publicLink.day" : "publicLink.renew") },
+        { key: "never", label: t("publicLink.never") },
+      ],
+    }).then((key) => {
+      if (key === "day") renew();
+      else if (key === "never" && !neverExpires) setNeverExpires(true);
+    });
+  const rows = [
+    <GroupedRow
+      key="public"
+      icon="globe"
+      label={t("publicLink.title")}
+      sub={
+        failed
+          ? (knownErrorText(t, inspection.error, i18n.language) ?? t("publicLink.failed"))
+          : (ended ?? t("publicLink.file"))
+      }
+      subLines={0}
+      {...(failed
+        ? { action: { label: t("common.retry"), onPress: () => void inspection.refetch() } }
+        : inspection.data && !ended
+          ? { toggle: on, onPress: flip }
+          : {})}
+    />,
+  ];
+  if (on && link)
+    rows.push(
+      <GroupedRow
+        key="ends"
+        icon="clock"
+        label={t("invites.expiresIn")}
+        value={link.expiresAt ? upcomingAt(t, i18n.language, link.expiresAt) : t("publicLink.never")}
+        menu
+        onPress={ends}
+      />,
     );
-  if (!data) return <SkeletonList rows={2} />;
-  return (
-    <Locked style={styles.fields} when={pending !== null}>
-      <GroupedHeader>{t("publicLink.title")}</GroupedHeader>
-      <GroupedFooter>{t("publicLink.file")}</GroupedFooter>
-      <Toggle label={t("publicLink.never")} value={neverExpires} onChange={setNeverExpires} />
-      {link ? (
-        <>
-          {link.expiresAt && (
-            <GroupedFooter>
-              {t("publicLink.expiry", {
-                when: new Date(link.expiresAt).toLocaleString(i18n.language, {
-                  dateStyle: "medium",
-                  timeStyle: "short",
-                }),
-              })}
-            </GroupedFooter>
-          )}
-          <View style={styles.address}>
-            {/* Selectable text on Android can wrap at the slash even with a one-line limit. Copy the full URL below. */}
-            <Text
-              variant="subhead"
-              accessibilityLabel={publicUrl}
-              numberOfLines={1}
-              ellipsizeMode="middle"
-              style={styles.url}
-            >
-              {publicUrl}
-            </Text>
-            <IconButton
-              icon="copy"
-              label={t("publicLink.copy")}
-              onPress={async () => {
-                const ok = await copyText(publicUrl, {
-                  confirm: () => toast({ title: t("publicLink.copied"), icon: "link" }),
-                });
-                if (ok) successHaptic();
-                else toast({ title: t("mobile.app.failed"), icon: "x" });
-              }}
-            />
-          </View>
-          {!neverExpires && (
-            <Button
-              variant="secondary"
-              wide
-              disabled={inspection.isFetching}
-              loading={pending === "change"}
-              label={t("publicLink.renew")}
-              onPress={renew}
-            />
-          )}
-          <Button
-            variant="text"
-            danger
-            wide
-            label={t("publicLink.revoke")}
-            loading={pending === "revoke"}
-            onPress={() =>
-              confirmAction({
-                title: t("publicLink.revokeTitle"),
-                text: t("publicLink.revokeText"),
-                action: t("publicLink.revoke"),
-                cancel: t("common.cancel"),
-                onConfirm: revoke,
-              })
-            }
-          />
-        </>
-      ) : (
-        <Button
-          variant="secondary"
-          wide
-          disabled={inspection.isFetching}
-          loading={pending === "publish"}
-          label={t(neverExpires ? "publicLink.create" : "publicLink.createDay")}
-          onPress={publish}
-        />
-      )}
-    </Locked>
-  );
+  return { url: on && publicUrl ? publicUrl : null, making: pending === "publish", busy: pending !== null, rows };
 }
-const styles = StyleSheet.create({
-  fields: { gap: 12 },
-  address: { flexDirection: "row", alignItems: "center", gap: 8 },
-  url: { flex: 1, writingDirection: "ltr" },
-});

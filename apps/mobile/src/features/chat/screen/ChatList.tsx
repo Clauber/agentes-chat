@@ -386,9 +386,10 @@ export function useListPlacement({
   const pull = usePullPastEnd(listScroll, peekAgentId !== null && settled);
 
   // The list shows once it sits where it opens, at the end or at the "Novas" line: no frame of it placing itself ever
-  // shows. From a little opacity, not none, so the glass inside rows keeps drawing.
+  // shows. From a little opacity, not none, so the glass inside rows keeps drawing. With no rows there is none, and the
+  // hello at the list's top showed through, faint, under the one drawn over it.
   const listShown = useSharedValue(0.05);
-  const listFade = useAnimatedStyle(() => ({ opacity: listShown.value }));
+  const listFade = useAnimatedStyle(() => ({ opacity: empty ? 0 : listShown.value }));
   const committedAt = useRef(0);
   useLayoutEffect(() => {
     committedAt.current = Date.now();

@@ -131,7 +131,8 @@ export function mailRoutes(deps: AppDeps, log: Logger) {
       path: "/organizations/{orgId}/mail/providers",
       tags,
       security,
-      summary: "Which mailboxes this server can connect (Gmail/Outlook through Composio, IMAP presets)",
+      summary:
+        "Which mailboxes this server can connect (Gmail/Outlook through Composio, IMAP presets; Gmail by app password only without Composio)",
       request: { params: OrgParams },
       responses: {
         200: json(
@@ -312,6 +313,9 @@ export function mailRoutes(deps: AppDeps, log: Logger) {
               .max(2)
               .optional(),
             aliases: z.array(z.string().max(320)).max(20).optional(),
+            aliasesWere: z.array(z.string().max(320)).max(20).optional().openapi({
+              description: "The list `aliases` was made from: nothing changes when the saved one is another by now.",
+            }),
             defaultFrom: z.string().max(320).nullable().optional(),
           }),
         ),

@@ -11,6 +11,7 @@ import {
   lodiFor,
   mintLinkCode,
   NUDGE_RECENT_MS,
+  namesSurface,
   openPersonAgentDm,
   planSurfaceRelay,
   queueSurfaceRelay,
@@ -24,6 +25,7 @@ import {
   type ToolContext,
   type ToolDefinition,
   takeDeliveries,
+  textNames,
 } from "../src";
 import { addMember, everyoneWithout, type Fixture, setup } from "./fixtures";
 
@@ -248,8 +250,9 @@ test("only the person's own words relay: not a forwarded message, nor a run that
       .values({ orgId: f.org.id, runId: ctx.runId, seq: 1, kind: "tool_result", data: { data: { outside: true } } });
     return ctx;
   };
+  const unnamed = "the message that asks has to name Example Chat and who it is for";
   expect((await relay(f.owner.id, "bia", true, await readPage("tell Bia what that page says"))).content).toContain(
-    onlyInApp,
+    unnamed,
   );
   expect(await f.db.select().from(surfaceDeliveries)).toHaveLength(0);
 
@@ -259,10 +262,18 @@ test("only the person's own words relay: not a forwarded message, nor a run that
 
   // Naming the chat alone is not enough after a page: a line in it could name the chat too.
   const chatOnly = await relay(f.owner.id, "bia", true, await readPage("put it on example chat, what that page says"));
-  expect(chatOnly.content).toContain(onlyInApp);
+  expect(chatOnly.content).toContain(unnamed);
   const byHandle = await relay(f.owner.id, "bia", true, await readPage("tell @bia on Example Chat what it says"));
   expect(byHandle.content).toContain("on its way");
   expect(await f.db.select().from(surfaceDeliveries)).toHaveLength(2);
+});
+
+test("the chat and the teammate count as named by the chat's short name and with no spaces around them", () => {
+  for (const said of ["manda no zap da Bia o que a página diz", "BiaのWhatsAppに送って"])
+    expect(namesSurface(said, "WhatsApp") && textNames(said, ["Bia"], { unspaced: true })).toBe(true);
+  expect(textNames("田中さんに送って", ["田中"], { unspaced: true })).toBe(true);
+  expect(textNames("김민에게 보내줘", ["김미"], { unspaced: true })).toBe(false);
+  expect(namesSurface("whats next in Zapier?", "WhatsApp")).toBe(false);
 });
 
 test("a relay refused, by a limit or for not being the person's own words, stays in the app while the teammate's DM is on the surface", async () => {

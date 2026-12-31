@@ -82,10 +82,14 @@ describe("the agent's notebook (ADR 0167, addendum of 2026-12-02)", () => {
     // In the run's prompt, as a block a computer brain reads on each run's first turn.
     const { system } = await buildRunContext(f.db, await runIn(f.general.id), f.agent, { maxMessages: 10 });
     expect(system.filter((b) => b.text.startsWith("# Your notebook\n")).map((b) => b.found)).toEqual([true]);
+    // A background task has no run: nothing says what it read, so its words count as read from outside.
+    const task = { id: "", channelId: f.general.id, triggerMessageId: "" };
     await invoke(run, "notebook_write", { content: "- Step 3 next.", mode: "append" });
     expect((await readNotebook(f.db, f.org.id, f.agent.id, null))?.content).toBe(
       "- Migrating the billing jobs: step 2 of 4.\n\n- Step 3 next.",
     );
+    await invoke(task, "notebook_write", { content: "- Step 4 done." });
+    expect((await readNotebook(f.db, f.org.id, f.agent.id, null))?.fromOutside).toBe(true);
   });
 
   test("what it notes in a person's own DM is that person's page, read only there", async () => {

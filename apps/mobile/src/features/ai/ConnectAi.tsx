@@ -9,14 +9,14 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useLocalSearchParams } from "expo-router";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
 import { Button, SkeletonList, useToast } from "@/ui";
+import { router } from "@/ui/navigation";
 import { useAiAccountsOnScreen } from "../island/island";
 import { useOpenDm } from "../new/useOpenDm";
-import { useColors, useDirectory, useMeId, useOwnerRoles } from "../shared/hooks";
+import { useDirectory, useMeId, useOwnerRoles } from "../shared/hooks";
 import { ownerNameIn } from "../shared/owner";
-import { PushedHeader } from "../shared/parts";
+import { PaperScreen } from "../shared/PaperScreen";
 import { AddAccount } from "./AddAccount";
 import { HaveStep, HomeStep } from "./ConnectHome";
 import { KeyStep } from "./ConnectKey";
@@ -63,8 +63,6 @@ export function ConnectAiPushed({ page }: { page: PushedPage["page"] }) {
 }
 
 function ConnectAiScreen({ flowId, depth, view }: { flowId: string; depth: number; view?: PushedPage }) {
-  const { t } = useTranslation();
-  const c = useColors();
   const live = useConnectAi(flowId);
   // Pronto takes the flow's pages away together: a page still sliding off once the flow ended keeps what it showed.
   const last = useRef(live);
@@ -72,14 +70,15 @@ function ConnectAiScreen({ flowId, depth, view }: { flowId: string; depth: numbe
   const flow = live ?? last.current;
   // The account it signs in again is this page's own.
   useAiAccountsOnScreen(flow?.ask.again !== undefined);
-  if (!flow)
-    // Opened by its address alone, with no flow under it: the bar and its back, nothing to ask.
-    return (
-      <View style={[styles.screen, { backgroundColor: c.grouped }]}>
-        <PushedHeader title={t("connectAi.title.any")} solid={false} grouped />
-      </View>
-    );
+  if (!flow) return <ToFirstPage />;
   return <FlowPage flowId={flowId} flow={flow} depth={depth} {...(view ? { view } : {})} />;
+}
+
+/** A later page with no flow under it (its address alone, a restored app): the first page, which starts one. */
+function ToFirstPage() {
+  const { t } = useTranslation();
+  useEffect(() => router.dismissTo("/connect-ai"), []);
+  return <PaperScreen title={t("connectAi.title.any")} />;
 }
 
 /** The page asked for, or, on the first, the one the flow opens on; what stops the flow whole in its place. */
@@ -232,5 +231,3 @@ function AgainStep({ f, accountId, gone }: { f: Flow; accountId: string; gone: R
     </CoverStep>
   );
 }
-
-const styles = StyleSheet.create({ screen: { flex: 1 } });

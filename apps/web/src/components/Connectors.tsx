@@ -13,6 +13,7 @@ import {
   useTakeConnectionOffAgent,
 } from "@agenteschat/client";
 import { levelIn } from "@agenteschat/client/lib/access-levels";
+import { closedAudienceText } from "@agenteschat/client/lib/app-audience";
 import { codingTiles, computerAppOpeners } from "@agenteschat/client/lib/coding-store";
 import { composioUsageText, nearComposioLimit } from "@agenteschat/client/lib/composio";
 import {
@@ -44,17 +45,20 @@ import {
   DialogBody,
   DialogFooter,
   EmptyState,
+  FilterChip,
   Icon,
   List,
   MenuItem,
   MoreMenu,
   Segmented,
   SettingNote,
+  Toolbar,
 } from "@agenteschat/ui";
 import { useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
+import { useAudiences } from "@/components/AppAudience";
 import { useAppStore } from "@/components/app-store-context";
 import { ConnectedRow } from "@/components/ConnectedRow";
 import { ConnectFlow, type FlowState, useConnectorReturn } from "@/components/ConnectFlow";
@@ -151,6 +155,7 @@ export function ConnectorsSection({
   mail,
   account,
   service,
+  forAgentId,
 }: {
   connected?: string;
   /** What the OAuth return did: `connected` (a new account), `reconnected` or `same_account`. */
@@ -161,6 +166,7 @@ export function ConnectorsSection({
   account?: string;
   /** The connection whose page is open (`on:…`). */
   service?: string;
+  forAgentId?: string;
 }) {
   const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
@@ -173,13 +179,14 @@ export function ConnectorsSection({
   const members = useDirectory(org.id).members.length;
   const [picked, setPicked] = useState<OwnerTab | null>(null);
   const agents = useAgents(org.id);
+  const audiences = useAudiences();
   const composio = useComposioUsage(org.id);
   const navigate = useNavigate();
   const openService = (key?: string) =>
     void navigate({
       to: "/org/$orgId/settings/$section",
       params: { orgId: org.id, section: "connectors" },
-      search: key ? { service: key } : {},
+      search: { service: key, for: forAgentId },
     });
   const [flow, setFlow] = useState<FlowState | null>(null);
   const githubApp = useGitHubApp(org.id).data;
@@ -211,7 +218,7 @@ export function ConnectorsSection({
       );
     } else setReconnecting(account);
   };
-  // Back from Gmail/Outlook: "O que faz" for the mailbox that came in, or why it didn't.
+  // Back from Gmail/Outlook: which agent uses the mailbox that came in, or why it didn't.
   const mailReturned = useRef(false);
   useEffect(() => {
     if (mailReturned.current || !mail) return;
@@ -221,9 +228,8 @@ export function ConnectorsSection({
     // Another mailbox may be newer (one started and left on the provider's page): the one that came back, by its id.
     const came = mail !== "connected" ? null : account ? list.find((a) => a.id === account) : newestAccount(list);
     if (came) {
-      toast.show(t("mail.returned"));
       if (came.ownerUserId === me.user.id) setPicked("personal");
-      setMailFlow({ step: 1, account: came });
+      setMailFlow({ step: "done", account: came });
     } else if (mail !== "connected") toast.show(t("mail.failed"), "error");
     window.history.replaceState(null, "", window.location.pathname);
   }, [mail, account, mailAccounts.data, mailAccounts.isError, me.user.id, t, toast]);
@@ -258,6 +264,7 @@ export function ConnectorsSection({
   const dbList = personal ? [] : (databases.data ?? []);
   const mayAdd = admin || personal;
   const agentList = agents.data ?? [];
+  const forAgent = agentList.find((agent) => agent.id === forAgentId);
   const access = useAgentsAccess(agentList, everything.length > 0);
   const using = (item: ConnectedItem) =>
     ownerScopeOf(item, me.user.id) === "others"
@@ -276,7 +283,11 @@ export function ConnectorsSection({
   const loaded = connections.isSuccess && servers.isSuccess;
   const look = useRightHandLook();
   const [takingOff, setTakingOff] = useState<ConnectedItem | null>(null);
-  const othersCount = tabs.others.length + tabs.othersMail.length;
+  const otherItems = forAgent ? tabs.others.filter((item) => item.agentIds.includes(forAgent.id)) : tabs.others;
+  const otherMail = forAgent
+    ? tabs.othersMail.filter((box) => box.agents.some((a) => a.agentId === forAgent.id))
+    : tabs.othersMail;
+  const othersCount = otherItems.length + otherMail.length;
   // A row taken off or removed leaves the focus on the list's heading, not on the page.
   useFocusHome("conn-sec", ["connected-others", "sec-conn"]);
 
@@ -302,6 +313,7 @@ export function ConnectorsSection({
     const acts = connectionActs(item, me.user.id, admin);
     const name = itemName(t, item);
     const adds = item.needsReconnect ? null : reconnectAddsText(t, item);
+    const closed = audiences.apps.find((a) => a.id === item.id)?.audience;
     const signIn = () => setFlow({ step: 0, def: item.def, mode: "reconnect", item });
     const reconnectLabel = t("connectors.detail.reconnect");
     const reconnectName = t("connectors.reconnectName", { name });
@@ -310,7 +322,12 @@ export function ConnectorsSection({
       item,
       icon: <ConnectorIcon def={item.def} image={item.image} server={item.server} label={name} />,
       name,
-      sub: [item.account, t("connectors.toolsCount", { count: item.tools })].filter((x): x is string => !!x),
+      sub: [
+        item.account,
+        t("connectors.toolsCount", { count: item.tools }),
+        // One that isn't everyone's says so (ADR 0350).
+        closed && closedAudienceText(t, closed, audiences.roles, audiences.people),
+      ].filter((x): x is string => !!x),
       need: item.needsReconnect
         ? { text: t("connectors.composio.needsReconnect"), label: reconnectLabel, name: reconnectName, run: signIn }
         : adds
@@ -620,7 +637,7 @@ export function ConnectorsSection({
   };
   // What needs a person first; the rest in the order they came.
   const first = (list: Linked[]) => [...list.filter((l) => l.need), ...list.filter((l) => !l.need)];
-  const ownMail = personal ? accounts.map(fromMail) : [];
+  const ownMailRows = personal ? accounts.map(fromMail) : [];
   const linked = [...listedMail.map(fromMail), ...dbList.map(fromDatabase), ...items.map(fromItem)];
   const openComputerApp = computerAppOpeners(
     (deviceId) => void navigate({ to: "/org/$orgId/settings/devices/$deviceId", params: { orgId: org.id, deviceId } }),
@@ -644,19 +661,15 @@ export function ConnectorsSection({
     }
   }
   const failed = [connections, servers, mailAccounts, databases, catalog].find((q) => q.isError && !q.data);
-  // Nothing connected yet shows the empty state; this server's GitHub app still lists under it.
-  const noneYet =
-    loaded &&
-    !devices.isLoading &&
-    !maestri.isLoading &&
-    !mailAccounts.isLoading &&
-    !databases.isLoading &&
-    ownMail.length + linked.length === 0;
   // Until it exists and is installed here, this server's app is a step to take, never a connection.
   const serverAppRow = serverApp && !personal ? fromServerApp(serverApp) : null;
   const setUp = serverAppRow && serverAppToSetUp(githubApp) ? serverAppRow : null;
-  const listed = first([...(serverAppRow && !setUp ? [serverAppRow] : []), ...linked]);
-  const everyLinked = [...ownMail, ...(setUp ? [setUp] : []), ...listed];
+  const connectedRows = first([...(serverAppRow && !setUp ? [serverAppRow] : []), ...linked]);
+  const everyLinked = [...ownMailRows, ...(setUp ? [setUp] : []), ...connectedRows];
+  const forThisAgent = (row: Linked) => !forAgent || row.using?.some((agent) => agent.id === forAgent.id);
+  const ownMail = ownMailRows.filter(forThisAgent);
+  const listed = connectedRows.filter(forThisAgent);
+  const noneYet = loaded && !forAgent && ownMailRows.length + linked.length === 0;
 
   // The app store opens over this page; a service by its address connects in the dialog right here.
   const appStore = useAppStore();
@@ -668,7 +681,13 @@ export function ConnectorsSection({
     maestri.isLoading ||
     mailAccounts.isLoading ||
     databases.isLoading ||
-    catalog.isLoading;
+    catalog.isLoading ||
+    audiences.loading ||
+    Boolean(forAgentId && (agents.isLoading || (forAgent && access.loading)));
+  const filteredEmpty =
+    forAgent && !loading && !failed && ownMail.length + listed.length + (admin && !personal ? othersCount : 0) === 0 ? (
+      <EmptyState size="panel" agent={look} title={t("audit.emptyFiltered")} />
+    ) : null;
   const opened = service ? (everyLinked.find((l) => l.key === service) ?? null) : null;
   // A service's connection opens in its dialog over the list; a mailbox, a database or this server's app on a page.
   const current = opened?.item ? null : opened;
@@ -716,6 +735,18 @@ export function ConnectorsSection({
       <Icon name="chevronRight" size={16} className="store-item__chev" />
       {step && <small className="store-item__state">{stateLine(l)}</small>}
     </li>
+  );
+
+  const ownerFilter = tabs.shown && loaded && (
+    <Segmented<OwnerTab>
+      label={t("connectors.title")}
+      value={scope}
+      onValueChange={setPicked}
+      options={[
+        { value: "team", label: t(modeKey(org, "vault.tab.team")), count: forAgent ? undefined : tabs.team },
+        { value: "personal", label: t("vault.tab.personal"), count: forAgent ? undefined : tabs.mine },
+      ]}
+    />
   );
 
   return (
@@ -782,24 +813,37 @@ export function ConnectorsSection({
         <>
           {mayAdd && (
             <SettingsHeadActions>
-              <Button variant="primary" icon="apps" onClick={() => appStore?.()}>
+              <Button variant="primary" icon="apps" onClick={() => appStore?.({ forAgentId: forAgent?.id })}>
                 {t("connectors.store.browse")}
               </Button>
             </SettingsHeadActions>
           )}
           {/* A filter, not tabs: the page's own tabs stand right over it. It covers the list. */}
-          {tabs.shown && loaded && (
+          {(forAgent || ownerFilter) && (
             <div>
-              <Segmented<OwnerTab>
-                label={t("connectors.title")}
-                value={scope}
-                onValueChange={setPicked}
-                options={[
-                  { value: "team", label: t(modeKey(org, "vault.tab.team")), count: tabs.team },
-                  { value: "personal", label: t("vault.tab.personal"), count: tabs.mine },
-                ]}
-              />
-              {personal && !loading && items.length > 0 && (
+              {forAgent ? (
+                <Toolbar>
+                  {ownerFilter}
+                  <FilterChip
+                    icon="agent"
+                    label={t("audit.agent")}
+                    options={agentList.map((a) => ({ value: a.id, label: a.name }))}
+                    value={[forAgent.id]}
+                    clearLabel={t("filters.clear", { name: forAgent.name })}
+                    onChange={([id]) =>
+                      void navigate({
+                        to: "/org/$orgId/settings/$section",
+                        params: { orgId: org.id, section: "connectors" },
+                        search: { for: id },
+                        replace: true,
+                      })
+                    }
+                  />
+                </Toolbar>
+              ) : (
+                ownerFilter
+              )}
+              {ownerFilter && personal && !loading && items.length > 0 && (
                 <SettingNote icon="lock">{t("connectors.personal.note")}</SettingNote>
               )}
             </div>
@@ -834,7 +878,7 @@ export function ConnectorsSection({
               <ul className="store-list">{first(ownMail).map((l) => linkedRow(l))}</ul>
             </section>
           )}
-          {!loading && setUp && (
+          {!loading && !forAgent && setUp && (
             <section className="store-sec" aria-labelledby="sec-set-up">
               <div className="store-sec__head">
                 <h3 id="sec-set-up">{t("connectors.setUpFilter")}</h3>
@@ -852,8 +896,12 @@ export function ConnectorsSection({
               <ul className="store-list">{listed.map((l) => linkedRow(l))}</ul>
             </section>
           )}
-          {!loading && admin && !personal && <PluginsSection />}
-          {!loading && !personal && (
+          {!loading && admin && !personal ? (
+            <PluginsSection agentId={forAgent?.id} empty={filteredEmpty} />
+          ) : (
+            filteredEmpty
+          )}
+          {!loading && !personal && !forAgent && (
             <GitHubAppPanel
               onConnectAccount={() => {
                 const github = defs.find((d) => d.id === "github");
@@ -861,10 +909,10 @@ export function ConnectorsSection({
               }}
             />
           )}
-          {admin && !personal && othersCount > 0 && (
+          {admin && !personal && othersCount > 0 && (!forAgentId || !loading) && (
             <OthersPersonal
-              items={tabs.others}
-              mail={tabs.othersMail}
+              items={otherItems}
+              mail={otherMail}
               agents={agentList}
               onRemove={setRemoving}
               onRemoveMail={setRemovingMail}

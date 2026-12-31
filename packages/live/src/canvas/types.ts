@@ -39,6 +39,19 @@ export type NoteColor = "yellow" | "pink" | "blue" | "green" | "purple" | "gray"
 
 export const NOTE_COLORS: readonly NoteColor[] = ["yellow", "pink", "blue", "green", "purple", "gray"];
 
+/**
+ * The soft fills the apps offer for a form or a section, by the same names. A fill is stored as a color, not as a name
+ * (any app or agent may write one): these light tones are what is written.
+ */
+export const SOFT_FILLS: Readonly<Record<NoteColor, string>> = {
+  yellow: "#fdf0b0",
+  pink: "#fbd8e3",
+  blue: "#d5e7fb",
+  green: "#d4efd7",
+  purple: "#e5dbfa",
+  gray: "#ebebe8",
+};
+
 export type CanvasShapeKind = "rect" | "ellipse" | "diamond" | "triangle" | "star";
 
 export const CANVAS_SHAPE_KINDS: readonly CanvasShapeKind[] = ["rect", "ellipse", "diamond", "triangle", "star"];
@@ -245,6 +258,8 @@ export interface PlaceOptions {
   gap?: number;
   /** Try to place them around this point (else to the right of what's there). */
   near?: Point;
+  /** Shapes that take no room, by id: the frames that hold the point, where they may go inside. */
+  over?: readonly string[];
   /** Put them in a new frame with this name. */
   frame?: { name: string };
   /** Put them inside this existing frame (growing it when there's no room left). */

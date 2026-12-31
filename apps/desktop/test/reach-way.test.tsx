@@ -119,7 +119,7 @@ describe("the two ways (ADR 0265 §4)", () => {
       async ({ el, rows }) => {
         expect(rows()).toEqual([
           ["Through Tailscale", "true"],
-          ["Through an address of mine", "false"],
+          ["Through my own address", "false"],
         ]);
         // The names alone: no line under them.
         expect(el.querySelector(".dk-way__text small")).toBeNull();

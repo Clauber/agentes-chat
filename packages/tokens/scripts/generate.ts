@@ -23,7 +23,10 @@ function blocks(css: string): { selector: string; vars: Vars }[] {
 }
 
 const SHADOWS = ["e1", "e2", "e3", "top"];
-/** Composite state values with no equivalent outside CSS (the chosen state, the sidebar's plates, a key's lift). */
+/**
+ * Values with no equivalent outside CSS: composite states (the chosen one, the sidebar's plates, a key's lift) and what
+ * a tone of the web's dark theme adds to a tint.
+ */
 const CSS_ONLY = [
   "chosen-bg",
   "chosen-press",
@@ -32,6 +35,7 @@ const CSS_ONLY = [
   "side-hover",
   "side-chosen",
   "msg-key-lift",
+  "tint-lift",
 ];
 /** CSS names whose TypeScript name differs: the drawer's curve is the phone's sheet curve. */
 const RENAMED: Record<string, string> = { drawer: "ios" };
@@ -120,6 +124,10 @@ export function generate(css: string): string {
     dark: find((s) => s.includes('[data-theme="dark"]')),
   };
   const shared = find((s) => s.includes("[data-theme]") && !s.includes("="));
+  const tones = all.flatMap(({ selector, vars }): [string, string][] => {
+    const name = /\[data-dark="(\w+)"\]/.exec(selector)?.[1];
+    return name ? [[name, object(colors(vars, new Map()), "    ")]] : [];
+  });
 
   const shadows = Object.entries(themes).map(([name, vars]) => {
     const layers = SHADOWS.map((s) => {
@@ -155,6 +163,9 @@ import type { ShadowLayer, ShadowName, ThemeColors, ThemeName } from "./index";
 export const light: ThemeColors = ${object(colors(themes.light, shared))};
 
 export const dark: ThemeColors = ${object(colors(themes.dark, shared))};
+
+/** The dark theme's other tones on the web, each with the colors it changes. */
+export const darkTones = ${object(tones)} as const satisfies Record<string, Partial<ThemeColors>>;
 
 export const shadows: Record<ThemeName, Record<ShadowName, ShadowLayer[]>> = {
 ${shadows.join("\n")}

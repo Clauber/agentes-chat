@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import * as Y from "yjs";
+import { SYSTEM } from "../src/origins";
 import { type SheetChange, SheetEngine } from "../src/spreadsheet/engine";
 import { toCanonical } from "../src/spreadsheet/formula";
+import { duplicateSheet, insertRows } from "../src/spreadsheet/ops";
 import {
   book,
   cellsOf,
@@ -54,6 +56,23 @@ describe("recomputing only what changed", () => {
     put(b, "A25", 1);
     expect(val(b, "B1")).toBe(8);
     expect(val(b, "B2")).toBe(16);
+  });
+
+  test("a cell says what its formula reads of its own sheet, wherever others moved it to", () => {
+    const b = book(["Sheet1"], { rows: 30, cols: 8 });
+    const sheet = b.first;
+    // Its copy's rows and columns are called as its own.
+    duplicateSheet(b.doc, sheet, "Copy", SYSTEM);
+    putAll(b, { A1: 1, A2: 2, B4: "=SUM(A1:A3)+B2+Copy!A1+SUM(Copy!A1:A9)", B5: 3 });
+    const range = { r1: 0, c1: 0, r2: 2, c2: 0 };
+    expect(b.engine.readsAt(sheet, 3, 1)).toEqual([range, { r1: 1, c1: 1, r2: 1, c2: 1 }]);
+    expect(b.engine.readsAt(sheet, 4, 1)).toEqual([]);
+    expect(b.engine.readsAt(sheet, 9, 9)).toEqual([]);
+    insertRows(b.doc, sheet, 0, 2, SYSTEM);
+    expect(b.engine.readsAt(sheet, 5, 1)).toEqual([
+      { ...range, r1: 2, r2: 4 },
+      { r1: 3, c1: 1, r2: 3, c2: 1 },
+    ]);
   });
 
   test("a change to how a cell looks recomputes nothing", () => {

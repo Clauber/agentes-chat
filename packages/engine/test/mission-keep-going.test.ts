@@ -17,6 +17,7 @@ import {
   pauseMission,
   postPersonMessage,
   resumeMission,
+  scheduleKeepGoing,
   startMission,
   updatePlan,
 } from "../src";
@@ -57,7 +58,7 @@ async function agentMission(options: Parameters<typeof setup>[0]) {
 }
 
 describe("a mission keeps going between people's messages", () => {
-  test("a run that ends with plan items open and nothing waiting on a person: the mission goes on by itself", async () => {
+  test("a run that ends with plan items open wakes nobody by itself since missions were retired; a wake-up moves the plan", async () => {
     await agentMission({
       reply: (req) => {
         const last = lastText(req);
@@ -95,16 +96,22 @@ describe("a mission keeps going between people's messages", () => {
     await drainOutbox(f.db, f.handlers);
     expect((await missionRow()).planDone).toBe(0);
 
-    // The run ended: a check is scheduled a while later, not run at once.
-    const pending = (await keepGoingJobs()).filter((j) => j.status === "pending");
-    expect(pending.length).toBeGreaterThan(0);
-    expect(pending.every((j) => j.nextAttemptAt.getTime() > Date.now())).toBe(true);
-
+    // The run ended: nothing is scheduled, and a check an older version left in the queue wakes nobody.
+    const wakeUp = async () =>
+      (await f.db.select().from(schema.messages).where(eq(schema.messages.threadId, view.threadId))).find(
+        (m) => (m.meta.missionInbox as { text?: string } | undefined)?.text === KEEP_GOING_PROMPT,
+      );
+    expect(await keepGoingJobs()).toEqual([]);
+    await scheduleKeepGoing(f.db, { id: view.id, orgId: f.org.id });
     await dueNow();
     await drainOutbox(f.db, f.handlers);
-    const notice = (await f.db.select().from(schema.messages).where(eq(schema.messages.threadId, view.threadId))).find(
-      (m) => (m.meta.missionInbox as { text?: string } | undefined)?.text === KEEP_GOING_PROMPT,
-    );
+    expect((await keepGoingJobs()).map((j) => j.status)).toEqual(["done"]);
+    expect(await wakeUp()).toBeUndefined();
+    expect(await missionRow()).toMatchObject({ status: "active", planDone: 0 });
+
+    expect(await keepMissionGoing(md(), view.id)).toBe(true);
+    await drainOutbox(f.db, f.handlers);
+    const notice = await wakeUp();
     expect(notice).toBeTruthy();
     const woken = (await f.db.select().from(schema.agentRuns)).find((r) => r.triggerMessageId === notice?.id);
     expect(woken?.status).toBe("done");
@@ -180,6 +187,39 @@ describe("a mission keeps going between people's messages", () => {
     }
     expect(await keepMissionGoing(md(), view.id)).toBe(false);
     expect((await missionRow()).status).toBe("paused");
+  });
+
+  test("sent on after its report, it is told the report was posted, never to write it again", async () => {
+    const HALF = "Metade dos dados lida; agora leio o resto.";
+    const nudged: string[] = [];
+    let said = 0;
+    await agentMission({
+      judge: (kind, _id, state) =>
+        kind === "follow_through" && /Começo pela CLI|Metade/.test(String(state.reply)) ? "continue" : undefined,
+      reply: (req, n) => {
+        if (lastText(req).includes("PLAN MODE"))
+          return { chunks: [], toolUses: [{ name: "update_plan", input: { items: PLAN } }] };
+        if (!said) return { chunks: ["Plano salvo."] };
+        const turn = said++;
+        if (turn === 1) return { chunks: ["Começo pela CLI e depois leio os dados."] };
+        if (turn === 2) return { chunks: [], toolUses: [{ name: "report", input: { summary: HALF } }] };
+        if (turn === 3) return { chunks: [""] };
+        nudged.push(lastText(req));
+        return { chunks: [`Dados lidos (${n}).`] };
+      },
+    });
+    const view = await createMission(md(), f.owner.id, f.org.id, {
+      agentId: f.agent.id,
+      channelId: f.general.id,
+      goal: "Relatório diário",
+      title: "Relatório",
+    });
+    await drainOutbox(f.db, f.handlers);
+    said = 1;
+    await startMission(md(), f.owner.id, f.org.id, view.id);
+    await drainOutbox(f.db, f.handlers);
+    expect(nudged[0]).toContain("Posted: they have read your reply above.");
+    expect(nudged[0]).not.toContain("Not posted");
   });
 
   test("a run that ends describing what it needs from a person is told to ask in a card; then the mission waits", async () => {

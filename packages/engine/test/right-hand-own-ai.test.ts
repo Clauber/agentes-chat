@@ -39,6 +39,7 @@ import {
   warmWhileTyping,
 } from "../src";
 import { agentAiState, backgroundAiState, orgAiStatus, orgHasAi } from "../src/ai-status";
+import { BROWSER_SCOPE } from "../src/browser/types";
 import { rightHandWidgetsReady, widgetAi } from "../src/dashboards/refresh-fire";
 import { withPersonalBrain } from "../src/right-hand";
 import { addMember, type Fixture, setup } from "./fixtures";
@@ -72,8 +73,8 @@ const statusOf = (id: string): MachineStatus => ({
 });
 const machines = { status: async (id: string) => statusOf(id) };
 
-async function world() {
-  const fx = await setup({ rightHand: true });
+async function world(options: Parameters<typeof setup>[0] = {}) {
+  const fx = await setup({ rightHand: true, ...options });
   f = fx;
   const { machineId } = await pairMachine({ db: fx.db, pubsub: fx.pubsub }, fx.owner.id, fx.org.id, {
     name: "Mac",
@@ -262,6 +263,58 @@ test("back from a ChatGPT plan to the workspace's AI goes through only where tha
   await setAgentBrain(deps, bia.id, fx.org.id, lodi.id, { scope: "mine", brain: "model" });
   expect(await fx.db.select().from(schema.rightHandBrains)).toEqual([]);
   expect((await runIn(bia.id)).kind).toBe("model");
+});
+
+test("a DM with Lodi on the person's own ChatGPT has the everyday tools listed, though the workspace's AI is a key", async () => {
+  const inputSchema = { type: "object" as const, properties: {} };
+  const execute = async () => ({ content: "" });
+  const browsers = [{ name: "personal_browser", description: "", scope: BROWSER_SCOPE, inputSchema, execute }];
+  const { fx, deps, machineId, bia, lodi } = await world({
+    toolsOnDemand: true,
+    issueTools: true,
+    judge: () => 0,
+    toolSources: [{ name: "browsers", tools: async () => browsers }],
+  });
+  const GPT = "0193eeee-0000-4000-8000-0000000000b4";
+  const executors = { codex: { version: "codex-cli 0.172.0" }, detectedAt: new Date().toISOString() };
+  await fx.db.update(schema.machines).set({ executors }).where(eq(schema.machines.id, machineId));
+  await fx.db.insert(schema.machineAccounts).values({
+    id: GPT,
+    orgId: fx.org.id,
+    machineId,
+    kind: "codex",
+    label: GPT,
+    status: "active",
+    createdBy: bia.id,
+    shared: true,
+  });
+  await setAgentBrain(deps, bia.id, fx.org.id, lodi.id, { scope: "mine", brain: "codex", account: GPT });
+  const brain: Brain = {
+    kind: "codex",
+    async *run() {
+      yield { type: "done", text: "ok" };
+    },
+  };
+  const handlers = createJobHandlers({
+    ...fx.jobDeps,
+    brains: { codex: () => brain },
+    machines: { status: async (id) => ({ ...statusOf(id), executors }) },
+  });
+  const listedIn = async (userId: string, meta = {}) => {
+    const dm = await openPersonAgentDm(fx.db, fx.org.id, userId, lodi.id);
+    const deps = { db: fx.db, pubsub: fx.pubsub };
+    const m = await postPersonMessage(deps, userId, fx.org.id, dm.id, { body: "oi", meta });
+    await drainOutbox(fx.db, handlers);
+    const [run] = await fx.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.triggerMessageId, m.id));
+    return [run?.brain, (run?.transcript as { toolGroups?: string[] } | null)?.toolGroups];
+  };
+  expect(await listedIn(bia.id)).toEqual(["codex", ["issues"]]);
+  // On the workspace's key, the judge's word stands: nothing is listed that it left out.
+  expect(await listedIn(fx.owner.id)).toEqual(["model", []]);
+  // Asked beside a page, both have the person's browser in hand (ADR 0341).
+  const meta = { pages: [{ url: "https://shop.example.com/new", title: "New product", tab: "a1b2c3d4" }] };
+  expect(await listedIn(bia.id, meta)).toEqual(["codex", ["issues", "browser"]]);
+  expect(await listedIn(fx.owner.id, meta)).toEqual(["model", ["browser"]]);
 });
 
 test("Lodi thinks with ChatGPT on a Windows computer where nothing holds Codex's commands: its turns run none", async () => {
@@ -794,7 +847,9 @@ test("another editor's words never spend the creator's plan: a change asks, and 
   await refreshWidgetNow(dash, bia.id, fx.org.id, made.id);
   expect(await build()).toMatchObject({ pick: caio.id, account: CAIOS });
   await end();
-  // A person who no longer sees its board pays for none of it: the board turns private to Bia, the routine's creator.
+  expect((await fx.db.select().from(schema.routines))[0]?.createdByUserId).toBe(caio.id);
+  // A person who no longer sees its board pays for none of it: the board turns private to Bia, who took its routine over.
+  await fx.db.update(schema.routines).set({ createdByUserId: bia.id });
   await fx.db
     .update(schema.dashboards)
     .set({ audience: "private", ownerUserId: bia.id })

@@ -77,6 +77,8 @@ export function useAgentComputer(agentId: string, poll: number | false = false, 
       : null;
   return {
     facts,
+    /** The edition couldn't be read: nothing of the computer can be said until this is asked again. */
+    failed: setupQ.isError && !setupQ.data ? setupQ : null,
     setup,
     machine,
     desktopQ,

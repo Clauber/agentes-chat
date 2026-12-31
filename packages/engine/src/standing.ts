@@ -324,6 +324,17 @@ export async function assertAgentsOn(db: Executor, orgId: string) {
 /** `pauseRefusal` in SQL, for queries over `organizations` that start agents' work: no admin paused them. */
 export const agentsOn = sql<boolean>`${organizations.agentsPausedAt} is null`;
 
+/**
+ * `standingRefusal` in SQL, for queries over `organizations` and `agents`: the code a routine's slot passes with, null
+ * while the agent may work. `anyway`: an admin's pause doesn't hold it (`operatorRefusal`).
+ */
+export const heldSlotSql = (anyway: SQL) => sql<string | null>`(case
+  when ${organizations.standing} = 'suspended' then 'org_suspended'
+  when ${organizations.deletionDueAt} is not null then 'org_deleting'
+  when ${organizations.standing} <> 'active' then 'org_paused'
+  when ${agents.operatorHoldAt} is not null then 'agent_paused'
+  when ${organizations.agentsPausedAt} is not null and not ${anyway} then 'org_paused' end)`;
+
 /** The billing hold work is refused for here, or null: a workspace being deleted is closed for that, not for its plan. */
 export async function billingHold(db: Executor, orgId: string): Promise<BillingHold | null> {
   const standing = await orgStanding(db, orgId);

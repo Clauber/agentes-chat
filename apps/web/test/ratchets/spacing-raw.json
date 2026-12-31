@@ -70,7 +70,6 @@
   "apps/web/src/components/storage.css": 5,
   "apps/web/src/components/tasks/tasks.css": 25,
   "apps/web/src/components/team-plan.css": 29,
-  "apps/web/src/components/this-device-settings.css": 2,
   "apps/web/src/components/threads/threads.css": 68,
   "apps/web/src/components/vault/vault.css": 49,
   "apps/web/src/components/view-options.css": 9,
@@ -86,7 +85,7 @@
   "apps/web/src/pages/calendar.css": 37,
   "apps/web/src/pages/dashboards.css": 59,
   "apps/web/src/pages/drive.css": 22,
-  "apps/web/src/pages/home.css": 14,
+  "apps/web/src/pages/home.css": 2,
   "apps/web/src/pages/invite.css": 7,
   "apps/web/src/pages/issues.css": 141,
   "apps/web/src/pages/legal.css": 7,
@@ -105,8 +104,8 @@
   "apps/web/src/pages/task-manager.css": 7,
   "apps/web/src/pages/team.css": 75,
   "apps/web/src/pages/threads.css": 14,
-  "apps/web/src/pages/wiki.css": 123,
+  "apps/web/src/pages/wiki.css": 76,
   "apps/web/src/responsive.css": 45,
   "packages/ui/src/styles/components.css": 343,
-  "packages/ui/src/styles/widgets.css": 66
+  "packages/ui/src/styles/widgets.css": 65
 }

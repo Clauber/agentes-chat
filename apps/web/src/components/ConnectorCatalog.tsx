@@ -3,6 +3,7 @@ import {
   type CodingProvider,
   type ConnectorCategory,
   type ConnectorDef,
+  type MailProviders,
   type PluginId,
   type PluginRecipe,
   useAgents,
@@ -259,7 +260,13 @@ export function useCatalogEntries({
   hasChoices?: (def: ConnectorDef) => boolean;
   /** Whether the person may pick the agents a first connection is for. */
   picksWho?: (def: ConnectorDef) => boolean;
-  mail?: { choices: MailChoice[]; connected: Set<MailChoice>; onPick?: (choice: MailChoice) => void };
+  mail?: {
+    choices: MailChoice[];
+    connected: Set<MailChoice>;
+    onPick?: (choice: MailChoice) => void;
+    /** What the server offers, for how each mailbox connects (Gmail by app password without Composio). */
+    providers?: MailProviders;
+  };
   /** It can be connected more than once. */
   database?: { connected: boolean; onPick?: () => void };
   coding?: Partial<Record<CodingProvider, CodingListing>>;
@@ -342,7 +349,7 @@ export function useCatalogEntries({
         icon: (size) => <MailIcon choice={c} size={size} />,
         brandColor: c === "gmail" ? "#EA4335" : c === "icloud" ? "#3693F3" : null,
         look: brandLook(MAIL_BRANDS[c]?.iconUrl, MAIL_BRANDS[c]?.brandColor),
-        how: t(`connectors.howShort.${mailAuthKind(c)}`),
+        how: t(`connectors.howShort.${mailAuthKind(c, mail?.providers)}`),
         can: capabilities(t, exists, level, `mail-${c}`),
         after: null,
         who: t("connectors.store.whoChoose"),

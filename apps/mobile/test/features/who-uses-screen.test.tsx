@@ -123,7 +123,7 @@ test("Start for free asks for no key: the free models open who uses them, and on
   await show(<WhoUsesScreen source={{ own }} start="none" added={{}} />, mine);
   expect(words()).toContain("Who uses OpenCode's free models?");
   // Nobody's subscription, and nothing added that could wait with nobody on it.
-  expect(words()).toContain("With this AI, each one answers only its own owner.");
+  expect(words()).toContain("With this AI, each one answers only their own owner.");
   expect(controls()).toContain("Save (off)");
   await press("Select all");
   await press("Use on 2 agents");
@@ -143,11 +143,12 @@ test("a computer's Claude sign-in that is gone offers nobody the free models in 
   expect(controls().some((c) => c.startsWith("Select all"))).toBe(false);
 });
 
-test("on Agents, Select all then one button change the AI of everyone but the right hand", async () => {
+test("on Agents, Select all then the glass change the AI of everyone but the right hand", async () => {
   await show(<UsageScreen opens="agents" />, team());
   await press("Select all");
   expect(controls()).toContain("Select all, 2 of 2");
-  await press("Change AI for 2 agents");
+  expect(words()).toContain("2 selected");
+  await press("Change AI");
   expect(phone.opened).toEqual([`/agents-ai?ids=${encodeURIComponent([ADA_ID, ATLAS_ID].join(","))}`]);
   // Back here, the rows open each one's own again.
   await press(/^Atlas/);

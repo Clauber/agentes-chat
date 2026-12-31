@@ -1,5 +1,6 @@
 import { useSiteIconRetry } from "@agenteschat/client/lib/site-icons";
 import { siteName } from "@agenteschat/client/lib/sites";
+import { useDarkTheme } from "@agenteschat/ui";
 import { type ReactNode, useEffect, useState } from "react";
 import "./site-icon.css";
 
@@ -15,7 +16,8 @@ const loading = import("@agenteschat/adapters/site-domain").then((m) => {
  * loads, the empty tile; with none, the site's first letter, or `fallback` (a globe where one stood), asking again a
  * little later in case the server was still fetching it. One 18px tile whatever it shows, so the line never shifts.
  * Never a broken picture: one that failed is hidden at once, and one that failed before React put it on the page is
- * read when it gets there (`failedEarly`).
+ * read when it gets there (`failedEarly`). The picture is the one for the surface under it (`DarkSurface`, else the
+ * theme): the server turns a mark that would vanish there, so nothing is measured or filtered here.
  */
 export function SiteIcon({ host, fallback }: { host: string; fallback?: ReactNode }) {
   const [psl, setPsl] = useState(rule);
@@ -24,6 +26,7 @@ export function SiteIcon({ host, fallback }: { host: string; fallback?: ReactNod
   }, [psl]);
   const domain = psl?.siteDomain(host.replace(/:\d+$/, "")) ?? null;
   const { waiting, missed } = useSiteIconRetry(domain);
+  const dark = useDarkTheme();
   if (psl && (!domain || waiting)) {
     return fallback ? (
       fallback
@@ -43,7 +46,7 @@ export function SiteIcon({ host, fallback }: { host: string; fallback?: ReactNod
           ref={(img) => {
             if (img && failedEarly(img)) missed();
           }}
-          src={psl.siteIconPath(domain)}
+          src={psl.siteIconPath(domain, dark ? "dark" : "light")}
           alt=""
           draggable={false}
           onError={(e) => {

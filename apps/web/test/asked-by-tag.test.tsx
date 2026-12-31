@@ -6,7 +6,7 @@ setupDom();
 import type { Message } from "@agenteschat/client";
 import { cleanup } from "@testing-library/react";
 import { ADA_ID, createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
-import { renderApp, settle } from "./render";
+import { renderApp, saidIn, settle } from "./render";
 
 afterEach(() => cleanup());
 
@@ -35,6 +35,6 @@ test("an agent's message sent for someone says on whose behalf beside its name; 
   await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
   await settle(8);
   const tags = [...document.querySelectorAll(".msg-via")] as HTMLElement[];
-  expect(tags.map((tag) => tag.textContent)).toEqual(["em nome de João", "em seu nome"]);
+  expect(tags.map(saidIn)).toEqual(["em nome de João", "em seu nome"]);
   expect(tags[0]?.getAttribute("title")).toBe("Ada enviou isto em nome de João");
 });

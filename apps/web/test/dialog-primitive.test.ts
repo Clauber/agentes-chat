@@ -15,10 +15,13 @@ const KIT_TSX = files("packages/ui/src/**/*.tsx");
 /** Only colour changes an app may make to a dialog's own parts. */
 const COLOUR = new Set(["color", "background", "background-color", "border-color", "fill", "stroke", "opacity"]);
 
-/** The innermost rules of a sheet: a selector and its declarations, whatever at-rule wraps them. */
+/**
+ * The innermost rules of a sheet: a selector, less its `:has()` conditions (they style nothing), and its declarations,
+ * whatever at-rule wraps them.
+ */
 const innerRules = (css: string) =>
   [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({
-    selector: (m[1] ?? "").trim(),
+    selector: (m[1] ?? "").replace(/:has\([^()]*\)/g, "").trim(),
     props: (m[2] ?? "")
       .split(";")
       .map((d) => d.split(":")[0]?.trim().toLowerCase() ?? "")

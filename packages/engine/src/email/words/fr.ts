@@ -92,6 +92,23 @@ export const words: EmailWords = {
     next: "Si vous attendez cette personne, envoyez-lui une nouvelle invitation.",
     button: "Envoyer une nouvelle invitation",
     why: (org) => `Vous recevez cet e-mail car vous avez créé cette invitation, ou vous gérez les membres de ${org}.`,
+    full: {
+      seats: {
+        headline: "Quelqu’un attend une place",
+        body: (email) => [
+          { b: email },
+          " a ouvert son invitation à votre espace de travail, mais il n’y a plus de place.",
+        ],
+        next: "La personne qui gère l’espace de travail peut ajouter une place, et le même lien fonctionnera.",
+      },
+      link: {
+        headline: "Un lien d’invitation a atteint sa limite",
+        body: () =>
+          "Quelqu’un a ouvert un lien d’invitation à votre espace de travail, mais il a déjà fait entrer toutes les personnes prévues.",
+        next: "Augmentez sa limite et le même lien fonctionnera à nouveau.",
+      },
+      button: "Ouvrir les invitations",
+    },
     personal: {
       body: (email) =>
         email
@@ -390,6 +407,90 @@ export const words: EmailWords = {
       "Il est valable 10 minutes. Si ce n’était pas vous, ne le donnez à personne et prévenez les personnes qui gèrent ce serveur.",
     why: "Vous recevez cet e-mail car quelqu’un a demandé un code pour se connecter à votre compte agentes.chat.",
   },
+  twoStep: {
+    preheader: "Si ce n'était pas vous, vérifiez votre compte maintenant.",
+    on: {
+      subject: "La validation en deux étapes est activée",
+      body: (email) => [
+        "Le compte ",
+        { b: email },
+        " demande désormais un code de votre application d'authentification à la connexion.",
+      ],
+    },
+    off: {
+      subject: "La validation en deux étapes est désactivée",
+      body: (email) => ["Le compte ", { b: email }, " ne demande plus de second code à la connexion."],
+    },
+    codes: {
+      subject: "Vous avez de nouveaux codes de récupération",
+      body: (email) => [
+        "De nouveaux codes de récupération ont été créés pour le compte ",
+        { b: email },
+        ". Les anciens ne fonctionnent plus.",
+      ],
+    },
+    recovery: {
+      subject: "Un code de récupération a servi à se connecter",
+      body: (email, left) => [
+        "Quelqu'un s'est connecté au compte ",
+        { b: email },
+        ` avec un code de récupération. Codes restants : ${left}.`,
+      ],
+    },
+    ending: {
+      subject: "La validation en deux étapes va être désactivée",
+      body: (email, day) => [
+        "Quelqu'un qui peut ouvrir cette boîte mail a dit avoir perdu l'application d'authentification et les codes de récupération du compte ",
+        { b: email },
+        ". La validation en deux étapes sera désactivée le ",
+        { nobr: `${day}.` },
+      ],
+      keep: "Ce n'était pas vous, ou vous avez retrouvé l'application ? Ouvrez Votre compte avant ce jour et appuyez sur Garder activée. Si ce n'était pas vous, changez aussi votre mot de passe.",
+    },
+    locked: {
+      subject: "Des codes erronés ont bloqué votre deuxième étape",
+      body: (email) => [
+        "Quelqu'un a passé la première étape de connexion au compte ",
+        { b: email },
+        " puis a saisi 10 codes erronés. Cette personne n'est pas entrée. Pendant 15 minutes, aucun code ne fonctionne, même le bon.",
+      ],
+      notYou:
+        "Ce n'était pas vous ? Quelqu'un connaît peut-être votre mot de passe. Créez-en un nouveau : si vous êtes déconnecté, appuyez sur Mot de passe oublié sur la page de connexion.",
+      why: "Vous recevez cet e-mail à cause de codes erronés à la deuxième étape de votre compte agentes.chat.",
+    },
+    provider: {
+      subject: (provider) => `${provider} permet maintenant de se connecter à votre compte`,
+      body: (email, provider) => [
+        "On peut maintenant se connecter au compte ",
+        { b: email },
+        ` avec ${provider}, qui a sa propre deuxième étape. Cette connexion ne demande pas le code de votre application.`,
+      ],
+      notYou: (provider) =>
+        `Ce n'était pas vous ? Dissociez ${provider} dans Votre compte et changez votre mot de passe.`,
+    },
+    code: {
+      subject: (code) => `${code} est votre code pour désactiver la validation en deux étapes`,
+      preheader: "Saisissez-le sur la page de connexion. Il est valable 10 minutes.",
+      headline: "Application et codes de récupération perdus ?",
+      body: (email) => [
+        "Saisissez ce code sur la page de connexion pour désactiver la validation en deux étapes du compte ",
+        { b: email },
+        ". Elle sera désactivée 7 jours plus tard.",
+      ],
+      why: "Vous recevez cet e-mail parce que quelqu'un qui se connectait à votre compte agentes.chat a dit avoir perdu l'application d'authentification.",
+    },
+    codeOn: {
+      subject: (code) => `${code} est votre code pour configurer la validation en deux étapes`,
+      preheader: "Saisissez-le dans agentes.chat. Il est valable 10 minutes.",
+      headline: "Configurer la validation en deux étapes",
+      body: (email) => ["Saisissez ce code pour configurer la validation en deux étapes du compte ", { b: email }, "."],
+      why: "Vous recevez cet e-mail parce que votre compte a demandé à configurer la validation en deux étapes sur agentes.chat.",
+    },
+    notYou:
+      "Ce n'était pas vous ? Changez votre mot de passe et vérifiez la validation en deux étapes dans Votre compte.",
+    button: "Ouvrir Votre compte",
+    why: "Vous recevez cet e-mail parce que la validation en deux étapes a changé sur votre compte agentes.chat.",
+  },
   emailChange: {
     code: {
       subject: (code) => `${code} est votre code pour changer votre e-mail`,
@@ -658,6 +759,20 @@ export const words: EmailWords = {
         },
       },
     },
+  },
+  /** A sign-in from a browser or app new to the account (ADR 0353). */
+  newSignIn: {
+    subject: "Nouvelle connexion à votre compte agentes.chat",
+    preheader: "Depuis un navigateur ou une app que votre compte n'avait jamais utilisé.",
+    headline: "Nouvelle connexion à votre compte",
+    body: "Une connexion à votre compte a eu lieu depuis un navigateur ou une app qu'il n'avait jamais utilisé.",
+    facts: { when: "Quand", using: "Avec", place: "Depuis" },
+    notYou:
+      "Ce n'était pas vous ? Déconnectez vos autres appareils, puis créez un nouveau mot de passe. Les deux se trouvent derrière ce bouton.",
+    button: "Voir les connexions récentes",
+    why: "Vous recevez cet e-mail parce qu'une connexion à votre compte agentes.chat a eu lieu depuis un nouveau navigateur ou une nouvelle app.",
+    phoneApp: "App mobile",
+    desktopApp: "App de bureau",
   },
   githubLinked: {
     subject: "Un compte GitHub a été associé à votre compte agentes.chat",

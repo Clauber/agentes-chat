@@ -28,6 +28,9 @@ import { hrefOfRoute, routeAbove, type SplitStore, type StackState, selectedTabO
  * settings), the whole split: its list's way back, its rows opening pages beside it, and what those pages may ask of it.
  */
 
+/** The open item's row in the list beside it: the ink this faint over the page, in both themes. */
+export const CHOSEN_TINT = 0.08;
+
 /**
  * The list and the open item side by side: the list's pane, then the detail's, which draws `detail` afresh under each
  * `detailKey` (another item, a new visit) inside its own error boundary, or `empty` as a quiet line when nothing is

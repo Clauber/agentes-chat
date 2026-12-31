@@ -14,18 +14,18 @@ import {
 } from "./logic";
 
 /*
- * Every setting the phone has, found by its name (Você's search and the Buscar tab's Configurações group): the
+ * Every setting the phone has, found by its name (the search of the workspace's settings and of the whole app): the
  * person's own, as Você lists them, and the workspace's, as its settings list them for this person (ADR 0085: what the
- * person may open, nothing more). Each with where it lives ("Você › Preferências"), the words it also answers to, and
- * where a tap goes: its screen, or the menu it changes in (Sons, Aparência, which have no screen). Pure, so the tests
- * run it; the screens hand it the workspace and what this phone offers.
+ * person may open, nothing more). Each with where it lives ("Você › Aparência"), the words it also answers to, and
+ * where a tap goes: its screen, or the menu it changes in (the theme, which has none). Pure, so the tests run it; the
+ * screens hand it the workspace and what this phone offers.
  */
 
 /** Whose setting: the person's own (Você) or the workspace's (its settings). */
 export type SettingScope = "me" | "workspace";
 
 /** A setting that changes in a menu, with no screen of its own. */
-export type SettingPick = "sounds" | "appearance";
+export type SettingPick = "theme";
 
 export interface SettingEntry {
   id: string;
@@ -48,6 +48,8 @@ export interface SettingsReach {
   org: OrgSummary | null | undefined;
   /** People other than me in a personal workspace (its People row), unknown while loading. */
   others?: number | undefined;
+  /** Plan and billing is on this phone (`useBillingShown`). */
+  billing?: boolean;
   /** This build carries other app icons (ADR 0179). */
   appIcon?: boolean;
   /** The server has an About page. */
@@ -57,10 +59,16 @@ export interface SettingsReach {
   feedback?: boolean;
   /** They have anything in Você's Linked accounts (`useLinksShown`). */
   links?: boolean;
+  /** The server knows the choice about AI and blocks (`useTakesBlocks`): their rows in Conta. */
+  takesBlocks?: boolean;
+  /** The server has two-step sign-in (ADR 0352). */
+  twoStep?: boolean;
+  /** The server lists the person's own sign-ins (ADR 0353). */
+  recentSignIns?: boolean;
 }
 
 const ME = "mobile.me.title";
-const PREFERENCES = "mobile.me.preferences";
+const LOOKS = "mobile.me.appearance";
 const ACCOUNT = "mobile.me.account.title";
 const SETTINGS = "settings.title";
 const ADVANCED = "settings.advanced";
@@ -70,7 +78,7 @@ const HELP = "mobile.me.help";
 /** The person's own settings, in Você's order, with the rows Você shows only here and now. */
 function mine(reach: SettingsReach): SettingEntry[] {
   const org = reach.org;
-  const pref = [ME, PREFERENCES];
+  const looks = [ME, LOOKS];
   const rows: (SettingEntry | false)[] = [
     {
       id: "status",
@@ -89,6 +97,38 @@ function mine(reach: SettingsReach): SettingEntry[] {
       path: [ME],
       href: "/me/account",
       words: `${WORDS}.account`,
+    },
+    reach.takesBlocks === true && {
+      id: "aiSharing",
+      scope: "me",
+      icon: "send",
+      label: "mobile.aiSharing.allowed",
+      path: [ME, ACCOUNT],
+      href: "/me/account",
+    },
+    reach.twoStep === true && {
+      id: "twoStep",
+      scope: "me",
+      icon: "lock",
+      label: "twoStep.title",
+      path: [ME, ACCOUNT],
+      href: "/me/two-step",
+    },
+    reach.recentSignIns === true && {
+      id: "recentSignIns",
+      scope: "me",
+      icon: "clock",
+      label: "signIns.recent.title",
+      path: [ME, ACCOUNT],
+      href: "/me/sign-ins",
+    },
+    reach.takesBlocks === true && {
+      id: "blockedPeople",
+      scope: "me",
+      icon: "hand",
+      label: "moderation.block.list",
+      path: [ME, ACCOUNT],
+      href: "/me/blocked",
     },
     {
       id: "deleteAccount",
@@ -113,7 +153,7 @@ function mine(reach: SettingsReach): SettingEntry[] {
       scope: "me",
       icon: "bell",
       label: "mobile.me.notifications",
-      path: pref,
+      path: [ME],
       href: "/me/notifications",
       words: `${WORDS}.notifications`,
     },
@@ -122,7 +162,7 @@ function mine(reach: SettingsReach): SettingEntry[] {
       scope: "me",
       icon: "link",
       label: "settings.section.links",
-      path: pref,
+      path: [ME],
       href: "/me/linked-accounts",
       words: "meetingGoogle.none",
     },
@@ -131,7 +171,7 @@ function mine(reach: SettingsReach): SettingEntry[] {
       scope: "me",
       icon: "home",
       label: "mobile.me.start",
-      path: pref,
+      path: [ME],
       href: "/me/start",
       words: `${WORDS}.start`,
     },
@@ -140,7 +180,7 @@ function mine(reach: SettingsReach): SettingEntry[] {
       scope: "me",
       icon: "filter",
       label: "mobile.homeLayout.title",
-      path: [ME, PREFERENCES, "mobile.me.appearance"],
+      path: looks,
       href: "/me/home-layout",
       words: `${WORDS}.homeLayout`,
     },
@@ -149,7 +189,7 @@ function mine(reach: SettingsReach): SettingEntry[] {
       scope: "me",
       icon: "eye",
       label: "mobile.me.activity",
-      path: pref,
+      path: looks,
       href: "/me/activity",
       words: `${WORDS}.activity`,
     },
@@ -158,7 +198,7 @@ function mine(reach: SettingsReach): SettingEntry[] {
       scope: "me",
       icon: "text",
       label: "settings.account.chat.title",
-      path: [ME, PREFERENCES, "mobile.me.appearance"],
+      path: looks,
       href: "/me/chat-look",
       words: `${WORDS}.chatLook`,
     },
@@ -167,7 +207,7 @@ function mine(reach: SettingsReach): SettingEntry[] {
       scope: "me",
       icon: "image",
       label: "settings.account.chat.wallpaper.title",
-      path: [ME, PREFERENCES, "mobile.me.appearance", "settings.account.chat.title"],
+      path: [...looks, "settings.account.chat.title"],
       href: "/me/chat-wallpaper",
       words: `${WORDS}.wallpaper`,
     },
@@ -176,7 +216,7 @@ function mine(reach: SettingsReach): SettingEntry[] {
       scope: "me",
       icon: "agent",
       label: "mobile.me.agentStyle",
-      path: [ME, PREFERENCES, "mobile.me.appearance"],
+      path: looks,
       href: "/me/agent-style",
       words: `${WORDS}.agentStyle`,
     },
@@ -185,8 +225,8 @@ function mine(reach: SettingsReach): SettingEntry[] {
       scope: "me",
       icon: "sound",
       label: "mobile.me.sounds",
-      path: [ME, PREFERENCES, "mobile.me.appearance"],
-      pick: "sounds",
+      path: [ME],
+      href: "/me/sounds",
       words: `${WORDS}.sounds`,
     },
     {
@@ -194,8 +234,8 @@ function mine(reach: SettingsReach): SettingEntry[] {
       scope: "me",
       icon: "sun",
       label: "shell.theme",
-      path: [ME, PREFERENCES, "mobile.me.appearance"],
-      pick: "appearance",
+      path: [ME],
+      pick: "theme",
       words: `${WORDS}.appearance`,
     },
     reach.appIcon === true && {
@@ -203,7 +243,7 @@ function mine(reach: SettingsReach): SettingEntry[] {
       scope: "me",
       icon: "image",
       label: "appIcon.title",
-      path: [ME, PREFERENCES, "mobile.me.appearance"],
+      path: looks,
       href: "/me/app-icon",
       words: `${WORDS}.appIcon`,
     },
@@ -212,7 +252,7 @@ function mine(reach: SettingsReach): SettingEntry[] {
       scope: "me",
       icon: "globe",
       label: "mobile.me.language",
-      path: pref,
+      path: [ME],
       href: "/me/language",
       words: `${WORDS}.language`,
     },
@@ -221,7 +261,7 @@ function mine(reach: SettingsReach): SettingEntry[] {
       scope: "me",
       icon: "info",
       label: "settings.section.about",
-      path: pref,
+      path: [ME],
       href: "/me/about",
       words: `${WORDS}.about`,
     },
@@ -249,7 +289,7 @@ function mine(reach: SettingsReach): SettingEntry[] {
 
 /**
  * The workspace's settings this person opens, named as its settings list them: a team's by group ("Configurações ›
- * Pessoas"), a personal workspace's short list straight under Configurações and the rest under Avançado (ADR 0159 §3);
+ * Avançado"), a personal workspace's short list straight under Configurações and the rest under Avançado (ADR 0159 §3);
  * and, under IA e uso, the AI accounts and how much was used, each on its tab.
  */
 function workspace(reach: SettingsReach): SettingEntry[] {
@@ -267,17 +307,16 @@ function workspace(reach: SettingsReach): SettingEntry[] {
   });
   const sections = personal
     ? (() => {
-        const { main, advanced } = personalSections(org, reach.others);
+        const { main, advanced } = personalSections(org, reach.others, reach.billing);
         return [...main.map((s) => entry(s, [SETTINGS])), ...advanced.map((s) => entry(s, [SETTINGS, ADVANCED]))];
       })()
-    : visibleSections(org).map((s) => {
+    : visibleSections(org, reach.billing).map((s) => {
         const group = groupLabel(s.group);
         return entry(s, group ? [SETTINGS, group] : [SETTINGS]);
       });
   const usage = sections.find((s) => s.id === "usage");
-  // Under IA e uso, which a team's group already names ("Configurações › IA e uso", not twice).
-  const underUsage = usage && (usage.path.at(-1) === usage.label ? usage.path : [...usage.path, usage.label]);
-  if (!underUsage) return sections;
+  if (!usage) return sections;
+  const underUsage = [...usage.path, usage.label];
   return [
     ...sections,
     {

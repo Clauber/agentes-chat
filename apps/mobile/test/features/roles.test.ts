@@ -48,7 +48,6 @@ import { pushedByDefault } from "../main-stack";
 import { agent, translator } from "./fixtures";
 
 // Load the platform-dependent sizes after the shared React Native mock.
-const { GROUPED_ROW, TOUCH } = await import("../../src/ui/rhythm");
 
 const APP = join(import.meta.dir, "..", "..", "app", "(app)", "(main)");
 const SRC = join(import.meta.dir, "..", "..", "src");
@@ -599,13 +598,6 @@ describe("The order (Cargos' Ordenar), people and new cargos", () => {
     expect(moveRole(mine, "suporte", -1).map((r) => r.id)).toEqual(["admin", "suporte", "fin"]);
     expect(orderChanged(moved, mine)).toBe(true);
     expect(orderChanged(mine, list)).toBe(false);
-    // ▲▼ are 44 targets reaching into the row's padding: on the name's line they take the 30-point mark's height, so
-    // opening Ordenar grows no row and the list doesn't move.
-    const into = read("ui/Grouped.tsx").match(/buttons: \{[^}]*marginVertical: -GROUPED_ROW\.padY \+ (\d+)/)?.[1];
-    expect(TOUCH - 2 * (GROUPED_ROW.padY - Number(into))).toBe(30);
-    expect(read("features/roles/RolesScreen.tsx")).toMatch(
-      /leading=\{<CargoMark role=\{role\} size=\{rowFace\(30\)\} \/>\}/,
-    );
   });
 
   test("a person's Cargos lists what the viewer may give; Criar cargo copies whole only below them", () => {
@@ -720,8 +712,8 @@ describe("RoleMark: the web's mark on the phone", () => {
     expect(roleMarkFit(56)).toEqual({ cells: 18, icon: 26 });
     // Every caller draws the kit's mark with its role's icon, none the old square.
     for (const file of [
-      "features/dashboards/EditRolesScreen.tsx",
-      "features/files/ShareSheet.tsx",
+      "features/dashboards/BoardShareTray.tsx",
+      "features/files/FileAccess.tsx",
       "features/devices/AudienceScreen.tsx",
       "features/agents/setup/SetupStepScreen.tsx",
       "features/roles/parts.tsx",

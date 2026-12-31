@@ -3,7 +3,7 @@ import { pollAnswered, pollIsOpen, pollTally, pollToggle } from "@agenteschat/cl
 import { joinNames } from "@agenteschat/client/lib/format";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ActivityIndicator, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { photoSource } from "@/lib/photo";
 import { serverUrl } from "@/lib/server";
 import { Icon, PressScale, RADIUS, Sky, Text, textLineOf, useToast } from "@/ui";
@@ -14,6 +14,7 @@ import { useRowDirectory, useRowMeId } from "../chat/row-data";
 import { Face } from "../shared/Face";
 import { useColors, useOrgId } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
+import { BlockWaiting } from "./BlockWaiting";
 import { faceOverlap } from "./logic";
 
 const FACES = 4;
@@ -50,14 +51,7 @@ export function PollCard({ id, version }: { id: string; version?: number }) {
   const a = artifact.data;
   const poll = query.data;
   if (a?.content.kind !== "poll" || !poll) {
-    return (
-      <View style={[styles.card, styles.loading, card.style]}>
-        <ActivityIndicator color={c.faint} />
-        <Text variant="footnote" tone="muted">
-          {t("mobile.blocks.building")}
-        </Text>
-      </View>
-    );
+    return <BlockWaiting reads={[artifact, query]} />;
   }
   const { options, multiple, question } = a.content;
   const open = pollIsOpen(poll);
@@ -190,7 +184,6 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     borderTopLeftRadius: 4,
   },
-  loading: { flexDirection: "row", alignItems: "center", gap: 10, padding: 14 },
   sky: { position: "absolute", top: 0, left: 0, right: 0, height: 8, opacity: 0.7 },
   head: { gap: 1, paddingHorizontal: 14, paddingTop: 12 },
   bold: { fontWeight: "600" },

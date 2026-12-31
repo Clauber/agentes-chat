@@ -9,6 +9,7 @@ import {
   createItems,
   recipientPage,
   suggestAgentName,
+  talkTargets,
 } from "../../src/features/new/logic";
 import { agent, at } from "./fixtures";
 
@@ -47,6 +48,23 @@ describe("New: the agents in its row", () => {
   test("agents that don't talk to you are left out; nobody talked to means by name", () => {
     const list = askTargets([theo, { ...nina, canTalk: false }, ada], []);
     expect(list.map((a) => a.id)).toEqual(["ada", "theo"]);
+  });
+});
+
+describe("New: the faces to talk to", () => {
+  const theo = agent({ id: "theo", name: "Theo" });
+  const ada = agent({ id: "ada", name: "Ada" });
+  const people = new Map([["u-carla", { name: "Carla Souza" }]]);
+  const last = rows([
+    dm("d1", { type: "agent", id: "theo" }, 120),
+    dm("d2", { type: "person", id: "u-carla" }, 5),
+    dm("d3", { type: "person", id: "u-saiu" }, 1),
+    dm("d4", { type: "agent", id: "arquivado" }, 2),
+  ]);
+
+  test("who you talked to last first, people and agents together, then the agents not talked to yet; whoever left is out", () => {
+    expect(talkTargets([theo, ada], people, last, 12).map((who) => who.name)).toEqual(["Carla Souza", "Theo", "Ada"]);
+    expect(talkTargets([theo, ada], people, last, 2).map((who) => who.id)).toEqual(["u-carla", "theo"]);
   });
 });
 
@@ -112,6 +130,7 @@ describe("New: what its Create list offers", () => {
       "agent",
       "channel",
       "task",
+      "event",
       "routine",
       "wiki",
       "invite",
@@ -124,12 +143,13 @@ describe("New: what its Create list offers", () => {
   });
 
   test("a routine for who may make one for some agent (its owner's too), never for the permission alone", () => {
-    expect(createItems({ permissions: ["post"] }, { createsRoutines: true })).toEqual(["task", "routine"]);
+    expect(createItems({ permissions: ["post"] }, { createsRoutines: true })).toEqual(["task", "event", "routine"]);
     // "Create routines" reaches only the agents whose audience takes the person (ADR 0085 addendum of 2026-11-17).
     expect(createItems({ permissions: all }, { createsRoutines: false })).toEqual([
       "agent",
       "channel",
       "task",
+      "event",
       "wiki",
       "invite",
     ]);
@@ -143,8 +163,8 @@ describe("New: what its Create list offers", () => {
     // What New and Routines read from the directory.
     const offered = (agents: Agent[]) =>
       createItems({ permissions: ["post"] }, { createsRoutines: agents.some((a) => createsRoutinesFor(a)) });
-    expect(offered([editorOnly])).toEqual(["task"]);
-    expect(offered([editorOnly, answers])).toEqual(["task", "routine"]);
+    expect(offered([editorOnly])).toEqual(["task", "event"]);
+    expect(offered([editorOnly, answers])).toEqual(["task", "event", "routine"]);
   });
 
   test("no new agent in a workspace being deleted, as on the web", () => {

@@ -1,13 +1,12 @@
 import type { ArtifactDetail, Message } from "@agenteschat/client";
 import { filesShown, messageAlbum } from "@agenteschat/client/lib/artifacts";
 import { formatBytes, mediaKindOfArtifact, pictureRatio, previewKindOfName } from "@agenteschat/client/lib/files";
-import { keepWhole } from "@agenteschat/client/lib/format";
 import { Image } from "expo-image";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Text as RNText, StyleSheet, View } from "react-native";
 import Animated from "react-native-reanimated";
-import { CHROME_MAX_SCALE, Icon, PressScale, Text } from "@/ui";
+import { CHROME_MAX_SCALE, Icon, PressScale, slopOf, systemText, Text } from "@/ui";
 import { router } from "@/ui/navigation";
 import { ChoicesCard } from "../blocks/ChoicesCard";
 import { LiveBlockCard } from "../blocks/LiveBlock";
@@ -28,7 +27,6 @@ import { fileRowOf } from "./file-row";
 import { isLocalMedia, type LocalFile, localRatio } from "./local-files";
 import {
   albumRoute,
-  type FileInfo,
   type FileRef,
   fileInfo,
   isMediaFile,
@@ -334,6 +332,7 @@ function InlineAudio({
         onLongPress={onHold}
         accessibilityRole="button"
         accessibilityLabel={t("artifacts.open", { title })}
+        hitSlop={slopOf(16)}
         style={styles.audioName}
       >
         <Text variant="caption" tone="muted">
@@ -740,20 +739,6 @@ function LocalMedia({
   );
 }
 
-/** The type and size line: "Documento · 4 KB". */
-export function useFileLine() {
-  const { t, i18n } = useTranslation();
-  // Each fact whole: a narrow line breaks between them, never inside "4 KB" or a name.
-  return (info: FileInfo, extra: string[] = []) =>
-    [
-      t(`mobile.files.type.${info.type}`),
-      ...(info.size !== null ? [formatBytes(i18n.language || "en", info.size)] : []),
-      ...extra.filter(Boolean),
-    ]
-      .map(keepWhole)
-      .join(" · ");
-}
-
 const styles = StyleSheet.create({
   audio: { gap: 4 },
   // Under the player, in line with its card's inner edge.
@@ -785,5 +770,5 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     backgroundColor: "rgba(0,0,0,0.6)",
   },
-  lengthText: { color: "#fff", fontSize: 12, fontWeight: "600", fontVariant: ["tabular-nums"] },
+  lengthText: { ...systemText("caption", "600"), color: "#fff", fontVariant: ["tabular-nums"] },
 });

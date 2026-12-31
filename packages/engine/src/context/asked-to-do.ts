@@ -1,3 +1,4 @@
+import type { BlobStoreResolver } from "@agenteschat/adapters";
 import {
   and,
   arrayOverlaps,
@@ -22,6 +23,7 @@ import { runAuthorityById, runChain } from "../authority";
 import { isConfidential, isConfidentialRun } from "../confidential";
 import { preparesPost } from "../connectors/presets";
 import { personAgentDmKey } from "../dms";
+import { hashSameSize } from "../file-uploads";
 import { minutesInWords } from "../format";
 import { withForwarded } from "../forwarded";
 import { type Judge, type JudgeAnswer, type JudgeQuestion, withJudgeBudget } from "../judge";
@@ -551,6 +553,7 @@ export async function askedToPost(
   judge: Judge | undefined,
   ctx: ToolContext,
   call: PostCall,
+  blobs?: BlobStoreResolver,
 ): Promise<false | AskedAlready> {
   const at = new Date();
   const order = judge && (await orderOf(ctx, ["risky"], call.files));
@@ -568,7 +571,7 @@ export async function askedToPost(
   );
   const given = call.fileArgs.flatMap((name) => call.input[name] ?? []).filter(filled);
   if (other || given.length === 0 || given.length !== call.files.length) return false;
-  const files = await theirFiles(ctx, person, call.files);
+  const files = await theirFiles(ctx, person, call.files, blobs);
   if (!files) return false;
 
   const words = await theirWords(ctx, person, written);
@@ -768,6 +771,7 @@ export async function askedForLink(
   judge: Judge | undefined,
   ctx: ToolContext,
   call: LinkCall,
+  blobs?: BlobStoreResolver,
 ): Promise<false | AskedAlready> {
   const now = new Date();
   const order = judge && (await orderOf(ctx, ["risky", "never"], [call.file.id]));
@@ -794,7 +798,7 @@ export async function askedForLink(
   // The judge isn't told when each thing was said, so an old order would read as today's.
   if (!words || words.began.getTime() < now.getTime() - EARLIER_MS) return false;
   const { request, typed, answered, earlier, shown } = words;
-  const file = await fileTheyMean(ctx, person, words, call.file.id);
+  const file = await fileTheyMean(ctx, person, words, call.file.id, blobs);
   if (!file) return false;
   const pointed = shownText(shown.slice(0, POINTED_MESSAGES).reverse());
   if (tooLong(words, pointed)) return false;
@@ -842,7 +846,7 @@ const FILE_CHANGES = ["created", "renamed", "version_created", "version_restored
  * it for them. Null: the card. Else what the judge can't see by itself: the name it came with, if it is another, and
  * the files called much the same.
  */
-async function fileTheyMean(ctx: ToolContext, person: string, words: Words, id: string) {
+async function fileTheyMean(ctx: ToolContext, person: string, words: Words, id: string, blobs?: BlobStoreResolver) {
   const { db, orgId, agentId } = ctx;
   const [file] = await db
     .select({
@@ -879,7 +883,7 @@ async function fileTheyMean(ctx: ToolContext, person: string, words: Words, id: 
 
   const forThem = file.madeBy === agentId && file.createdAt >= words.began;
   // Its bytes may be another file's, under a name of the agent's choice.
-  if (forThem && !(await theirFiles(ctx, person, [id]))) return null;
+  if (forThem && !(await theirFiles(ctx, person, [id], blobs))) return null;
   const free = forThem ? [person, agentId] : [person];
   const [changed] = await db
     .select({ id: auditLog.id })
@@ -1052,8 +1056,8 @@ function answeredWith(answer: string, choices: readonly string[]): { typed: stri
 }
 
 /** Whether a routine's run may post these files with no card of its own: each is its `creator`'s or this agent's. */
-export const ownPostFiles = async (ctx: ToolContext, creator: string, files: string[]) =>
-  files.length === 0 || (await theirFiles(ctx, creator, files)) !== null;
+export const ownPostFiles = async (ctx: ToolContext, creator: string, files: string[], blobs?: BlobStoreResolver) =>
+  files.length === 0 || (await theirFiles(ctx, creator, files, blobs)) !== null;
 
 /** A no to what was asked or set: a card refused, an action canceled or undone. One a newer request replaced is none. */
 const NO: (typeof approvals.$inferSelect)["status"][] = ["refused", "canceled"];
@@ -1159,8 +1163,15 @@ export async function attachedNames(ctx: ToolContext, ids: string[]) {
  * The names of a post's files when every one was put here by `person` or made by this agent; null when one wasn't. An
  * uploaded file is always `untrusted`, whoever sent it, so what says a file came from outside is what the server wrote
  * of its version: the email, the site or the app the agent saved it from (`From …`), or the same bytes from anyone else.
+ * `blobs`: where the bytes are read from when a file sent in parts has only its sender's word for its hash.
  */
-async function theirFiles(ctx: ToolContext, person: string, ids: string[]): Promise<string[] | null> {
+async function theirFiles(
+  ctx: ToolContext,
+  person: string,
+  ids: string[],
+  blobs?: BlobStoreResolver,
+): Promise<string[] | null> {
+  if (blobs && !(await hashSameSize({ db: ctx.db, blobs }, ctx.orgId, ids))) return null;
   const rows = await ctx.db
     .select({
       id: artifacts.id,
@@ -1181,7 +1192,7 @@ async function theirFiles(ctx: ToolContext, person: string, ids: string[]): Prom
   const names = ids.flatMap((id) => {
     const f = rows.find((r) => r.id === id);
     if (!f || !ours.includes(f.madeBy) || !ours.includes(f.changedBy)) return [];
-    // A file of the agent's sent in parts has no hash yet, so nothing tells whose bytes it holds.
+    // Without a hash of ours nothing tells whose bytes a file of the agent's holds.
     if (f.changedBy === ctx.agentId && (!f.sha || f.note?.startsWith("From "))) return [];
     return [f.name ?? f.title];
   });

@@ -41,12 +41,12 @@ export function storedStrings(key: string): string[] {
 
 export const STORAGE_KEYS = {
   theme: "agentes.theme",
+  /** The dark theme's tone on this device ("graphite" or "black"; nothing: the default). index.html reads it too. */
+  darkTone: "agentes.darkTone",
   /** The support chat's conversation token, with whose it is (`@agenteschat/client/lib/support-chat`). */
   supportChat: "agentes.supportChat",
   /** JSON list of user ids: who has seen the microphone's first-press dialog where voice doesn't become text yet. */
   voiceSetupSeen: "agentes.voiceSetupSeen",
-  /** The channels where a person was told that no agent answers them (JSON array of `<user id>.<channel id>`). */
-  nobodyAnswersSeen: "agentes.nobodyAnswersSeen",
   lastOrg: "agentes.lastOrg",
   /** The last page shown in each workspace (JSON, by workspace id): where "Onde você parou" opens (ADR 0108). */
   lastPlace: "agentes.lastPlace",
@@ -92,8 +92,6 @@ export const STORAGE_KEYS = {
   sidebarCollapsed: "agentes.sidebar.collapsed",
   /** Prefix (`.<user id>.<org id>`): the sidebar categories that person closed in that workspace (JSON array of ids). */
   sidebarSections: "agentes.sidebar.sections",
-  /** Prefix (`.<user id>.<org id>`): which Home sections this person folded in this browser. */
-  homeFolded: "agentes.home.folded",
   /** The widgets each person views in color in this browser (ADR 0324 §3). */
   colorfulWidgets: "agentes.widgets.colorful",
   /** Prefix (`.<user id>.<org id>`): "1" or "0", the person opened or closed a channel's members column there. */
@@ -128,6 +126,8 @@ export const STORAGE_KEYS = {
   callCaptionsHeight: "agentes.call.captionsHeight",
   /** Prefix (`.<user id>.<org id>`): the right column's sections that person folded there (JSON array of ids). */
   sideColumnFolded: "agentes.sideColumn.folded",
+  /** The settings list's parts opened on this device (JSON array of ids, `SettingsGroup`). */
+  settingsOpened: "agentes.settings.opened",
   /** The server release whose notice this browser already showed (`ServerUpdateNotice`). */
   serverUpdateSeen: "agentes.serverUpdate.seen",
   /** Offline-computer notices the person closed (`machineId@offlineSince`), until that computer comes back. */
@@ -219,10 +219,4 @@ export const STORAGE_KEYS = {
 export const voiceSetupSeen = seenList(
   () => storage.get(STORAGE_KEYS.voiceSetupSeen),
   (value) => storage.set(STORAGE_KEYS.voiceSetupSeen, value),
-);
-
-/** The channels where a person was told, once, that no agent there answers them (`NobodyAnswersHint`). */
-export const nobodyAnswersSeen = seenList(
-  () => storage.get(STORAGE_KEYS.nobodyAnswersSeen),
-  (value) => storage.set(STORAGE_KEYS.nobodyAnswersSeen, value),
 );

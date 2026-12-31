@@ -277,3 +277,72 @@ test("wiki API: a bad note doesn't sink its batch; delete an import, the trash, 
   const on = await api(`/wiki/pages/${trash.pages[1]?.id}/context`, { json: { on: true } });
   expect(((await on.json()) as { agentContext: boolean }).agentContext).toBe(true);
 });
+
+test("folders over HTTP: made empty, listed with their access, renamed whole, and pages moved into them", async () => {
+  const owner = browser(t);
+  await signUp(owner, "owner@example.com");
+  const { orgId } = await seedOrg(owner);
+  const api = (path: string, init?: Parameters<typeof owner>[1]) =>
+    owner(`/api/app/organizations/${orgId}/wiki${path}`, init);
+  const made = await api("/folders", { json: { folder: "Vendas/Propostas" } });
+  expect(await made.json()).toEqual({ folder: "Vendas/Propostas" });
+  const again = await api("/folders", { json: { folder: "Vendas/Propostas" } });
+  expect([again.status, ((await again.json()) as { error: { code: string } }).error.code]).toEqual([
+    409,
+    "wiki.folder_exists",
+  ]);
+  const page = (await (await api("/pages", { json: { title: "Modelo", body: "" } })).json()) as { id: string };
+  const moved = await api("/bulk/move", { json: { ids: [page.id], folder: "Vendas/Propostas" } });
+  expect(await moved.json()).toEqual({ moved: 1, kept: 0, failed: [] });
+  await api("/folder-audience", { method: "PUT", json: { folder: "Vendas", audience: null, agentIds: [] } });
+  const renamed = await api("/folders/move", { json: { from: "Vendas", to: "Comercial" } });
+  expect(await renamed.json()).toEqual({ folder: "Comercial", moved: 1, kept: 0 });
+  const { folders } = (await (await api("/folders")).json()) as {
+    folders: { folder: string; made: boolean; access: { agentIds: string[] | null } | null }[];
+  };
+  expect(folders.map((x) => [x.folder, x.made, x.access?.agentIds ?? null])).toEqual([
+    ["Comercial", false, []],
+    ["Comercial/Propostas", true, null],
+  ]);
+  const own = { audience: null, agentIds: [], editors: null, agentEditorIds: null };
+  expect(await (await api("/bulk/audience", { method: "PUT", json: { ids: [page.id], ...own } })).json()).toEqual({
+    changed: 1,
+    kept: 0,
+    failed: [],
+  });
+  const follows = await api("/pages/modelo/audience", { method: "PUT", json: { follow: true } });
+  expect(((await follows.json()) as { audienceFolder: string }).audienceFolder).toBe("Comercial");
+});
+
+test("wiki API: the page that holds, and what a private channel says", async () => {
+  const owner = browser(t);
+  await signUp(owner, "owner@example.com");
+  const { orgId } = await seedOrg(owner);
+  const api = (path: string, init?: Parameters<typeof owner>[1]) =>
+    owner(`/api/app/organizations/${orgId}${path}`, init);
+  const bia = await joinByInvitation(t, owner, orgId, "bia@example.com");
+  for (const title of ["Ata de 05/12", "Ata de 12/12"])
+    expect((await api("/wiki/pages", { json: { title, body: "Prazo.", folder: "Atas" } })).status).toBe(201);
+
+  const replaced = (init: object) => api("/wiki/pages/ata-de-05-12/replaced", { method: "PUT", json: init });
+  expect(((await (await replaced({ by: "ata-de-12-12" })).json()) as Page).body).toContain("[!replaced]");
+  expect(((await (await replaced({ by: null })).json()) as Page).body).toBe("Prazo.");
+  expect((await replaced({ by: "ata-de-05-12" })).status).toBe(400);
+
+  const room = (await (await api("/channels", { json: { name: "socios", visibility: "private" } })).json()) as {
+    id: string;
+  };
+  const said = (await (await api(`/channels/${room.id}/messages`, { json: { body: "São 90 dias" } })).json()) as {
+    id: string;
+  };
+  const source = { kind: "message", channelId: room.id, messageId: said.id };
+  const wide = await api("/wiki/pages/ata-de-12-12/append", { json: { source } });
+  expect(wide.status).toBe(409);
+  expect(JSON.stringify(await wide.json())).toContain("wiki.wider_audience");
+  expect((await api("/wiki/pages/ata-de-12-12/append", { json: { source, wider: true } })).status).toBe(200);
+
+  const saved = await api("/wiki/save", { json: { source, title: "Prazo real", text: "90 dias, disse a Ana" } });
+  expect(saved.status).toBe(201);
+  expect(((await saved.json()) as Page).body).toStartWith("90 dias, disse a Ana");
+  expect((await bia(`/api/app/organizations/${orgId}/wiki/pages/prazo-real`)).status).toBe(403);
+});

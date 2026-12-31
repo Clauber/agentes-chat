@@ -1,6 +1,7 @@
 import type { StepState } from "@agenteschat/client/lib/devices";
 import { Icon, PixelSpinner } from "@agenteschat/ui";
 import type { ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import "./devices.css";
 
 /**
@@ -25,7 +26,14 @@ export function Step({
   open?: boolean;
   onOpen?: () => void;
 }) {
+  const { t } = useTranslation();
   const shut = open === false;
+  const name = (
+    <>
+      {title}
+      {state === "done" && <span className="ac-visually-hidden"> {t("onboarding.stepDone")}</span>}
+    </>
+  );
   return (
     <li
       className="dv-step"
@@ -45,10 +53,10 @@ export function Step({
       <div className="dv-step__head">
         {shut && onOpen ? (
           <button type="button" className="dv-step__title dv-step__open" aria-expanded="false" onClick={onOpen}>
-            {title}
+            {name}
           </button>
         ) : (
-          <p className="dv-step__title">{title}</p>
+          <p className="dv-step__title">{name}</p>
         )}
         {text && !shut && (
           <p className="dv-step__text" role={state === "current" ? "status" : undefined}>

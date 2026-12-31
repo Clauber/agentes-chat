@@ -5,6 +5,7 @@ import {
   billingHold,
   CONNECTOR_CATALOG,
   cancelViewSignIn,
+  catalogFor,
   completeOAuth,
   connectCustomServer,
   connectorListing,
@@ -920,7 +921,7 @@ export function viewRoutes(deps: AppDeps) {
       const app_ = page?.view.app;
       if (!page || !app_ || app_.connector === "database") return notThis(c);
       const { userId, orgId } = page.view;
-      const custom = customDepsOf(deps);
+      const custom = catalogFor(customDepsOf(deps), userId);
       if (app_.connector === "gmail" || app_.connector === "outlook") {
         const started = await startComposioConnect(mailDepsOf(deps), userId, orgId, {
           provider: app_.connector,
@@ -930,10 +931,10 @@ export function viewRoutes(deps: AppDeps) {
         return c.json({ url: started.redirectUrl, connected: false }, 200);
       }
       // A service in both lists connects as the app's store lists it: our connector once this server has its OAuth app.
-      const preset = offersCatalog(app_.connector, custom.oauthApps) ? null : mcpPreset(app_.connector);
+      const preset = offersCatalog(app_.connector, custom) ? null : mcpPreset(app_.connector);
       if (!preset) {
         if (!(app_.connector in CONNECTOR_CATALOG)) return notThis(c);
-        if (!signsInByOAuth(app_.connector, custom.oauthApps)) {
+        if (!signsInByOAuth(app_.connector, custom)) {
           return apiError(c, 422, "view.needs_key", "It connects with a key, in the app");
         }
         const { authorizeUrl, via } = await startOAuth(custom, userId, orgId, app_.connector, {
@@ -942,9 +943,7 @@ export function viewRoutes(deps: AppDeps) {
         });
         return c.json({ url: authorizeUrl, connected: false, ...(via ? { via } : {}) }, 200);
       }
-      const way = connectorListing({ oauthApps: custom.oauthApps ?? {}, composio: custom.composio }).find(
-        (e) => e.id === preset.id,
-      );
+      const way = connectorListing({ ...custom, oauthApps: custom.oauthApps ?? {} }).find((e) => e.id === preset.id);
       if (way?.soon)
         throw new ValidationError(`${preset.label} hasn't approved agentes.chat yet`, "connector.not_approved");
       const started = await connectCustomServer(custom, userId, orgId, {
@@ -980,7 +979,7 @@ export function viewRoutes(deps: AppDeps) {
           z.union([
             z.object({
               state: z.string().min(1).max(200),
-              code: z.string().min(1).max(2000),
+              code: z.string().min(1).max(8000),
               iss: z.string().max(2000).optional(),
             }),
             z.object({ mail: z.literal("connected") }),

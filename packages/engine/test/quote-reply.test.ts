@@ -51,6 +51,19 @@ test("a quote reply stores meta.replyTo with the author's name and an excerpt", 
   expect(listed.find((m) => m.id === reply.id)?.meta.replyTo).toMatchObject({ messageId: original.id });
 });
 
+// The excerpt is shown, and told to agents, under the author's name: a passage they quote is somebody else's.
+test("a reply's excerpt is what the author says, not what they quote", async () => {
+  f = await setup();
+  const excerptOf = async (body: string) => {
+    const original = await post(body);
+    return ((await post("certo", { replyTo: original.id })).meta.replyTo as { excerpt: string }).excerpt;
+  };
+  expect(await excerptOf("> o relatório sai hoje\nconfirmado, às 17h")).toBe("confirmado, às 17h");
+  expect(await excerptOf("antes\n\n> o relatório sai hoje\n\ndepois")).toBe("antes depois");
+  expect(await excerptOf("> o relatório sai hoje")).toBe("o relatório sai hoje");
+  expect(await excerptOf(`> ${"trecho ".repeat(400)}\n\nlido`)).toBe("lido");
+});
+
 test("replyTo must be a live message of the same channel (and org)", async () => {
   f = await setup();
   const other = await createChannel(f.db, f.owner.id, f.org.id, { name: "other" });

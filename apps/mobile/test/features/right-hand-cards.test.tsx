@@ -174,6 +174,7 @@ describe("the week's card", () => {
   const acts = (state: FakeState) => asked(state, "orgs.actOnTeamWeek").map((args) => args[2]);
 
   const makesRoutine = /^A routine every day/;
+  const makesRoutineIn = /A routine every day/;
   const asksAgent = /^An agent for the questions/;
   const applies = /^Apply/;
 
@@ -200,8 +201,11 @@ describe("the week's card", () => {
     expect(acts(state)).toEqual([{ dismiss: true }]);
     await show(week([number, fix]), { state: withProposal(proposal()) });
     expect([offered(applies), offered("Not now")]).toEqual([false, false]);
-    await show(week([routine], { dismissedAt: at }), { state: withProposal() });
+    await show(week([routine, stuck, number], { dismissedAt: at }), { state: withProposal() });
     expect([offered(applies), offered("Not now")]).toEqual([false, false]);
+    // What it listed is still there to read, marked as put away, but for the reader's own number.
+    expect(words()).toMatch(makesRoutineIn);
+    expect(words().match(/Dismissed/g)).toHaveLength(2);
   });
 
   test.each(ENDINGS)(

@@ -28,6 +28,7 @@ android {
 dependencies {
   // As Expo's own modules take one another: its project when built from source, its prebuilt library otherwise.
   implementation expoModule.getExpoDependency("expo-notifications")
+  implementation project(':home-widgets') // the Home Screen's agents, read again as one speaks
   implementation project(':call-service') // the clock a call's timers go by
   implementation project(':app-perf') // how the app draws its agents and its skies
   implementation 'androidx.core:core:1.17.0'

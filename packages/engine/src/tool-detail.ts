@@ -3,6 +3,7 @@ import {
   commandWords,
   errorLineOf,
   KEY_SHAPES,
+  keyShapes,
   maskValuesAfter,
   normalizedCommand,
   PERMISSION_TOOL,
@@ -191,9 +192,14 @@ export function toolCommand(name: string, input: Record<string, unknown> | undef
 
 /**
  * A call's input as cards, events, run steps and the audit give it: an outside meeting's address, which may carry its
- * passcode, lets in whoever reads it.
+ * passcode, lets in whoever reads it, and an upload address with its form's values lets them write there. Where the file
+ * goes is said by its host alone (`toolDetail`).
  */
 export function shownInput(tool: string, input: Record<string, unknown>): Record<string, unknown> {
+  if (tool === "send_file_to_url") {
+    const { url: _, fields, ...rest } = input;
+    return fields && typeof fields === "object" ? { ...rest, fields: Object.keys(fields) } : rest;
+  }
   if (tool !== "join_meeting") return input;
   const { link: _, ...rest } = input;
   return rest;
@@ -319,7 +325,7 @@ export async function artifactToolDetail(
 }
 
 /** Things that look like credentials, masked in previews and live output (agents should never have any). */
-const SECRET = new RegExp(`${KEY_SHAPES.source}|${SIGNED_SHAPES.source}`, "g");
+const SECRET = keyShapes(...KEY_SHAPES, ...SIGNED_SHAPES);
 
 export const maskSecrets = (text: string) => replaceShapes(text, SECRET, "••••");
 
@@ -432,8 +438,21 @@ const SECRET_OPTION = new RegExp(
  * OAuth tokens and client secrets, Stripe's secret and restricted keys and webhook secrets, GitLab's, npm's, Hugging
  * Face's, DigitalOcean's and SendGrid's tokens, a Telegram bot's, and a JWT with no signature.
  */
-const SERVICE_KEYS =
-  /\b(?:A(?:SIA|BIA|CCA)[0-9A-Z]{16}\b|AIza[0-9A-Za-z_-]{35}|ya29\.[A-Za-z0-9_-]{20,}|GOCSPX-[A-Za-z0-9_-]{20,}|[rs]k_(?:live|test)_[A-Za-z0-9]{16,}|whsec_[A-Za-z0-9+/=]{24,}|glpat-[A-Za-z0-9_-]{20,}|npm_[A-Za-z0-9]{36}|hf_[A-Za-z0-9]{30,}|do[opr]_v1_[a-f0-9]{64}|SG\.[\w-]{22}\.[\w-]{43}|\d{6,16}:AA[\w-]{33}(?![\w-])|eyJ[\w-]{10,}\.eyJ[\w-]{10,}\.)/g;
+const SERVICE_KEYS = keyShapes(
+  ["A(?:SIA|BIA|CCA)", String.raw`[0-9A-Z]{16}\b`],
+  ["AIza", "[0-9A-Za-z_-]{35}"],
+  [String.raw`ya29\.`, "[A-Za-z0-9_-]{20,}"],
+  ["GOCSPX-", "[A-Za-z0-9_-]{20,}"],
+  ["[rs]k_(?:live|test)_", "[A-Za-z0-9]{16,}"],
+  ["whsec_", "[A-Za-z0-9+/=]{24,}"],
+  ["glpat-", "[A-Za-z0-9_-]{20,}"],
+  ["npm_", "[A-Za-z0-9]{36}"],
+  ["hf_", "[A-Za-z0-9]{30,}"],
+  ["do[opr]_v1_", "[a-f0-9]{64}"],
+  [String.raw`SG\.`, String.raw`[\w-]{22}\.[\w-]{43}`],
+  [String.raw`\d{6,16}:AA`, String.raw`[\w-]{33}(?![\w-])`],
+  ["eyJ", String.raw`[\w-]{10,}\.eyJ[\w-]{10,}\.`],
+);
 /** The value after a credential's name that `redactCommon` reads as no such name: AWS's secret key, Azure's account key, a connection string's `Pwd`. */
 const SECRET_NAMED =
   /\b(?:(?:(?:aws[_-]?)?secret[_-]?access[_-]?key|account[_-]?key|private[_-]?key)["']?\s*[=:]|pwd\s*=)\s*/gi;

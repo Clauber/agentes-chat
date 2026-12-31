@@ -330,8 +330,10 @@ export const artifactVersions = pgTable(
     blobKey: text().notNull(),
     contentType: text().notNull(),
     size: bigint({ mode: "number" }).notNull(),
-    /** Empty for a file uploaded in parts until `file.hash` read it (ADR 0328). */
+    /** Worked out from the bytes by this server; empty for a file uploaded in parts until something needs it (ADR 0328). */
     sha256: text().notNull(),
+    /** The hash an agent's computer gave with a file it sent in parts, checked by nobody: never whose bytes these are. */
+    senderSha256: text(),
     /** `file` versions: the original file name (`report.pdf`). */
     fileName: text(),
     /** A picture's own size, from its header when it was stored: drawn in its proportions before it loads. */

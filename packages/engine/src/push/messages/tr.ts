@@ -110,13 +110,15 @@ export const strings: Partial<PushStrings> = {
     f ? `${a}, ${d} cihazınızda ${f} istiyor` : `${a}, ${d} cihazınızda bir klasör istiyor`,
   deviceFolderBody: "O bilgisayardaki uygulamadan izin verin.",
   adminAskTitle: (a, what, l) =>
-    what === "voice"
-      ? `${a}, sesli mesajları açmanızı istiyor`
-      : what === "channel_agent"
-        ? `${a}, #${l} kanalına bir ajan eklemenizi istiyor`
-        : what === "create_agents"
-          ? `${a}, ajan oluşturabilmek istiyor`
-          : `${a}, rutinler için ${l} webhook'unu kurmanızı istiyor`,
+    what === "agent_ai"
+      ? `${a}, şu an yanıt veremeyen ${l} için bir yapay zeka istiyor`
+      : what === "voice"
+        ? `${a}, sesli mesajları açmanızı istiyor`
+        : what === "channel_agent"
+          ? `${a}, #${l} kanalına bir ajan eklemenizi istiyor`
+          : what === "create_agents"
+            ? `${a}, ajan oluşturabilmek istiyor`
+            : `${a}, rutinler için ${l} webhook'unu kurmanızı istiyor`,
   deviceWaitingTitle: (p, d) => `${p} için çalışan ajan ${d} cihazınızı bekliyor`,
   deviceWaitingBody: "Cihaz geri geldiğinde başlar.",
   teamWeekReady: "Ekibinin haftası hazır",

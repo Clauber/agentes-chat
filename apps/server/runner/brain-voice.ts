@@ -21,6 +21,8 @@ import {
   accountEnv,
   accountSettingsEnv,
   accountSignIn,
+  withoutContainers,
+  withoutSignIns,
   withSignIn,
   yieldRoute,
 } from "./accounts";
@@ -45,17 +47,36 @@ import {
 } from "./brain";
 import type { SpokenAnswer } from "./brain-codex";
 import type { RouteHolder } from "./brain-route";
+import { CodexVoice, type CodexVoiceInput } from "./brain-voice-codex";
 import { RunnerError } from "./errors";
 import { voiceToolsBreach } from "./mcp";
 import { runTmpEnv } from "./paths";
 
 /**
- * An agent speaks in a live call on its own Claude Code: one process per agent, call and sign-in stays open between
- * answers, so the first word doesn't wait for a CLI to start. It hears strangers, so it can't act: no tool and no MCP
- * server, ours included (`voiceToolsBreach`), none of the agent's secrets or folders, and nothing of the call kept on
- * the disk. Beside each `BrainManager`, never in it: its processes neither take the agent's own sessions' places nor
- * close for them.
+ * An agent speaks in a live call on its own Claude Code or Codex: one process per agent, call and sign-in stays open
+ * between answers, so the first word doesn't wait for a CLI to start. It hears strangers, so it can't act: no tool and
+ * no MCP server, ours included (`voiceToolsBreach`, `CodexVoice`), none of the agent's secrets or folders, and nothing
+ * of the call kept on the disk. A Codex that can't speak that way starts for each answer (`StartsEach`). Beside each
+ * `BrainManager`, never in it: its processes neither take the agent's own sessions' places nor close for them.
  */
+
+/** The CLIs whose process stays open between answers; any other starts anew for each (`oneTurn`). */
+export type VoiceKind = "claude_code" | "codex";
+export const staysOpen = (kind: unknown): kind is VoiceKind => kind === "claude_code" || kind === "codex";
+/** This computer's Codex can't keep a process open to speak: the caller runs the answer as `oneTurn`. Nothing went out. */
+export class StartsEach extends RunnerError {
+  constructor() {
+    super("unsupported", "This Codex can't answer from an open process");
+  }
+}
+/** How long a Codex that can't keep one open isn't tried again. */
+const STARTS_EACH_MS = 10 * 60_000;
+/** The same, for answers alone, after one waited for a start that failed: a slow computer may do better in a moment. */
+const START_FAILED_MS = 60_000;
+/** How long an answer waits for Codex's process to open: past this `codex exec` is faster. */
+const CODEX_START_MS = 5_000;
+/** The same where `codex exec` wouldn't answer instead, on a computer that may just be waking: within the server's wait for `brain.warm`. */
+const CODEX_WARM_MS = 25_000;
 
 /** Processes at once per agent: its calls, and the next process of one of them. */
 export const VOICE_MAX_PROCESSES = 3;
@@ -259,7 +280,7 @@ const canceled = () => errorEvent("canceled", "The answer was stopped.", false);
 
 /** An open process that speaks. */
 interface Talker extends VoiceMemory {
-  proc: ClaudeProcess;
+  proc: ClaudeProcess | CodexVoice;
   sig: string;
   /** The last picture it was given of each name, by its hash. */
   pictures: Map<string, string>;
@@ -272,26 +293,60 @@ interface Talker extends VoiceMemory {
 
 const worn = (t: Talker) => t.answers >= VOICE_ANSWERS || t.context - t.firstContext >= VOICE_ADDED_TOKENS;
 
+type Content = string | Record<string, unknown>[];
+interface AnswerOptions {
+  emit: (e: WireBrainEvent) => void;
+  signal?: AbortSignal;
+  deltaMs: number;
+  redact: (text: string) => string;
+  /** A sign-in that never refreshes: refused once is refused, and Claude Code would retry for minutes. */
+  refused?: string;
+  onRateLimit?: (info: unknown) => void;
+}
+interface Answered {
+  final?: WireBrainEvent;
+  spoke: boolean;
+  gone?: boolean;
+}
+
+function readSize(t: Talker, e: Extract<WireBrainEvent, { type: "usage" }>) {
+  t.context = e.lastContext ?? e.input;
+  t.firstContext ||= t.context;
+}
+
+/** `answerOn` for Codex. */
+async function answerOnCodex(t: Talker, proc: CodexVoice, content: Content, o: AnswerOptions): Promise<Answered> {
+  const out = await proc.answer(codexInput(content), {
+    say: (text) => o.emit({ type: "text_delta", text }),
+    deltaMs: o.deltaMs,
+    interruptMs: VOICE_INTERRUPT_MS,
+    ...(o.signal ? { signal: o.signal } : {}),
+  });
+  if (out.used) {
+    readSize(t, out.used);
+    o.emit(out.used);
+  }
+  if (out.wrote) t.written.push({ text: out.wrote, cut: out.cut });
+  t.answers++;
+  const final = out.cut ? canceled() : out.final;
+  return { ...(final ? { final } : {}), spoke: out.wrote !== "", gone: out.gone };
+}
+
+const codexInput = (content: Content): CodexVoiceInput[] =>
+  (typeof content === "string" ? [{ type: "text", text: content }] : content).map((part) => {
+    const { source } = part as { source?: { media_type: string; data: string } };
+    return source
+      ? { type: "image", url: `data:${source.media_type};base64,${source.data}` }
+      : { type: "text", text: String((part as { text?: unknown }).text), text_elements: [] };
+  });
+
 /**
  * One answer on an open process; `gone`: the process is no use after it, and with no `final` it died. An abort
  * interrupts the answer and keeps the process: words stop at once, what it used still goes out. Claude Code takes an
  * interrupt only for a message it has begun (one that comes earlier is acknowledged and lost), and only the `result`
  * says the answer ended.
  */
-function answerOn(
-  t: Talker,
-  content: string | Record<string, unknown>[],
-  o: {
-    emit: (e: WireBrainEvent) => void;
-    signal?: AbortSignal;
-    deltaMs: number;
-    redact: (text: string) => string;
-    /** A sign-in that never refreshes: refused once is refused, and Claude Code would retry for minutes. */
-    refused?: string;
-    onRateLimit?: (info: unknown) => void;
-  },
-): Promise<{ final?: WireBrainEvent; spoke: boolean; gone?: true }> {
-  const { proc } = t;
+function answerOn(t: Talker, proc: ClaudeProcess, content: Content, o: AnswerOptions): Promise<Answered> {
   proc.parser.beginTurn();
   return new Promise((resolve) => {
     let wrote = "";
@@ -355,8 +410,7 @@ function answerOn(
       if (parsed.rateLimit) o.onRateLimit?.(parsed.rateLimit);
       const used = (e: Extract<WireBrainEvent, { type: "usage" }>) => {
         counted = true;
-        t.context = e.lastContext ?? e.input;
-        t.firstContext ||= t.context;
+        readSize(t, e);
         o.emit(e);
       };
       for (const e of parsed.events) {
@@ -392,11 +446,14 @@ function answerOn(
 /** An agent's place in one call on one sign-in. */
 interface Seat {
   key: string;
+  kind: VoiceKind;
   agentId: string;
   account: string | null;
   cur: Talker | null;
   /** Takes over from `cur` at the next answer (`worn`). */
   next: Talker | null;
+  /** A Codex is on its way: it answers our first requests before it is one of the two. */
+  opening?: AbortController;
   /** What waits its turn here, the running one included. */
   queued: number;
   last: Promise<unknown>;
@@ -422,7 +479,10 @@ interface Launch {
 export type VoiceBrainsOptions = Pick<
   BrainManagerOptions,
   "root" | "claudeCommand" | "accounts" | "spawn" | "idleMs" | "deltaMs" | "log"
->;
+> & {
+  /** As `CodexAppServersOptions.onRateLimits`. */
+  onRateLimits?: (account: string | null, rateLimits: unknown) => void;
+};
 
 const noRoom = () => new RunnerError("no_slot", "This agent already speaks in as many calls as it can at once");
 const alive = (t: Talker | null): t is Talker => t !== null && !t.proc.exited;
@@ -431,6 +491,8 @@ export class VoiceBrains implements RouteHolder {
   private readonly seats = new Map<string, Seat>();
   /** The accounts each agent thinks with, as root last said (`keepAccount`); `""`: every agent's here. */
   private readonly keeps = new Map<string, ReadonlySet<string>>();
+  /** The Codex homes that start for each answer, and until when; `answers`: only an answer isn't to try them. */
+  private readonly startEach = new Map<string, { until: number; answers?: true }>();
   private closed = false;
 
   constructor(private readonly o: VoiceBrainsOptions) {
@@ -440,14 +502,16 @@ export class VoiceBrains implements RouteHolder {
 
   /**
    * One answer; resolves with its final event, emitted too unless it was canceled: whoever stopped it only waits for
-   * what it used. Answers of one seat queue, so one asked right after a cancel waits for the interrupt.
+   * what it used. Answers of one seat queue, so one asked right after a cancel waits for the interrupt. Throws
+   * `StartsEach` alone.
    */
   async turn(req: BrainTurnRequest, ctx: BrainTurnContext): Promise<WireBrainEvent> {
-    const final = await this.answer(req, ctx).catch((err: unknown) =>
-      err instanceof RunnerError
+    const final = await this.answer(req, ctx).catch((err: unknown) => {
+      if (err instanceof StartsEach) throw err;
+      return err instanceof RunnerError
         ? errorEvent(err.code, err.message, false)
-        : errorEvent("internal", err instanceof Error ? err.message : String(err), false),
-    );
+        : errorEvent("internal", err instanceof Error ? err.message : String(err), false);
+    });
     if (!(final.type === "error" && final.code === "canceled")) ctx.emit(final);
     return final;
   }
@@ -477,17 +541,25 @@ export class VoiceBrains implements RouteHolder {
     ctx: BrainTurnContext,
   ): Promise<WireBrainEvent> {
     if (ctx.signal?.aborted) return canceled();
+    const launch = await this.launch(seat.kind, voice.system, req, ctx);
+    if ("type" in launch) {
+      this.drop(seat);
+      return launch;
+    }
+    try {
+      return await this.speakOn(seat, launch, voice, ctx);
+    } finally {
+      launch.signIn.release?.();
+    }
+  }
+
+  private async speakOn(seat: Seat, launch: Launch, voice: VoiceTurn, ctx: BrainTurnContext): Promise<WireBrainEvent> {
     const startedAt = Date.now();
     let firstEventMs: number | undefined;
     const emit = (e: WireBrainEvent) => {
       firstEventMs ??= Date.now() - startedAt;
       ctx.emit(e);
     };
-    const launch = await this.launch(voice.system, req, ctx);
-    if ("type" in launch) {
-      this.drop(seat);
-      return launch;
-    }
     let talker = this.open(seat, launch.sig);
     let warm = talker !== null;
     let prompt = talker && voicePrompt(talker, voice);
@@ -503,15 +575,20 @@ export class VoiceBrains implements RouteHolder {
       if (!prompt) throw new RunnerError("bad_request", "Invalid spoken answer");
       talker.read = prompt.lines;
       talker.written = [];
-      const out = await answerOn(talker, contentOf(prompt.text, voice, talker.pictures), {
+      const { proc } = talker;
+      const content = contentOf(prompt.text, voice, talker.pictures);
+      const how: AnswerOptions = {
         emit,
         signal: ctx.signal,
         deltaMs: this.o.deltaMs ?? VOICE_DELTA_MS,
         redact: launch.redact,
         ...(launch.signIn.planKey || launch.signIn.token ? { refused: TOKEN_REFUSED } : {}),
         onRateLimit: (info) => this.o.accounts?.noteRateLimit?.(seat.account ?? OWN_USAGE_ID.claude_code, info),
-      });
-      const { breach } = talker.proc;
+      };
+      const out = await (proc instanceof CodexVoice
+        ? answerOnCodex(talker, proc, content, how)
+        : answerOn(talker, proc, content, how));
+      const { breach } = proc;
       if (out.gone || breach || (out.final?.type === "error" && out.final.code === "not_logged_in")) this.drop(seat);
       if (breach) {
         this.log(`[${ctx.agent.handle}] a spoken answer stopped: ${breach}`);
@@ -523,8 +600,15 @@ export class VoiceBrains implements RouteHolder {
         return { ...final, timings: { warm, ...(firstEventMs !== undefined ? { firstEventMs } : {}) } };
       }
       // Dead before a word: a new process answers, once. After one, people heard the start of an answer that is over.
-      if (this.seats.get(seat.key) === seat && (out.spoke || again))
-        return endedError(talker.proc, { secrets: { env: {}, redact: launch.redact, hold: 0 } });
+      if (this.seats.get(seat.key) === seat && (out.spoke || again)) {
+        if (!(proc instanceof CodexVoice))
+          return endedError(proc, { secrets: { env: {}, redact: launch.redact, hold: 0 } });
+        if (!out.spoke) {
+          this.startEach.set(launch.signIn.home ?? "", { until: Date.now() + STARTS_EACH_MS });
+          throw new StartsEach();
+        }
+        return errorEvent("codex_failed", "Codex ended before its answer did.", true);
+      }
       talker = this.open(seat, launch.sig);
       prompt = talker && voicePrompt(talker, voice);
     }
@@ -544,8 +628,13 @@ export class VoiceBrains implements RouteHolder {
 
   private async startNext(seat: Seat, voice: VoiceTurn, req: BrainTurnRequest, ctx: BrainTurnContext) {
     if (seat.ended || seat.next || this.left(seat) || this.count(seat.agentId) >= VOICE_MAX_PROCESSES) return;
-    const launch = await this.launch(voice.system, req, ctx);
-    if (!("type" in launch)) seat.next = await this.start(seat, launch);
+    const launch = await this.launch(seat.kind, voice.system, req, ctx);
+    if ("type" in launch) return;
+    try {
+      seat.next = await this.start(seat, launch);
+    } finally {
+      launch.signIn.release?.();
+    }
   }
 
   /**
@@ -594,15 +683,19 @@ export class VoiceBrains implements RouteHolder {
         return none;
       }
       seat.yields = voice.yields === true;
-      const launch = await this.launch(voice.system, req, ctx);
+      const launch = await this.launch(seat.kind, voice.system, req, ctx);
       if ("type" in launch) return none;
-      if (this.open(seat, launch.sig)) return { open: true, started: false };
-      seat.cur = await this.start(seat, launch);
-      return { open: true, started: true };
+      try {
+        if (this.open(seat, launch.sig)) return { open: true, started: false };
+        seat.cur = await this.start(seat, launch, true);
+        return { open: true, started: true };
+      } finally {
+        launch.signIn.release?.();
+      }
     }).catch(() => none);
   }
 
-  private seat(req: Pick<BrainTurnRequest, "session" | "account">, ctx: BrainTurnContext): Seat {
+  private seat(req: Pick<BrainTurnRequest, "kind" | "session" | "account">, ctx: BrainTurnContext): Seat {
     if (this.closed) throw new RunnerError("dropped", "The runner is stopping.");
     const session = req.session?.id;
     if (typeof session !== "string" || !SESSION_ID.test(session))
@@ -612,6 +705,7 @@ export class VoiceBrains implements RouteHolder {
     if (known) return known;
     const seat: Seat = {
       key,
+      kind: req.kind === "codex" ? "codex" : "claude_code",
       agentId: ctx.agent.id,
       account: typeof req.account === "string" && req.account ? req.account : null,
       cur: null,
@@ -641,6 +735,7 @@ export class VoiceBrains implements RouteHolder {
 
   /** The sign-in and settings a process starts with, or the event that says why it can't. */
   private async launch(
+    kind: VoiceKind,
     system: string,
     req: Pick<BrainTurnRequest, "account" | "model" | "effort">,
     ctx: BrainTurnContext,
@@ -649,9 +744,9 @@ export class VoiceBrains implements RouteHolder {
     if (ctx.delegated) signIn = { home: ctx.delegated.configDir };
     else if (req.account) {
       if (!isAccountId(req.account)) throw new RunnerError("bad_request", "Invalid account id");
-      const found = await accountSignIn(this.o.accounts, "claude_code", req.account, ctx.grant);
+      const found = await accountSignIn(this.o.accounts, kind, req.account, ctx.grant);
       if (found === "signed_out") return errorEvent("not_logged_in", ACCOUNT_SIGNED_OUT, true);
-      if (found === "missing") return errorEvent("account_missing", ACCOUNT_MISSING_MESSAGE.claude_code, false);
+      if (found === "missing") return errorEvent("account_missing", ACCOUNT_MISSING_MESSAGE[kind], false);
       signIn = found;
     }
     const model = turnModel(req);
@@ -673,7 +768,8 @@ export class VoiceBrains implements RouteHolder {
 
   private count(agentId: string) {
     let n = 0;
-    for (const s of this.seats.values()) if (s.agentId === agentId) n += Number(alive(s.cur)) + Number(alive(s.next));
+    for (const s of this.seats.values())
+      if (s.agentId === agentId) n += Number(alive(s.cur)) + Number(alive(s.next)) + Number(s.opening !== undefined);
     return n;
   }
 
@@ -691,12 +787,18 @@ export class VoiceBrains implements RouteHolder {
     }
   }
 
-  private async start(seat: Seat, launch: Launch): Promise<Talker> {
-    this.makeRoom(seat);
+  /** `patient`: no CLI that starts for each answer would do instead, so this one has the time it needs. */
+  private async start(seat: Seat, launch: Launch, patient = seat.yields === true): Promise<Talker> {
     const { ctx, signIn } = launch;
-    const { delegated } = ctx;
+    if (seat.kind === "codex") {
+      const each = this.startEach.get(signIn.home ?? "");
+      if (each && Date.now() < each.until && !(patient && each.answers)) throw new StartsEach();
+    }
+    this.makeRoom(seat);
     // Two processes on one sign-in race on its refresh token.
-    await yieldRoute("claude_code", signIn.home);
+    await yieldRoute(seat.kind, signIn.home);
+    if (seat.kind === "codex") return this.startCodex(seat, launch, patient);
+    const { delegated } = ctx;
     const id = randomUUID();
     const dir = path.join(delegated?.room ?? this.o.root, id);
     try {
@@ -757,21 +859,71 @@ export class VoiceBrains implements RouteHolder {
       // Nobody answers for a CLI that hears strangers.
       proc.onControl = (subtype) => this.log(`[${ctx.agent.handle}] refused the CLI's control_request ${subtype}`);
       proc.onExit(() => this.clean(dir, id));
-      this.log(`[${ctx.agent.handle}] a process to speak in a call`);
-      return {
-        ...newVoiceMemory(),
-        proc,
-        sig: launch.sig,
-        pictures: new Map(),
-        answers: 0,
-        firstContext: 0,
-        context: 0,
-        totals: new Map(),
-      };
+      return this.talker(proc, launch);
     } catch (err) {
       this.clean(dir, id);
       throw err;
     }
+  }
+
+  private async startCodex(seat: Seat, launch: Launch, patient: boolean): Promise<Talker> {
+    const { ctx, signIn } = launch;
+    const id = randomUUID();
+    const dir = path.join(this.o.root, id);
+    const cwd = path.join(dir, "empty");
+    const base = withoutContainers(withoutSignIns(process.env));
+    const { onRateLimits } = this.o;
+    const opening = new AbortController();
+    seat.opening = opening;
+    try {
+      mkdirSync(cwd, { recursive: true, mode: 0o700 });
+      const proc = await CodexVoice.start({
+        system: voiceSystem(launch),
+        cwd,
+        env: signIn.home ? accountEnv("codex", signIn.home, base) : base,
+        ...(signIn.home ? { home: signIn.home } : {}),
+        ...(launch.model ? { model: launch.model } : {}),
+        ...(launch.effort ? { effort: launch.effort } : {}),
+        ...(this.o.spawn ? { spawn: this.o.spawn } : {}),
+        startMs: patient ? CODEX_WARM_MS : CODEX_START_MS,
+        signal: opening.signal,
+        ...(onRateLimits ? { onRateLimits: (limits: unknown) => onRateLimits(seat.account, limits) } : {}),
+        log: (line) => this.log(`[${ctx.agent.handle}] ${line}`),
+      });
+      const opened = proc instanceof CodexVoice;
+      if (opened) proc.onExit(() => this.clean(dir, id));
+      if (this.closed || this.seats.get(seat.key) !== seat) {
+        if (opened) proc.close();
+        throw this.closed ? new RunnerError("dropped", "The runner is stopping.") : noRoom();
+      }
+      const home = signIn.home ?? "";
+      if (!opened) {
+        if (proc === "never") this.startEach.set(home, { until: Date.now() + STARTS_EACH_MS });
+        else if (!patient) this.startEach.set(home, { until: Date.now() + START_FAILED_MS, answers: true });
+        throw new StartsEach();
+      }
+      this.startEach.delete(home);
+      return this.talker(proc, launch);
+    } catch (err) {
+      this.clean(dir, id);
+      throw err;
+    } finally {
+      delete seat.opening;
+    }
+  }
+
+  private talker(proc: Talker["proc"], launch: Launch): Talker {
+    this.log(`[${launch.ctx.agent.handle}] a process to speak in a call`);
+    return {
+      ...newVoiceMemory(),
+      proc,
+      sig: launch.sig,
+      pictures: new Map(),
+      answers: 0,
+      firstContext: 0,
+      context: 0,
+      totals: new Map(),
+    };
   }
 
   private clean(dir: string, id: string) {
@@ -793,6 +945,7 @@ export class VoiceBrains implements RouteHolder {
   /** The seat is over: its processes close. */
   private leave(seat: Seat) {
     clearTimeout(seat.idle);
+    seat.opening?.abort();
     this.shut(seat);
     if (this.seats.get(seat.key) === seat) this.seats.delete(seat.key);
   }
@@ -809,8 +962,10 @@ export class VoiceBrains implements RouteHolder {
   }
 
   /** Whether a process of that sign-in is open (`null`: the computer's own): nothing else may start on it meanwhile. */
-  holds(account: string | null) {
-    return [...this.seats.values()].some((s) => s.account === account && (alive(s.cur) || alive(s.next)));
+  holds(account: string | null, kind: VoiceKind = "claude_code") {
+    return [...this.seats.values()].some(
+      (s) => s.kind === kind && s.account === account && (s.opening || alive(s.cur) || alive(s.next)),
+    );
   }
 
   /** As `BrainManager.keepAccount`: a process on a sign-in its agent left closes, a busy one once it said its answer. */
@@ -854,9 +1009,14 @@ function contentOf(text: string, voice: VoiceTurn, seen: Map<string, string>) {
 }
 
 /** Who holds a sign-in, its calls included: a call's process is never closed for a route (`brain.route`). */
-export const withVoice = (brains: RouteHolder | undefined, voice: RouteHolder | undefined): RouteHolder | undefined =>
+export const withVoice = (
+  brains: RouteHolder | undefined,
+  voice: Pick<VoiceBrains, "holds"> | undefined,
+  kind: VoiceKind = "claude_code",
+): RouteHolder | undefined =>
   voice && {
-    holds: (account) => voice.holds(account) || Boolean(brains?.holds(account)),
+    holds: (account) => voice.holds(account, kind) || Boolean(brains?.holds(account)),
     yieldIdle: async (account) =>
-      voice.holds(account) || Boolean(await (brains?.yieldIdle ? brains.yieldIdle(account) : brains?.holds(account))),
+      voice.holds(account, kind) ||
+      Boolean(await (brains?.yieldIdle ? brains.yieldIdle(account) : brains?.holds(account))),
   };

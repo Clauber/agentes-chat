@@ -10,7 +10,16 @@ import {
 } from "@agenteschat/engine";
 import { serverText } from "@agenteschat/i18n";
 import { callTool, connectApp } from "./ai-apps";
-import { browser, createTestServer, joinByInvitation, pairComputer, seedOrg, signUp, type TestServer } from "./harness";
+import {
+  browser,
+  createTestServer,
+  joinByInvitation,
+  openMcp,
+  pairComputer,
+  seedOrg,
+  signUp,
+  type TestServer,
+} from "./harness";
 
 setDefaultTimeout(45_000);
 let server: TestServer | undefined;
@@ -60,7 +69,10 @@ function services(enabled: string[]) {
     githubDown: false,
     incompleteChecks: false,
     echoToken: false,
+    /** Someone gave the sessions Full access in T3 Code, more than the connection has. */
+    raised: false,
     result: "Fixed coupon handling. All tests passed.",
+    /** What happens while the app answers a read, its list of projects included. */
     duringRead: undefined as (() => Promise<void>) | undefined,
     /** What `view: "activity"` answers with, as T3 stores it. */
     activity: [] as Record<string, unknown>[],
@@ -139,6 +151,12 @@ function services(enabled: string[]) {
       structuredContent,
       content: [{ type: "text", text: "display summary" }],
     });
+    const acts = name === T3_ACTIONS.send || name === T3_ACTIONS.stop || args.action === "respond";
+    if (remote.raised && acts) {
+      const message = `Thread "${args.threadId}" runs in full-access/default, above this caller's limit.`;
+      const text = JSON.stringify({ code: "runtime_mode_escalation_denied", message });
+      return { isError: true, content: [{ type: "text", text }] };
+    }
     if (name === "orchestrator_capabilities") {
       return ok({
         providers: [
@@ -152,6 +170,7 @@ function services(enabled: string[]) {
         ],
       });
     }
+    if (reads.has(name)) await remote.duringRead?.();
     if (name === T3_ACTIONS.projects) {
       if (remote.listingUnavailable) throw new Error("Cannot list /private/checkouts");
       return ok({ projects: remote.projects });
@@ -237,7 +256,6 @@ function services(enabled: string[]) {
       });
     }
     if (args.threadId !== threadId || remote.down) throw new Error("Unavailable");
-    if (name === T3_ACTIONS.read) await remote.duringRead?.();
     if (name === T3_ACTIONS.read && args.view === "activity") {
       const items = remote.activity.filter((i) =>
         args.itemId ? i.itemId === args.itemId : Number(i.position) > Number(args.afterPosition),
@@ -287,8 +305,9 @@ function services(enabled: string[]) {
     throw new Error("Unexpected operation");
   };
   // Run the production SDK and transport. Only the remote HTTP responses are fixtures.
-  const mcpConnect: McpConnect = (connection, headers) =>
-    connectOverHttpWith(connection, headers, async (url, init) => {
+  const mcpConnect: McpConnect = (connection, headers) => {
+    if (connection.serverUrl !== mcpUrl) return openMcp(connection, headers);
+    return connectOverHttpWith(connection, headers, async (url, init) => {
       if (String(url) !== mcpUrl || init?.method !== "POST") return new Response(null, { status: 405 });
       if (new Headers(init.headers).get("authorization") !== `Bearer ${credential}`)
         return new Response(null, { status: 401 });
@@ -312,6 +331,7 @@ function services(enabled: string[]) {
       if (method === "tools/call") return reply(await callTool(params.name, params.arguments));
       return new Response(null, { status: 400 });
     });
+  };
   return { calls, remote, http, mcpConnect };
 }
 
@@ -328,7 +348,14 @@ async function setup(
   if (models) enabled.push("orchestrator_capabilities");
   if (imports) enabled.push("t3_project_create", "t3_project_clone");
   const f = services(enabled);
-  type AgentCall = { name: string; input: Record<string, unknown>; provider?: "t3" | "orca"; retry?: boolean };
+  type AgentCall = {
+    name: string;
+    input: Record<string, unknown>;
+    provider?: "t3" | "orca";
+    retry?: boolean;
+    /** Whose call it is, when the agents before it could make it too. */
+    by?: string;
+  };
   let ask: AgentCall | undefined;
   const nextCalls: AgentCall[] = [];
   let chooseProject = place !== "channel";
@@ -362,11 +389,13 @@ async function setup(
       }
       ask ??= nextCalls.shift();
       const tool = req.tools?.find((tool) =>
-        ask?.name === "ask_user" || ask?.name === "read_coding_session"
+        ask &&
+        ["ask_user", "ask_agent", "tell_agent", "read_coding_session", "write_to_coding_session"].includes(ask.name)
           ? tool.name === ask.name
           : tool.name.startsWith(`${ask?.name}__${ask?.provider ?? "t3"}_`),
       );
-      if (!ask || !tool || !req.tools) return { chunks: ["I will report back here."] };
+      const turn = !ask?.by || JSON.stringify(req.system).includes(`You are ${ask.by} (`);
+      if (!ask || !tool || !req.tools || !turn) return { chunks: ["I will report back here."] };
       listed = req.tools.map((tool) => tool.name);
       if (chooseProject) {
         chooseProject = false;
@@ -384,7 +413,7 @@ async function setup(
   server = t;
   const owner = browser(t);
   await signUp(owner, "owner@example.com");
-  const { orgId, channelId: general, agentId } = await seedOrg(owner);
+  const { orgId, channelId: general, agentId, credentialId } = await seedOrg(owner);
   const member = await joinByInvitation(t, owner, orgId, "reader@example.com", { role: "member" });
   const base = `/api/app/organizations/${orgId}`;
   const api = (path: string, init?: Parameters<typeof owner>[1]) => owner(base + path, init);
@@ -428,6 +457,15 @@ async function setup(
     expect(classify.status).toBe(200);
   };
   if (place === "channel") await allowQuestions();
+  /** Says yes to the one approval that waits, and gives its title. */
+  const approve = async () => {
+    const pending = await (await api("/approvals?status=pending")).json();
+    const { approvals } = pending as { approvals: { id: string; title: string }[] };
+    expect(approvals).toHaveLength(1);
+    expect((await api(`/approvals/${approvals[0]?.id}/approve`, { json: {} })).status).toBe(200);
+    await t.drain();
+    return approvals[0]?.title;
+  };
   const github = await api("/connectors", { json: { connector: "github", apiKey: "ghp_test_for_checks" } });
   expect(github.status).toBe(201);
   expect((await member(base + settings, { method: "PUT", json: config })).status).toBe(403);
@@ -479,7 +517,8 @@ async function setup(
   const trigger = (await (await api(path, { json: { body } })).json()) as { id: string };
   await t.drain();
   expect(listed.filter((tool) => tool.startsWith("start_coding_task__t3_"))).toHaveLength(1);
-  if (place !== "channel") expect(f.calls.map((c) => c.name)).toEqual([T3_ACTIONS.projects]);
+  // The agent looks the project up, and so does the server before it asks a person to approve the launch.
+  if (place !== "channel") expect(f.calls.map((c) => c.name)).toEqual([T3_ACTIONS.projects, T3_ACTIONS.projects]);
   expect(listed.some((name) => name.endsWith("_t3_thread_launch") || name.endsWith("_t3_pending_request"))).toBe(false);
   const approvals = (await (await api("/approvals?status=pending")).json()) as { approvals: { id: string }[] };
   expect(approvals.approvals).toHaveLength(1);
@@ -519,11 +558,11 @@ async function setup(
       ...(offerContact ? [supportReply] : []),
     ]);
     const task = `/coding-tasks/${taskId}`;
-    const replyToCard = async (targetId = taskId, answer?: string, followUp = "Could you also cover the phone?") => {
+    const replyToCard = async (answer?: string, followUp = "Could you also cover the phone?") => {
       ask = {
         name: "send_coding_message",
         input: {
-          task_id: targetId,
+          task_id: taskId,
           prompt: answer ?? "Also cover the phone",
           why: answer
             ? "Pass the requested coupon to the existing T3 Code checkout session."
@@ -543,10 +582,7 @@ async function setup(
       expect(await runs()).toEqual([{ agentId, thread: root }]);
       await t.drain();
       expect(await runs()).toHaveLength(1);
-      const pending = (await (await api("/approvals?status=pending")).json()) as { approvals: { id: string }[] };
-      expect(pending.approvals).toHaveLength(1);
-      expect((await api(`/approvals/${pending.approvals[0]?.id}/approve`, { json: {} })).status).toBe(200);
-      await t.drain();
+      await approve();
     };
     const history = async () => (await api(`${path}?threadId=${root}`)).text();
     return { task, replyToCard, history, delivered, view: async () => (await api(task)).json() };
@@ -592,19 +628,38 @@ async function setup(
       view: async () => (await api(`/coding-tasks/${(task as { id: string }).id}`)).json(),
     };
   };
+  const requestIn = async (
+    to: { channelId?: string; threadId?: string; by?: typeof owner },
+    body: string,
+    ...actions: AgentCall[]
+  ) => {
+    nextCalls.push(...actions);
+    const place = `${base}/channels/${to.channelId ?? channelId}/messages`;
+    const res = await (to.by ?? owner)(place, { json: { body, threadId: to.threadId } });
+    expect(res.status).toBe(201);
+    const { id } = (await res.json()) as { id: string };
+    await t.drain();
+    return id;
+  };
+  /** Another agent of the channel, with no coding app unless `codes`: it asks @dev. */
+  const addLead = async ({ codes = false, name = "Lead" } = {}) => {
+    const handle = name.toLowerCase();
+    const json = { name, handle, credentialId, audience: { mode: "everyone", userIds: [] } };
+    const { id } = (await (await api("/agents", { json })).json()) as { id: string };
+    if (!codes) expect((await api(`/agents/${id}/scopes`, { method: "PUT", json: { scopes: [] } })).status).toBe(200);
+    expect((await api(`/channels/${general}/members`, { json: { agentId: id } })).status).toBeLessThan(300);
+    const dm = (await (await api("/dms", { json: { agentId: id } })).json()) as { channelId: string };
+    return { id, dm: dm.channelId };
+  };
   return {
     ...f,
+    addLead,
+    approve,
     modelPicker,
     approveLaunch,
     allowQuestions,
-    request: async (body: string, ...actions: AgentCall[]) => {
-      nextCalls.push(...actions);
-      const res = await api(path, { json: { body } });
-      expect(res.status).toBe(201);
-      const { id } = (await res.json()) as { id: string };
-      await t.drain();
-      return id;
-    },
+    requestIn,
+    request: (body: string, ...actions: AgentCall[]) => requestIn({}, body, ...actions),
     listed,
     sendViaOrca: (taskId: string) => {
       ask = { name: "send_coding_message", provider: "orca", input: { task_id: taskId, prompt: "Check the phone" } };
@@ -701,7 +756,7 @@ test("two T3 projects named Shop: ask in chat, then launch only the repository c
 test("ordinary project talk keeps the saved T3 project at launch and the same session on follow-up", async () => {
   const { allow, allowQuestions, request, calls } = await setup();
   const { replyToCard } = await allow();
-  await replyToCard(undefined, undefined, "The project has a failing test. Could you also cover the phone?");
+  await replyToCard(undefined, "The project has a failing test. Could you also cover the phone?");
   expect(calls.filter((c) => c.name === T3_ACTIONS.send)).toMatchObject([{ args: { threadId } }]);
   await allowQuestions(true);
   await request("@dev o projeto tem um bug na busca, corrige", launchProject({}));
@@ -805,6 +860,8 @@ test("T3 imports only after approval, then confirms the new project before a sep
       name: "t3_project_create",
       args: { title: "catalog", workspaceRoot: "/work/catalog", createWorkspaceRootIfMissing: false },
     },
+    // The agent finds it now, and so does the server before it asks for the launch.
+    { name: T3_ACTIONS.projects, args: expect.any(Object) },
     { name: T3_ACTIONS.projects, args: expect.any(Object) },
   ]);
   expect(prompt()).toContain(String.raw`\"projectId\":\"new-catalog\"`);
@@ -849,7 +906,7 @@ test("a DM follow-up talks to the agent, which can answer locally or pass just t
   expect(response?.meta).not.toHaveProperty("codingUpdate");
   const sent = () => calls.filter((c) => c.name === T3_ACTIONS.send || c.args.action === "respond");
   expect(sent()).toHaveLength(0);
-  await replyToCard(undefined, "WINTER");
+  await replyToCard("WINTER");
   expect(sent()).toHaveLength(1);
   expect(sent()[0]).toMatchObject({ name: "t3_pending_request", args: { threadId, answers: { coupon: "WINTER" } } });
   expect(await view()).toMatchObject({ state: "working", waitingFor: null });
@@ -857,6 +914,30 @@ test("a DM follow-up talks to the agent, which can answer locally or pass just t
   expect(transcript).toContain("Please tell T3 Code to use WINTER for this test.");
   expect(transcript).not.toContain("codingReply");
   expect(calls.filter((c) => c.name === T3_ACTIONS.start)).toHaveLength(1);
+});
+
+test("a session with more access than the connection refuses with its reason and is followed all the same", async () => {
+  const { api, allow, remote, calls, tick, prompt } = await setup();
+  const { task, view, history, replyToCard } = await allow();
+  remote.raised = true;
+  await replyToCard();
+  expect(calls.filter((c) => c.name === T3_ACTIONS.send)).toHaveLength(1);
+  expect(prompt()).toContain("set the session back to Supervised");
+  expect(prompt()).not.toContain("didn't confirm");
+  for (const action of [{ action: "send", prompt: "Cover the phone" }, { action: "stop" }]) {
+    const res = await api(task, { json: action });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ error: { code: "coding.t3_above_access" } });
+  }
+  // Nothing was lost, so nobody is told the app is away and the result still comes.
+  expect(await view()).toMatchObject({ state: "working", canControl: true });
+  const updates = async () =>
+    (JSON.parse(await history()) as { messages: MessageView[] }).messages.filter((m) => m.meta.codingUpdate);
+  expect(await updates()).toEqual([]);
+  remote.state = "completed";
+  await tick();
+  expect(await view()).toMatchObject({ state: "completed", text: remote.result });
+  expect(prompt() + (await history())).not.toContain("full-access");
 });
 
 test("OAuth to chat, approval, asynchronous clarification, PR, failed and recovered checks and merge, on the original task", async () => {
@@ -876,7 +957,7 @@ test("OAuth to chat, approval, asynchronous clarification, PR, failed and recove
     projectId: "store",
     message: brief,
     workspaceStrategy: { type: "worktree", baseRef: "origin/HEAD", startFromOrigin: true },
-    runtimeMode: "approval-required",
+    runtimeMode: "auto",
   });
   expect(await (await member(base + task)).json()).toMatchObject({ canControl: false, targetLabel: null });
   expect((await member(base + task, { json: { action: "stop" } })).status).toBe(403);
@@ -1196,12 +1277,19 @@ test("canceling a paused run also closes a coding task that has no remote sessio
   expect(calls.filter((c) => c.name === T3_ACTIONS.start)).toHaveLength(1);
 });
 
-test("revocation during a read blocks the result, later access and future jobs", async () => {
+test("revocation during a read blocks the result, a stop that waited for it, later access and future jobs", async () => {
   const { allow, calls, remote, api, tick, revoke } = await setup();
   const { task, view, history } = await allow();
   remote.state = "completed";
-  remote.duringRead = revoke;
+  let stopping: Promise<Response> | undefined;
+  remote.duringRead = async () => {
+    stopping = api(task, { json: { action: "stop" } });
+    await Bun.sleep(300);
+    await revoke();
+  };
   await tick();
+  expect((await stopping)?.status).toBe(403);
+  expect(calls.map((c) => c.name)).not.toContain(T3_ACTIONS.stop);
   expect(await view()).toMatchObject({ state: "disconnected", text: null, prUrl: null });
   expect(await history()).not.toContain("Fixed coupon handling");
   const count = calls.length;
@@ -1210,21 +1298,31 @@ test("revocation during a read blocks the result, later access and future jobs",
   expect(calls).toHaveLength(count);
 });
 
-test("a racing control cannot steal a polling lease, and an echoed OAuth token stays private", async () => {
+test("a stop asked during a read waits for it, and then goes", async () => {
   const { allow, calls, remote, api, tick } = await setup();
-  const { task, view, history } = await allow();
-  let response: number | undefined;
-  remote.state = "completed";
-  remote.echoToken = true;
+  const { task, view } = await allow();
+  const stops = () => calls.filter((c) => c.name === T3_ACTIONS.stop).length;
+  let stopping: Promise<Response> | undefined;
   remote.duringRead = async () => {
-    response = (await api(task, { json: { action: "stop" } })).status;
+    remote.duringRead = undefined;
+    stopping = api(task, { json: { action: "stop" } });
+    await Bun.sleep(300);
+    expect(stops()).toBe(0);
   };
   await tick();
-  expect(response).toBe(409);
-  expect(calls.some((c) => c.name === T3_ACTIONS.stop)).toBe(false);
+  expect((await stopping)?.status).toBe(200);
+  expect(stops()).toBe(1);
+  expect(await view()).toMatchObject({ state: "stopped" });
+});
+
+test("an OAuth token the app echoes back stays private", async () => {
+  const { allow, remote, tick } = await setup();
+  const { view, history } = await allow();
+  remote.state = "completed";
+  remote.echoToken = true;
+  await tick();
   expect(await view()).toMatchObject({ state: "disconnected", text: null });
   expect(await history()).not.toContain(credential);
-  remote.duringRead = undefined;
   remote.echoToken = false;
   await tick();
   expect(await view()).toMatchObject({ state: "completed", text: "Fixed coupon handling. All tests passed." });
@@ -1286,7 +1384,8 @@ test("closing a discussion lets the external turn finish and a person can reopen
 });
 
 test("two parallel coding threads keep their own history, permissions, controls and remote session", async () => {
-  const { t, api, base, member, allow, startAnother, remote, calls, tick, orgId, channelId, agentId } = await setup();
+  const { t, api, base, member, allow, startAnother, remote, calls, tick, requestIn, orgId, channelId, agentId } =
+    await setup();
   const { view, task, replyToCard } = await allow();
   const first = (await view()) as { id: string; threadId: string };
   const thread = `/threads/${first.threadId}`;
@@ -1379,9 +1478,10 @@ test("two parallel coding threads keep their own history, permissions, controls 
   expect(otherMessages[0]?.body).toContain("Also test");
   expect(JSON.stringify(otherMessages)).not.toMatch(/remove-this|WINTER/);
 
-  // Even an approved tool call in the first thread cannot target a task from the second.
+  // A tool call in the first thread cannot target a task from the second, and nobody is asked to approve it.
   const sends = () => calls.filter((c) => c.name === T3_ACTIONS.send);
-  await replyToCard(second.id);
+  await requestIn({ threadId: first.threadId }, "Could you also cover the phone?", sendTo(second.id));
+  expect(await (await api("/approvals?status=pending")).json()).toMatchObject({ approvals: [] });
   expect(sends()).toHaveLength(1);
   await replyToCard();
   expect(sends()).toHaveLength(2);
@@ -1514,6 +1614,20 @@ test("a person watches the session step by step, opens a file, answers, and merg
   expect(await (await api(file)).json()).toMatchObject({ patch: "", partial: true });
 
   expect((await member(`${base}${task}/merge`, { json: {} })).status).toBe(403);
+  // The team's GitHub becomes only for some people, and whoever asked for the task isn't one (ADR 0350): of the pull
+  // request they have what the session itself told, and the button is gone.
+  const githubFor = (audienceEveryone: boolean) =>
+    t.db
+      .update(schema.connectorConnections)
+      .set({ audienceEveryone })
+      .where(and(eq(schema.connectorConnections.orgId, orgId), eq(schema.connectorConnections.connector, "github")));
+  await githubFor(false);
+  expect(await (await api(`${task}/files`)).json()).toMatchObject({ from: "edits" });
+  expect(await view()).toMatchObject({ canMerge: false });
+  const refused = await api(`${task}/merge`, { json: {} });
+  expect([refused.status, await refused.json()]).toMatchObject([403, { error: { code: "connector.not_for_you" } }]);
+  expect(remote.merges).toEqual([]);
+  await githubFor(true);
   remote.check = "failure";
   expect((await api(`${task}/merge`, { json: {} })).status).toBe(409);
   expect(remote.merges).toEqual([]);
@@ -1527,6 +1641,269 @@ test("a person watches the session step by step, opens a file, answers, and merg
   expect(remote.merges).toEqual([["PUT", { sha: "b".repeat(40), merge_method: "squash" }]]);
   const audited = await t.db.select().from(schema.auditLog).where(eq(schema.auditLog.orgId, orgId));
   expect(audited.filter((row) => row.action === "coding.merged")).toHaveLength(1);
+});
+
+const askDev = (question: string) => ({ name: "ask_agent", input: { agent: "@dev", question } });
+const separately = (project?: string) => {
+  const { name, input } = launchProject({ project });
+  return { name, input: { ...input, separate: true } };
+};
+const sendTo = (taskId: string | undefined) => ({
+  name: "send_coding_message",
+  input: { task_id: taskId, prompt: "Cover the phone", why: "The person asked this session to cover the phone too." },
+});
+
+test("a thread takes a second session once the agent knows of the first, and each keeps its own follow-ups", async () => {
+  const { allow, allowQuestions, approve, requestIn, calls, prompt, remote, tick, api, channelId } = await setup();
+  const { view, history } = await allow();
+  await allowQuestions(true);
+  const first = (await view()) as { id: string; threadId: string };
+  const { threadId: root } = first;
+  remote.state = "completed";
+  await tick();
+  const starts = () => calls.filter((c) => c.name === T3_ACTIONS.start);
+
+  // It may be more of the same work, so the agent hears what is there before anything opens.
+  await requestIn({ threadId: root }, "Agora melhore a busca também", launchProject({}));
+  expect(starts()).toHaveLength(1);
+  expect(prompt()).toContain("This thread already has coding sessions");
+  expect(prompt()).toContain(first.id);
+  await requestIn({ threadId: root }, "Abra outra sessão para a busca", separately());
+  expect(starts()).toHaveLength(2);
+  const { tasks } = (await (await api(`/channels/${channelId}/coding-tasks`)).json()) as {
+    tasks: { id: string; threadId: string; title: string }[];
+  };
+  expect(tasks.map((task) => [task.title, task.threadId])).toEqual([
+    ["Improve search", root],
+    ["Fix checkout", root],
+  ]);
+
+  await requestIn({ threadId: root }, "No checkout, cubra o telefone", sendTo(first.id));
+  expect(await approve()).toBe("T3 Code: Fix checkout");
+  await requestIn({ threadId: root }, "Na busca, cubra o telefone", sendTo(tasks[0]?.id));
+  expect(await approve()).toBe("T3 Code: Improve search");
+  expect(calls.filter((c) => c.name === T3_ACTIONS.send).map((c) => c.args.threadId)).toEqual([threadId, secondId]);
+  // With two at work there, an update says which one is speaking.
+  remote.state = "waiting";
+  await tick();
+  const { messages } = JSON.parse(await history()) as { messages: MessageView[] };
+  expect(messages.filter((m) => m.meta.codingUpdate).at(-1)?.body).toStartWith("T3 Code · Fix checkout");
+});
+
+test("a launch that never opened says why nothing reaches it, and opens once the person asks again", async () => {
+  const { allow, allowQuestions, requestIn, calls, prompt, remote, api } = await setup();
+  remote.failedLaunch = "lost";
+  const { view } = await allow();
+  const { id, threadId: root } = (await view()) as { id: string; threadId: string };
+  remote.failedLaunch = null;
+  await allowQuestions(true);
+  await requestIn({ threadId: root }, "Cubra o telefone também", sendTo(id));
+  expect(prompt()).toContain("never confirmed this session");
+  // Nobody is asked to approve what can't be done.
+  expect(await (await api("/approvals?status=pending")).json()).toMatchObject({ approvals: [] });
+  await requestIn({ threadId: root }, "Tente abrir de novo", launchProject({}));
+  const launches = calls.filter((c) => c.name === T3_ACTIONS.start);
+  expect(launches).toHaveLength(2);
+  expect(launches[0]?.args.clientRequestId).not.toBe(launches[1]?.args.clientRequestId);
+});
+
+test("another person, or another agent, is told whose session it is, and may open one of their own beside it", async () => {
+  const { allow, allowQuestions, addLead, requestIn, calls, prompt, api, member, path, agentId } = await setup();
+  const { view } = await allow();
+  const { id, threadId: root } = (await view()) as { id: string; threadId: string };
+  await allowQuestions(true);
+  const lead = await addLead({ codes: true });
+  const refused = async (why: string) => {
+    expect(prompt()).toContain(why);
+    expect(await (await api("/approvals?status=pending")).json()).toMatchObject({ approvals: [] });
+  };
+  await requestIn({ threadId: root, by: member }, "@dev cubra o tablet", sendTo(id));
+  await refused("Only the person who asked for this session");
+  await requestIn({ threadId: root }, "@lead cubra o tablet nessa sessão", sendTo(id));
+  await refused("This session is @dev's");
+  // The thread is @dev's work, so another agent hears of it before it opens one there.
+  await requestIn({ threadId: root }, "@lead melhore a busca", launchProject({ project: "Shop", project_id: "store" }));
+  await refused(String.raw`\"agent\":\"@dev\"`);
+  expect(calls.filter((c) => c.name === T3_ACTIONS.start)).toHaveLength(1);
+  await requestIn({ threadId: root }, "@lead abra outra sessão para a busca", separately("Shop"));
+  expect(calls.filter((c) => c.name === T3_ACTIONS.start)).toHaveLength(2);
+  expect(calls.filter((c) => c.name === T3_ACTIONS.send)).toHaveLength(0);
+  const cards = await cardsIn(api, `${path}?threadId=${root}`);
+  expect(cards.map((m) => m.author)).toEqual([agentId, lead.id].map((id) => ({ type: "agent", id })));
+});
+
+/** The cards of the sessions in a conversation, as its reader gets them. */
+async function cardsIn(api: (path: string) => Promise<Response>, path: string) {
+  const { messages } = (await (await api(path)).json()) as { messages: MessageView[] };
+  return messages.filter((m) => m.meta.codingTask);
+}
+const taskOn = (card?: MessageView) => (card?.meta.codingTask as { id: string } | undefined)?.id ?? "";
+
+test("asked through another agent, a session opens where the person asked and goes on there", async () => {
+  const { t, api, allow, addLead, approve, requestIn, path, orgId, channelId, agentId, calls, prompt, owner } =
+    await setup();
+  await allow();
+  await addLead();
+  // Only Lead is in the channel now. @dev hears it in their private conversation.
+  expect((await api(`/channels/${channelId}/members/agents/${agentId}`, { method: "DELETE" })).status).toBe(204);
+  const asked = await requestIn(
+    {},
+    "@lead peça ao dev para corrigir a busca no projeto Shop pelo T3 Code",
+    askDev("Corrija a busca no projeto Shop pelo T3 Code."),
+    launchProject({ project: "Shop", project_id: "store" }),
+  );
+  await approve();
+  const card = (await cardsIn(api, path)).at(-1);
+  expect(card).toMatchObject({
+    author: { type: "agent", id: agentId },
+    body: "Vou conferir a busca de produtos.",
+    meta: { codingTask: { requestId: asked, acknowledged: true } },
+  });
+  expect(prompt()).toContain("It opened in the conversation where the person asked");
+  const root = card?.id ?? "";
+  const id = taskOn(card);
+  expect(await (await api(`/coding-tasks/${id}`)).json()).toMatchObject({ state: "working", canControl: true });
+
+  // What the person writes in its thread is @dev's, which isn't in the channel.
+  const followUp = await requestIn({ threadId: root }, "Cubra o telefone também", sendTo(id));
+  const { agentRuns } = schema;
+  expect(
+    await t.db
+      .select({ agentId: agentRuns.agentId, threadId: agentRuns.threadRootId })
+      .from(agentRuns)
+      .where(and(eq(agentRuns.orgId, orgId), eq(agentRuns.triggerMessageId, followUp))),
+  ).toEqual([{ agentId, threadId: root }]);
+  await approve();
+  // So is what Lead passes on from there.
+  const tablet = "@lead peça ao dev para cobrir o tablet";
+  const more = await requestIn({ threadId: root }, tablet, askDev("Cubra o tablet."), sendTo(id));
+  await approve();
+  expect(calls.filter((c) => c.name === T3_ACTIONS.send).map((c) => c.args.threadId)).toEqual([secondId, secondId]);
+
+  // An app waiting on one of these requests gets the session that request opened, never a later one of the thread.
+  const cart = "@lead peça ao dev para abrir outra sessão para o carrinho";
+  const other = await requestIn({ threadId: root }, cart, askDev("Abra outra sessão."), separately("Shop"));
+  await approve();
+  const beside = taskOn((await cardsIn(api, `${path}?threadId=${root}`)).at(-1));
+  expect(beside).not.toBe(id);
+  const sessionOf = await sessionsFor(t, owner, orgId);
+  expect([await sessionOf(asked), await sessionOf(more), await sessionOf(other)]).toEqual([id, undefined, beside]);
+});
+
+/** The session an outside app is given when it waits for the reply to a request. */
+async function sessionsFor(t: TestServer, person: Parameters<typeof connectApp>[1], orgId: string) {
+  const { access } = await connectApp(t, person, orgId, { access: "read" });
+  return async (request: string) => {
+    const waited = await callTool(t, access, "wait_for_reply", { task_id: request, timeout_seconds: 1 });
+    return (waited.structuredContent?.reply as { coding_task_id?: string } | undefined)?.coding_task_id;
+  };
+}
+
+test("a request passed on twice opens its session where the person asked, and is still that request's", async () => {
+  const { t, api, allow, addLead, approve, requestIn, path, orgId, agentId, owner } = await setup();
+  await allow();
+  await addLead();
+  await addLead({ name: "Nina" });
+  const asked = await requestIn(
+    {},
+    "@lead peça à nina para resolver a busca no projeto Shop pelo T3 Code",
+    { name: "ask_agent", input: { agent: "@nina", question: "Resolva a busca no projeto Shop com o dev." } },
+    { ...askDev("Corrija a busca no projeto Shop."), by: "Nina" },
+    launchProject({ project: "Shop", project_id: "store" }),
+  );
+  await approve();
+  const card = (await cardsIn(api, path)).at(-1);
+  expect(card).toMatchObject({ author: { type: "agent", id: agentId }, meta: { codingTask: { requestId: asked } } });
+  expect(await (await sessionsFor(t, owner, orgId))(asked)).toBe(taskOn(card));
+});
+
+test("a request sealed before its session opens leaves nothing of it in the channel", async () => {
+  const { t, api, allow, addLead, approve, requestIn, path, orgId, channelId, calls, prompt, remote } = await setup();
+  await allow();
+  await addLead();
+  const launch = launchProject({ project: "Shop", project_id: "store" });
+  const askThroughLead = (...then: Parameters<typeof requestIn>[2][]) =>
+    requestIn({}, "@lead peça ao dev para corrigir a busca no Shop pelo T3 Code", askDev("Corrija a busca."), ...then);
+  const seal = (rootId: string) => t.db.transaction((tx) => markThreadConfidential(tx, { orgId, channelId, rootId }));
+  const open = await cardsIn(api, path);
+
+  // While a person decides. @dev is told why, and trying again asks nobody.
+  await seal(await askThroughLead(launch, launch));
+  await approve();
+  expect(prompt()).toContain("The conversation where the person asked is confidential now");
+  expect(await (await api("/approvals?status=pending")).json()).toMatchObject({ approvals: [] });
+  // While the app lists its projects, once approved.
+  const asked = await askThroughLead(launch);
+  remote.duringRead = () => seal(asked);
+  await approve();
+  expect(await cardsIn(api, path)).toEqual(open);
+  expect(calls.filter((c) => c.name === T3_ACTIONS.start)).toHaveLength(1);
+});
+
+test("the session opened for work another agent handed over is its report, and its task waits for review", async () => {
+  const { api, allow, addLead, approve, requestIn, path, agentId, prompt } = await setup();
+  await allow();
+  await addLead();
+  await requestIn(
+    {},
+    "@lead passe ao dev a correção da busca no projeto Shop pelo T3 Code",
+    { name: "tell_agent", input: { agent: "@dev", message: "Corrija a busca no projeto Shop pelo T3 Code." } },
+    launchProject({ project: "Shop", project_id: "store" }),
+  );
+  await approve();
+  // What it says from here on is posted to the person who approved, not to the agent that handed it over.
+  expect(prompt()).toContain("Your reply is for owner: address them");
+  // It had nothing to add, so nothing comes after the card: neither a second message of its own nor "done in 1 min".
+  const { messages } = (await (await api(path)).json()) as { messages: MessageView[] };
+  const card = messages.at(-1);
+  expect(card).toMatchObject({ author: { id: agentId }, body: "Vou conferir a busca de produtos." });
+  const [work] = messages.flatMap((m) => m.handedWorks ?? []);
+  expect(work).toMatchObject({ agentId, status: "done", resultMessageId: card?.id });
+  const issue = await (await api(`/issues/${work?.issue?.id}`)).json();
+  expect(issue).toMatchObject({ status: "in_review" });
+});
+
+test("asked through another agent in a DM, its model question and its session are the person's to answer there", async () => {
+  const { t, api, allow, allowQuestions, addLead, approve, requestIn, orgId, calls, remote, prompt, agentId } =
+    await setup("channel", { models: true });
+  await allow();
+  await allowQuestions(true);
+  const { dm } = await addLead();
+  const path = `/channels/${dm}/messages`;
+  remote.failedLaunch = "missingModel";
+  const asked = await requestIn(
+    { channelId: dm },
+    "Peça ao dev para corrigir a busca no projeto Shop pelo T3 Code",
+    askDev("Corrija a busca no projeto Shop pelo T3 Code."),
+    launchProject({ project: "Shop", project_id: "store" }),
+  );
+  const { messages } = (await (await api(path)).json()) as { messages: MessageView[] };
+  const question = messages.map((m) => m.meta.question as AgentQuestion | undefined).find((q) => q?.status === "open");
+  expect((await api(`/questions/${question?.id}/answer`, { json: { choice: "codex/beta" } })).status).toBe(200);
+  await t.drain();
+  const [card] = await cardsIn(api, path);
+  expect(card).toMatchObject({ author: { type: "agent", id: agentId }, meta: { codingTask: { requestId: asked } } });
+  const id = taskOn(card);
+  const root = card?.id ?? "";
+  const task = `/coding-tasks/${id}`;
+  expect(await (await api(task)).json()).toMatchObject({ state: "working", threadId: root });
+
+  // In a DM the person talks with its agent, which passes on what they ask of the session.
+  await requestIn(
+    { channelId: dm, threadId: root },
+    "Cubra o telefone também",
+    askDev("Cubra o telefone na sessão da busca."),
+    { name: "coding_task_status", input: {} },
+    sendTo(id),
+  );
+  expect(prompt()).toContain(String.raw`\"title\":\"Improve search\"`);
+  expect(prompt()).not.toContain("Fix checkout");
+  await approve();
+  expect(calls.filter((c) => c.name === T3_ACTIONS.send).map((c) => c.args.threadId)).toEqual([secondId]);
+
+  // Sealing the conversation it was asked in hides it, though it has a thread of its own.
+  await t.db.transaction((tx) => markThreadConfidential(tx, { orgId, channelId: dm, rootId: asked }));
+  expect((await api(task)).status).toBe(404);
 });
 
 test("someone who can't see the conversation can't read its session's steps, files or code", async () => {
@@ -1612,4 +1989,16 @@ test("a person names a session of their own: the conversation watches it, an age
   expect(prompt()).toContain(`#refatorar-o-login-do-app (session ${id})`);
   expect(prompt()).toContain("src/login.tsx +8 -3");
   expect(prompt()).not.toContain("/home/ana");
+
+  remote.raised = true;
+  const refused = await api(link, { json: { action: "send", prompt: "And the docs" } });
+  expect(await refused.json()).toMatchObject({ error: { code: "coding.t3_above_access" } });
+  await request("@dev ask that session for the docs too", {
+    name: "write_to_coding_session",
+    input: { session_id: id, prompt: "And the docs", why: "You asked me to have the login session write its docs." },
+  });
+  const { approvals } = (await (await api("/approvals?status=pending")).json()) as { approvals: { id: string }[] };
+  expect((await api(`/approvals/${approvals[0]?.id}/approve`, { json: {} })).status).toBe(200);
+  await t.drain();
+  expect(prompt()).toContain("set the session back to Supervised");
 });

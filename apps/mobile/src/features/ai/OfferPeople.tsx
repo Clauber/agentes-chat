@@ -9,15 +9,15 @@ import {
   rolesAfter,
 } from "@agenteschat/client/lib/action-cards";
 import { can } from "@agenteschat/client/lib/permissions";
-import { useId, useRef } from "react";
+import { useId } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
-import { Button, Icon, PersonAvatar, Text } from "@/ui";
+import { Button, Icon, PersonAvatar, SkeletonList, Text } from "@/ui";
 import { AskCard } from "../chat/asks";
 import { useRemoveFlow } from "../members/MembersPage";
 import { useFailed } from "../routines/hooks";
-import { OfferShell } from "./OfferShell";
+import { LoadFailed } from "../shared/FirstUse";
 
 /**
  * The right hand's people card (ADR 0137 §4), as on the web: a row per person and change ("Ganha Dono", "Perde
@@ -42,32 +42,25 @@ function People({ card, id, agentId }: { card: MemberChangesCard; id: string; ag
   const setRoles = useSetMemberRoles(orgId);
   const remove = useRemoveFlow();
   const failed = useFailed();
-  // A card read while it had rows to apply stays that card once they are done: only one found done is the short pill.
-  const shown = useRef(false);
   // What is done, and who may apply what, is read from the members list, and a row names the roles it gives or takes:
   // nothing to draw, and nothing to apply, before both are here.
   const people = members.data;
-  if (!people || !known.isSuccess) return null;
+  const lost = [members, known].filter((q) => q.isError && !q.data);
+  if (lost.length > 0)
+    return (
+      <LoadFailed
+        error={lost[0]?.error}
+        onRetry={() => {
+          for (const q of lost) void q.refetch();
+        }}
+      />
+    );
+  if (!people || !known.isSuccess) return <SkeletonList rows={1} />;
   const title = t("rightHand.people.title");
   const done = (r: MemberChangeRow) => memberRowDone(r, people);
   const may = (r: MemberChangeRow) => can(org, memberRowNeeds(r, people));
   const open = card.rows.filter((r) => !done(r));
   const over = open.length === 0;
-  if (!over) shown.current = true;
-  if (over && !shown.current) {
-    const names = [...new Set(card.rows.map((r) => r.name))].join(", ");
-    return (
-      <OfferShell
-        icon="members"
-        title={title}
-        why={card.why}
-        done={`${t("rightHand.people.done")}: ${names}`}
-        action={null}
-        onAction={() => {}}
-        blocked=""
-      />
-    );
-  }
   const busy = change.isPending || setRoles.isPending;
   const apply = (r: MemberChangeRow) => {
     if ("remove" in r) return void remove({ userId: r.userId, name: r.name });

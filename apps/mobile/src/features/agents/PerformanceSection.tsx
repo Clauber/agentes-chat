@@ -50,6 +50,7 @@ export function PerformanceSection({ orgId, agentId, enabled }: { orgId: string;
               ]
                 .filter(Boolean)
                 .join(" ")}
+              subLines={2}
             />
           );
         })}
