@@ -1,4 +1,5 @@
 import { PERMISSION_TOOL, type PubSub } from "@agenteschat/adapters";
+import { useToolInput } from "@agenteschat/adapters/call-time";
 import {
   and,
   type Database,
@@ -274,6 +275,13 @@ const screenTool = (name: string): { tool: string; screen: TrailScreen } | null 
   return null;
 };
 
+/** The call `use_tool` makes, by the name and input the model gave it; any other call as it is. */
+export const onDemandCall = <C extends { name: string; input: unknown }>(call: C): C => {
+  if (call.name.replace(HARNESS_PREFIX, "") !== ON_DEMAND_USE) return call;
+  const { named, args } = useToolInput((call.input ?? {}) as Record<string, unknown>);
+  return named ? { ...call, name: named.replace(HARNESS_PREFIX, ""), input: args } : call;
+};
+
 const withTrail = (list: BrowserTrailStep[] | undefined, more: BrowserTrailStep[]) =>
   [...(list ?? []), ...more].slice(-BROWSER_TRAIL_MAX);
 
@@ -285,10 +293,11 @@ const withTrail = (list: BrowserTrailStep[] | undefined, more: BrowserTrailStep[
  */
 export function absorbBrowserCall(
   t: ToolSideEffects,
-  call: { name: string; input: unknown },
+  asked: { name: string; input: unknown },
   failed: boolean | null,
   at = new Date(),
 ) {
+  const call = onDemandCall(asked);
   const found = screenTool(call.name);
   // A plan's steps come in its result; the profile switch is no step on the page.
   if (!found || found.tool === TRAIL_DATA[found.screen].plan || found.tool === "browser_profile") return;
@@ -733,11 +742,10 @@ export async function invokeWithChip(
   const def = target ?? listed;
   // The bridge has no turn list (`turnTools: null`): the name the model gave is the best label there.
   const givenTool = (use.input as { tool?: unknown } | undefined)?.tool;
+  const meant = onDemandCall({ name: use.name, input });
   const shownName =
     target?.name ??
-    (!listed && (use.name === ON_DEMAND_USE || use.name.endsWith("_use_tool")) && typeof givenTool === "string"
-      ? givenTool
-      : use.name);
+    (!listed && use.name.endsWith("_use_tool") && typeof givenTool === "string" ? givenTool : meant.name);
   const connector = def?.connectorLabel;
   // A short label for the UI (skill, issue, file); built-in tools only, never connector inputs.
   const builtIn = scope.turnTools !== null && !(connector || def?.connectionId);
@@ -746,11 +754,11 @@ export async function invokeWithChip(
   // The agent's browser, desktop and phones are ours on every brain (a computer brain's open names its site too, its
   // phone call the phone), and so is the computer's permission check, which only exists on the bridge: its line says
   // the command it checked. The public web's tools are ours too: a connected app's names carry its own prefix.
-  const screen = screenTool(use.name)?.tool;
+  const screen = screenTool(meant.name)?.tool;
   const own = use.name === PERMISSION_TOOL || WEB_READ_TOOLS.has(use.name);
   const prompt = use.name === PERMISSION_TOOL;
   const detail = screen
-    ? toolDetail(screen, input)
+    ? toolDetail(screen, meant.input)
     : own
       ? toolDetail(use.name, input)
       : builtIn
@@ -1087,7 +1095,8 @@ export async function invokeToolForRun(
   if (run && where) await recordBridgeEffects(deps, run, where, use, outcome);
   const wait = outcome.type === "result" && !outcome.output.isError ? waitOf(outcome.output.data) : null;
   const suspend = async (pause: RunPause, r: RunRow): Promise<BridgeCallResult> => {
-    const from = { id: call.id, name: call.name, ...(id.tokenId ? { tokenId: id.tokenId } : {}) };
+    // Its result comes back under this name (`questionResult` reads it): the tool's own, never `use_tool`.
+    const from = { id: call.id, name: onDemandCall(use).name, ...(id.tokenId ? { tokenId: id.tokenId } : {}) };
     const result = await suspendRunForTool(deps, r, from, pause);
     return result.isError ? { result, code: "bridge.run_not_running" } : { result };
   };

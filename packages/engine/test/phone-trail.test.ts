@@ -131,7 +131,10 @@ describe("the phone trail", () => {
   });
 });
 
-test("a run that tested on a phone: its reply carries the phone trail, and the call's line names the phone", async () => {
+test.each([
+  ["phone_flow", { phone: "Pixel 9", flow: "checkout" }],
+  ["use_tool", { tool: "phone_flow", arguments: { phone: "Pixel 9", flow: "checkout" } }],
+])("%s on a phone: the reply carries the phone trail, and the call's line names the phone", async (name, input) => {
   const phoneSource: ToolSource = {
     name: "phones",
     tools: async () => [
@@ -151,9 +154,12 @@ test("a run that tested on a phone: its reply carries the phone trail, and the c
   const results = (req: ModelRequest) => (JSON.stringify(req.messages).match(/tool_result/g) ?? []).length;
   f = await setup({
     toolSources: [phoneSource],
+    // Several tools behind `find_tools`, the phone's among them.
+    skillTools: true,
+    toolsOnDemand: true,
     reply: (req) =>
       results(req) === 0
-        ? { chunks: [], toolUses: [{ name: "phone_flow", input: { phone: "Pixel 9", flow: "checkout" } }] }
+        ? { chunks: [], toolUses: [{ name, input }] }
         : { chunks: ["The checkout flow passed on the Pixel."] },
   });
   const fx = f;
