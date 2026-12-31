@@ -23,7 +23,11 @@ permissions:
 
 jobs:
   tests:
-    if: github.repository == 'Clauber/agentes-chat'
+    if: >-
+      github.repository == 'Clauber/agentes-chat' &&
+      (github.event_name == 'pull_request' ||
+       (github.event_name == 'push' &&
+        !startsWith(github.ref_name, 'internal/') && !startsWith(github.ref_name, 'gsd/')))
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -33,7 +37,7 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.4.4
-      - run: bun test scripts/upstream-commit-identity/
+      - run: bun --config=/dev/null test scripts/upstream-commit-identity/
       - run: bun install --frozen-lockfile
       - run: bunx --no-install tsc -p scripts/upstream-commit-identity/tsconfig.json
 
