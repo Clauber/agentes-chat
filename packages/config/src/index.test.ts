@@ -159,6 +159,23 @@ describe("loadConfig", () => {
   test("rejects a short secret and a non-postgres URL", () => {
     expect(() => loadConfig({ ...valid, AGENTES_SECRET: "short" })).toThrow(/AGENTES_SECRET/);
     expect(() => loadConfig({ ...valid, DATABASE_URL: "mysql://x" })).toThrow(/DATABASE_URL/);
+    expect(() => loadConfig({ ...valid, DATABASE_DIRECT_URL: "pglite:///data/db" })).toThrow(/DATABASE_DIRECT_URL/);
+    expect(() => loadConfig({ ...valid, DATABASE_DIRECT_URL: "mysql://x" })).toThrow(/DATABASE_DIRECT_URL/);
+  });
+
+  test("DATABASE_DIRECT_URL is optional and DATABASE_IDLE_TIMEOUT_MS defaults to 0", () => {
+    const defaults = loadConfig(valid);
+    expect(defaults.DATABASE_DIRECT_URL).toBeUndefined();
+    expect(defaults.DATABASE_IDLE_TIMEOUT_MS).toBe(0);
+    const configured = loadConfig({
+      ...valid,
+      DATABASE_DIRECT_URL: "postgres://u:p@localhost:5432/direct",
+      DATABASE_IDLE_TIMEOUT_MS: "30000",
+    });
+    expect(configured.DATABASE_DIRECT_URL).toBe("postgres://u:p@localhost:5432/direct");
+    expect(configured.DATABASE_IDLE_TIMEOUT_MS).toBe(30_000);
+    expect(loadConfig({ ...valid, DATABASE_DIRECT_URL: "" }).DATABASE_DIRECT_URL).toBeUndefined();
+    expect(() => loadConfig({ ...valid, DATABASE_IDLE_TIMEOUT_MS: "-1" })).toThrow(/DATABASE_IDLE_TIMEOUT_MS/);
   });
 
   test("job slots: the quick ones leave agents' runs some; a ceiling, when set, is above where they start", () => {
@@ -687,9 +704,15 @@ describe("loadConfig", () => {
 describe("redactConfig", () => {
   test("masks every secret", () => {
     const redacted = redactConfig(
-      loadConfig({ ...valid, GITHUB_CLIENT_SECRET: "gh", SMTP_URL: "smtps://u:p@smtp.example.com" }),
+      loadConfig({
+        ...valid,
+        DATABASE_DIRECT_URL: "postgres://u:p@localhost:5432/direct",
+        GITHUB_CLIENT_SECRET: "gh",
+        SMTP_URL: "smtps://u:p@smtp.example.com",
+      }),
     );
     expect(redacted.DATABASE_URL).toBe("********");
+    expect(redacted.DATABASE_DIRECT_URL).toBe("********");
     expect(redacted.AGENTES_SECRET).toBe("********");
     expect(redacted.GITHUB_CLIENT_SECRET).toBe("********");
     expect(redacted.SMTP_URL).toBe("********");

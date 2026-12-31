@@ -132,10 +132,11 @@
   --rq-end: 16px;
 }
 /* A close at the line's end (a choice card's ×): its 32 square centred on the 22 line without making it taller, its ×
-   on the card's padding line (`.ac-acts`). */
+   on the card's padding line (`.ac-acts`), its plate 8 from the words before it. */
 .rq__close {
   height: 22px;
   margin-inline-start: auto;
+  padding-inline-start: var(--space-2);
 }
 .rq__kind {
   min-width: 0;
@@ -1106,6 +1107,8 @@ html:not([data-pointer]) .rq__choice-linked > .rq__choice:focus-visible::after {
 /* Keep action text on the bubble's text edge and leave room on both sides of the hover background. */
 .rq--bubble .rq__result-acts {
   --ghost-plate: calc(var(--rq-x) - var(--action-clear));
+  /* A plate 8 from the words of the button beside it, the plates being narrower here. */
+  column-gap: calc(var(--ghost-plate) + var(--action-clear));
 }
 /* A ghost at the card's end reads as a line of text: its button's air stands in for the room over and under it. */
 :not(.rq__item) > .rq__result > .rq__result-acts:has(.ac-btn--ghost) {

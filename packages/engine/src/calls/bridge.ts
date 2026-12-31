@@ -22,6 +22,7 @@ import { appLocale } from "@agenteschat/i18n/locale";
 import { isLiveKind } from "@agenteschat/live";
 import type { ContentBlock, ModelMessage } from "@agenteschat/providers";
 import { modelInfo, modelProvider } from "@agenteschat/providers";
+import { BARE_LINK, LINK_END } from "@agenteschat/tokens/link-end";
 import { CAMERA_SCENES } from "@agenteschat/ui/camera/catalog";
 import { plainLine } from "@agenteschat/ui/markdown";
 import { getAgentCached } from "../agents";
@@ -1803,7 +1804,10 @@ export function spokenPart(body: string, meta: Record<string, unknown>) {
     if (/^\s*(?:[-*+>|#]|\d+[.)]\s|```)/.test(paragraph)) break;
     lead.push(paragraph);
   }
-  return plainLine((lead.length ? lead.join("\n\n") : text).replace(/https?:\/\/\S+/g, ""), SAY_CHARS);
+  return plainLine(
+    (lead.length ? lead.join("\n\n") : text).replace(new RegExp(`${BARE_LINK}[${LINK_END}]*`, "g"), ""),
+    SAY_CHARS,
+  );
 }
 
 /**

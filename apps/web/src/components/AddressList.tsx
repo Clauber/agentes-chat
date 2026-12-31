@@ -149,7 +149,7 @@ export function AddressList({
       <span className="mail-list__status" role="status">
         {cleared && values.length === 0 && (
           <span className="mail-list__clear small muted">
-            {t("mail.list.cleared", { count: cleared.length })}
+            <span>{t("mail.list.cleared", { count: cleared.length })}</span>
             <Button
               type="button"
               size="sm"

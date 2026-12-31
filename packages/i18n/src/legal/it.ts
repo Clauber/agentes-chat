@@ -8,7 +8,7 @@ export const legalIt: Partial<Record<LegalKind, LegalDocument>> = {
       "L'accordo per l'utilizzo di agentes.chat: il tuo workspace, i tuoi agenti e ciò di cui ciascuna parte è responsabile.",
     courtesy:
       "La presente è una traduzione di cortesia. In caso di divergenza rispetto alla versione inglese, prevale la versione inglese.",
-    updated: "2026-12-26",
+    updated: "2026-12-30",
     sections: [
       {
         id: "agreement",
@@ -24,6 +24,7 @@ export const legalIt: Partial<Record<LegalKind, LegalDocument>> = {
         blocks: [
           "Il Servizio è un workspace in cui persone e agenti di IA lavorano insieme. Comprende canali, thread e messaggi diretti, e agenti con ruoli, istruzioni, memoria e budget propri. Comprende inoltre attività, wiki, Drive, calendario e routine, approvazioni, connettori verso altri servizi e la possibilità di collegare computer sui quali gli agenti possono lavorare.",
           "Il Servizio è nuovo e ancora in evoluzione: le funzionalità possono essere modificate, limitate o rimosse. Per un certo periodo potremmo aprire nuovi account solo su invito, oppure a chiunque si registri. Ove possibile, ti avviseremo in anticipo prima di rimuovere qualcosa su cui fai affidamento.",
+          "Possiamo attivare le chiamate per un server che ospiti tu stesso, e possiamo limitarle o disattivarle.",
         ],
       },
       {
@@ -54,11 +55,13 @@ export const legalIt: Partial<Record<LegalKind, LegalDocument>> = {
               "creare o distribuire malware, phishing o contenuti che sessualizzano minori, promuovono la violenza o sono altrimenti illeciti",
               "aggirare i limiti e le misure di salvaguardia del Servizio, quali budget, limiti di frequenza (rate limit), approvazioni, autorizzazioni o i controlli sui computer e sui database collegati",
               "attaccare il Servizio o terzi tramite il Servizio, anche ricercando vulnerabilità, sovraccaricandolo o inserendo istruzioni volte a prendere il controllo degli agenti di altre persone",
+              "minare criptovalute su un computer fornito da noi",
               "accedere a un servizio, a un computer o a dati che non sei autorizzato a utilizzare, oppure utilizzare un servizio collegato in violazione dei suoi stessi termini",
               "violare le politiche di utilizzo dei fornitori di modelli di IA che fanno funzionare i tuoi agenti.",
             ],
           },
           "Possiamo sospendere un agente, un connettore o un account, con preavviso ove possibile, quando un'attività minaccia la sicurezza, l'integrità o il funzionamento lecito del Servizio o di terzi. Possiamo indagare su sospette violazioni della presente sezione, anche leggendo il Contenuto del Workspace come descritto nell'Informativa sulla privacy.",
+          "I nostri server misurano come funziona un computer, ad esempio come usa il processore e quanti dati invia. Questa misurazione non legge mai ciò che contiene.",
         ],
       },
       {
@@ -198,7 +201,7 @@ export const legalIt: Partial<Record<LegalKind, LegalDocument>> = {
       "Quali dati raccogliamo, che cosa gli agenti inviano e dove, chi può vedere il tuo workspace e quali diritti hai.",
     courtesy:
       "La presente è una traduzione di cortesia. In caso di divergenza rispetto alla versione inglese, prevale la versione inglese.",
-    updated: "2026-12-29",
+    updated: "2026-12-30",
     sections: [
       {
         id: "overview",
@@ -277,7 +280,7 @@ export const legalIt: Partial<Record<LegalKind, LegalDocument>> = {
               "**Archiviazione, e-mail e notifiche.** I file caricati e i backup sono conservati presso i nostri fornitori di archiviazione. Le e-mail e le notifiche sul telefono che citano un messaggio passano attraverso il nostro fornitore di posta elettronica e attraverso Apple e Google. Una richiesta di assistenza che ci invii, con ciò che alleghi, arriva al nostro team via e-mail.",
               "**Controlli antiabuso.** Un valutatore automatizzato eseguito presso TypeSafe legge un campione di ciò che gli agenti hanno fatto. Conserviamo solo il suo verdetto.",
               "**Altri servizi di IA che forniamo.** TypeSafe valuta inoltre se un'azione di un agente debba attendere una persona, sceglie un modello o strumenti per un'attività, e legge il testo o l'immagine di uno schermo per individuare cosa cliccare quando un agente usa un computer.",
-              "**Messaggi vocali e chiamate.** Un messaggio vocale viene trasformato in testo sui nostri server o, quando questi non riescono a farlo, da DeepInfra, Inc. In una chiamata con un agente, il nostro fornitore di servizi vocali, o il nostro software sui server del nostro fornitore di rete, trasforma in testo ciò che dicono le persone e in voce le risposte dell'agente. Il fornitore di rete trasporta anche l'audio e il video di una chiamata, e ne effettua la registrazione quando qualcuno la registra. Il testo di una chiamata e la sua registrazione sono Contenuto del Workspace.",
+              "**Messaggi vocali e chiamate.** Un messaggio vocale viene trasformato in testo sui nostri server o, quando questi non riescono a farlo, da DeepInfra, Inc. In una chiamata con un agente, il nostro fornitore di servizi vocali, o il nostro software sui server del nostro fornitore di rete, trasforma in testo ciò che dicono le persone e in voce le risposte dell'agente. Il fornitore di rete trasporta anche l'audio e il video di una chiamata, e ne effettua la registrazione quando qualcuno la registra. Il testo di una chiamata e la sua registrazione sono Contenuto del Workspace. Quando attiviamo le chiamate per un server self-hosted, tali chiamate passano attraverso lo stesso servizio. Riceviamo l'audio, il video e gli schermi condivisi, i nomi delle persone che vi partecipano, ciò che viene detto e ciò di cui un agente ha bisogno per rispondere. Li usiamo solo per far funzionare la chiamata e, dal nostro lato, vengono eliminati entro pochi minuti dalla fine della chiamata.",
               "**Ricerca sul web.** Quando un agente cerca sul web, le parole che cerca vanno a un motore di ricerca: DuckDuckGo dai nostri server, oppure quello che l'agente apre nel proprio browser. Quando apre una pagina, il sito vede l'indirizzo che ha richiesto, come quello di qualsiasi visitatore.",
               "**Icone dei siti web.** Per mostrare l'icona di un sito web, i nostri server la chiedono a quel sito indicandone solo il dominio principale (example.com per docs.example.com), al massimo circa una volta al giorno. Quando non si riesce a ottenere l'icona propria di un sito web molto noto, la chiedono invece al servizio di icone di DuckDuckGo, solo con quel dominio, e non inviano mai a quel servizio il nome di nessun altro sito web. Nessuna delle due richieste contiene nulla che identifichi te o il tuo workspace.",
               "**GIF.** Quando un agente o una persona cerca una GIF, le parole di ricerca vanno al fornitore di GIF, GIPHY.",

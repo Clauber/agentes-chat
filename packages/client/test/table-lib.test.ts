@@ -39,6 +39,8 @@ describe("a table's columns by what they hold", () => {
   test("a cell is only a link when nothing else is in it", () => {
     expect(tableCellRead(" [Site](https://a.example) ")).toEqual({ text: "Site", link: true });
     expect(tableCellRead("see https://a.example")).toEqual({ text: "see https://a.example", link: false });
+    expect(tableCellRead("https://a.example/文档").link).toBe(true);
+    expect(tableCellRead("https://a.example/x，已确认").link).toBe(false);
     expect(tableCellRead("**Aurora**")).toEqual({ text: "Aurora", link: false });
   });
 });

@@ -4620,8 +4620,6 @@
       "allowlist": "Chi l'ha inviata non è nella lista dei mittenti ammessi, quindi {{name}} non l'ha letta.",
       "unsafe": "Questa email non sembra sicura, quindi {{name}} non l'ha letta.",
       "person": "Qualcuno qui ha spostato nello spam le email di questo mittente, quindi {{name}} non le legge.",
-      "show": "Mostra testo",
-      "not": "Non è spam, lascia che {{name}} la legga",
       "notSpam": "Non è spam",
       "textLabel": "Cosa dice l'email",
       "noText": "Non ha testo.",

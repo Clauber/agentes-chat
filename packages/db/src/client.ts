@@ -40,7 +40,18 @@ export const migrationsFolder = resolve(import.meta.dir, "../migrations");
 
 export interface DatabaseOptions {
   url: string;
+  /**
+   * Direct PostgreSQL URL for the LISTEN connection and migrations (which rely on session-level state that
+   * transaction-mode poolers do not support). Defaults to `url`.
+   */
+  directUrl?: string;
   poolMax: number;
+  /**
+   * Longest a pool connection may sit idle before closing it, in milliseconds (rounded up to whole seconds for
+   * postgres.js). 0 or unset leaves postgres.js's default (no idle timeout). Only the pool's: the LISTEN and
+   * migration connections are never closed for idleness.
+   */
+  idleTimeoutMs?: number;
   /**
    * How its connections show in `pg_stat_activity` (`application_name`), so a busy or stuck one is traced to its
    * process: the server names its role and host. Its LISTEN and migration connections add `:listen` and `:migrate`.
@@ -168,10 +179,14 @@ export const MIGRATIONS_LOCK = 4_242_017;
 export function createDatabase(options: DatabaseOptions): DatabaseHandle {
   const folder = pgliteFolder(options.url);
   if (folder) return createPgliteDatabase(folder);
+  const directUrl = options.directUrl || options.url;
+  const idleTimeoutSeconds =
+    options.idleTimeoutMs && options.idleTimeoutMs > 0 ? Math.ceil(options.idleTimeoutMs / 1000) : undefined;
   // Postgres keeps the first 63 bytes.
   const name = (suffix = "") => `${options.applicationName ?? "agentes"}${suffix}`.slice(0, 63);
   const client = postgres(options.url, {
     max: options.poolMax,
+    ...(idleTimeoutSeconds !== undefined && { idle_timeout: idleTimeoutSeconds }),
     // Silence "relation already exists, skipping" notices from migrations.
     onnotice: () => {},
     // Drizzle's `db.execute` sends unnamed statements, so each call is planned anew. The channel list's plan of a big
@@ -198,7 +213,7 @@ export function createDatabase(options: DatabaseOptions): DatabaseHandle {
     // Its LISTEN connection is never closed for its age or idleness (postgres.js spares it): only the pub/sub ends it,
     // when its own heartbeat stops coming back.
     listenClient: () =>
-      postgres(options.url, {
+      postgres(directUrl, {
         max: 1,
         max_lifetime: null,
         onnotice: () => {},
@@ -209,7 +224,7 @@ export function createDatabase(options: DatabaseOptions): DatabaseHandle {
       // a big table. Its lock limit is a startup parameter, so a migration's `SET LOCAL lock_timeout TO DEFAULT` goes
       // back to it. Never closed for its age, as postgres.js closes an idle connection after 30 to 60 minutes: the
       // lock is its session's, and a migration that builds an index concurrently can wait that long behind a dump.
-      const lock = postgres(options.url, {
+      const lock = postgres(directUrl, {
         max: 1,
         max_lifetime: null,
         onnotice: () => {},

@@ -8,7 +8,7 @@ export const legalId: Partial<Record<LegalKind, LegalDocument>> = {
       "Perjanjian untuk menggunakan agentes.chat: ruang kerja Anda, agen Anda, dan apa yang menjadi tanggung jawab masing-masing pihak.",
     courtesy:
       "Dokumen ini adalah terjemahan yang disediakan semata-mata untuk kemudahan. Apabila terdapat perbedaan dengan versi bahasa Inggris, versi bahasa Inggris yang berlaku.",
-    updated: "2026-12-26",
+    updated: "2026-12-30",
     sections: [
       {
         id: "agreement",
@@ -24,6 +24,7 @@ export const legalId: Partial<Record<LegalKind, LegalDocument>> = {
         blocks: [
           "Layanan adalah ruang kerja tempat manusia dan agen AI bekerja bersama. Layanan mencakup kanal, utas, dan pesan langsung, serta agen dengan peran, instruksi, memori, dan anggarannya masing-masing. Layanan juga mencakup tugas, wiki, Drive, kalender, dan rutinitas, persetujuan, konektor ke layanan lain, serta pilihan untuk menghubungkan komputer tempat agen dapat bekerja.",
           "Layanan ini masih baru dan terus berkembang: fitur dapat berubah, dibatasi, atau dihapus. Untuk sementara waktu, kami dapat membuka akun baru hanya melalui undangan, atau bagi siapa pun yang mendaftar. Kami akan memberi tahu Anda terlebih dahulu sebelum menghapus sesuatu yang Anda andalkan, sepanjang hal itu dapat dilaksanakan.",
+          "Kami dapat mengaktifkan panggilan untuk server yang Anda host sendiri, dan kami dapat membatasi atau menonaktifkannya.",
         ],
       },
       {
@@ -54,11 +55,13 @@ export const legalId: Partial<Record<LegalKind, LegalDocument>> = {
               "membuat atau mendistribusikan malware, phishing, atau konten yang menyeksualisasi anak di bawah umur, mempromosikan kekerasan, atau dengan cara lain melanggar hukum",
               "mengakali batasan dan pengamanan Layanan, seperti anggaran, batas laju (rate limit), persetujuan, izin, atau pemeriksaan pada komputer dan basis data yang terhubung",
               "menyerang Layanan atau pihak lain melalui Layanan, termasuk mencari celah kerentanan, membebaninya secara berlebihan, atau menanamkan instruksi yang dimaksudkan untuk mengambil alih agen milik orang lain",
+              "menambang mata uang kripto di komputer yang kami sediakan",
               "mengakses layanan, komputer, atau data yang tidak berhak Anda gunakan, atau menggunakan layanan yang terhubung secara bertentangan dengan ketentuannya sendiri",
               "melanggar kebijakan penggunaan penyedia model AI yang menjalankan agen Anda.",
             ],
           },
           "Kami dapat menangguhkan suatu agen, konektor, atau akun, dengan pemberitahuan sepanjang dapat dilaksanakan, apabila aktivitasnya mengancam keamanan, integritas, atau operasi yang sah dari Layanan atau pihak lain. Kami dapat menyelidiki dugaan pelanggaran terhadap bagian ini, termasuk dengan membaca Konten Ruang Kerja sebagaimana diuraikan dalam Kebijakan Privasi.",
+          "Server kami mengukur cara kerja sebuah komputer, misalnya bagaimana komputer itu menggunakan prosesor dan seberapa banyak data yang dikirimnya. Pengukuran ini tidak pernah membaca apa yang ada di dalamnya.",
         ],
       },
       {
@@ -198,7 +201,7 @@ export const legalId: Partial<Record<LegalKind, LegalDocument>> = {
       "Apa yang kami kumpulkan, apa yang dikirim agen dan ke mana, siapa yang dapat melihat ruang kerja Anda, dan hak-hak yang Anda miliki.",
     courtesy:
       "Dokumen ini adalah terjemahan yang disediakan semata-mata untuk kemudahan. Apabila terdapat perbedaan dengan versi bahasa Inggris, versi bahasa Inggris yang berlaku.",
-    updated: "2026-12-29",
+    updated: "2026-12-30",
     sections: [
       {
         id: "overview",
@@ -277,7 +280,7 @@ export const legalId: Partial<Record<LegalKind, LegalDocument>> = {
               "**Penyimpanan, email, dan notifikasi.** Berkas yang diunggah dan cadangan disimpan di penyedia penyimpanan kami. Email dan notifikasi ponsel yang mengutip suatu pesan melewati penyedia email kami serta melewati Apple dan Google. Permintaan dukungan yang Anda kirimkan kepada kami, beserta apa yang Anda lampirkan, sampai kepada tim kami melalui email.",
               "**Pemeriksaan penyalahgunaan.** Penilai otomatis yang berjalan di TypeSafe membaca sampel dari apa yang dilakukan agen. Kami hanya menyimpan putusannya.",
               "**Layanan AI lain yang kami sediakan.** TypeSafe juga menilai apakah suatu tindakan agen harus menunggu seseorang, memilih model atau alat untuk suatu tugas, dan membaca teks atau gambar layar untuk menemukan apa yang perlu diklik ketika agen menggunakan komputer.",
-              "**Pesan suara dan panggilan.** Pesan suara diubah menjadi teks di server kami sendiri atau, ketika server kami tidak dapat melakukannya, oleh DeepInfra, Inc. Dalam panggilan dengan agen, penyedia layanan suara kami, atau perangkat lunak kami sendiri di server penyedia jaringan kami, mengubah apa yang dikatakan orang menjadi teks dan jawaban agen menjadi suara. Penyedia jaringan tersebut juga menyalurkan suara dan video panggilan, dan membuat rekamannya ketika seseorang merekamnya. Teks panggilan dan rekamannya adalah Konten Ruang Kerja.",
+              "**Pesan suara dan panggilan.** Pesan suara diubah menjadi teks di server kami sendiri atau, ketika server kami tidak dapat melakukannya, oleh DeepInfra, Inc. Dalam panggilan dengan agen, penyedia layanan suara kami, atau perangkat lunak kami sendiri di server penyedia jaringan kami, mengubah apa yang dikatakan orang menjadi teks dan jawaban agen menjadi suara. Penyedia jaringan tersebut juga menyalurkan suara dan video panggilan, dan membuat rekamannya ketika seseorang merekamnya. Teks panggilan dan rekamannya adalah Konten Ruang Kerja. Ketika kami mengaktifkan panggilan untuk server yang di-host sendiri, panggilan tersebut berjalan melalui layanan yang sama. Kami menerima suara dan video panggilan tersebut serta layar yang dibagikan di dalamnya, nama para pesertanya, apa yang dikatakan, dan apa yang dibutuhkan agen untuk menjawab. Kami menggunakannya hanya agar panggilan berfungsi, dan di sisi kami semuanya dihapus dalam beberapa menit setelah panggilan berakhir.",
               "**Pencarian web.** Ketika agen mencari di web, kata-kata yang dicarinya dikirim ke mesin pencari: DuckDuckGo dari server kami, atau mesin pencari yang dibuka agen di perambannya sendiri. Ketika agen membuka suatu halaman, situs tersebut melihat alamat yang dimintanya, sebagaimana halnya dengan pengunjung mana pun.",
               "**Ikon situs web.** Untuk menampilkan ikon suatu situs web, server kami memintanya dari situs tersebut hanya dengan domain utamanya (example.com untuk docs.example.com), paling sering sekitar sekali sehari. Jika ikon milik situs web yang dikenal luas tidak dapat diambil, server kami memintanya dari layanan ikon DuckDuckGo sebagai gantinya, hanya dengan domain tersebut, dan tidak pernah mengirimkan nama situs web lain ke layanan itu. Tidak satu pun dari kedua permintaan itu membawa apa pun yang mengidentifikasi Anda atau ruang kerja Anda.",
               "**GIF.** Ketika agen atau seseorang mencari GIF, kata-kata pencariannya dikirim ke penyedia GIF, GIPHY.",

@@ -1,3 +1,4 @@
+import { LINK_END } from "@agenteschat/tokens/link-end";
 import { LiveEditError } from "../errors";
 import { LIVE_LIMITS } from "../limits";
 import { RICH_MAX_LEVEL } from "../rich/schema";
@@ -20,7 +21,7 @@ type Marks = Omit<DocRun, "text">;
 // ── Inline ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 const ESCAPABLE = "\\`*_{}[]()#+-.!|~<>";
-const BARE_URL = /^https?:\/\/[^\s<>"'`]+/i;
+const BARE_URL = new RegExp(`^https?:\\/\\/[^\\s<>"'\`${LINK_END}]+`, "i");
 
 /**
  * How far the inline reader may still look ahead for where a mark, a link, a code span or an address ends. Each look

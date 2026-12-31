@@ -298,8 +298,10 @@ async function boot(
 
   const database = createDatabase({
     url: config.DATABASE_URL,
+    ...(config.DATABASE_DIRECT_URL && { directUrl: config.DATABASE_DIRECT_URL }),
     poolMax: config.DATABASE_POOL_MAX,
     applicationName: `agentes:${config.SERVER_ROLE}:${hostname()}`,
+    idleTimeoutMs: config.DATABASE_IDLE_TIMEOUT_MS,
     timeouts: {
       statementMs: config.DATABASE_STATEMENT_TIMEOUT_MS,
       lockMs: config.DATABASE_LOCK_TIMEOUT_MS,

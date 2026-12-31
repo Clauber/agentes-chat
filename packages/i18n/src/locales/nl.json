@@ -4456,8 +4456,6 @@
       "allowlist": "De afzender staat niet op de lijst van toegestane afzenders, dus {{name}} heeft het niet gelezen.",
       "unsafe": "Dit lijkt onveilig, dus {{name}} heeft het niet gelezen.",
       "person": "Iemand hier heeft e-mail van deze afzender naar spam verplaatst, dus {{name}} leest die niet.",
-      "show": "Tekst tonen",
-      "not": "Geen spam, laat {{name}} het lezen",
       "notSpam": "Geen spam",
       "textLabel": "Wat er in de e-mail staat",
       "noText": "Er staat geen tekst in.",

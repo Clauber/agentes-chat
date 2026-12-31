@@ -10,6 +10,7 @@ import {
   SIGNED_SHAPES,
   TextPrints,
   urlsIn,
+  writtenUrls,
 } from "../src/outbound-url";
 
 const prints = (...texts: string[]) => {
@@ -97,6 +98,13 @@ describe("outboundUrlProblem", () => {
     }
     expect(p.bytes).toBeLessThanOrEqual(16 * 1024);
     expect(p.copiedIn("448812. Use it within 10 minutes")).toBe(true);
+  });
+
+  test("full-width punctuation ends an address, a letter of any script or an encoded mark doesn't", () => {
+    expect(writtenUrls("请看https://example.com/文档，资料（https://example.com/a%EF%BC%8Cb）です。")).toEqual([
+      "https://example.com/文档",
+      "https://example.com/a%EF%BC%8Cb",
+    ]);
   });
 
   test("urlsIn drops an address's trailing punctuation, however long the run, and keeps a run inside it", () => {

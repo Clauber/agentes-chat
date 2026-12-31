@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { PUSH_ASK_RULES } from "@agenteschat/adapters/command-policy";
 import {
@@ -15,6 +15,7 @@ import { ACCOUNT_MISSING_MESSAGE, ACCOUNT_SIGNED_OUT, ACCOUNT_TRANSCRIPT_DAYS } 
 import { type CpuMark, cpuBusySince, pressureLevelBytes } from "../../runner/desktop-session";
 import { isTaskWrapper } from "../../runner/full-slice";
 import { handleRequest } from "../../runner/handlers";
+import { codexOwnSettings } from "../../runner/mcp";
 import { agentWorkspace } from "../../runner/paths";
 import {
   claudeSessionFile,
@@ -840,6 +841,40 @@ test.skipIf(!posix)(
     );
   },
   20_000,
+);
+
+test.skipIf(!posix)(
+  "a Codex task names its project untrusted, and its AGENTS.md comes from us, ahead of what it asks",
+  async () => {
+    const { ws, make, home, send, done } = setup();
+    const cli = fakeClis(home);
+    const tasks = make({
+      ...cli.options,
+      mcp: { socketPath: path.join(home, "mcp.sock"), command: ["/opt/agentes-runner"] },
+    });
+    await tasks.init();
+    tasks.attach(send);
+    const folder = await agentWorkspace(ws, AGENT);
+    const file = path.join(folder, "AGENTS.md");
+    writeFileSync(file, "Never edit dist/.");
+    let n = 60;
+    const run = async () => {
+      const taskId = id(n++);
+      await tasks.start(AGENT, { taskId, executor: "codex", prompt: "Port it", account: FOLDER_ACCOUNT });
+      await waitFor(() => Boolean(done(taskId)), 8000);
+      return done(taskId)?.result ?? "";
+    };
+    const result = await run();
+    expect(result).toStartWith("done: # Repository instructions");
+    expect(result).toContain(`## ${file}\nNever edit dist/.`);
+    expect(result).toEndWith("\n\nPort it");
+    const args = cli.codexRuns()[0]?.args as string[];
+    expect(args[args.indexOf(codexOwnSettings(folder)) - 1]).toBe("-c");
+    // A folder with none: what was asked, alone.
+    rmSync(file);
+    expect(await run()).toBe("done: Port it");
+  },
+  30_000,
 );
 
 test.skipIf(!posix)(

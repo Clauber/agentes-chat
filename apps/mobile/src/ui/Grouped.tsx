@@ -298,9 +298,19 @@ export function GroupedList({ moves = false, children }: { moves?: boolean; chil
 /**
  * One row of a group drawn on its own, for a list too long to hold every row of (the time zones): the group's card is
  * made of its rows, the corners on the `first` and on the `last`. On a sheet the rows lie straight on it, as any
- * group's.
+ * group's. `lead`: the room of what stands before the row's words, a face and its gap: the hairline starts at the words.
  */
-export function GroupedPiece({ first, last, children }: { first: boolean; last: boolean; children: ReactNode }) {
+export function GroupedPiece({
+  first,
+  last,
+  lead = 0,
+  children,
+}: {
+  first: boolean;
+  last: boolean;
+  lead?: number;
+  children: ReactNode;
+}) {
   const { colors: c } = useTheme();
   const bleed = useSheetBleed();
   const sides = useRowSides();
@@ -316,7 +326,11 @@ export function GroupedPiece({ first, last, children }: { first: boolean; last: 
           ]
         }
       >
-        {first ? null : <View style={[styles.divider, { backgroundColor: c.separator, marginHorizontal: sides }]} />}
+        {first ? null : (
+          <View
+            style={[styles.divider, { backgroundColor: c.separator, marginLeft: sides + lead, marginRight: sides }]}
+          />
+        )}
         {children}
       </View>
     </OnCard.Provider>

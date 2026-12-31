@@ -12,6 +12,7 @@ test("the links to a page are told from another page's that starts alike, each w
   expect(links("See https://crm.example.com/deals/7.")).toEqual([""]);
   expect(links("https://crm.example.com/deals/70 and then crm.example.com/deals/7")).toEqual([""]);
   expect(links("[the deal](https://www.CRM.example.com/deals/7/?tab=notes)")).toEqual(["tab=notes"]);
+  expect(links("https://crm.example.com/deals/7?tab=notes，合同今天签好")).toEqual(["tab=notes"]);
   expect(links("**https://crm.example.com/deals/7?v=a_** or https://crm.example.com/deals/7?v=B#t.")).toEqual([
     "v=a_",
     "v=B",

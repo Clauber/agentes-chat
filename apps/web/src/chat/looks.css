@@ -387,8 +387,8 @@
 }
 .channel__messages[data-look="compact"] .ac-eventpill__actions {
   display: inline-flex;
-  gap: var(--space-3);
-  margin-inline-start: var(--space-3);
+  gap: var(--space-4);
+  margin-inline-start: var(--space-4);
   vertical-align: top;
   font-size: calc(var(--msg-text) - 1.5px);
   line-height: var(--msg-line);

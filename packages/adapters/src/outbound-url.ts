@@ -1,3 +1,5 @@
+import { LINK_END } from "@agenteschat/tokens/link-end";
+
 /** A key's shape: how it starts, always at a word's start, and what follows. Both are the source of a pattern. */
 export type KeyShape = readonly [start: string, rest: string];
 export interface KeyShapes {
@@ -96,7 +98,7 @@ export function normalizeUrl(raw: string): string | null {
   return u.toString().replace(/(?<!\/)\/+$/, "");
 }
 
-const URLS_IN_TEXT = /https?:\/\/[^\s<>"'`]+/gi;
+const URLS_IN_TEXT = new RegExp(`https?:\\/\\/[^\\s<>"'\`${LINK_END}]+`, "gi");
 const TRAILING_PUNCTUATION = ".,;:!?)]}*";
 
 /** Every address written in a text, as written (trailing punctuation dropped). */

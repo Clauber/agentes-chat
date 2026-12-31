@@ -310,7 +310,10 @@ address is on for every agent.
 - A server where the feature is turned off later still deletes the email it has in its time.
 - Turning an address off keeps it and its inbox. A job then has the inbox refuse email while the sender's server hands it
   over (`receiving`: 550 5.2.1), so that server tells its sender: we send no email about it. A MillionSend from before
-  that field goes on taking the email. What still arrives is dropped, and not brought in later.
+  that field goes on taking the email. What still arrives is dropped, and not brought in later. Our own agents' email
+  to such an address is refused before it leaves, for all its recipients and also after a person approved it, or it
+  would come back and count in the workspace's bounces: the agent hears to write to a colleague in the chat instead, and
+  of another workspace's address, or in an outsider's run of any, only that it takes no email.
 - Resetting a workspace deletes its agents, so its assistant gets a new address: the old name can't be told apart from
   one given again.
 - An email somebody let out of MillionSend's quarantine there is taken in here by the next look at it, but for one a person

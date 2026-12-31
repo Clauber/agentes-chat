@@ -29,7 +29,7 @@
 .home-setup__row {
   display: flex;
   align-items: center;
-  gap: var(--space-1);
+  gap: var(--space-2);
   box-sizing: border-box;
   min-height: var(--control-h-md);
   /* The grip's plate as far from the row's side as from its top. */

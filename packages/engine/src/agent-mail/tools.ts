@@ -227,6 +227,12 @@ function ownMailTools(o: {
   // Who was set aside is the workspace's to know: never in a run somebody outside feeds.
   const tellsAside = !stranger && authority !== null && !fedByWebhook(authority) && !fedByInbound(authority);
 
+  /**
+   * Which address is a colleague's is from inside, and what these tools answer a stranger's run may be passed on with
+   * nobody asked (`NOTHING_INSIDE`). Such a run has no tool to write to them in the chat either.
+   */
+  const tellsTeam = !stranger;
+
   /** What the outbound check is told of the links in these emails, as shown. */
   const linksIn = (emails: { item: AgentMailItem; text: string }[]) =>
     mailedLinks(
@@ -465,7 +471,7 @@ function ownMailTools(o: {
       const { answers } = email;
       const memberId = mailFed(authority) && !ctx.approved && answers?.internal ? answers.memberId : null;
       if (memberId && (await mailWriterLeft(ctx.db, ctx.orgId, { memberId }))) return refuse(WRITER_LEFT);
-      const stopped = await sendStopped(ctx.db, email.addressId, now);
+      const stopped = await sendStopped(ctx.db, { addressId: email.addressId, recipients, tellsTeam }, now);
       if (stopped) return refuse(stopped.message);
       const limit = await sendLimitReached(ctx.db, ctx, recipients, now);
       if (limit) return refuse(limit);
@@ -554,6 +560,7 @@ function ownMailTools(o: {
         // What it sends too: a model server that names calls by their place gives two emails of a run one id.
         key: sha256(JSON.stringify([holderIdOf(ctx), ctx.toolUseId ?? crypto.randomUUID(), verb, callOf(input)])),
         approvalId: ctx.approvalId,
+        tellsTeam,
       },
       { ...email, signature: picture },
       () => toAttach(input, ctx, size),

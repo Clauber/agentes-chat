@@ -1,5 +1,6 @@
 import { DEVICE_LIMITS } from "@agenteschat/adapters/browser-device";
 import { and, type Database, eq, inArray, schema, sql } from "@agenteschat/db";
+import { BARE_LINK, LINK_END } from "@agenteschat/tokens/link-end";
 import { filePath, messagePath } from "@agenteschat/tokens/message-links";
 import { cutText, escapeRegExp, pgSafeText } from "../format";
 import { replyExcerpt } from "../messages";
@@ -61,6 +62,7 @@ export function pageName(title: string): string | null {
 }
 
 const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ");
+const QUERY = new RegExp(`^\\?[^\\s"<>\`{}|\\\\^#${LINK_END}]*`);
 /** What each link in `text` to the page at `address` carries after `?`. `/deals/70` and `/deals/7/files` are others. */
 export function pageLinks(text: string, address: string): string[] {
   const links = new Set<string>();
@@ -68,7 +70,7 @@ export function pageLinks(text: string, address: string): string[] {
     if (!/(^|[^\w.-]|[^\w.-]www\.|^www\.)$/i.test(text.slice(Math.max(0, index - 5), index))) continue;
     const end = index + found.length;
     const rest = text.slice(end, end + DEVICE_LIMITS.url).replace(/^\//, "");
-    let [query] = /^\?[^\s"<>`{}|\\^#]*/.exec(rest) ?? [];
+    let [query] = QUERY.exec(rest) ?? [];
     // What closes the sentence or the Markdown around it is no part of it.
     while (query && ".,;:!?)]*~'".includes(query.at(-1) ?? "")) query = query.slice(0, -1);
     if (query !== undefined) links.add(query.slice(1));
@@ -206,7 +208,10 @@ async function described(db: Database, { orgId, ownerUserId }: BrowserDeviceRow,
     if (h.kind === "message") {
       const room = named.find((c) => c.id === h.channelIds[0]);
       // The link itself says nothing: the words beside it do, else the thread it answers.
-      const words = replyExcerpt(h.snippet.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/https?:\/\/\S+/g, " "), 100)
+      const words = replyExcerpt(
+        h.snippet.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(new RegExp(`${BARE_LINK}[${LINK_END}]*`, "g"), " "),
+        100,
+      )
         .replace(/[\s:,;-]+$/, "")
         .trim();
       const title = words || h.threadTitle || "";

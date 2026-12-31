@@ -8,7 +8,7 @@ export const legalDe: Partial<Record<LegalKind, LegalDocument>> = {
       "Die Vereinbarung über die Nutzung von agentes.chat: Ihr Workspace, Ihre Agenten und wofür jede Seite verantwortlich ist.",
     courtesy:
       "Dies ist eine unverbindliche Übersetzung. Weicht sie von der englischen Fassung ab, ist die englische Fassung maßgeblich.",
-    updated: "2026-12-26",
+    updated: "2026-12-30",
     sections: [
       {
         id: "agreement",
@@ -24,6 +24,7 @@ export const legalDe: Partial<Record<LegalKind, LegalDocument>> = {
         blocks: [
           "Der Dienst ist ein Workspace, in dem Menschen und KI-Agenten zusammenarbeiten. Er umfasst Kanäle, Threads und Direktnachrichten sowie Agenten mit eigenen Rollen, Anweisungen, Erinnerungen und Budgets. Außerdem umfasst er Aufgaben, Wiki, Drive, Kalender und Routinen, Freigaben, Konnektoren zu anderen Diensten und die Möglichkeit, Computer anzubinden, auf denen Agenten arbeiten können.",
           "Der Dienst ist neu und entwickelt sich weiter: Funktionen können sich ändern, eingeschränkt oder entfernt werden. Wir können neue Konten für eine gewisse Zeit nur auf Einladung eröffnen oder für jeden, der sich registriert. Soweit praktikabel, informieren wir Sie im Voraus, bevor wir etwas entfernen, auf das Sie angewiesen sind.",
+          "Wir können Anrufe für einen Server einschalten, den Sie selbst hosten, und wir können sie einschränken oder ausschalten.",
         ],
       },
       {
@@ -54,11 +55,13 @@ export const legalDe: Partial<Record<LegalKind, LegalDocument>> = {
               "Schadsoftware, Phishing oder Inhalte zu erstellen oder zu verbreiten, die Minderjährige sexualisieren, Gewalt fördern oder auf andere Weise rechtswidrig sind",
               "die Grenzen und Schutzmechanismen des Dienstes zu umgehen, etwa Budgets, Ratenbegrenzungen, Freigaben, Berechtigungen oder die Prüfungen bei angebundenen Computern und Datenbanken",
               "den Dienst oder über ihn andere anzugreifen, einschließlich der Suche nach Schwachstellen, seiner Überlastung oder des Einschleusens von Anweisungen, die darauf abzielen, die Agenten anderer Personen zu übernehmen",
+              "auf einem von uns bereitgestellten Computer Kryptowährungen zu schürfen",
               "auf einen Dienst, einen Computer oder Daten zuzugreifen, zu deren Nutzung Sie nicht berechtigt sind, oder einen angebundenen Dienst entgegen dessen eigenen Bedingungen zu nutzen",
               "gegen die Nutzungsrichtlinien der KI-Modellanbieter zu verstoßen, auf deren Modellen Ihre Agenten laufen.",
             ],
           },
           "Wir können einen Agenten, einen Konnektor oder ein Konto sperren, soweit praktikabel nach vorheriger Mitteilung, wenn Aktivitäten die Sicherheit, die Integrität oder den rechtmäßigen Betrieb des Dienstes oder Dritter gefährden. Wir können mutmaßliche Verstöße gegen diesen Abschnitt untersuchen, auch indem wir Workspace-Inhalte lesen, wie es die Datenschutzerklärung beschreibt.",
+          "Unsere Server messen, wie ein Computer arbeitet, zum Beispiel wie er den Prozessor nutzt und wie viel er sendet. Diese Messung liest niemals, was sich darauf befindet.",
         ],
       },
       {
@@ -198,7 +201,7 @@ export const legalDe: Partial<Record<LegalKind, LegalDocument>> = {
       "Welche Daten wir erheben, was Agenten wohin senden, wer Ihren Workspace sehen kann und welche Rechte Sie haben.",
     courtesy:
       "Dies ist eine unverbindliche Übersetzung. Weicht sie von der englischen Fassung ab, ist die englische Fassung maßgeblich.",
-    updated: "2026-12-29",
+    updated: "2026-12-30",
     sections: [
       {
         id: "overview",
@@ -277,7 +280,7 @@ export const legalDe: Partial<Record<LegalKind, LegalDocument>> = {
               "**Speicherung, E-Mail und Benachrichtigungen.** Hochgeladene Dateien und Sicherungen werden bei unseren Speicheranbietern aufbewahrt. E-Mails und Smartphone-Benachrichtigungen, die eine Nachricht zitieren, laufen über unseren E-Mail-Anbieter sowie über Apple und Google. Eine Supportanfrage, die Sie uns senden, erreicht unser Team zusammen mit dem, was Sie anhängen, per E-Mail.",
               "**Missbrauchsprüfungen.** Ein automatisierter Prüfer, der bei TypeSafe läuft, liest eine Stichprobe dessen, was Agenten getan haben. Wir bewahren nur sein Urteil auf.",
               "**Weitere KI-Dienste, die wir bereitstellen.** TypeSafe beurteilt außerdem, ob eine Aktion eines Agenten auf eine Person warten soll, wählt ein Modell oder Werkzeuge für eine Aufgabe aus und liest den Text oder das Bild eines Bildschirms, um zu finden, worauf geklickt werden soll, wenn ein Agent einen Computer nutzt.",
-              "**Sprachnachrichten und Anrufe.** Eine Sprachnachricht wird auf unseren eigenen Servern in Text umgewandelt oder, wenn diese es nicht können, von DeepInfra, Inc. In einem Anruf mit einem Agenten wandelt unser Anbieter für Sprachverarbeitung oder unsere eigene Software auf den Servern unseres Netzwerkanbieters das Gesagte in Text und die Antworten des Agenten in Sprache um. Der Netzwerkanbieter überträgt außerdem Ton und Bild eines Anrufs und erstellt dessen Aufzeichnung, wenn jemand ihn aufzeichnet. Der Text eines Anrufs und seine Aufzeichnung sind Workspace-Inhalte.",
+              "**Sprachnachrichten und Anrufe.** Eine Sprachnachricht wird auf unseren eigenen Servern in Text umgewandelt oder, wenn diese es nicht können, von DeepInfra, Inc. In einem Anruf mit einem Agenten wandelt unser Anbieter für Sprachverarbeitung oder unsere eigene Software auf den Servern unseres Netzwerkanbieters das Gesagte in Text und die Antworten des Agenten in Sprache um. Der Netzwerkanbieter überträgt außerdem Ton und Bild eines Anrufs und erstellt dessen Aufzeichnung, wenn jemand ihn aufzeichnet. Der Text eines Anrufs und seine Aufzeichnung sind Workspace-Inhalte. Wenn wir Anrufe für einen selbst gehosteten Server einschalten, laufen diese Anrufe über denselben Dienst. Wir erhalten ihren Ton, ihr Bild und die geteilten Bildschirme, die Namen der Personen, die an diesen Anrufen teilnehmen, das Gesagte und das, was ein Agent zum Antworten braucht. Wir verwenden dies nur, damit der Anruf funktioniert, und auf unserer Seite wird es innerhalb weniger Minuten nach dem Ende des Anrufs gelöscht.",
               "**Websuche.** Wenn ein Agent im Web sucht, gehen die Wörter, nach denen er sucht, an eine Suchmaschine: von unseren Servern aus an DuckDuckGo oder an diejenige, die der Agent in seinem eigenen Browser öffnet. Wenn er eine Seite öffnet, sieht die Website die Adresse, die er angefragt hat, wie bei jedem Besucher.",
               "**Website-Icons.** Um das Icon einer Website anzuzeigen, fragen unsere Server diese Website allein unter ihrer Hauptdomain danach (example.com für docs.example.com), höchstens etwa einmal am Tag. Lässt sich das eigene Icon einer weithin bekannten Website nicht abrufen, fragen sie stattdessen den Icon-Dienst von DuckDuckGo, allein mit dieser Domain, und senden diesem Dienst nie den Namen einer anderen Website. Keine der beiden Anfragen enthält etwas, das Sie oder Ihren Workspace identifiziert.",
               "**GIFs.** Wenn ein Agent oder eine Person nach einem GIF sucht, gehen die Suchwörter an den GIF-Anbieter GIPHY.",

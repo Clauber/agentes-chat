@@ -122,6 +122,10 @@
 
 /* A thread's line goes on right after the words in Compacta (over threads.css's): its faces as far from them as a receipt,
    its own room above and below outside the words' line, which stays level with the clock and the face. */
+.ac-msg.ac-msg[data-look="compact"] .ac-msg__body > .ac-msg__text:has(+ .thread-line) {
+  /* With the line's own start, its plate 8 from the words. On the words' end: a line that wraps under them keeps its edge. */
+  margin-inline-end: calc(var(--space-2) - var(--space-1) / 2);
+}
 .ac-msg.ac-msg[data-look="compact"] .ac-msg__body > .ac-msg__text ~ .thread-line {
   margin-block: calc(-1 * var(--space-1));
   margin-inline-start: calc(var(--space-1) / 2);

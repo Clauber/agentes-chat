@@ -134,7 +134,22 @@ export function useAgentEmailActions(orgId: string, agentId: string) {
     }),
     setSpam: useMutation({
       mutationFn: ({ id, spam }: { id: string; spam: boolean }) => emailOf(api).setSpam(orgId, agentId, id, spam),
-      onSuccess: (now, { id }) => qc.setQueryData(thread(id), now),
+      onSuccess: (now, { id, spam }) => {
+        qc.setQueryData(thread(id), now);
+        // Out of the inbox now, not with the next read of it, which the next thing done to a row calls off. A read that
+        // began before the move would bring it back.
+        if (spam) {
+          void qc.cancelQueries(lists);
+          qc.setQueriesData<InfiniteData<AgentEmailPage>>(
+            { queryKey: [...keys.agentEmailLists(orgId, agentId), "inbox" satisfies AgentEmailFilter] },
+            (data) =>
+              data && {
+                ...data,
+                pages: data.pages.map((page) => ({ ...page, threads: page.threads.filter((t) => t.id !== id) })),
+              },
+          );
+        }
+      },
       onSettled: () => void qc.invalidateQueries(lists),
     }),
     release: useMutation({

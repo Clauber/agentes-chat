@@ -308,7 +308,7 @@ export const featureKeysEn = {
     channelPlaceholderPersonal: "Name, e.g. travel",
     createChannelPersonal: "Create group conversation",
     waitIn: "in {{where}}",
-    /** A conversation's row swiped left: what each round key under it does, in a word that fits below it. */
+    /** A conversation's row swiped left: what each key of the strip under it does, in a word that fits inside it. */
     swipe: {
       mute: "Mute",
       unmute: "Unmute",

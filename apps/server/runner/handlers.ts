@@ -53,7 +53,7 @@ import { type DevinBrainTurnRequest, handleDevinBrainTurn } from "./brain-devin"
 import { type GrokBrainTurnRequest, handleGrokBrainTurn } from "./brain-grok";
 import { handleOpencodeBrainTurn, type OpencodeBrainTurnRequest, steerOpencodeTurn } from "./brain-opencode";
 import { routeWithPlan } from "./brain-route";
-import { type VoiceBrains, withVoice } from "./brain-voice";
+import { StartsEach, staysOpen, type VoiceBrains, withVoice } from "./brain-voice";
 import { type BrowserManager, browserSetupText } from "./browser";
 import type { BrowserViews } from "./browser-views";
 import { allowedMerge, commandApproval, mergeOf, ownBranches } from "./command-gate";
@@ -412,7 +412,7 @@ export interface HandlerContext {
   cacheFill?: CacheFill;
   /** Brain turns (protocol 8); without it the runner refuses `brain.turn`. */
   brains?: BrainManager;
-  /** Claude Code speaking in live calls (`VOICE_BRAIN_PROTOCOL`); without it the runner refuses `voice`. */
+  /** The CLIs that speak in live calls from an open process (`VOICE_BRAIN_PROTOCOL`); without it the runner refuses `voice`. */
   voice?: VoiceBrains;
   /** System mode: the turns of Claude sign-ins several agents share, which never reach a worker. */
   accountBrains?: AccountBrains;
@@ -1167,8 +1167,9 @@ async function routeRequest(ctx: HandlerContext, req: MachineRequest, scope: Req
       return doBrainTurn(ctx, req, scope, secrets);
     case "brain.warm": {
       if (req.voice) {
-        if (req.kind !== "claude_code" || !ctx.voice || !req.agent) return { open: false, started: false };
-        requireTool(ctx, "claude");
+        if (!staysOpen(req.kind) || !ctx.voice || !req.agent) return { open: false, started: false };
+        requireTool(ctx, req.kind === "codex" ? "codex" : "claude");
+        if (req.kind === "codex" && !req.voice.end) await ctx.cliEnsure?.(req.kind);
         return ctx.voice.prewarm(req, {
           agent: req.agent,
           folder: ctx.workspaceReal,
@@ -1197,7 +1198,7 @@ async function routeRequest(ctx: HandlerContext, req: MachineRequest, scope: Req
         accounts: ctx.accounts ?? ctx.codex?.accounts,
         ...(ctx.grant ? { grant: ctx.grant } : {}),
         brains: withVoice(ctx.brains, ctx.voice),
-        codexApp: ctx.codex?.app,
+        codexApp: withVoice(ctx.codex?.app, ctx.voice, "codex") ?? ctx.codex?.app,
         tasks: ctx.tasks,
         signal: scope.signal,
       });
@@ -1789,9 +1790,10 @@ async function doSpokenTurn(
   runId: string,
 ): Promise<MachineReplies["brain.turn"]> {
   if (!req.agent) throw new RunnerError("bad_request", "A brain turn belongs to an agent");
-  if (!ctx.voice) throw new RunnerError("unsupported", "This runner can't speak in calls");
-  if (req.kind !== "claude_code") {
-    const one = ctx.voice.oneTurn(req);
+  const { voice } = ctx;
+  if (!voice) throw new RunnerError("unsupported", "This runner can't speak in calls");
+  const oneTurn = async () => {
+    const one = voice.oneTurn(req);
     const emit = (frame: RunnerFrame) => {
       if (!scope.signal.aborted || (frame.type === "brain.event" && frame.event.type === "usage")) scope.emit?.(frame);
     };
@@ -1800,14 +1802,22 @@ async function doSpokenTurn(
     } finally {
       await rm(one.spoken.dir, { recursive: true, force: true }).catch(() => {});
     }
+  };
+  if (!staysOpen(req.kind)) return oneTurn();
+  let final: WireBrainEvent;
+  try {
+    final = await voice.turn(req, {
+      agent: req.agent,
+      folder: ctx.workspaceReal,
+      signal: scope.signal,
+      emit: (event) => scope.emit?.({ type: "brain.event", runId, event }),
+      ...(ctx.grant ? { grant: ctx.grant } : {}),
+    });
+  } catch (err) {
+    // Who answers next is decided in a moment or by a rule: a CLI that starts for it is too slow.
+    if (!(err instanceof StartsEach) || req.voice?.yields) throw err;
+    return oneTurn();
   }
-  const final = await ctx.voice.turn(req, {
-    agent: req.agent,
-    folder: ctx.workspaceReal,
-    signal: scope.signal,
-    emit: (event) => scope.emit?.({ type: "brain.event", runId, event }),
-    ...(ctx.grant ? { grant: ctx.grant } : {}),
-  });
   signedOut(ctx, req, final);
   if (!scope.signal.aborted) scope.emit?.({ type: "brain.done", runId });
   return { runId, final };
@@ -2620,7 +2630,7 @@ export class RequestRunner {
     const controller = new AbortController();
     this.inflight.set(id, controller);
     const key = brainKey(req.agent?.id ?? "", String((req as { session?: { id?: unknown } }).session?.id ?? ""));
-    const oneTurn = req.kind !== "claude_code";
+    const oneTurn = !staysOpen(req.kind);
     const nothing = req.op === "brain.warm" && (oneTurn || req.voice?.end === true);
     const { reclaimBrains: close, warmBrain } = this.ctx;
     let taken: ReturnType<typeof this.admitVoice> = null;
@@ -2640,8 +2650,9 @@ export class RequestRunner {
     if (this.closed) return;
     if (room && !controller.signal.aborted) {
       await this.run(id, req, controller);
-      // Its CLI is gone with its answer: the room is there again.
-      if (oneTurn) this.admitted = this.admitted.filter((a) => a !== taken);
+      // Gone with its answer, its CLI gives the room back. One that may stay open starts for each answer where it can't.
+      if (oneTurn || !(await warmBrain?.(key).catch(() => false)))
+        this.admitted = this.admitted.filter((a) => a !== taken);
       return;
     }
     this.inflight.delete(id);

@@ -128,6 +128,21 @@ Four ways out stayed open after ADR 0109:
    the agent's own tools can't list (ADR 0057), and never left that computer. Measured on 2.1.329 (`--setting-sources
    ""`, no tools, haiku): about 780 fewer prompt tokens a request, and a session in a new folder reads 2,627 tokens
    from the cache and writes 416, where with auto memory on it read 649 and wrote 3,138.
+   *Amended 2026-12-31:* Codex, OpenCode 1 and our own program also start with our settings, not a project's:
+   - Codex reads a project's `.codex/` when the project is trusted: when the Codex home says so, and in older versions
+     when `codex exec` works in it. Every Codex turn and task names its folder and the ones above it untrusted for that
+     run (`codexOwnSettings` in `mcp.ts`, a `-c projects={…}`), and writes nothing in the Codex home. Codex skips the
+     AGENTS.md of an untrusted project, so the runner reads it (`codexRepoInstructions` in `brain.ts`) as Codex would:
+     from the repository's root down to the turn's folder, `AGENTS.override.md` before `AGENTS.md`, 32 KiB in all. What a
+     person's own Codex config says of those files (`project_doc_fallback_filenames`, `project_doc_max_bytes`,
+     `project_root_markers`) isn't followed. It ends a new thread's
+     instructions; a turn's thread that began without it, or with other words, is told once ahead of its next message,
+     and a background task gets it ahead of every prompt.
+   - OpenCode 1: ADR 0132 §2.
+   - Our own program, where a coding program starts it for our tools, as an agent's worker in system mode, and to check a
+     long script: Bun reads settings from the folder it starts in, so it is told to start in our script's own folder
+     (`inOwnFolder` in `launch.ts`), and the compiled runner is built to read none (ADR 0036). A worker then goes to its
+     agent's home before anything else, so what it starts begins there as before.
 
 ## Consequences (egress)
 

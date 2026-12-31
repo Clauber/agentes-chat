@@ -138,6 +138,7 @@ html:not([data-pointer]) .sk-row__link:focus-visible::after {
   display: flex;
   justify-content: flex-end;
   align-items: center;
+  gap: var(--space-2);
 }
 .sk-row__end .ac-btn:not(.ac-btn--ghost) {
   min-width: 84px;

@@ -3,6 +3,7 @@ import { generateSecretKeyPair } from "@agenteschat/adapters/secret-box";
 import type { SecretRequest } from "@agenteschat/client";
 import { act, fireEvent } from "../../../../packages/ui/node_modules/@testing-library/react";
 import { meAsAdmin, withChatPrefs } from "../../../web/test/fake-api";
+import { emailQuestion } from "../../../web/test/fakes/email-question";
 import { above, drag, message, openChat, pass } from "../chat";
 import { chatList, styleOf } from "../native";
 import {
@@ -104,6 +105,27 @@ describe("the requests over the field", () => {
     expect(asked(state, "questions.answer")).toEqual([]);
     await press(/Green$/);
     expect(asked(state, "questions.answer")).toHaveLength(1);
+  });
+
+  test("a question asked for an email says who wrote it, and a touch on its words opens the subject and the reason", async () => {
+    const state = withChatPrefs(seedState(), { dockRequests: true });
+    const at = { agentId: ADA_ID, channelId: ENG_ID, createdAt: new Date().toISOString() };
+    state.messages = [message({ body: "hello" }), emailQuestion(at).message];
+    await openChat({ state });
+    expect(words()).toContain("Rui Prado <rui.prado@example.net>");
+    expect(words()).not.toMatch(/Shipping to Portugal|The wiki has the prices/);
+    await press(/^Ada\. Do we ship to Portugal/);
+    expect(words()).toContain("Shipping to Portugal");
+    expect(words()).toContain("The wiki has the prices, but not where we deliver.");
+  });
+
+  test("any other question keeps its reason in sight", async () => {
+    const state = withChatPrefs(seedState(), { dockRequests: true });
+    const question = { id: "q1", agentId: ADA_ID, text: "Can I post this?", choices: ["Yes", "No"], status: "open" };
+    const meta = { question, why: "The review is at three." } as never;
+    state.messages = [message({ id: "m-q", author: { type: "agent", id: ADA_ID }, meta })];
+    await openChat({ state });
+    expect(words()).toContain("The review is at three.");
   });
 
   test("answered over the field, a question is answered in the conversation too, with no word from the server", async () => {

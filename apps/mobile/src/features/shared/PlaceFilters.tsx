@@ -30,6 +30,6 @@ export function PlaceFilters<K extends string>({ menu, asked, items, ...words }:
 }
 
 const styles = StyleSheet.create({
-  // A step off what stands over the list; its first row brings its own room.
-  row: { paddingTop: SPACE[3], paddingBottom: SPACE[1] },
+  // A step off what stands over the list. Its first row brings its own room, but not the color under it once swiped.
+  row: { paddingTop: SPACE[3], paddingBottom: SPACE[2] },
 });

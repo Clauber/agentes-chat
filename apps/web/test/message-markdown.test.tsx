@@ -490,6 +490,15 @@ describe("Markdown tables", () => {
     expect(card.querySelector("img")).toBeNull();
   });
 
+  test("a cell with words right after its address links the address alone", () => {
+    const rows = ["https://a.example/x，已确认", "https://b.example/y"].map((cell) => `| 1 | ${cell} |`);
+    const el = body(["| # | 链接 |", "| --- | --- |", ...rows].join("\n"));
+    expect(Array.from(el.querySelectorAll("td a"), (a) => a.getAttribute("href"))).toEqual([
+      "https://a.example/x",
+      "https://b.example/y",
+    ]);
+  });
+
   test("a long one in a message shows its first rows, then opens whole; Copy takes cells split by tabs", async () => {
     const copied: string[] = [];
     Object.defineProperty(navigator, "clipboard", {

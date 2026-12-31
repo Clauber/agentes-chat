@@ -1330,7 +1330,7 @@ html:not([data-pointer]) .wiki-history__item:focus-visible {
 .wiki-tagchip {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-2);
   height: var(--control-h-sm);
   padding: 0 4px 0 10px;
   border-radius: var(--control-r-sm);

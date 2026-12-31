@@ -158,7 +158,7 @@ html:not([data-pointer]) .draft-quotes .fwd:focus-visible {
 }
 .composer-quote--card > .composer-reply__close {
   flex: none;
-  margin-top: var(--space-2);
+  margin: var(--space-2) 0 0;
 }
 @media (pointer: coarse) {
   .composer-quote--card {

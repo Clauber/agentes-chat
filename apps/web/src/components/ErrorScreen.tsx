@@ -185,7 +185,6 @@ function CrashFacts({ code, version, words }: { code: string | null; version: st
             size="sm"
             iconOnly
             icon={copied ? "check" : "copy"}
-            className="auth__line-copy"
             aria-label={copied ? t("common.copied") : t("common.copy")}
             title={t("common.copy")}
             onClick={() => copy(version ? `${code} · ${version}` : code)}

@@ -260,19 +260,23 @@ export async function machineActivity(
       and (rhb.machine_id = ${id}
         or rhb.brain_account_id in (select ma.id from ${machineAccounts} ma
           where ma.org_id = ${orgId} and ma.machine_id = ${id})))`;
+  // An agent that works on this computer, by its own page.
+  const agentHere = sql`(a.machine_id = ${id} or (a.machine_id is null and a.builtin = ${RIGHT_HAND}))`;
+  // Its agents are lists read once, never a join: past a join, `runAt`'s newest run is found by a read of them all.
   const runOnMachine = sql`(r.browser_machine_id = ${id}
     or r.waiting_machine_id = ${id}
     or r.state->'roomAsk'->>'machineId' = ${id}::text
-    or (coalesce(r.brain, a.brain, 'model') <> 'model'
-      and (a.machine_id = ${id} or (a.machine_id is null and a.builtin = ${RIGHT_HAND})))
-    or (r.brain is null and a.machine_id is null and a.builtin = ${RIGHT_HAND} and ${rightHandPlanOnMachine}))`;
+    or (r.brain <> 'model' and r.agent_id = any(array(select a.id from ${agents} a
+      where a.org_id = ${orgId} and ${agentHere})))
+    or (r.brain is null and r.agent_id = any(array(select a.id from ${agents} a
+      where a.org_id = ${orgId} and ((${agentHere} and coalesce(a.brain, 'model') <> 'model')
+        or (a.machine_id is null and a.builtin = ${RIGHT_HAND} and ${rightHandPlanOnMachine}))))))`;
   // A null never reaches a decoder: the type says it may still come back.
   const at = (v: string | Date): Date | null => new Date(v);
   const [row] = await db
     .select({
       wantedAt: machines.wantedAt,
       working: sql<boolean>`exists (select 1 from ${agentRuns} r
-          join ${agents} a on a.org_id = r.org_id and a.id = r.agent_id
           where r.org_id = ${orgId} and r.status in ('queued', 'running') and ${runOnMachine})
         or exists (select 1 from ${agentRuns}
           where ${agentRuns.waitingMachineId} = ${id} and ${agentRuns.status} = 'waiting_input')
@@ -285,13 +289,13 @@ export async function machineActivity(
           where ${browserHandoffs.orgId} = ${orgId} and ${browserHandoffs.machineId} = ${id}
             and ${browserHandoffs.status} = 'active')`,
       // The last run finished and the active ones (a run has `finished_at` once it isn't active), each on its own partial
-      // index: never every run of the window, thousands in a busy workspace.
+      // index. The first goes from the newest back and stops at one on this computer: never every run of the window,
+      // thousands in a busy workspace.
       runAt: sql<Date | null>`greatest(
-        (select max(r.finished_at) from ${agentRuns} r
-          join ${agents} a on a.org_id = r.org_id and a.id = r.agent_id
-          where r.org_id = ${orgId} and r.finished_at > ${since} and ${runOnMachine}),
+        (select r.finished_at from ${agentRuns} r
+          where r.org_id = ${orgId} and r.finished_at > ${since} and ${runOnMachine}
+          order by r.finished_at desc limit 1),
         (select max(r.updated_at) from ${agentRuns} r
-          join ${agents} a on a.org_id = r.org_id and a.id = r.agent_id
           where r.org_id = ${orgId} and r.created_at > ${since}
             and r.status in ('queued', 'running', 'waiting_approval', 'waiting_input') and ${runOnMachine}))`.mapWith(
         at,

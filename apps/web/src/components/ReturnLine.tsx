@@ -73,7 +73,7 @@ export function ReturnLine({
         )}
       </span>
       {returns.length > 1 && (
-        <span className="ac-typing__more">{t("ask.bar.more", { count: returns.length - 1 })}</span>
+        <span className="ac-typing__more return-line__more">{t("ask.bar.more", { count: returns.length - 1 })}</span>
       )}
       <ReturnsPopover returns={returns} channelId={channelId} canAnswer={canAnswer} now={now}>
         <Button

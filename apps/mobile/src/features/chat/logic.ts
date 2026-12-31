@@ -64,6 +64,7 @@ import { sameByline } from "@agenteschat/client/lib/via";
 import { voiceOf } from "@agenteschat/client/lib/voice";
 import { type ConversationWait, waitingBarOf } from "@agenteschat/client/lib/waiting";
 import { space } from "@agenteschat/tokens";
+import { LINK_END } from "@agenteschat/tokens/link-end";
 import { type AgentColorName, gradientOf, mentionTone, mixHex } from "@agenteschat/ui/agent/engine";
 import { WALLPAPER_LIFT } from "@agenteschat/ui/sky/wallpaper";
 import type { TFunction } from "i18next";
@@ -1815,8 +1816,14 @@ const HAS_DIGIT = /\d/;
 const TRIM_URL_PUNCT = /[.,;:!?'"]/;
 // `*` and `_` open italic where they do on the web (`INLINE` in @agenteschat/ui/markdown): `2*3*4` stays as typed.
 // A link's words are bounded so that a run of "[" nothing closes doesn't read the rest of the text from each one.
-const INLINE_RE =
-  /(`[^`\n]+`)|(!?\[([^\]]{0,1000})\]\(([^)\s]*)\))|(\bhttps?:\/\/[^\s<>`]+)|(\*\*[^*\n]+\*\*)|((?<![\w*])\*(?!\s)[^*\n]+\*(?![\w*]))|(\b_(?!\s)[^_\n]+_\b)/g;
+const INLINE_RE = new RegExp(
+  [
+    /(`[^`\n]+`)|(!?\[([^\]]{0,1000})\]\(([^)\s]*)\))/.source,
+    `(\\bhttps?:\\/\\/[^\\s<>\`${LINK_END}]+)`,
+    /(\*\*[^*\n]+\*\*)|((?<![\w*])\*(?!\s)[^*\n]+\*(?![\w*]))|(\b_(?!\s)[^_\n]+_\b)/.source,
+  ].join("|"),
+  "g",
+);
 /** A link's words that carry a mark of their own. */
 const LABEL_TRIGGER = /[`*_]/;
 const INLINE_TRIGGER = /[`[*_]|https?:\/\//;

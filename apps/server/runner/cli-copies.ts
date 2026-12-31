@@ -40,7 +40,7 @@ import {
 } from "@agenteschat/providers/cli-pins";
 import { GIT_BASH_PICK, gitBashPath } from "./cli-install";
 import { RunnerError } from "./errors";
-import { envValue, isExecutable, ownCommand, setCliPick, windowsShellLine } from "./executors";
+import { envValue, isExecutable, NO_PROJECT_FOLDER, ownCommand, setCliPick, windowsShellLine } from "./executors";
 
 /**
  * The one way this runner gets its coding CLIs (ADR 0228 §6). For each CLI the pin list names one version and each
@@ -960,6 +960,7 @@ function versionOf(file: string, launch: string[] = []): Promise<string | null> 
       cmd?.file ?? file,
       cmd?.args ?? args,
       {
+        cwd: NO_PROJECT_FOLDER,
         timeout: 8000,
         encoding: "utf8",
         windowsHide: true,

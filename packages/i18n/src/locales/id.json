@@ -4287,8 +4287,6 @@
       "allowlist": "Pengirimnya tidak ada di daftar pengirim yang diizinkan, jadi {{name}} belum membacanya.",
       "unsafe": "Ini terlihat tidak aman, jadi {{name}} belum membacanya.",
       "person": "Seseorang di sini memindahkan email dari pengirim ini ke spam, jadi {{name}} tidak membacanya.",
-      "show": "Tampilkan teks",
-      "not": "Bukan spam, izinkan {{name}} membacanya",
       "notSpam": "Bukan spam",
       "textLabel": "Isi email",
       "noText": "Tidak ada teksnya.",

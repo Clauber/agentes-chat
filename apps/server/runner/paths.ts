@@ -1,4 +1,4 @@
-import { constants, lstatSync, mkdirSync } from "node:fs";
+import { constants, lstatSync, mkdirSync, realpathSync } from "node:fs";
 import { lstat, mkdir, open, readdir, readlink, realpath, rename } from "node:fs/promises";
 import path from "node:path";
 import { isSecretRead } from "@agenteschat/adapters/command-policy";
@@ -14,6 +14,15 @@ import { mergeFolders } from "./merge-folders";
 export function runTmpEnv(dir: string, platform: NodeJS.Platform = process.platform): Record<string, string> {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   return platform === "win32" ? { TMPDIR: dir, TEMP: dir, TMP: dir } : { TMPDIR: dir };
+}
+
+/** A folder's real path, or its own when it can't be read. */
+export function realFolder(dir: string): string {
+  try {
+    return realpathSync.native(dir);
+  } catch {
+    return path.resolve(dir);
+  }
 }
 
 /** Agents see their computer's root as `/workspace`; on the machine it is the workspace folder. */

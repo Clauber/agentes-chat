@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
 import { MACHINE_PROTOCOL_VERSION, orgTopic } from "@agenteschat/adapters";
-import { asc, eq, schema } from "@agenteschat/db";
+import { asc, eq, schema, sql } from "@agenteschat/db";
+import { issuedBy } from "@agenteschat/db/testing";
 import {
   awakeForPerson,
   callWhenBack,
@@ -727,6 +728,37 @@ describe("what the operator decides with", () => {
     expect(await busy()).toBe(true);
     await wanted(WANTED_BUSY_MS + 1);
     expect(await busy()).toBe(false);
+  });
+
+  test("the last run is found from the newest back: never by a read of every run of the week", async () => {
+    f = await setup();
+    const { machineId } = await managedComputer();
+    await f.db.update(schema.agents).set({ machineId, brain: "claude_code" }).where(eq(schema.agents.id, f.agent.id));
+    const now = Date.now();
+    const at = (i: number) => new Date(now - (i + 1) * 60_000);
+    await f.db.execute(sql`insert into agent_runs (id, org_id, agent_id, channel_id, thread_root_id, trigger_message_id,
+        trigger, hop, status, created_at, finished_at, updated_at)
+      select gen_random_uuid(), ${f.org.id}, ${f.agent.id}, ${f.general.id}, gen_random_uuid(), gen_random_uuid(),
+        'mention', 1, 'done', at, at, at
+      from (select ${at(0).toISOString()}::timestamptz - i * interval '1 minute' as at
+        from generate_series(0, 2999) i) t`);
+    await f.db.execute(sql`analyze agent_runs`);
+    let asked: { text: string; params: unknown[] } | undefined;
+    const read = () => machineActivity(f.db, { id: machineId, orgId: f.org.id }, new Date(now));
+    await issuedBy(read, (text, params) => {
+      asked = { text, params };
+    });
+    expect((await read()).workedAt).toEqual(at(0));
+    const { client } = (
+      f.db as unknown as {
+        session: { client: { query: (q: string, p?: unknown[]) => Promise<{ rows: Record<string, unknown>[] }> } };
+      }
+    ).session;
+    // As every connection plans it (`planOnce`): once, for any workspace's values.
+    await client.query("set plan_cache_mode = force_generic_plan");
+    const { rows } = await client.query(`explain (analyze, format json) ${asked?.text}`, asked?.params);
+    const took = [...JSON.stringify(rows).matchAll(/"Index Name":"agent_runs_finished_idx".*?"Actual Rows":(\d+)/g)];
+    expect(took.map((x) => Number(x[1]))).toEqual([1]);
   });
 
   test("last used: the latest of its workspace's runs and its tasks of the last week, wanted_at and its people's visits", async () => {

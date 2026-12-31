@@ -835,6 +835,10 @@ describe("one item is worked once, noise waits for a digest, repeats stop (§4�
     expect(signatureOf(`TypeError: ${"undefined ".repeat(40)}`)?.title).toMatch(/ undefined…$/);
     expect(signatureOf("Relatório de vendas — 14h: https://dash.example.com")?.alert).toBe(false);
     expect(signatureOf("Novo erro https://sentry.example.com/issues/42/")?.alert).toBe(true);
+    expect(signatureOf("新错误https://sentry.example.com/issues/42，请看")?.key).toBe(
+      signatureOf("又来了：https://sentry.example.com/issues/42。")?.key,
+    );
+    expect(signatureOf("https://dash.example.com，销售报告")?.title).toBe("销售报告");
     expect(signatureOf("TypeError: x is undefined")?.alert).toBe(true);
     expect(signatureOf("Build travou no passo de testes")?.alert).toBe(true);
     expect(signatureOf("O build destravou sozinho")?.alert).toBe(false);

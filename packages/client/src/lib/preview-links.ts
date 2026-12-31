@@ -1,3 +1,5 @@
+import { LINK_END } from "@agenteschat/tokens/link-end";
+
 /**
  * The links of a message that get a preview card under it (the page's title, its site and its picture, read by the
  * server: `useLinkPreview`, ADR 0278): the https addresses in its words, bare or written as Markdown links, in the
@@ -12,7 +14,10 @@ export const PREVIEWS_PER_MESSAGE = 3;
 const FENCED = /```[\s\S]*?(?:```|$)/g;
 const CODE_SPAN = /`[^`\n]*`/g;
 /** A Markdown link's address (an image's, `![…](…)`, is left out) or a bare address, ending as the renderer's do. */
-const LINK = /(!?)\[[^\]\n]*\]\((https:\/\/[^)\s]+)\)|(https:\/\/[^\s<>()]*[^\s<>().,;:!?'"`*_~])/gi;
+const LINK = new RegExp(
+  `(!?)\\[[^\\]\\n]*\\]\\((https:\\/\\/[^)\\s]+)\\)|(https:\\/\\/[^\\s<>()${LINK_END}]*[^\\s<>().,;:!?'"\`*_~${LINK_END}])`,
+  "gi",
+);
 const TABLE_ROW = /^\s*\|/;
 
 /** The links of `body` that get a preview, `own`'s origins (this server's addresses) left out. */

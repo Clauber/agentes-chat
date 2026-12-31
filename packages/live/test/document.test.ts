@@ -418,6 +418,15 @@ describe("Markdown", () => {
         { text: "." },
       ],
     });
+    for (const [before, address, after] of [
+      ["请看 ", "https://ex.com/文档", "，然后回复。"],
+      ["資料 ", "https://ex.com/a%E3%80%82b", "」を見る"],
+      ["문서 ", "https://ex.com/a", "！ 확인"],
+    ] as const)
+      expect(markdownToBlocks(`${before}${address}${after}`)[0]).toEqual({
+        type: "paragraph",
+        runs: [{ text: before }, { text: address, link: address }, { text: after }],
+      });
     expect(markdownToBlocks("![logo](https://ex.com/l.png)")).toEqual([
       { type: "paragraph", runs: [{ text: "logo", link: "https://ex.com/l.png" }] },
     ]);

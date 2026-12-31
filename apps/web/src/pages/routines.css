@@ -298,7 +298,7 @@
 .routine-own li {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-2);
   min-height: 26px;
   padding: 0 10px;
   border-radius: 8px;
@@ -364,6 +364,8 @@
 .routine-ahead__item > .ac-acts {
   flex: none;
   align-self: center;
+  /* Cancel's plate 8 from words as long as their column. */
+  margin-inline-start: var(--space-1h);
 }
 .routine-ahead__text {
   flex: 1;

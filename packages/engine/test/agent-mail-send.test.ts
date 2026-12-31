@@ -36,7 +36,7 @@ import {
 } from "../src";
 import { agentMailFor } from "../src/agent-mail/addresses";
 import { MAIL_LIMITS, sendLimitReached } from "../src/agent-mail/limits";
-import { AGENT_MAIL_REFUSED_JOB, deliver, signed } from "../src/agent-mail/send";
+import { AGENT_MAIL_REFUSED_JOB, deliver, STOPPED, sendOwnEmail, signed } from "../src/agent-mail/send";
 import { type MailWorld, mailWorld, RUI, sentBefore, WHY } from "./agent-mail-fixtures";
 import { addMember, addUser } from "./fixtures";
 
@@ -558,6 +558,172 @@ describe("one email, once", () => {
     await w.f.db.update(users).set({ emailVerified: true });
     await w.call(await chat(), "mail_own_send", hello(bia.email));
     expect(w.ms.sent[1]?.from).toContain("dev.new@acme.agents.example.com");
+  });
+});
+
+describe("to an agent whose address is off", () => {
+  const MODEL = { model: "claude-sonnet-5-5" };
+  /** A colleague "Ada" with an inbox, and the switch of its email. */
+  async function colleague() {
+    const input = { name: "Ada", handle: "ada", credentialId: w.f.credential.id };
+    const ada = await createAgent(w.f.db, w.f.owner.id, w.f.org.id, input, MODEL);
+    const { address } = await w.addressOf(ada);
+    return { address, turn: (on: boolean) => setAddressEnabled(w.f.db, ada, on) };
+  }
+  const refusal = { asked: false, isError: true };
+  const sent = { asked: false, isError: false };
+
+  test("a new one is refused wherever the address stands, and tells the agent what to do; on again it goes", async () => {
+    const { ana } = await world();
+    const ada = await colleague();
+    await ada.turn(false);
+    const ctx = await chat();
+    const tagged = ada.address.replace("@", "+orders@");
+    const alone = await w.call(ctx, "mail_own_send", hello(ada.address));
+    expect(alone).toMatchObject(refusal);
+    expect(alone.text).toBe(
+      `${STOPPED.recipient_off} ${ada.address} is a colleague agent's, whose email is turned off: write to them in the chat instead.`,
+    );
+    for (const more of [
+      { to: [ana, ada.address] },
+      { cc: [ada.address] },
+      { bcc: [ada.address.toUpperCase()] },
+      { cc: [tagged] },
+    ]) {
+      const said = await w.call(ctx, "mail_own_send", { ...hello(ana), ...more });
+      expect(said).toMatchObject(refusal);
+      expect(said.text).toContain("To write to the others, send an email without ada");
+      expect(said.text).not.toContain(ana);
+    }
+    expect(w.ms.sent).toEqual([]);
+    expect(await outgoing()).toEqual([]);
+    expect(await cards()).toEqual([]);
+    expect(await w.call(ctx, "mail_own_send", hello(ana))).toMatchObject(sent);
+    await ada.turn(true);
+    expect(await w.call(ctx, "mail_own_send", { ...hello(ana), cc: [ada.address] })).toMatchObject(sent);
+    expect(w.ms.sent.map((e) => [e.to, e.cc])).toEqual([
+      [[ana], []],
+      [[ana], [ada.address]],
+    ]);
+  });
+
+  test("an answer to what it wrote before", async () => {
+    await world();
+    const ada = await colleague();
+    const { ctx, id } = await stranger({ from: ada.address, trust: "external" });
+    await ada.turn(false);
+    const answer = (from = ctx) => w.call(from, "mail_own_reply", { email_id: id, body: "On it." });
+    expect(await answer()).toMatchObject(refusal);
+    const asked = await answer(await chat());
+    expect(asked).toMatchObject(refusal);
+    expect(asked.text).toContain("in the chat");
+    expect(w.ms.sent).toEqual([]);
+    await ada.turn(true);
+    expect(await answer()).toMatchObject(sent);
+    expect(w.ms.sent).toMatchObject([{ to: [ada.address] }]);
+  });
+
+  test("somebody outside never learns from it whose address it is", async () => {
+    await world();
+    const ada = await colleague();
+    const { ctx, id } = await stranger();
+    const input = { email_id: id, body: "On it.", cc: [ada.address] };
+    const neutral = `${STOPPED.recipient_off} ${ada.address} takes no email. To write to the others, send an email without ${ada.address}.`;
+    expect(await w.call(ctx, "mail_own_reply", input)).toMatchObject({ asked: true });
+    const [card] = await cards();
+    await decideApproval(w.f, w.f.owner.id, w.f.org.id, card?.id ?? "", { decision: "approve" });
+    await ada.turn(false);
+    expect(await w.call(ctx, "mail_own_reply", { ...input, body: "Yes." })).toMatchObject({
+      ...refusal,
+      text: neutral,
+    });
+    const [approved] = await cards();
+    if (!approved || !w.f.tools) throw new Error("no card");
+    expect((await w.f.tools.executeApproved(ctx, approved)).content).toBe(neutral);
+    expect(w.ms.sent).toEqual([]);
+  });
+
+  test("turned off as it begins: it leaves no row", async () => {
+    await world();
+    const ada = await colleague();
+    const { orgId, agentId, runId } = await chat();
+    const email = {
+      addressId: w.address.id,
+      to: [ada.address],
+      cc: [],
+      bcc: [],
+      subject: "Hello",
+      text: "Hello.",
+      answers: null,
+    };
+    const result = await sendOwnEmail(w.f.db, { orgId, agentId, runId, key: "k" }, email, async () => {
+      await ada.turn(false);
+      return [];
+    });
+    expect(result).toEqual({ state: "refused", message: `${STOPPED.recipient_off} ${ada.address} takes no email.` });
+    expect(await outgoing()).toEqual([]);
+  });
+
+  test("turned off after a person approved it: nobody gets it", async () => {
+    await world();
+    const ada = await colleague();
+    const ctx = await chat();
+    const input = { ...hello("rui@example.net"), cc: [ada.address] };
+    expect(await w.call(ctx, "mail_own_send", input)).toMatchObject({ asked: true });
+    const [card] = await cards();
+    await decideApproval(w.f, w.f.owner.id, w.f.org.id, card?.id ?? "", { decision: "approve" });
+    await ada.turn(false);
+    const [approved] = await cards();
+    if (!approved || !w.f.tools) throw new Error("no card");
+    const done = await w.f.tools.executeApproved(ctx, approved);
+    expect(done.isError).toBe(true);
+    expect(done.content).toContain(ada.address);
+    expect(w.ms.sent).toEqual([]);
+    expect(await outgoing()).toEqual([]);
+  });
+
+  test("turned off while it waited for the provider: it fails, unless it is on again by then", async () => {
+    await world();
+    const ada = await colleague();
+    const ctx = await chat();
+    const waits = async (body: string) => {
+      w.ms.next("/drafts", { status: 403, name: "sending_paused" });
+      const said = await w.call(ctx, "mail_own_send", hello(ada.address, body), body);
+      expect(said.text).toContain("by itself");
+      await ada.turn(false);
+    };
+    await waits("Never.");
+    await finishSends(w.f.db, later(5 * MINUTE));
+    expect(await outgoing()).toMatchObject([{ state: "failed", reason: "recipient_off", text: `Never.${SIGNATURE}` }]);
+    await ada.turn(true);
+    // The same call again is told what became of it.
+    expect((await w.call(ctx, "mail_own_send", hello(ada.address, "Never."), "Never.")).text).toBe(
+      STOPPED.recipient_off,
+    );
+    expect(w.ms.sent).toEqual([]);
+    await waits("Later.");
+    await ada.turn(true);
+    await finishSends(w.f.db, later(5 * MINUTE));
+    expect(w.ms.sent).toMatchObject([{ to: [ada.address], text: `Later.${SIGNATURE}` }]);
+  });
+
+  test("another workspace's: refused, and only its address is said to take no email", async () => {
+    await world();
+    await setLevel("never");
+    const caio = await addUser(w.f.db, "caio");
+    const { organization } = await createOrganization(w.f.db, caio.id, { name: "Borealis" });
+    const input = { name: "Ada", handle: "ada" };
+    const theirs = await createAgent(w.f.db, caio.id, organization.id, input, MODEL);
+    const { address } = await w.addressOf(theirs);
+    await setAddressEnabled(w.f.db, theirs, false);
+    const ctx = await chat();
+    const said = await w.call(ctx, "mail_own_send", hello(address));
+    expect(said).toMatchObject(refusal);
+    expect(said.text).toBe(`${STOPPED.recipient_off} ${address} takes no email.`);
+    expect(w.ms.sent).toEqual([]);
+    await setAddressEnabled(w.f.db, theirs, true);
+    expect(await w.call(ctx, "mail_own_send", hello(address))).toMatchObject(sent);
+    expect(w.ms.sent).toMatchObject([{ to: [address] }]);
   });
 });
 

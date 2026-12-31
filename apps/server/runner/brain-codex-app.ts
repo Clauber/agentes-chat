@@ -52,6 +52,7 @@ import { killTree } from "./exec";
 import { envValue } from "./executors";
 import {
   CODEX_MCP_ENV,
+  codexOwnSettings,
   codexWritableRoots,
   type IpcReply,
   ipcCall,
@@ -161,13 +162,13 @@ interface TurnError {
   additionalDetails: string | null;
 }
 /** `v2/Turn` (the fields read). */
-interface Turn {
+export interface Turn {
   id: string;
   status: "completed" | "interrupted" | "failed" | "inProgress";
   error: TurnError | null;
 }
 /** `v2/TokenUsageBreakdown`. */
-interface TokenUsageBreakdown {
+export interface TokenUsageBreakdown {
   totalTokens: number;
   inputTokens: number;
   cachedInputTokens: number;
@@ -207,11 +208,13 @@ export function codexAtLeast(version: string | undefined, min = CODEX_APP_MIN_VE
  * The `codex app-server` arguments: our `-c` overrides (a process serves one folder, one set of roots
  * and one permission profile). No network in the sandbox (ADR 0053 §3): a command that needs it asks,
  * and the command policy answers. Its writable roots are ours too (none but the agent's folders),
- * whatever the Codex home's config says.
+ * whatever the Codex home's config says, and so are its settings (`codexOwnSettings`).
  */
 export function codexAppServerArgs(input: {
   /** The process id: our MCP bridge is `mcp --run <id>` (`McpTaskInfo` in the bridge's registry). */
   processId: string;
+  /** The folder its threads work in. */
+  cwd: string;
   mcp?: { command?: string[] };
   writableRoots?: string[];
   /** Protocol 28: the agent's context limit (a process serves one). */
@@ -231,6 +234,8 @@ export function codexAppServerArgs(input: {
     CODEX_LIVE_SEARCH,
     "-c",
     codexWritableRoots(input.writableRoots ?? []),
+    "-c",
+    codexOwnSettings(input.cwd, input.windows ? "win32" : undefined),
     ...(input.windows ? codexWindowsConfig(input.windows).flatMap((c) => ["-c", c]) : []),
     ...codexContextOverride(input.contextTokens),
     ...(input.mcp
@@ -528,7 +533,7 @@ export class CodexAppMapper {
   private anyText = false;
   /** The thread's totals before this `brain.turn`, and now. */
   private base?: TokenUsageBreakdown;
-  private total?: TokenUsageBreakdown;
+  total?: TokenUsageBreakdown;
   /** Model requests of this `brain.turn`, the most input one read, and what the last one read. */
   private calls = 0;
   private maxContext = 0;
@@ -547,8 +552,13 @@ export class CodexAppMapper {
       folder?: string;
       model?: string;
       redact?: (text: string) => string;
+      /** The thread's totals before this turn, where they are known: Codex says them again for a turn cut early. */
+      base?: TokenUsageBreakdown;
     },
-  ) {}
+  ) {
+    this.base = opts.base;
+    this.total = opts.base;
+  }
 
   private clean(t: string) {
     return this.opts.redact ? this.opts.redact(t) : t;
@@ -717,27 +727,29 @@ export class CodexAppMapper {
     return a;
   }
 
+  /** What this `brain.turn` used so far. */
+  used(): Extract<CodexBrainEvent, { type: "usage" }> {
+    const u = this.base && this.total ? usageDiff(this.total, this.base) : undefined;
+    return {
+      type: "usage",
+      input: u?.inputTokens ?? 0,
+      output: u?.outputTokens ?? 0,
+      source: "plan",
+      ...(this.opts.model ? { model: this.opts.model } : {}),
+      // Codex counts cached input inside `inputTokens`.
+      ...(u && u.cachedInputTokens > 0 ? { cacheRead: u.cachedInputTokens } : {}),
+      ...(u && u.cacheWriteInputTokens > 0 ? { cacheWrite: u.cacheWriteInputTokens } : {}),
+      ...(this.calls > 0 ? { calls: this.calls } : {}),
+      ...(this.maxContext > 0 ? { maxContext: this.maxContext } : {}),
+      ...(this.lastContext > 0 ? { lastContext: this.lastContext } : {}),
+    };
+  }
+
   /** `turn/completed`: `usage` + `done` (held answers first), or how it failed. */
   end(turn: Turn, sessionId: string, held: string[]): CodexBrainEvent[] {
     if (turn.status === "completed") {
-      const u = this.base && this.total ? usageDiff(this.total, this.base) : undefined;
       const answer = [...held, this.answer ?? ""].filter(Boolean).join("\n\n");
-      return [
-        {
-          type: "usage",
-          input: u?.inputTokens ?? 0,
-          output: u?.outputTokens ?? 0,
-          source: "plan",
-          ...(this.opts.model ? { model: this.opts.model } : {}),
-          // Codex counts cached input inside `inputTokens`.
-          ...(u && u.cachedInputTokens > 0 ? { cacheRead: u.cachedInputTokens } : {}),
-          ...(u && u.cacheWriteInputTokens > 0 ? { cacheWrite: u.cacheWriteInputTokens } : {}),
-          ...(this.calls > 0 ? { calls: this.calls } : {}),
-          ...(this.maxContext > 0 ? { maxContext: this.maxContext } : {}),
-          ...(this.lastContext > 0 ? { lastContext: this.lastContext } : {}),
-        },
-        { type: "done", text: answer, session: { id: sessionId } },
-      ];
+      return [this.used(), { type: "done", text: answer, session: { id: sessionId } }];
     }
     const info = turn.error?.codexErrorInfo;
     const message = this.clean(
@@ -1178,6 +1190,7 @@ export class CodexAppServers implements CodexAppRunner {
     const platform = opts.platform ?? process.platform;
     const args = codexAppServerArgs({
       processId: id,
+      cwd: input.cwd,
       mcp: { ...(opts.mcpCommand ? { command: opts.mcpCommand } : {}) },
       ...(input.writableRoots?.length ? { writableRoots: input.writableRoots } : {}),
       ...(input.contextTokens ? { contextTokens: input.contextTokens } : {}),

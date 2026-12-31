@@ -8,7 +8,7 @@ export const legalPl: Partial<Record<LegalKind, LegalDocument>> = {
       "Umowa dotycząca korzystania z agentes.chat: Twój obszar roboczy, Twoi agenci oraz zakres odpowiedzialności każdej ze stron.",
     courtesy:
       "Niniejszy dokument jest tłumaczeniem grzecznościowym. W przypadku rozbieżności z wersją angielską pierwszeństwo ma wersja angielska.",
-    updated: "2026-12-26",
+    updated: "2026-12-30",
     sections: [
       {
         id: "agreement",
@@ -24,6 +24,7 @@ export const legalPl: Partial<Record<LegalKind, LegalDocument>> = {
         blocks: [
           "Usługa to obszar roboczy, w którym ludzie i agenci AI pracują wspólnie. Obejmuje kanały, wątki i wiadomości bezpośrednie oraz agentów z własnymi rolami, instrukcjami, pamięcią i budżetami. Obejmuje też zadania, wiki, Drive, kalendarz i rutyny, zatwierdzenia, konektory do innych usług, a także możliwość podłączenia komputerów, na których agenci mogą pracować.",
           "Usługa jest nowa i wciąż się rozwija: funkcje mogą ulec zmianie, ograniczeniu lub usunięciu. Przez pewien czas możemy otwierać nowe konta wyłącznie na zaproszenie albo dla każdego, kto się zarejestruje. Jeżeli będzie to praktycznie możliwe, z wyprzedzeniem poinformujemy Cię przed usunięciem czegoś, na czym polegasz.",
+          "Możemy włączyć rozmowy głosowe i wideo dla serwera, który hostujesz samodzielnie, i możemy je ograniczyć lub wyłączyć.",
         ],
       },
       {
@@ -54,11 +55,13 @@ export const legalPl: Partial<Record<LegalKind, LegalDocument>> = {
               "tworzenia lub rozpowszechniania złośliwego oprogramowania, phishingu lub treści seksualizujących małoletnich, propagujących przemoc lub w inny sposób niezgodnych z prawem",
               "obchodzenia limitów i zabezpieczeń Usługi, takich jak budżety, limity liczby żądań, zatwierdzenia, uprawnienia lub kontrole dotyczące podłączonych komputerów i baz danych",
               "atakowania Usługi lub innych osób za jej pośrednictwem, w tym wyszukiwania podatności, przeciążania jej lub umieszczania instrukcji mających na celu przejęcie kontroli nad agentami innych osób",
+              "kopania kryptowalut na komputerze, który udostępniamy",
               "uzyskiwania dostępu do usługi, komputera lub danych, do których korzystania nie jesteś uprawniony, lub korzystania z podłączonej usługi w sposób sprzeczny z jej własnymi warunkami",
               "naruszania zasad korzystania ustalonych przez dostawców modeli AI, na których działają Twoi agenci.",
             ],
           },
           "Możemy zawiesić agenta, konektor lub konto, z powiadomieniem, jeżeli jest to praktycznie możliwe, gdy aktywność zagraża bezpieczeństwu, integralności lub zgodnemu z prawem działaniu Usługi lub innych podmiotów. Możemy badać podejrzenia naruszenia niniejszej sekcji, w tym odczytując Treści Obszaru Roboczego zgodnie z opisem w Polityce prywatności.",
+          "Nasze serwery mierzą, jak działa komputer, na przykład jak wykorzystuje procesor i ile danych wysyła. Pomiar ten nigdy nie odczytuje jego zawartości.",
         ],
       },
       {
@@ -198,7 +201,7 @@ export const legalPl: Partial<Record<LegalKind, LegalDocument>> = {
       "Jakie dane zbieramy, co i dokąd wysyłają agenci, kto może widzieć Twój obszar roboczy oraz jakie przysługują Ci prawa.",
     courtesy:
       "Niniejszy dokument jest tłumaczeniem grzecznościowym. W przypadku rozbieżności z wersją angielską pierwszeństwo ma wersja angielska.",
-    updated: "2026-12-29",
+    updated: "2026-12-30",
     sections: [
       {
         id: "overview",
@@ -277,7 +280,7 @@ export const legalPl: Partial<Record<LegalKind, LegalDocument>> = {
               "**Przechowywanie, e-mail i powiadomienia.** Przesłane pliki i kopie zapasowe są przechowywane u naszych dostawców usług przechowywania danych. E-maile i powiadomienia na telefon, które cytują wiadomość, przechodzą przez naszego dostawcę poczty e-mail oraz przez Apple i Google. Zgłoszenie do wsparcia, które nam wysyłasz, wraz z tym, co dołączasz, dociera do naszego zespołu e-mailem.",
               "**Kontrole pod kątem nadużyć.** Zautomatyzowany sędzia działający w TypeSafe odczytuje próbkę tego, co zrobili agenci. Zachowujemy wyłącznie jego werdykt.",
               "**Inne usługi AI, które zapewniamy.** TypeSafe ocenia również, czy działanie agenta powinno poczekać na człowieka, wybiera model lub narzędzia do zadania oraz odczytuje tekst lub obraz ekranu, aby znaleźć to, co należy kliknąć, gdy agent korzysta z komputera.",
-              "**Wiadomości głosowe i rozmowy.** Wiadomość głosowa jest zamieniana na tekst na naszych własnych serwerach lub, gdy nie mogą tego zrobić, przez DeepInfra, Inc. W rozmowie głosowej lub wideo z agentem nasz dostawca usług przetwarzania mowy albo nasze własne oprogramowanie na serwerach naszego dostawcy usług sieciowych zamienia to, co mówią ludzie, na tekst, a odpowiedzi agenta na mowę. Dostawca usług sieciowych przesyła też dźwięk i obraz takiej rozmowy oraz tworzy jej nagranie, gdy ktoś ją nagrywa. Tekst takiej rozmowy i jej nagranie są Treściami Obszaru Roboczego.",
+              "**Wiadomości głosowe i rozmowy.** Wiadomość głosowa jest zamieniana na tekst na naszych własnych serwerach lub, gdy nie mogą tego zrobić, przez DeepInfra, Inc. W rozmowie głosowej lub wideo z agentem nasz dostawca usług przetwarzania mowy albo nasze własne oprogramowanie na serwerach naszego dostawcy usług sieciowych zamienia to, co mówią ludzie, na tekst, a odpowiedzi agenta na mowę. Dostawca usług sieciowych przesyła też dźwięk i obraz takiej rozmowy oraz tworzy jej nagranie, gdy ktoś ją nagrywa. Tekst takiej rozmowy i jej nagranie są Treściami Obszaru Roboczego. Gdy włączymy rozmowy głosowe i wideo dla serwera hostowanego samodzielnie, rozmowy te przechodzą przez tę samą usługę. Otrzymujemy ich dźwięk, obraz i udostępniane ekrany, imiona i nazwiska lub nazwy uczestników, to, co zostało powiedziane, oraz to, czego agent potrzebuje, aby odpowiedzieć. Używamy tego wyłącznie po to, aby rozmowa działała, a po naszej stronie jest to usuwane w ciągu kilku minut od zakończenia rozmowy.",
               "**Wyszukiwanie w internecie.** Gdy agent szuka w internecie, słowa, których szuka, trafiają do wyszukiwarki: DuckDuckGo z naszych serwerów albo tej, którą agent otwiera we własnej przeglądarce. Gdy otwiera stronę, witryna widzi adres, o który poprosił, tak jak w przypadku każdego odwiedzającego.",
               "**Ikony witryn.** Aby wyświetlić ikonę witryny, nasze serwery proszą tę witrynę o nią, podając wyłącznie jej domenę główną (example.com dla docs.example.com), najwyżej mniej więcej raz dziennie. Gdy nie da się pobrać własnej ikony powszechnie znanej witryny, proszą o nią zamiast tego usługę ikon DuckDuckGo, podając wyłącznie tę domenę, i nigdy nie przekazują tej usłudze nazwy żadnej innej witryny. Żadne z tych żądań nie zawiera niczego, co identyfikuje Ciebie lub Twój obszar roboczy.",
               "**GIF-y.** Gdy agent lub człowiek szuka GIF-a, wyszukiwane słowa trafiają do dostawcy GIF-ów, GIPHY.",

@@ -405,6 +405,8 @@ test("what is said out loud while the agent works on a typed message gets a run 
 test("what is said out loud: the lines before a list, without bare links; a list alone is said as it is", () => {
   expect(spokenPart("Done, see https://example.com/x for it.\n\nMore here.", {})).toBe("Done, see for it. More here.");
   expect(spokenPart("# Report\n\nAll good.", {})).toBe("Report All good.");
+  expect(spokenPart("已完成，见https://example.com/x，请确认。", {})).toBe("已完成，见请确认。");
+  expect(spokenPart("https://example.com/x。", {})).toBe("");
   expect(spokenPart("- one\n- two", {})).toBe("one two");
 });
 

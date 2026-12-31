@@ -455,6 +455,10 @@ body[data-window="popover"] {
 .dk-job__acts {
   flex: none;
 }
+/* A leading ghost reaches out by its plate (`.ac-acts`): it stands 8 from words as long as their column. */
+:is(.dk-job__acts, .dk-trayhere__end):has(> .ac-btn--ghost:first-child) {
+  padding-inline-start: calc(var(--space-4) - var(--pop-gap));
+}
 .dk-iconbtn {
   all: unset;
   box-sizing: border-box;
@@ -865,7 +869,7 @@ body[data-window="popover"] {
   display: inline-flex;
   contain: layout;
   vertical-align: calc(var(--cap-top) - var(--cap-mid) - 12px);
-  gap: var(--space-1);
+  gap: var(--space-2);
   padding: 0 0 0 var(--space-2);
   border-radius: 8px;
 }
@@ -1500,6 +1504,10 @@ body[data-window="popover"] {
   display: flex;
   align-items: center;
   margin-left: auto;
+}
+/* A leading ghost's plate 8 from words as long as their column. */
+.dk-crow__end:has(> .ac-btn--ghost:first-child) {
+  padding-inline-start: var(--space-1);
 }
 .dk-crow__under {
   flex-basis: 100%;

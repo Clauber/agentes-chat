@@ -91,4 +91,7 @@ test("a renamed agent's @ moves in the package's texts, in one pass, never in an
     "luma@example.com, https://example.com/@luma, `@luma` and @lumax stay",
   );
   expect(renameMentions("@lumaé stays", renames)).toBe("@lumaé stays");
+  expect(renameMentions("看https://example.com/@luma，@luma 负责", renames)).toBe(
+    "看https://example.com/@luma，@cadu 负责",
+  );
 });

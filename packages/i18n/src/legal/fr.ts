@@ -8,7 +8,7 @@ export const legalFr: Partial<Record<LegalKind, LegalDocument>> = {
       "Le contrat d'utilisation d'agentes.chat : votre espace de travail, vos agents et les responsabilités de chaque partie.",
     courtesy:
       "Ceci est une traduction de courtoisie. En cas de divergence avec la version anglaise, la version anglaise prévaut.",
-    updated: "2026-12-26",
+    updated: "2026-12-30",
     sections: [
       {
         id: "agreement",
@@ -24,6 +24,7 @@ export const legalFr: Partial<Record<LegalKind, LegalDocument>> = {
         blocks: [
           "Le Service est un espace de travail où des personnes et des agents d'IA travaillent ensemble. Il comprend des canaux, des fils de discussion et des messages directs, ainsi que des agents dotés de leurs propres rôles, instructions, mémoire et budgets. Il comprend aussi des tâches, un wiki, un Drive, un agenda et des routines, des approbations, des connecteurs vers d'autres services et la possibilité de connecter des ordinateurs sur lesquels les agents peuvent travailler.",
           "Le Service est nouveau et continue d'évoluer : des fonctionnalités peuvent être modifiées, limitées ou supprimées. Nous pouvons, pendant un certain temps, n'ouvrir de nouveaux comptes que sur invitation, ou les ouvrir à toute personne qui s'inscrit. Dans la mesure du possible, nous vous informerons à l'avance avant de supprimer un élément dont vous dépendez.",
+          "Nous pouvons activer les appels pour un serveur que vous hébergez vous-même, et nous pouvons les limiter ou les désactiver.",
         ],
       },
       {
@@ -54,11 +55,13 @@ export const legalFr: Partial<Record<LegalKind, LegalDocument>> = {
               "créer ou diffuser des logiciels malveillants, de l'hameçonnage ou des contenus qui sexualisent des mineurs, font l'apologie de la violence ou sont illicites de toute autre manière",
               "contourner les limites et garde-fous du Service, tels que les budgets, les limites de débit, les approbations, les autorisations ou les contrôles portant sur les ordinateurs et bases de données connectés",
               "attaquer le Service, ou des tiers par son intermédiaire, notamment en recherchant des vulnérabilités, en le surchargeant ou en y insérant des instructions destinées à prendre le contrôle des agents d'autres personnes",
+              "miner des cryptomonnaies sur un ordinateur que nous fournissons",
               "accéder à un service, un ordinateur ou des données que vous n'êtes pas autorisé à utiliser, ou utiliser un service connecté en violation de ses propres conditions",
               "enfreindre les politiques d'utilisation des fournisseurs de modèles d'IA qui font fonctionner vos agents.",
             ],
           },
           "Nous pouvons suspendre un agent, un connecteur ou un compte, avec préavis dans la mesure du possible, lorsqu'une activité menace la sécurité, l'intégrité ou le fonctionnement licite du Service ou de tiers. Nous pouvons enquêter sur des soupçons de violation de la présente section, y compris en lisant le Contenu de l'Espace de travail comme le décrit la Politique de confidentialité.",
+          "Nos serveurs mesurent le fonctionnement d'un ordinateur, par exemple la façon dont il utilise le processeur et la quantité de données qu'il envoie. Cette mesure ne lit jamais ce qu'il contient.",
         ],
       },
       {
@@ -198,7 +201,7 @@ export const legalFr: Partial<Record<LegalKind, LegalDocument>> = {
       "Ce que nous collectons, ce que les agents envoient et à qui, qui peut voir votre espace de travail, et les droits dont vous disposez.",
     courtesy:
       "Ceci est une traduction de courtoisie. En cas de divergence avec la version anglaise, la version anglaise prévaut.",
-    updated: "2026-12-29",
+    updated: "2026-12-30",
     sections: [
       {
         id: "overview",
@@ -277,7 +280,7 @@ export const legalFr: Partial<Record<LegalKind, LegalDocument>> = {
               "**Stockage, e-mail et notifications.** Les fichiers téléversés et les sauvegardes sont conservés chez nos fournisseurs de stockage. Les e-mails et les notifications sur téléphone qui citent un message passent par notre fournisseur d'e-mail et par Apple et Google. Une demande d'assistance que vous nous envoyez, avec ce que vous y joignez, parvient à notre équipe par e-mail.",
               "**Contrôles anti-abus.** Un évaluateur automatisé qui fonctionne chez TypeSafe lit un échantillon de ce que les agents ont fait. Nous ne conservons que son verdict.",
               "**Autres services d'IA que nous fournissons.** TypeSafe évalue aussi si une action d'un agent doit attendre une personne, choisit un modèle ou des outils pour une tâche, et lit le texte ou l'image d'un écran pour trouver sur quoi cliquer lorsqu'un agent utilise un ordinateur.",
-              "**Messages vocaux et appels.** Un message vocal est converti en texte sur nos propres serveurs ou, lorsqu'ils ne peuvent pas le faire, par DeepInfra, Inc. Lors d'un appel avec un agent, notre fournisseur de services vocaux, ou notre propre logiciel sur les serveurs de notre fournisseur de réseau, convertit en texte ce que disent les personnes et en voix les réponses de l'agent. Le fournisseur de réseau achemine aussi le son et la vidéo d'un appel, et en réalise l'enregistrement lorsqu'une personne l'enregistre. Le texte d'un appel et son enregistrement font partie du Contenu de l'Espace de travail.",
+              "**Messages vocaux et appels.** Un message vocal est converti en texte sur nos propres serveurs ou, lorsqu'ils ne peuvent pas le faire, par DeepInfra, Inc. Lors d'un appel avec un agent, notre fournisseur de services vocaux, ou notre propre logiciel sur les serveurs de notre fournisseur de réseau, convertit en texte ce que disent les personnes et en voix les réponses de l'agent. Le fournisseur de réseau achemine aussi le son et la vidéo d'un appel, et en réalise l'enregistrement lorsqu'une personne l'enregistre. Le texte d'un appel et son enregistrement font partie du Contenu de l'Espace de travail. Lorsque nous activons les appels pour un serveur auto-hébergé, ces appels passent par le même service. Nous recevons leur son, leur vidéo et les écrans partagés, les noms des personnes qui y participent, ce qui est dit et ce dont un agent a besoin pour répondre. Nous n'utilisons ces données que pour faire fonctionner l'appel et, de notre côté, elles sont supprimées dans les minutes qui suivent la fin de l'appel.",
               "**Recherche sur le web.** Lorsqu'un agent effectue une recherche sur le web, les mots qu'il recherche vont à un moteur de recherche : DuckDuckGo depuis nos serveurs, ou celui que l'agent ouvre dans son propre navigateur. Lorsqu'il ouvre une page, le site voit l'adresse qu'il a demandée, comme celle de tout visiteur.",
               "**Icônes des sites web.** Pour afficher l'icône d'un site web, nos serveurs la demandent à ce site par son seul domaine principal (example.com pour docs.example.com), environ une fois par jour au plus. Lorsque l'icône propre d'un site web très connu ne peut pas être obtenue, ils la demandent à la place au service d'icônes de DuckDuckGo, avec ce seul domaine, et n'envoient jamais à ce service le nom d'aucun autre site web. Aucune de ces deux demandes ne contient quoi que ce soit qui vous identifie, vous ou votre espace de travail.",
               "**GIF.** Lorsqu'un agent ou une personne recherche un GIF, les mots de la recherche vont au fournisseur de GIF, GIPHY.",

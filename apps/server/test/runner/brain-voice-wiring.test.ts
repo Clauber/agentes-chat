@@ -25,6 +25,7 @@ import {
   type RequestScope,
   VOICE_MIN_FREE_BYTES,
 } from "../../runner/handlers";
+import { inOwnFolder } from "../../runner/launch";
 import { Supervisor, type WorkerState } from "../../runner/supervisor";
 import { runWorker } from "../../runner/worker";
 import { removeDirs, tempDir, waitFor } from "./helpers";
@@ -204,6 +205,20 @@ test.if(posix)(
   },
 );
 
+test.if(posix)("a worker's turn: our tools start from our program's own folder", async () => {
+  const t = workerMode();
+  const { voice: _, inCall: __, ...turn } = answer();
+  const run = { ...turn, prompt: "hi", mcp: { token: "tok" }, permissions: { mode: "work" } };
+  const out = (await handleRequest(t.ctx, run as unknown as MachineRequest, scope().scope)) as Reply;
+  expect(out.final.type).toBe("done");
+  const args = startsIn(t.log)[0]?.args ?? [];
+  const { mcpServers } = JSON.parse(readFileSync(args[args.indexOf("--mcp-config") + 1] ?? "", "utf8"));
+  expect([mcpServers.agentes.command, ...mcpServers.agentes.args]).toEqual([
+    ...inOwnFolder([process.execPath, "/nonexistent/agentes-runner.mjs"]),
+    ...["mcp", "--task", expect.any(String)],
+  ]);
+});
+
 test.if(posix)("a worker: one of our own tools kills it", async () => {
   process.env.FAKE_CLAUDE_EXTRA_TOOL = "mcp__agentes__search";
   const t = workerMode();
@@ -371,7 +386,7 @@ test("starting a process needs its own small room; short of it idle CLIs close f
   expect(t.closed).toEqual([1]);
   // Leaving needs no room, nor does a CLI that opens nothing early.
   void t.runner.start("e", warm(true));
-  void t.runner.start("c", warm(undefined, "codex"));
+  void t.runner.start("c", warm(undefined, "cursor"));
   await waitFor(() => t.ran.length === 3);
 });
 
@@ -379,15 +394,34 @@ test("an answer by a CLI that starts for each takes a coding CLI's room, and onl
   const free = { now: PERSON_TURN_MIN_FREE_BYTES };
   const t = admission(free, { now: false });
   for (let i = 0; i < 3; i++) {
-    const done = t.runner.start(`c${i}`, answer("Answer.", { kind: "codex" }));
+    const done = t.runner.start(`c${i}`, answer("Answer.", { kind: "cursor" }));
     await waitFor(() => t.release.length === i + 1);
     t.release[i]?.();
     await done;
   }
   free.now = VOICE_MIN_FREE_BYTES;
-  await t.runner.start("c3", answer("Answer.", { kind: "codex" }));
+  await t.runner.start("c3", answer("Answer.", { kind: "cursor" }));
   expect(t.sent.at(-1)).toMatchObject({ id: "c3", ok: false, error: { code: "no_slot" } });
   expect(t.sent.filter((f) => f.ok)).toHaveLength(3);
+});
+
+test("a process that didn't stay open gives its room back with its answer; one that did still counts", async () => {
+  const open = { now: false };
+  const t = admission({ now: VOICE_MIN_FREE_BYTES }, open);
+  const say = async (id: string, opens = false) => {
+    const before = t.release.length;
+    const done = t.runner.start(id, answer());
+    await waitFor(() => t.release.length === before + 1);
+    open.now = opens;
+    t.release[before]?.();
+    await done;
+  };
+  for (let i = 0; i < 3; i++) await say(`x${i}`);
+  await say("o", true);
+  expect(t.sent.filter((f) => f.ok)).toHaveLength(4);
+  open.now = false;
+  await t.runner.start("over", answer());
+  expect(t.sent.at(-1)).toMatchObject({ id: "over", ok: false, error: { code: "no_slot" } });
 });
 
 test("a dropped link stops an answer at once, while the agent's own turn runs on", async () => {
