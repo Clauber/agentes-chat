@@ -4436,8 +4436,6 @@
       "allowlist": "Gönderen, izin verilen gönderenler listesinde değil, bu yüzden {{name}} bunu okumadı.",
       "unsafe": "Bu, güvenli görünmüyor, bu yüzden {{name}} bunu okumadı.",
       "person": "Buradan biri bu gönderenin e-postalarını spama taşıdı, bu yüzden {{name}} okumuyor.",
-      "show": "Metni göster",
-      "not": "Spam değil, {{name}} okusun",
       "notSpam": "Spam değil",
       "textLabel": "E-postada yazanlar",
       "noText": "Metin içermiyor.",

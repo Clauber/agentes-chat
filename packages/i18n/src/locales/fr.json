@@ -4613,8 +4613,6 @@
       "allowlist": "L'expéditeur n'est pas dans la liste des expéditeurs autorisés, donc {{name}} ne l'a pas lu.",
       "unsafe": "Cet e-mail semble dangereux, donc {{name}} ne l'a pas lu.",
       "person": "Quelqu'un d'ici a mis les e-mails de cet expéditeur dans le spam, donc {{name}} ne les lit pas.",
-      "show": "Afficher le texte",
-      "not": "Pas un spam, laisser {{name}} le lire",
       "notSpam": "Pas un spam",
       "textLabel": "Ce que dit l'e-mail",
       "noText": "Il n'a pas de texte.",

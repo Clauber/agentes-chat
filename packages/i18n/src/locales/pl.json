@@ -4781,8 +4781,6 @@
       "allowlist": "Nadawcy nie ma na liście dozwolonych nadawców, więc {{name}} go nie czyta.",
       "unsafe": "Ten e-mail wygląda na niebezpieczny, więc {{name}} go nie czyta.",
       "person": "Ktoś stąd przeniósł e-maile tego nadawcy do spamu, więc {{name}} ich nie czyta.",
-      "show": "Pokaż tekst",
-      "not": "To nie spam, {{name}} może przeczytać",
       "notSpam": "To nie spam",
       "textLabel": "Treść e-maila",
       "noText": "Nie zawiera tekstu.",

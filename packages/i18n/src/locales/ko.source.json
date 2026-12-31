@@ -10841,12 +10841,6 @@
   "agentEmail.spam.person": {
     "value": "Someone here moved this sender's email to Spam, so {{name}} doesn't read it."
   },
-  "agentEmail.spam.show": {
-    "value": "Show text"
-  },
-  "agentEmail.spam.not": {
-    "value": "Not spam, let {{name}} read it"
-  },
   "agentEmail.spam.notSpam": {
     "value": "Not spam"
   },

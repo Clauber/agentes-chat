@@ -7,7 +7,7 @@ import { fakeAgentEmailOf } from "../../../web/test/fake-api";
 import { EMAIL_HEALTH } from "../../../web/test/fakes/agent-email";
 import { emailDomainRefusals } from "../../../web/test/fakes/email-domain";
 import { adasEmail } from "../../pictures/email";
-import { gesturesOf, isOn, pans } from "../native";
+import { gesturesOf, isOn, pans, styleOf } from "../native";
 import {
   ADA_ID,
   actionsOf,
@@ -1099,6 +1099,25 @@ describe("a conversation", () => {
     expect(readings(gone.state)).toBe(1);
   });
 
+  test("nobody lets one out while its text is still on its way", async () => {
+    let reads = () => {};
+    const { state } = await inSpam({}, (mail) => {
+      const read = mail.client.heldText;
+      mail.client.heldText = async (...args) => {
+        await new Promise<void>((done) => {
+          reads = done;
+        });
+        return read(...args);
+      };
+    });
+    await press(/^Northwind Supplies/);
+    expect(words()).toContain("Not spam");
+    expect(pressable("Not spam")).toBeNull();
+    await tell(reads);
+    await press("Not spam");
+    expect(asked(state, "agentEmail.release")).toHaveLength(1);
+  });
+
   test("ten in Spam are ten lines, and one among other emails says it is", async () => {
     const held = (n: number): Partial<AgentEmailItem> => ({
       id: `h-${n}`,
@@ -1112,7 +1131,12 @@ describe("a conversation", () => {
     const { state } = await inSpam({}, holds(Array.from({ length: 10 }, (_, n) => item(held(n)))));
     for (let n = 0; n < 10; n++) expect(line(new RegExp(`^Sender ${n}, (?!Spam)`))).not.toBeNull();
     expect(readings(state)).toBe(0);
-    await inSpam({}, holds([item(held(1)), item({ id: "it-3", fromName: "Priya Nair" })]));
+    // The rows of one card, and any other email a card of its own between them.
+    const cards = () => [...document.body.querySelectorAll("*")].filter((el) => styleOf(el).borderTopLeftRadius).length;
+    expect(cards()).toBe(1);
+    const priya = item({ id: "it-3", fromName: "Priya Nair" });
+    await inSpam({}, holds([item(held(1)), item(held(2)), priya, item(held(3))]));
+    expect(cards()).toBe(3);
     expect(line(/^Sender 1, Spam, /)).not.toBeNull();
     expect(line(/^Priya Nair, (?!Spam)/)).not.toBeNull();
   });
