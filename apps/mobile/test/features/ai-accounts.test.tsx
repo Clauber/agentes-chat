@@ -118,8 +118,8 @@ test("only the owner refreshes limits and sees pending, fresh room, full and a r
 test("the usage age ticks while the account stays open and appears only once", async () => {
   const every = globalThis.setInterval;
   const after = globalThis.setTimeout;
-  globalThis.setInterval = ((run: () => void, ms: number) => every(run, ms === 30_000 ? 5 : ms)) as typeof setInterval;
-  globalThis.setTimeout = ((run: () => void, ms: number) => after(run, ms === 30_000 ? 5 : ms)) as typeof setTimeout;
+  globalThis.setInterval = ((run: () => void, ms: number) => every(run, ms === 30_000 ? 50 : ms)) as typeof setInterval;
+  globalThis.setTimeout = ((run: () => void, ms: number) => after(run, ms === 30_000 ? 50 : ms)) as typeof setTimeout;
   const start = Date.now();
   try {
     setSystemTime(start);
