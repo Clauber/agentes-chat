@@ -10,7 +10,6 @@ import {
   createComposioClient,
   createComposioMailConnector,
   createDiskBlobStore,
-  createDomainDns,
   createErrorReporter,
   createGiphyGifs,
   createImapConnectionTester,
@@ -114,7 +113,6 @@ import {
   STARTUP_RAMP_MS,
   SURFACE_PREFIX,
   serverLending,
-  setAgentMailServer,
   setApprovalWording,
   setFontsDir,
   setMessageLinkBase,
@@ -142,6 +140,7 @@ import {
   enableOpenRouterModels,
 } from "@agenteschat/providers";
 import { DRIVE_FILE_BYTES } from "@agenteschat/tokens/files";
+import { startAgentMail } from "./agent-mail";
 import { createApp } from "./app";
 import { approvalWording } from "./approval-words";
 import { createAuth } from "./auth";
@@ -540,15 +539,7 @@ async function boot(
   // Each workspace key's own model list (openai, anthropic, gemini, deepseek, moonshot), read at most hourly per key.
   enableModelListing({ keyWrappers: () => [adapters.keyWrapper], fetch, endpointFetch });
   applyBootSwitches(config);
-  const ownDomains = {
-    orgs: agentMail?.ownDomainOrgs ?? [],
-    appHost: new URL(config.PUBLIC_URL).hostname,
-    dns: createDomainDns(isBlockedAddress),
-  };
-  setAgentMailServer(adapters.agentMail ?? null, agentMail?.onlyOrgs, ownDomains, agentMail?.newAddresses, {
-    orgs: agentMail?.signatureOrgs ?? [],
-    blobs: adapters.platformBlobs,
-  });
+  startAgentMail(config, adapters);
   enableAccountContacts(config.PUBLIC_URL, adapters.email);
   // Product analytics: queued only with a collector to send it to.
   enableProductEvents(Boolean(adapters.productAnalytics));
