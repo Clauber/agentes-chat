@@ -1,5 +1,6 @@
 import { serverText } from "@agenteschat/i18n";
 import type { AppLocale } from "@agenteschat/i18n/locale";
+import { quotedLabel, quotedName } from "./untrusted";
 
 /** `3 min`, `1 h 05 min`, `40 s`. */
 export function formatDuration(seconds: number) {
@@ -25,17 +26,18 @@ export interface TaskEnd {
  */
 export function taskEndText(task: TaskEnd, computer: string | null) {
   const took = formatDuration(task.seconds);
-  const on = computer ? ` on ${computer}` : "";
+  const name = quotedLabel(task.title);
+  const on = computer ? ` on ${quotedName(computer)}` : "";
   const blocked = task.blocked?.length ? ` Blocked: ${task.blocked.map((d) => `\`${d.command}\``).join(", ")}.` : "";
   switch (task.status) {
     case "done":
-      return `Task "${task.title}" finished${on} after ${took}.${blocked}`;
+      return `Task ${name} finished${on} after ${took}.${blocked}`;
     case "canceled":
-      return `Task "${task.title}" was canceled${on} after ${took}.${blocked}`;
+      return `Task ${name} was canceled${on} after ${took}.${blocked}`;
     case "interrupted":
-      return `Task "${task.title}" was interrupted${on} after ${took} (the computer went away) and couldn't resume by itself.${blocked}`;
+      return `Task ${name} was interrupted${on} after ${took} (the computer went away) and couldn't resume by itself.${blocked}`;
     default:
-      return `Task "${task.title}" failed${on} after ${took} (exit code ${task.exitCode ?? "none"}).${blocked}`;
+      return `Task ${name} failed${on} after ${took} (exit code ${task.exitCode ?? "none"}).${blocked}`;
   }
 }
 

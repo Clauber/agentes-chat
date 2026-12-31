@@ -261,7 +261,7 @@ describe("background tasks (ADR 0029)", () => {
     expect(wake).toContain("Built. Tests pass.");
     expect(wake).toContain("Tell the people what came of it");
     // People read the chat's own line in their language; the agent reads the English one, with how long it took.
-    expect(wake).toContain('Task \\"Build the app\\" finished on MacBook after 13 min.');
+    expect(wake).toContain('Task \\"Build the app\\" finished on \\"MacBook\\" after 13 min.');
     const main = await listMessages(f.db, f.owner.id, f.org.id, f.general.id);
     const notice = main.find((m) => m.meta.machineTask);
     expect(notice?.body).toBe("“Build the app” terminou no MacBook.");

@@ -3648,7 +3648,7 @@ export function taskNotice(
   else if (typeof t.lastLine === "string" && t.lastLine)
     parts.push(`Its last line: ${neutralizeUntrusted(t.lastLine)}`);
   if (current && t.routine && typeof t.routine === "object") {
-    const name = typeof t.routine.name === "string" && t.routine.name ? ` «${t.routine.name}»` : "";
+    const name = typeof t.routine.name === "string" && t.routine.name ? ` ${quotedLabel(t.routine.name)}` : "";
     parts.push(
       `Your routine${name} started this task in its background work; nobody here asked for it.`,
       handoffGuidance(typeof t.routine.report === "string" ? t.routine.report : undefined, personal),
