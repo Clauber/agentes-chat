@@ -615,4 +615,8 @@
   .outage__acts > .ac-btn:only-child:not(.ac-btn--ghost) {
     flex: 1 1 auto;
   }
+  /* A link ending a hold's words keeps its whole press area: 12 under it, and the button's own 6 over its plate. */
+  .hold-banner:has(> .outage__text .ac-link--action) > .outage__acts {
+    margin-top: var(--space-4);
+  }
 }

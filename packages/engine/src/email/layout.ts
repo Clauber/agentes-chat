@@ -21,9 +21,9 @@ export type EmailLocale = AppLocale;
  * Plain text; `{ b }` is bold. `{ mail }` is an address as a mailto link: already a link, no client links it on its
  * own, so it needs none of the hair spaces that break copying typed text (`inertText`). `{ nobr }` stays on one line,
  * moving to the next one whole (a host would break at its hyphens), and breaks inside only when it is longer than a
- * line, so it never widens the email. The layout escapes every string, so the words never hold HTML.
+ * line, so it never widens the email. `{ a }` is a link by its label, the address beside it in plain text. The layout escapes every string, so the words never hold HTML.
  */
-export type Inline = string | { b: string } | { mail: string } | { nobr: string };
+export type Inline = string | { b: string } | { mail: string } | { nobr: string } | { a: string; url: string };
 export type Text = Inline | Inline[];
 export type Block =
   | { p: Text }
@@ -342,13 +342,17 @@ const html = (t: Text, room: number, bold = `font-weight:600;color:${L.ink}`) =>
         ? `<b class="ink" style="${bold}">${shown(i.b, hold)}</b>`
         : "mail" in i
           ? `<a class="ln-m" href="mailto:${esc(i.mail)}" style="${LINK_MUTED}">${esc(i.mail)}</a>`
-          : nobr(esc(i.nobr));
+          : "a" in i
+            ? `<a class="ln" href="${esc(i.url)}" target="_blank" style="color:${L.ink};text-decoration:underline;text-underline-offset:3px">${esc(i.a)}</a>`
+            : nobr(esc(i.nobr));
   const [head, tail] = closing(inlines(t), room);
   return head.map(part(true)).join("") + (tail.length ? nobr(tail.map(part(false)).join("")) : "");
 };
 const plain = (t: Text) =>
   inlines(t)
-    .map((i) => (typeof i === "string" ? i : "b" in i ? i.b : "mail" in i ? i.mail : i.nobr))
+    .map((i) =>
+      typeof i === "string" ? i : "b" in i ? i.b : "mail" in i ? i.mail : "a" in i ? `${i.a} (${i.url})` : i.nobr,
+    )
     .join("");
 
 const T = (style: string) =>

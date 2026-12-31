@@ -31,6 +31,9 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "license": "AGPL-3.0-only",
+  "dependencies": {
+    "@agenteschat/tokens": "workspace:*"
+  },
   "devDependencies": {
     "i18next": "^26.4.2"
   }

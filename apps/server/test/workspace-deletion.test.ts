@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { randomBytes } from "node:crypto";
 import { eq, like, schema } from "@agenteschat/db";
-import { publishOrgEvent, purgeWorkspace } from "@agenteschat/engine";
+import { enableOperatorEvents, publishOrgEvent, purgeWorkspace } from "@agenteschat/engine";
 import { desktopChallenge } from "../src/desktop-sign-in";
 import { currentSubscriptions } from "../src/realtime/ws";
 import {
@@ -148,6 +148,24 @@ test("being deleted, a DM it has opens as it is and none starts; its payer still
   expect(await again.json()).toMatchObject({ channelId, dm: { channelId } });
   expect(await answer(await owner(`${app}/dms`, { json: { userId: anaId } }))).toEqual([403, "org.deleting"]);
   expect((await owner(`${app}/billing-link`, { json: { from: "settings" } })).status).toBe(200);
+});
+
+test("the app says whether it told the person that the plan stays, and the operator's feed passes it on", async () => {
+  const owner = browser(t);
+  await signUp(owner, "owner@example.com");
+  enableOperatorEvents();
+  const said: unknown[] = [];
+  for (const words of [{ planStays: true }, {}]) {
+    const { orgId } = await seedOrg(owner);
+    expect((await deleteOrg(owner, orgId, { planStays: false })).status).toBe(400);
+    const code = await deletionCode(t, owner, orgId);
+    expect((await deleteOrg(owner, orgId, { code, ...words })).status).toBe(202);
+    const events = await t.db.select().from(schema.operatorEvents).where(eq(schema.operatorEvents.orgId, orgId));
+    said.push(events.find((e) => e.type === "organization.deletion_requested")?.data);
+  }
+  enableOperatorEvents(false);
+  const today = { dueAt: expect.any(String), via: "owner" };
+  expect(said).toEqual([{ ...today, planStays: true }, today]);
 });
 
 describe("proof that it's you: a code emailed to you", () => {

@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { userEvent, within } from "storybook/test";
+import { fakeBillingService } from "../../test/billing-service";
 import { type FakeState, withChatPrefs } from "../../test/fake-api";
 import { SIGN_INS, WORST_SIGN_INS } from "../../test/sign-ins";
 import { ORG_ID } from "../app";
@@ -154,6 +155,25 @@ export const DeleteWorkspace: StoryObj = settingsScreen(GENERAL, {
     await dialogOpen("Delete Acme?");
   },
 });
+
+/** The same to whoever pays for its plan: it stays theirs and goes on renewing, with the way to cancel that. */
+export const DeletePaidWorkspace: StoryObj = {
+  ...settingsScreen(GENERAL, {
+    state: (s: FakeState) => {
+      s.authConfig = { ...s.authConfig, billingUrl: "https://billing.example.com" };
+      Object.assign(s.me?.organizations[0] ?? {}, { paysPlan: true });
+      return s;
+    },
+    play: DeleteWorkspace.play,
+  }),
+  beforeEach: () => fakeBillingService({ name: "Team", next: { on: "2027-08-20", amount: "$360" } }),
+};
+
+/** Its plan's last payment failed: that plan ends with it. */
+export const DeleteLateWorkspace: StoryObj = {
+  ...DeletePaidWorkspace,
+  beforeEach: () => fakeBillingService({ name: "Team", late: { until: "2027-08-20" } }),
+};
 
 /** General › Reset or delete › Reset workspace: everything goes but the people. */
 export const ResetWorkspace: StoryObj = settingsScreen(GENERAL, {

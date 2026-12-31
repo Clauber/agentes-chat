@@ -61,7 +61,7 @@ The reads live in `packages/engine/src/operator.ts` and pick every field by name
 | `user.deletion_canceled` | they restore it before that date | none |
 | `user.deleted` | an account is deleted | none |
 | `organization.created` | a workspace is created | `name`, `mode` (`team` or `personal`, ADR 0159) |
-| `organization.deletion_requested` | an owner deletes a workspace, or its only member deletes their account, and it is read-only for 7 days (ADR 0088); `userId` is who asked | `dueAt`, `via` (`owner` or `account`) |
+| `organization.deletion_requested` | an owner deletes a workspace, or its only member deletes their account, and it is read-only for 7 days (ADR 0088); `userId` is who asked | `dueAt`, `via` (`owner` or `account`), `planStays` (true only when who asked was told that the plan stays with its payer and goes on renewing, ADR 0079), `payerTold` (with it: the user id of the payer whose email says so, when someone else asked) |
 | `organization.deletion_canceled` | an owner restores a workspace being deleted; `userId` is that owner; `via: "account"` when it came back with its member's account | `via` when so |
 | `organization.plan_move_requested` | the payer of a workspace's plan moves it to another workspace they manage billing in, one on a billing hold and not being deleted (ADR 0079); `orgId` is the workspace it leaves, `userId` the payer | `to`: the workspace it goes to |
 | `organization.deleted` | a workspace's data is deleted, at the end of its deletion's 7 days (ADR 0088); `userId` is who asked, null once their account is gone | `requestedAt`, `via` |

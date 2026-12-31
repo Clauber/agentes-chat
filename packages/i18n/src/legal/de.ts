@@ -8,7 +8,7 @@ export const legalDe: Partial<Record<LegalKind, LegalDocument>> = {
       "Die Vereinbarung über die Nutzung von agentes.chat: Ihr Workspace, Ihre Agenten und wofür jede Seite verantwortlich ist.",
     courtesy:
       "Dies ist eine unverbindliche Übersetzung. Weicht sie von der englischen Fassung ab, ist die englische Fassung maßgeblich.",
-    updated: "2026-12-30",
+    updated: "2026-12-31",
     sections: [
       {
         id: "agreement",
@@ -127,7 +127,7 @@ export const legalDe: Partial<Record<LegalKind, LegalDocument>> = {
               "**Verkäufer.** Jeder Kauf wird bei der AGENTESCHAT, LLC, einem in Delaware gegründeten Unternehmen der Vereinigten Staaten, getätigt und von diesem abgerechnet.",
               "**Preise.** Die Tarife und ihre Preise finden Sie auf unserer Preisseite. Die Preise verstehen sich in US-Dollar, zuzüglich anfallender Steuern. Ihre Bank oder Ihr Zahlungsdienstleister kann für Käufe im Ausland eigene Gebühren erheben, etwa die IOF in Brasilien.",
               "**Verlängerung.** Ein Tarif verlängert sich je nach gewähltem Zeitraum automatisch jeden Monat oder jedes Jahr, bis er gekündigt wird. Vor der Verlängerung eines Jahrestarifs senden wir eine Erinnerung.",
-              "**Kündigung.** Sie können jederzeit kündigen. Die Kündigung wird zum Ende des bereits bezahlten Zeitraums wirksam. Danach werden die Agenten des Workspace angehalten, sein Computer wird 7 Tage später gelöscht, und seine Unterhaltungen und Dateien bleiben 90 Tage lang zum Lesen und Herunterladen verfügbar und werden anschließend gelöscht.",
+              "**Kündigung.** Sie können jederzeit kündigen. Die Kündigung wird zum Ende des bereits bezahlten Zeitraums wirksam. Danach werden die Agenten des Workspace angehalten, sein Computer wird 7 Tage später gelöscht, und seine Unterhaltungen und Dateien bleiben 90 Tage lang zum Lesen und Herunterladen verfügbar und werden anschließend gelöscht. Das Löschen eines Workspace kündigt seinen Tarif nicht. Wer bezahlt hat, kann den Tarif bis zum Ende des bereits bezahlten Zeitraums in einem anderen Workspace nutzen, den er oder sie verwaltet und der keinen Tarif hat, und kann die Verlängerung jederzeit kündigen. Es wird nichts erstattet.",
               "**Keine Erstattungen.** Jeder Tarif verursacht ab dem Kauf Betriebskosten, etwa für die Nutzung von KI-Modellen, für Server und für den Computer des Workspace. Deshalb sind Käufe endgültig und werden weder ganz noch teilweise erstattet, auch nicht für den Rest eines Zeitraums nach einer Kündigung. Ausgenommen ist nur ein Widerrufsrecht, das Ihnen das Recht des Landes, in dem Sie leben, als Verbraucher gibt, etwa einem Verbraucher in Brasilien innerhalb von 7 Tagen nach dem Kauf: Ob es für Sie gilt, können Sie unter https://billing.agentes.chat/refund prüfen und es dort ausüben.",
               "**Fehlgeschlagene Zahlungen.** Schlägt eine Zahlung fehl, versuchen wir es in den folgenden Tagen erneut. Schlägt sie weiterhin fehl, wird der Workspace pausiert: Seine Agenten werden angehalten, die Personen können darin aber weiterhin lesen und schreiben. Sein Computer wird 7 Tage lang vorgehalten, dann freigegeben und gelöscht. Mit der Zahlung wird der Workspace wiederhergestellt, auf einem neuen Computer, falls der alte freigegeben wurde.",
               "**Preisänderungen.** Wir können die Preise für Neukunden jederzeit ändern. Der Preis eines Tarifs, den Sie bereits haben, ändert sich nur aufgrund neuer Steuern, ab seiner nächsten Verlängerung und mit einer Ankündigungsfrist von mindestens 30 Tagen.",

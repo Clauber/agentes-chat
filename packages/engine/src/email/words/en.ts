@@ -543,6 +543,12 @@ export const en = {
       { b: org },
       `. It's read-only now and goes for good on ${day} at ${time}.`,
     ],
+    /** To whoever pays for its plan. `a`: the title of the billing service's page it opens. */
+    plan: (url: string): Text => [
+      "The plan you pay for stays yours and goes on renewing, unless you've canceled it or its last payment failed. Use it in another workspace, or cancel the renewal at ",
+      { a: "Your payments", url },
+      ".",
+    ],
     button: "Restore the workspace",
     member: "If it's a mistake, ask an owner to restore it." as Text,
     why: (org: string) => `You got this email because you're in ${org} on agentes.chat.`,

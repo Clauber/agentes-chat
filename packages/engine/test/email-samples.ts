@@ -667,6 +667,18 @@ export const EMAIL_SAMPLES: Record<string, EmailTemplate> = {
     owner: true,
     url: `${APP}/org/${ORG}`,
   },
+  /** To its payer, whom an owner's deletion leaves with the plan: where the renewal is canceled. */
+  "workspace_deleting-payer.pt-BR": {
+    kind: "workspace_deleting",
+    locale: "pt-BR",
+    orgName: "Padaria Souza",
+    byName: "Ana Souza",
+    dueAt: "2026-11-06T18:42:00.000Z",
+    timeZone: "America/Sao_Paulo",
+    owner: true,
+    planUrl: "https://billing.example.com/reembolso",
+    url: `${APP}/org/${ORG}`,
+  },
   /** To a member: only an owner can restore it. */
   "workspace_deleting-member.pt-BR": {
     kind: "workspace_deleting",

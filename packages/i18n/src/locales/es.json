@@ -25116,7 +25116,7 @@
     "export": "¿Quieres conservar sus agentes? <export>Expórtalos primero</export>. El archivo tiene agentes, habilidades, rutinas, páginas de la wiki y archivos compartidos, no conversaciones.",
     "bucket": "Los archivos en tu propio almacenamiento se quedan ahí.",
     "github": "La app de GitHub sigue instalada en GitHub. Quítala allí.",
-    "plan": "Su plan deja de renovarse. No se reembolsa nada.",
+    "plan": "Su plan se queda con quien lo paga.",
     "type": "Escribe {{name}} para confirmar",
     "submit": "Eliminar espacio de trabajo"
   },
@@ -25208,11 +25208,25 @@
     "deleted": "Tu cuenta desaparece para siempre el {{date}}. Inicia sesión antes para restaurarla."
   },
   "planMove": {
-    "warning": "Tu plan se queda con este espacio de trabajo y deja de renovarse. ¿Quieres moverlo antes a otro tuyo?",
-    "deleting": "Tu plan deja de renovarse con él. Puedes moverlo a otro espacio de trabajo.",
-    "how": "La misma tarjeta y el periodo ya pagado van con él. No se cobra nada de nuevo y no se reembolsa nada.",
+    "paid": "Tu plan está pagado hasta el {{date}}. Úsalo en otro espacio de trabajo.",
+    "renews": "Sigue renovándose: {{amount}} en esa fecha.",
+    "renewsThen": "Sigue renovándose en esa fecha.",
+    "cancel": "Cancelar la renovación",
+    "warning": "Tu plan sigue siendo tuyo y sigue renovándose, salvo que lo hayas cancelado o que el último pago haya fallado. Puedes usarlo en otro espacio de trabajo.",
+    "deleting": "Tu plan sigue siendo tuyo y sigue renovándose. Puedes usarlo en otro espacio de trabajo.",
+    "late": "El último pago de tu plan no se concretó, así que termina con este espacio de trabajo.",
+    "how": "Puede ir a otro espacio de trabajo que administres y que no tenga plan, con la misma tarjeta, el periodo ya pagado y la renovación, si sigue activa. No se cobra nada ahora y no se reembolsa nada.",
     "button": "Mover mi plan a {{name}}",
     "moving": "Tu plan se está moviendo a {{name}}. Llega en un minuto aproximadamente."
+  },
+  "sparePlan": {
+    "title": "Tu plan {{name}} está pagado hasta el {{date}}",
+    "renews": "No se cobra nada ahora. Se renueva en esa fecha por {{price}}.",
+    "renewsThen": "No se cobra nada ahora. Se renueva en esa fecha.",
+    "ends": "No se cobra nada ahora, y no se renueva.",
+    "use": "Usar aquí",
+    "skip": "Sin un plan, {{agent}} no empieza a trabajar y la primera entrega espera. Puedes usar el tuyo después, en el workspace.",
+    "on": "El plan {{name}} ya está en este espacio de trabajo. Los agentes empiezan en un momento."
   },
   "billing": {
     "open": "Abrir la página de facturación",

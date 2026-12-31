@@ -365,6 +365,17 @@ export const EMAILS: Record<string, Sample | ((locale: EmailLocale) => Sample)> 
     owner: true,
     url: ORG_URL,
   },
+  "workspace_deleting-payer": {
+    kind: "workspace_deleting",
+    locale: "en",
+    orgName: "Acme",
+    byName: "Walter",
+    dueAt: DUE,
+    timeZone: "America/New_York",
+    owner: true,
+    planUrl: "https://billing.example.com/refund",
+    url: ORG_URL,
+  },
   "workspace_deleting-member": {
     kind: "workspace_deleting",
     locale: "en",

@@ -6,7 +6,7 @@ export const legalEs: Partial<Record<LegalKind, LegalDocument>> = {
     title: "Términos de uso",
     summary: "El acuerdo para usar agentes.chat: su espacio de trabajo, sus agentes y de qué responde cada parte.",
     courtesy: "Esta es una traducción de cortesía. Si difiere de la versión en inglés, prevalece la versión en inglés.",
-    updated: "2026-12-30",
+    updated: "2026-12-31",
     sections: [
       {
         id: "agreement",
@@ -125,7 +125,7 @@ export const legalEs: Partial<Record<LegalKind, LegalDocument>> = {
               "**Vendedor.** Toda compra se realiza a AGENTESCHAT, LLC, una empresa de los Estados Unidos constituida en Delaware, que es quien la factura.",
               "**Precios.** Los planes y sus precios figuran en nuestra página de precios. Los precios se expresan en dólares estadounidenses y se añaden los impuestos cuando corresponda. Su banco o proveedor de pagos puede cobrar sus propias comisiones por compras realizadas en el extranjero, como el IOF en Brasil.",
               "**Renovación.** Un plan se renueva automáticamente cada mes o cada año, según el período elegido, hasta que se cancele. Enviamos un recordatorio antes de que se renueve un plan anual.",
-              "**Cancelación.** Puede cancelar en cualquier momento, y la cancelación surte efecto al final del período ya pagado. A partir de entonces, los agentes del espacio de trabajo se detienen, su computadora se borra 7 días después, y sus conversaciones y archivos siguen disponibles para leerlos y descargarlos durante 90 días, tras lo cual se eliminan.",
+              "**Cancelación.** Puede cancelar en cualquier momento, y la cancelación surte efecto al final del período ya pagado. A partir de entonces, los agentes del espacio de trabajo se detienen, su computadora se borra 7 días después, y sus conversaciones y archivos siguen disponibles para leerlos y descargarlos durante 90 días, tras lo cual se eliminan. Eliminar un espacio de trabajo no cancela su plan. Quien pagó puede usar el plan en otro espacio de trabajo que administre y que no tenga plan, hasta el final del período ya pagado, y puede cancelar la renovación en cualquier momento. No se reembolsa nada.",
               "**Sin reembolsos.** Cada plan genera costos operativos desde el momento de la compra, como el uso de modelos de IA, los servidores y la computadora del espacio de trabajo. Por ello, las compras son definitivas y no reembolsables, total ni parcialmente, incluso por el resto de un período tras una cancelación. La única excepción es el derecho de desistimiento que la ley del país en que usted vive le otorga como consumidor, como el de un consumidor en Brasil dentro de los 7 días de la compra: puede comprobar si se aplica a su caso y ejercerlo en https://billing.agentes.chat/refund.",
               "**Pagos fallidos.** Si un pago falla, lo intentamos de nuevo durante los días siguientes. Si sigue fallando, el espacio de trabajo queda en suspenso: sus agentes se detienen y las personas aún pueden leer y escribir en él. Su computadora se conserva durante 7 días y después se libera y se borra. Al pagar, el espacio de trabajo se restablece, en una computadora nueva si la anterior fue liberada.",
               "**Cambios de precio.** Podemos cambiar los precios para nuevos clientes en cualquier momento. El precio de un plan que usted ya tiene solo cambia a causa de nuevos impuestos, a partir de su siguiente renovación y con un aviso previo de al menos 30 días.",

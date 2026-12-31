@@ -237,8 +237,10 @@ describe("a workspace's limits (ADR 0079)", () => {
       createdAt: new Date(Date.now() - 3_600_000).toISOString(),
       expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
     } satisfies JoinRequest;
-    const open = async (members: WorkspaceLimits["members"], billing = true) => {
+    const open = async (members: WorkspaceLimits["members"], billing = true, held = false) => {
       const state = seedState({ limits: limits({ members }), joinRequests: [asked] });
+      const org = state.me?.organizations[0];
+      if (org && held) org.standing = { state: "hold", reason: "ended" };
       state.authConfig = { ...state.authConfig, billingUrl: billing ? BILLING : null, supportChat: CHAT };
       setNavigateAway(() => undefined);
       const { router } = await renderApp(`/org/${ORG_ID}/settings/invites`, { api: createFakeApi(state) });
@@ -270,6 +272,15 @@ describe("a workspace's limits (ADR 0079)", () => {
       "invite_full",
     ]);
     expect(screen().getAllByRole("button", { name: "Aumentar o plano" })).toHaveLength(2);
+    cleanup();
+    // Its hold still lifting from a plan already here: no way to another until it does.
+    const full = { used: 10, limit: 10, payer: { you: true, name: null } };
+    const ended = await open(full, true, true);
+    expect(within(ended.row).getByRole("button", { name: "Aumentar o plano" })).toBeTruthy();
+    cleanup();
+    answers({ name: "Equipe" });
+    await open(full, true, true);
+    expect(screen().queryByRole("button", { name: "Aumentar o plano" })).toBeNull();
     cleanup();
     // Someone else pays: ask them, by name when it is shown; no way to a plan they can't change.
     const other = await open({ used: 10, limit: 10, payer: { you: false, name: "Bia" } });

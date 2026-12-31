@@ -485,6 +485,11 @@ export const words: EmailWords = {
       { b: org },
       ` çalışma alanını sildi. Şu anda salt okunur ve ${day} ${time} itibarıyla kalıcı olarak silinecek.`,
     ],
+    plan: (url) => [
+      "Ücretini ödediğiniz plan sizde kalır, iptal etmediyseniz ve son ödemesi başarısız olmadıysa yenilenmeye devam eder. Onu başka bir çalışma alanında kullanın veya yenilemeyi ",
+      { a: "Ödemeleriniz", url },
+      " sayfasından iptal edin.",
+    ],
     button: "Çalışma alanını geri yükle",
     member: "Bir yanlışlık varsa bir sahipten geri yüklemesini isteyin.",
     why: (org) => `Bu e-postayı, agentes.chat'te ${org} çalışma alanında bulunduğunuz için aldınız.`,

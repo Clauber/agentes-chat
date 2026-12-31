@@ -16112,6 +16112,30 @@
   "home.firstRun": {
     "value": "First steps · {{done}} of {{total}}"
   },
+  "home.customize.open": {
+    "value": "Customize"
+  },
+  "home.customize.title": {
+    "value": "Customize Home"
+  },
+  "home.customize.show": {
+    "value": "Show on Home"
+  },
+  "home.customize.widgets": {
+    "value": "Widgets"
+  },
+  "home.customize.later": {
+    "value": "Shows up when there's something"
+  },
+  "home.customize.hide": {
+    "value": "Hide from Home"
+  },
+  "home.customize.hidden": {
+    "value": "“{{name}}” is hidden from Home"
+  },
+  "home.customize.organize": {
+    "value": "Organize widgets"
+  },
   "homeTeam.nameWorking": {
     "value": "{{name}} is working"
   },
@@ -16159,30 +16183,6 @@
   },
   "homeTeam.create": {
     "value": "Create your first agent"
-  },
-  "home.customize.open": {
-    "value": "Customize"
-  },
-  "home.customize.title": {
-    "value": "Customize Home"
-  },
-  "home.customize.show": {
-    "value": "Show on Home"
-  },
-  "home.customize.widgets": {
-    "value": "Widgets"
-  },
-  "home.customize.later": {
-    "value": "Shows up when there's something"
-  },
-  "home.customize.hide": {
-    "value": "Hide from Home"
-  },
-  "home.customize.hidden": {
-    "value": "“{{name}}” is hidden from Home"
-  },
-  "home.customize.organize": {
-    "value": "Organize widgets"
   },
   "notifications.title": {
     "value": "Inbox"
@@ -59721,7 +59721,7 @@
     "value": "The GitHub app stays installed on GitHub. Remove it there."
   },
   "deleteOrg.plan": {
-    "value": "Its plan stops renewing. Nothing is refunded."
+    "value": "Its plan stays with whoever pays for it."
   },
   "deleteOrg.type": {
     "value": "Type {{name}} to confirm"
@@ -59945,20 +59945,56 @@
   "deleteAccount.deleted": {
     "value": "Your account goes for good on {{date}}. Sign in before then to restore it."
   },
+  "planMove.paid": {
+    "value": "Your plan is paid until {{date}}. Use it in another workspace."
+  },
+  "planMove.renews": {
+    "value": "It goes on renewing: {{amount}} on that date."
+  },
+  "planMove.renewsThen": {
+    "value": "It goes on renewing on that date."
+  },
+  "planMove.cancel": {
+    "value": "Cancel the renewal"
+  },
   "planMove.warning": {
-    "value": "Your plan stays with this workspace and stops renewing. Move it to another one of yours first?"
+    "value": "Your plan stays yours and goes on renewing, unless you've canceled it or its last payment failed. You can use it in another workspace."
   },
   "planMove.deleting": {
-    "value": "Your plan stops renewing with it. You can move it to another workspace."
+    "value": "Your plan stays yours and goes on renewing. You can use it in another workspace."
+  },
+  "planMove.late": {
+    "value": "Your plan's last payment didn't go through, so it ends with this workspace."
   },
   "planMove.how": {
-    "value": "The same card and paid period go with it. Nothing is charged again and nothing is refunded."
+    "value": "It can go to another workspace you run that has no plan, with the same card, the paid period, and the renewal if it's still on. Nothing is charged now and nothing is refunded."
   },
   "planMove.button": {
     "value": "Move my plan to {{name}}"
   },
   "planMove.moving": {
     "value": "Your plan is moving to {{name}}. It's there in about a minute."
+  },
+  "sparePlan.title": {
+    "value": "Your {{name}} plan is paid until {{date}}"
+  },
+  "sparePlan.renews": {
+    "value": "Nothing is charged now. It renews on that date for {{price}}."
+  },
+  "sparePlan.renewsThen": {
+    "value": "Nothing is charged now. It renews on that date."
+  },
+  "sparePlan.ends": {
+    "value": "Nothing is charged now, and it doesn't renew."
+  },
+  "sparePlan.use": {
+    "value": "Use it here"
+  },
+  "sparePlan.skip": {
+    "value": "Without a plan, {{agent}} doesn't start working and the first delivery waits. You can use yours later, in the workspace."
+  },
+  "sparePlan.on": {
+    "value": "The {{name}} plan is in this workspace now. Its agents start in a moment."
   },
   "billing.open": {
     "value": "Open billing page"

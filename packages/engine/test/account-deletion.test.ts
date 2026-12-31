@@ -196,6 +196,10 @@ describe("deleting an account", () => {
       { orgId: two.id, userId: f.owner.id, data: { via: "owner" } },
       { orgId: f.org.id, userId: f.owner.id, data: { dueAt: due, via: "account" } },
     ]);
+    // An account's deletion stops the renewals of the plans it pays for: it never says that one stays.
+    expect((await feedOf("organization.deletion_requested")).filter((e) => "planStays" in (e.data as object))).toEqual(
+      [],
+    );
     expect(await feedOf("organization.deleted")).toEqual([]);
     const emails = (await jobs("email.send")).map((j) => j.payload.template);
     expect(emails).toEqual([

@@ -8,9 +8,11 @@ import {
   billingHoldOf,
   chargeTaxText,
   heldPlan,
+  keptPlan,
   latePayment,
   nextChargeText,
   openingOfferOf,
+  type PlanFacts,
   paidComputerLine,
   paidLine,
   paidReturnOf,
@@ -25,6 +27,9 @@ import {
   planMoveTargets,
   planOfferOf,
   planTurnedOn,
+  type SparePlan,
+  sparePlanOf,
+  sparePlanText,
 } from "../src/lib/billing";
 import { errorText, holdText, restrictionLine } from "../src/lib/errors";
 import { workspaceHeadline } from "../src/lib/notifications";
@@ -398,4 +403,44 @@ test("a plan moves only from what its payer pays, to their other workspaces on a
   ];
   expect(planMoveTargets(orgs, paid).map((o) => o.id)).toEqual(["unpaid", "ended"]);
   expect(planMoveTargets(orgs, ws("paid"))).toEqual([]);
+});
+
+describe("a plan its payer goes on with after its workspace", () => {
+  const t = ((key: string, params?: object) => (params ? `${key} ${JSON.stringify(params)}` : key)) as TFunction;
+  const day = "Aug\u00a020,\u00a02027";
+
+  test("deleting stops no renewal: its day and the next charge, only its day once canceled, never quiet with no answer", () => {
+    const kept = (plan: PlanFacts | null) => keptPlan(t, "en", plan);
+    const paid = `planMove.paid ${JSON.stringify({ date: day })}`;
+    const hint = "planMove.how";
+    const next = { on: "2027-08-20", amount: "$360" };
+    expect(kept({ name: "Team", next })).toEqual({ line: paid, renews: 'planMove.renews {"amount":"$360"}', hint });
+    expect(kept({ name: "Team", next: { on: "2027-08-20" } })).toEqual({
+      line: paid,
+      renews: "planMove.renewsThen",
+      hint,
+    });
+    expect(kept({ name: "Team", ends: "2027-08-20" })).toEqual({ line: paid, renews: null, hint });
+    expect(kept(null)).toEqual({ line: "planMove.warning", renews: "", hint });
+  });
+
+  test("one whose last payment failed ends with the workspace: nothing kept, renewed or canceled", () => {
+    for (const late of [{}, { until: "2027-08-20" }])
+      expect(keptPlan(t, "en", { name: "Team", late })).toEqual({ line: "planMove.late", renews: null });
+  });
+
+  test("one no workspace uses reads whole or not at all, and says it renews unless told it doesn't", () => {
+    const read = (waiting: unknown) => sparePlanOf({ offer: null, waiting });
+    const whole = { plan: "team", until: "2027-08-20", renews: true, price: "$360" };
+    expect(read(whole)).toEqual({ key: "team", until: "2027-08-20", renews: true, price: "$360" });
+    for (const bad of [undefined, null, "Team", { ...whole, plan: "Team plan" }, { ...whole, until: "soon" }])
+      expect(read(bad)).toBeNull();
+    const said = (waiting: unknown) => sparePlanText(t, "en", { name: "Team", ...(read(waiting) as SparePlan) });
+    expect(said(whole)).toEqual({
+      title: `sparePlan.title ${JSON.stringify({ name: "Team", date: day })}`,
+      text: 'sparePlan.renews {"price":"$360"}',
+    });
+    expect(said({ plan: "team", until: "2027-08-20" }).text).toBe("sparePlan.renewsThen");
+    expect(said({ ...whole, renews: false }).text).toBe("sparePlan.ends");
+  });
 });

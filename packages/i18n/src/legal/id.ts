@@ -8,7 +8,7 @@ export const legalId: Partial<Record<LegalKind, LegalDocument>> = {
       "Perjanjian untuk menggunakan agentes.chat: ruang kerja Anda, agen Anda, dan apa yang menjadi tanggung jawab masing-masing pihak.",
     courtesy:
       "Dokumen ini adalah terjemahan yang disediakan semata-mata untuk kemudahan. Apabila terdapat perbedaan dengan versi bahasa Inggris, versi bahasa Inggris yang berlaku.",
-    updated: "2026-12-30",
+    updated: "2026-12-31",
     sections: [
       {
         id: "agreement",
@@ -127,7 +127,7 @@ export const legalId: Partial<Record<LegalKind, LegalDocument>> = {
               "**Penjual.** Setiap pembelian dilakukan dari, dan ditagih oleh, AGENTESCHAT, LLC, perusahaan Amerika Serikat yang didirikan di Delaware.",
               "**Harga.** Paket dan harganya tercantum di halaman harga kami. Harga dinyatakan dalam dolar AS, dan pajak ditambahkan apabila berlaku. Bank atau penyedia pembayaran Anda dapat mengenakan biayanya sendiri atas pembelian dari luar negeri, seperti IOF di Brasil.",
               "**Perpanjangan.** Paket diperpanjang secara otomatis setiap bulan atau setiap tahun, bergantung pada periode yang dipilih, hingga dibatalkan. Kami mengirimkan pengingat sebelum paket tahunan diperpanjang.",
-              "**Pembatalan.** Anda dapat membatalkan kapan saja, dan pembatalan berlaku pada akhir periode yang telah dibayar. Setelah itu, agen ruang kerja berhenti, komputernya dihapus 7 hari kemudian, dan percakapan serta berkasnya tetap dapat dibaca dan diunduh selama 90 hari, setelah itu semuanya dihapus.",
+              "**Pembatalan.** Anda dapat membatalkan kapan saja, dan pembatalan berlaku pada akhir periode yang telah dibayar. Setelah itu, agen ruang kerja berhenti, komputernya dihapus 7 hari kemudian, dan percakapan serta berkasnya tetap dapat dibaca dan diunduh selama 90 hari, setelah itu semuanya dihapus. Menghapus ruang kerja tidak membatalkan paketnya. Orang yang membayar dapat menggunakan paket itu di ruang kerja lain yang dikelolanya dan tidak memiliki paket, sampai akhir periode yang telah dibayar, dan dapat membatalkan perpanjangan kapan saja. Tidak ada pengembalian dana.",
               "**Tidak ada pengembalian dana.** Setiap paket menimbulkan biaya operasional sejak dibeli, seperti penggunaan model AI, server, dan komputer ruang kerja. Karena itu, pembelian bersifat final dan tidak dapat dikembalikan, baik seluruhnya maupun sebagian, termasuk untuk sisa periode setelah pembatalan. Satu-satunya pengecualian adalah hak pembatalan yang diberikan hukum negara tempat Anda tinggal kepada Anda sebagai konsumen, seperti bagi konsumen di Brasil dalam 7 hari setelah pembelian: Anda dapat memeriksa apakah hak itu berlaku bagi Anda dan menggunakannya di https://billing.agentes.chat/refund.",
               "**Pembayaran gagal.** Apabila suatu pembayaran gagal, kami mencobanya kembali selama beberapa hari berikutnya. Apabila tetap gagal, ruang kerja ditahan sementara (on hold): agennya berhenti, dan orang tetap dapat membaca dan menulis di dalamnya. Komputernya disimpan selama 7 hari, kemudian dilepaskan dan dihapus. Melakukan pembayaran akan memulihkan ruang kerja, pada komputer baru apabila komputer lama telah dilepaskan.",
               "**Perubahan harga.** Kami dapat mengubah harga bagi pelanggan baru kapan saja. Harga paket yang sudah Anda miliki hanya berubah karena pajak baru, mulai perpanjangan berikutnya, dengan pemberitahuan sekurang-kurangnya 30 hari sebelumnya.",

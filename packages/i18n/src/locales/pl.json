@@ -26017,7 +26017,7 @@
     "export": "Chcesz zachować jej agentów? <export>Najpierw ich wyeksportuj</export>. Plik zawiera agentów, umiejętności, rutyny, strony wiki i udostępnione pliki, ale nie rozmowy.",
     "bucket": "Pliki w twoim własnym magazynie tam zostaną.",
     "github": "Aplikacja GitHub zostaje zainstalowana na GitHub. Usuń ją tam.",
-    "plan": "Jej plan nie będzie odnawiany. Nic nie zostanie zwrócone.",
+    "plan": "Jej plan zostaje przy osobie, która za niego płaci.",
     "type": "Wpisz {{name}}, aby potwierdzić",
     "submit": "Usuń przestrzeń roboczą"
   },
@@ -26112,11 +26112,25 @@
     "deleted": "Twoje konto zniknie na dobre {{date}}. Zaloguj się wcześniej, aby je przywrócić."
   },
   "planMove": {
-    "warning": "Twój plan zostaje przy tej przestrzeni roboczej i nie będzie odnawiany. Przenieść go najpierw do innej Twojej przestrzeni?",
-    "deleting": "Twój plan nie będzie odnawiany razem z nią. Możesz przenieść go do innej przestrzeni roboczej.",
-    "how": "Ta sama karta i opłacony okres przechodzą razem z nim. Nic nie zostanie pobrane ponownie ani zwrócone.",
+    "paid": "Twój plan jest opłacony do {{date}}. Użyj go w innej przestrzeni roboczej.",
+    "renews": "Nadal się odnawia: {{amount}} w tym dniu.",
+    "renewsThen": "Nadal się odnawia w tym dniu.",
+    "cancel": "Anuluj odnawianie",
+    "warning": "Twój plan pozostaje Twój i nadal się odnawia, chyba że został już anulowany lub ostatnia płatność się nie powiodła. Możesz użyć go w innej przestrzeni roboczej.",
+    "deleting": "Twój plan pozostaje Twój i nadal się odnawia. Możesz użyć go w innej przestrzeni roboczej.",
+    "late": "Ostatnia płatność za Twój plan nie przeszła, więc kończy się on razem z tą przestrzenią roboczą.",
+    "how": "Może przejść do innej przestrzeni roboczej, którą zarządzasz i która nie ma planu, z tą samą kartą, opłaconym okresem i odnawianiem, jeśli jest nadal włączone. Teraz nic nie zostanie pobrane ani zwrócone.",
     "button": "Przenieś mój plan do {{name}}",
     "moving": "Twój plan jest przenoszony do {{name}}. Będzie tam za około minutę."
+  },
+  "sparePlan": {
+    "title": "Twój plan {{name}} jest opłacony do {{date}}",
+    "renews": "Teraz nic nie zostanie pobrane. Odnowi się w tym dniu za {{price}}.",
+    "renewsThen": "Teraz nic nie zostanie pobrane. Odnowi się w tym dniu.",
+    "ends": "Teraz nic nie zostanie pobrane i plan się nie odnowi.",
+    "use": "Użyj tutaj",
+    "skip": "Bez planu {{agent}} nie zaczyna pracy, a pierwsza dostawa czeka. Swojego planu użyjesz później, w workspace.",
+    "on": "Plan {{name}} jest teraz w tej przestrzeni roboczej. Agenci zaczną za chwilę."
   },
   "billing": {
     "open": "Otwórz stronę płatności",

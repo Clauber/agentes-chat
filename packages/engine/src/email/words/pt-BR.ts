@@ -470,6 +470,11 @@ export const ptBR: Words = {
       { b: org },
       `. Ele está só para leitura agora e some de vez em ${day} às ${time}.`,
     ],
+    plan: (url) => [
+      "O plano que você paga continua com você e segue renovando, a não ser que você já tenha cancelado ou que o último pagamento tenha falhado. Use em outro workspace ou cancele a renovação em ",
+      { a: "Seus pagamentos", url },
+      ".",
+    ],
     button: "Restaurar o workspace",
     member: "Se foi um engano, peça para um dono restaurar.",
     why: (org) => `Você recebeu este e-mail porque está na ${org} no agentes.chat.`,

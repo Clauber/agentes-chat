@@ -1,14 +1,17 @@
 import {
   ApiError,
   type OrgSummary,
+  type PlanMove,
   useApi,
   useAuthConfig,
+  useBillingAnswer,
   useDeleteWorkspace,
   useMe,
   usePlanMove,
   useResetWorkspace,
 } from "@agenteschat/client";
 import { formatTimeLeft } from "@agenteschat/client/lib/actions";
+import { billingHoldOf, planFactsOf } from "@agenteschat/client/lib/billing";
 import { computerEdition } from "@agenteschat/client/lib/computer";
 import { deletionDueFrom, deletionProof, proofToSend } from "@agenteschat/client/lib/deletion";
 import { errorCode, errorText } from "@agenteschat/client/lib/errors";
@@ -33,7 +36,8 @@ import { useRouter } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AddPasswordDialog } from "@/components/AddPassword";
-import { PlanMoveLine } from "@/components/PlanMove";
+import { PlanKept } from "@/components/PlanKept";
+import { PlanMoveButtons } from "@/components/PlanMove";
 import { useLocalServerHere } from "@/components/ThisMac";
 import { useNow } from "@/hooks/useNow";
 import { useZipDownload } from "@/hooks/useZipDownload";
@@ -67,6 +71,14 @@ export function DeleteWorkspaceDialog({
   const config = useAuthConfig().data;
   const del = useDeleteWorkspace(org.id);
   const plan = usePlanMove(org.id);
+  const mine = useMe().data?.organizations.find((o) => o.id === org.id);
+  // Its payer's line opens as it stays: the plan is asked for before the dialog is.
+  const { answer, loading } = useBillingAnswer(org.id, i18n.language, mine?.paysPlan === true);
+  // On any billing hold there is no plan in force.
+  const hasPlan = Boolean(config?.billingUrl) && billingHoldOf(mine?.standing) === null;
+  // Whether the dialog says that the plan goes on, which the billing service then lets it do: not while its payer's
+  // line is unseen or says that it moves or, unpaid, ends.
+  const planStays = hasPlan && (!mine?.paysPlan || (!loading && !plan.movedTo && !planFactsOf(answer)?.late));
   const proof = useDeletionProof(open, org.id, del.error);
   const pending = del.isPending || proof.thisMac.pending;
   const zip = useZipDownload();
@@ -80,7 +92,7 @@ export function DeleteWorkspaceDialog({
   const edition = computerEdition(undefined, config?.workspaceComputer);
   const due = deletionDueFrom();
   const named = matchesName(name, org.name);
-  const submit = () => del.mutate(proof.input, { onSuccess: onDeleted });
+  const submit = () => del.mutate({ ...proof.input, ...(planStays ? { planStays } : {}) }, { onSuccess: onDeleted });
 
   return (
     <Dialog
@@ -120,9 +132,9 @@ export function DeleteWorkspaceDialog({
                   </InfoHint>
                 </span>
               </DeletionLine>
-              {config?.billingUrl &&
-                (plan.targets.length > 0 ? (
-                  <PlanMoveLine plan={plan} />
+              {hasPlan &&
+                (mine?.paysPlan ? (
+                  <PlanMoveLine orgId={org.id} plan={plan} />
                 ) : (
                   <DeletionLine icon="coin">{t("deleteOrg.plan")}</DeletionLine>
                 ))}
@@ -224,6 +236,31 @@ export function ResetWorkspaceDialog({
         </DialogFooter>
       </form>
     </Dialog>
+  );
+}
+
+/**
+ * The payer's line in the dialog that deletes the workspace: what becomes of the plan, with a button per workspace of
+ * theirs it can go to under it; once asked, where it is going.
+ */
+function PlanMoveLine({ orgId, plan }: { orgId: string; plan: PlanMove }) {
+  const { t } = useTranslation();
+  return (
+    <li className="ac-iconline">
+      <Icon name="coin" size={16} />
+      {plan.movedTo ? (
+        <span role="status">{t("planMove.moving", { name: plan.movedTo })}</span>
+      ) : (
+        <div style={{ minWidth: 0 }}>
+          <PlanKept orgId={orgId} />
+          {plan.targets.length > 0 && (
+            <div className="deletion-acts">
+              <PlanMoveButtons plan={plan} size="sm" />
+            </div>
+          )}
+        </div>
+      )}
+    </li>
   );
 }
 

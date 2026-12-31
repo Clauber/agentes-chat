@@ -421,6 +421,11 @@ export type EmailTemplate =
       dueAt: string;
       timeZone: string;
       owner: boolean;
+      /**
+       * The reader pays for its plan and someone else deleted it: the billing service's page where the renewal is
+       * canceled with no workspace (ADR 0079).
+       */
+      planUrl?: string;
       url: string;
       personal?: true;
     }
@@ -1423,6 +1428,7 @@ function docOf(t: EmailTemplate, sender: string | null, help?: EmailHelp): Email
         c.headline,
         [
           { p: c.body(inertText(t.byName) || w.someone, org, day, time) },
+          ...(t.planUrl ? [{ p: c.plan(t.planUrl) }] : []),
           ...(t.owner ? [{ button: c.button, url: t.url }] : [{ p: c.member }]),
         ],
         c.why(org),

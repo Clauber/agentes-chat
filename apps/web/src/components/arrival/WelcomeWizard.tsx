@@ -16,9 +16,9 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { useAppStore } from "@/components/app-store-context";
-import { BillingLinkButton } from "@/components/BillingLinkButton";
 import { useConnectAi } from "@/components/connect-ai-context";
 import { useFirstRun } from "@/components/FirstRun";
+import { HoldOver, HoldPlanButton } from "@/components/HoldPlanButton";
 import { useInviteDialog } from "@/components/invite/InviteDialog";
 import { useOrg } from "@/components/org-context";
 import { useFirstRunPowers } from "@/components/Standing";
@@ -198,7 +198,7 @@ interface BoardRow {
   done: boolean;
   /** Opens with the plan: said, with no button. */
   dim: boolean;
-  text: string;
+  text: ReactNode;
   action: ReactNode;
 }
 
@@ -239,12 +239,19 @@ function useBoard(lead: Agent | undefined, own: Agent | undefined, leave: (then:
         key: "plan",
         done: false,
         dim: false,
-        text: t(modeKey(org, "arrival.welcome.ready.rows.planTodo")),
-        action: powers.pay ? (
-          <BillingLinkButton orgId={org.id} from="hold" size="sm">
-            {t("arrival.welcome.ready.rows.planAction")}
-          </BillingLinkButton>
-        ) : null,
+        text: (
+          <HoldOver>
+            <span className="wiz-board__plan">
+              <span>{t(modeKey(org, "arrival.welcome.ready.rows.planTodo"))}</span>
+              {powers.pay && (
+                <HoldPlanButton orgId={org.id} size="sm">
+                  {t("arrival.welcome.ready.rows.planAction")}
+                </HoldPlanButton>
+              )}
+            </span>
+          </HoldOver>
+        ),
+        action: null,
       });
     else if (standingActive(org.standing))
       rows.push({

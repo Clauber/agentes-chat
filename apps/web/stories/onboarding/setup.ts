@@ -91,13 +91,16 @@ const PLAN_LIST = {
   ],
 };
 
-/** A story's `beforeEach`: the billing service answers its plan list, and `choice`, the plan picked before signing up. */
-export const billingSays = (choice?: Record<string, string>) => () => {
+/**
+ * A story's `beforeEach`: the billing service answers its plan list, and the rest of its answer (`choice`, the
+ * plan picked before signing up, `waiting`, one already paid for, or `plan`, the one in force).
+ */
+export const billingSays = (says?: { choice?: object; waiting?: object; plan?: object }) => () => {
   const real = window.fetch;
   window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input instanceof Request ? input.url : input);
     if (url.includes("/plans.json")) return Response.json(PLAN_LIST);
-    if (choice && url.includes("/offer.json")) return Response.json({ offer: null, choice });
+    if (says && url.includes("/offer.json")) return Response.json({ offer: null, ...says });
     return real(input, init);
   }) as typeof fetch;
   return () => {

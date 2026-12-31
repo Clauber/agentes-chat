@@ -28,8 +28,10 @@ import { useOpenBilling } from "@/components/BillingLinkButton";
 import { FanOutStrip } from "@/components/ComputerQueue";
 import { useConnectAi } from "@/components/connect-ai-context";
 import { HelpLink } from "@/components/HelpLink";
+import { useHoldLifting } from "@/components/HoldPlanButton";
 import { FailedRunFix, useFailedRunFix } from "@/components/NoAi";
 import { ReportProblem, useProblemReports } from "@/components/ReportProblem";
+import { UNSEEN } from "@/components/Standing";
 import { useDirectory } from "@/hooks/useDirectory";
 import { STORAGE_KEYS, sessionStore } from "@/lib/storage";
 import { useToast } from "@/lib/toast";
@@ -66,17 +68,46 @@ function ReceiptAction({ children }: { children: ReactNode }) {
   );
 }
 
-/** The hold's way to the plans, on a kept message's line. */
-function ReceiptPlanAction() {
+/**
+ * A message kept on a hold with no agent's card to say so: what it waits for and, for whoever manages billing, the way
+ * to the plans. With the plan already here it says that over the line it replaces, whose room it keeps: a shorter line
+ * would move the conversation when the billing service answers.
+ */
+function KeptOnHold() {
   const { t } = useTranslation();
   const { org } = useOrg();
+  const { words, loading } = useHoldLifting();
   const open = useOpenBilling(org.id, "hold");
+  const waits = (
+    <span className="ac-receipt__words" {...(words && UNSEEN)}>
+      <span>{t("noAi.kept.channel")}</span>
+      {can(org, "manage_billing") && (
+        <ReceiptAction>
+          <Button
+            variant="bare"
+            className="ac-receipt__action"
+            disabled={open.isPending}
+            onClick={() => open.mutate()}
+            {...(loading && UNSEEN)}
+          >
+            {t("standing.billing.cta.payment")}
+          </Button>
+        </ReceiptAction>
+      )}
+    </span>
+  );
+  if (!words) return waits;
   return (
-    <ReceiptAction>
-      <Button variant="bare" className="ac-receipt__action" disabled={open.isPending} onClick={() => open.mutate()}>
-        {t("standing.billing.cta.payment")}
-      </Button>
-    </ReceiptAction>
+    <span className="hold-over">
+      {waits}
+      <span className="ac-receipt__words">
+        <span>{t("noAi.kept.receipt")}</span>
+        <span className="ac-receipt__dot" aria-hidden="true">
+          ·
+        </span>{" "}
+        {words}
+      </span>
+    </span>
   );
 }
 
@@ -267,12 +298,14 @@ function NoAiReceipt({ agents, ...props }: ShownProps & { agents: string[] }) {
   return (
     <ShownReceipt {...props} noAi={{ held, text: noAiText }}>
       {/* On a billing hold the message is kept: the agent's card says so, or with none, this line does. */}
-      {held && (
-        <span className="ac-receipt__words">
-          <span>{t(agents.length > 0 ? "noAi.kept.receipt" : "noAi.kept.channel")}</span>
-          {agents.length === 0 && can(org, "manage_billing") && <ReceiptPlanAction />}
-        </span>
-      )}
+      {held &&
+        (agents.length > 0 ? (
+          <span className="ac-receipt__words">
+            <span>{t("noAi.kept.receipt")}</span>
+          </span>
+        ) : (
+          <KeptOnHold />
+        ))}
       {!held && (
         <KeptAnswer message={message} kept={receipt?.server?.kept === true}>
           <span className="ac-receipt__words">

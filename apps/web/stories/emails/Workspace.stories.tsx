@@ -16,6 +16,7 @@ export const DiskFullLast = email("disk_full-last");
 export const ApprovalDigest = email("approval_digest");
 export const ApprovalDigestMany = email("approval_digest-many");
 export const WorkspaceDeleting = email("workspace_deleting");
+export const WorkspaceDeletingPayer = email("workspace_deleting-payer");
 export const WorkspaceDeletingMember = email("workspace_deleting-member");
 export const WorkspaceRestored = email("workspace_restored");
 export const ComputerReady = email("computer_ready");

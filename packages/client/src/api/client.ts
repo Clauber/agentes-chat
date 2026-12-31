@@ -194,6 +194,7 @@ import type {
   DatabaseConnection,
   DatabaseConnectionInput,
   DatabaseTable,
+  DeleteWorkspaceInput,
   DeletionProofInput,
   DesktopPictureView,
   DesktopRelease,
@@ -880,7 +881,7 @@ export interface ApiClient {
      * Owners: closes the workspace for everyone now and deletes it for good 7 days later (`dueAt`); already being
      * deleted, its date. Proof as `account.delete`'s; 429 after 3 deletions of it in a day.
      */
-    deleteWorkspace(orgId: string, input?: DeletionProofInput): Promise<{ dueAt: string }>;
+    deleteWorkspace(orgId: string, input?: DeleteWorkspaceInput): Promise<{ dueAt: string }>;
     /** Owners, before its date: it opens again. `org.not_restorable` (409) once the date passed. */
     restore(orgId: string): Promise<void>;
     /** Owners: emails me the code that resetting this workspace takes (a deletion's code doesn't). */

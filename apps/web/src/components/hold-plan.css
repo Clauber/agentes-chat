@@ -1,0 +1,64 @@
+/* Words over the unseen ones they replace, in the room of the longer. */
+.hold-over {
+  display: grid;
+  min-width: 0;
+}
+.hold-over > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+.hold-over__words {
+  text-wrap: pretty;
+}
+/* Under a note: as quiet as it, and clear of it. */
+.hold-over[data-note] > .hold-over__words {
+  padding-top: var(--space-2);
+  font-size: var(--text-sm);
+  line-height: 18px;
+  color: var(--ink2);
+}
+/* The unseen button's room is right under them: the words stand on the middle of both, on one line or three. */
+.hold-over[data-spill="always"] {
+  position: relative;
+}
+.hold-over[data-spill="always"] > .hold-over__words {
+  position: absolute;
+  inset: 0 0 calc(-1 * var(--control-h-sm) - var(--space-1));
+  display: grid;
+  align-content: center;
+}
+@container (max-width: 439px) {
+  .hold-over[data-spill="narrow"] {
+    position: relative;
+  }
+  .hold-over[data-spill="narrow"] > .hold-over__words {
+    position: absolute;
+    inset: 0 0 calc(-1 * var(--control-h-sm) - var(--space-3));
+    display: grid;
+    align-content: center;
+  }
+}
+/* In a card with another button, its room keeps that one in its place where the two stand one on the other. Off a phone,
+   in a card at its full width, they stand side by side (but in Russian) and that one takes the end. */
+@media (min-width: 641px) {
+  @container (min-width: 400px) {
+    .rq__foot > .hold-way--beside {
+      display: none;
+    }
+  }
+}
+/* A dialog's footer in one line: the unseen button gives its end to the one that stays. */
+@media (min-width: 641px) {
+  .hold-way--gone {
+    order: -1;
+  }
+}
+/* In a card on a phone its lone main button fills the card (the kit's rule for a button right in the card's actions). */
+@media (max-width: 640px) {
+  .ai-panel .hold-over[data-note] {
+    flex: 1 1 auto;
+  }
+  .ai-panel .hold-over[data-note] > * {
+    display: grid;
+  }
+}

@@ -8,7 +8,7 @@ export const legalPl: Partial<Record<LegalKind, LegalDocument>> = {
       "Umowa dotycząca korzystania z agentes.chat: Twój obszar roboczy, Twoi agenci oraz zakres odpowiedzialności każdej ze stron.",
     courtesy:
       "Niniejszy dokument jest tłumaczeniem grzecznościowym. W przypadku rozbieżności z wersją angielską pierwszeństwo ma wersja angielska.",
-    updated: "2026-12-30",
+    updated: "2026-12-31",
     sections: [
       {
         id: "agreement",
@@ -127,7 +127,7 @@ export const legalPl: Partial<Record<LegalKind, LegalDocument>> = {
               "**Sprzedawca.** Każdy zakup jest dokonywany od AGENTESCHAT, LLC, spółki ze Stanów Zjednoczonych zarejestrowanej w stanie Delaware, i przez nią rozliczany.",
               "**Ceny.** Plany i ich ceny są podane na naszej stronie z cennikiem. Ceny są wyrażone w dolarach amerykańskich, a podatki są doliczane tam, gdzie mają zastosowanie. Twój bank lub dostawca usług płatniczych może pobierać własne opłaty od zakupów za granicą, takie jak IOF w Brazylii.",
               "**Odnowienie.** Plan odnawia się automatycznie co miesiąc lub co rok, w zależności od wybranego okresu, do czasu jego anulowania. Przed odnowieniem planu rocznego wysyłamy przypomnienie.",
-              "**Anulowanie.** Możesz anulować plan w dowolnym momencie, a anulowanie staje się skuteczne z końcem już opłaconego okresu. Wówczas agenci obszaru roboczego zatrzymują się, jego komputer zostaje wyczyszczony 7 dni później, a jego rozmowy i pliki pozostają dostępne do odczytu i pobrania przez 90 dni, po czym zostają usunięte.",
+              "**Anulowanie.** Możesz anulować plan w dowolnym momencie, a anulowanie staje się skuteczne z końcem już opłaconego okresu. Wówczas agenci obszaru roboczego zatrzymują się, jego komputer zostaje wyczyszczony 7 dni później, a jego rozmowy i pliki pozostają dostępne do odczytu i pobrania przez 90 dni, po czym zostają usunięte. Usunięcie obszaru roboczego nie anuluje jego planu. Osoba, która zapłaciła, może korzystać z planu w innym obszarze roboczym, którym zarządza i który nie ma planu, do końca już opłaconego okresu, i może w dowolnym momencie anulować odnowienie. Żadna kwota nie jest zwracana.",
               "**Brak zwrotów.** Każdy plan od chwili zakupu generuje koszty operacyjne, takie jak korzystanie z modeli AI, serwery i komputer obszaru roboczego. Dlatego zakupy są ostateczne i nie podlegają zwrotowi, w całości ani w części, w tym za pozostałą część okresu po anulowaniu. Jedynym wyjątkiem jest prawo odstąpienia, które prawo kraju Twojego zamieszkania przyznaje Ci jako konsumentowi, na przykład konsumentowi w Brazylii w ciągu 7 dni od zakupu: możesz sprawdzić, czy Cię dotyczy, i skorzystać z niego na https://billing.agentes.chat/refund.",
               "**Nieudane płatności.** Jeżeli płatność się nie powiedzie, ponawiamy próbę w ciągu kolejnych dni. Jeżeli nadal się nie powiedzie, obszar roboczy zostaje wstrzymany: jego agenci zatrzymują się, a osoby nadal mogą w nim czytać i pisać. Jego komputer jest zachowywany przez 7 dni, a następnie zwalniany i czyszczony. Dokonanie płatności przywraca obszar roboczy, na nowym komputerze, jeżeli poprzedni został zwolniony.",
               "**Zmiany cen.** Możemy w każdej chwili zmienić ceny dla nowych klientów. Cena posiadanego już przez Ciebie planu zmienia się wyłącznie z powodu nowych podatków, od jego najbliższego odnowienia, z co najmniej 30-dniowym wyprzedzeniem.",

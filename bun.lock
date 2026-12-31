@@ -361,6 +361,9 @@
     "packages/i18n": {
       "name": "@agenteschat/i18n",
       "version": "0.0.0",
+      "dependencies": {
+        "@agenteschat/tokens": "workspace:*",
+      },
       "devDependencies": {
         "i18next": "^26.4.2",
       },

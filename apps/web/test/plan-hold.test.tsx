@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { AgentBrain, AiAccounts, AiComputer, BrainOption, ComputerSetup, OrgStanding } from "@agenteschat/client";
 import { PLAN_CHOICES, type PlanChoice, planLabel, planTitle } from "@agenteschat/client/lib/no-ai";
 import { setupDom } from "@agenteschat/ui/testing/dom";
@@ -8,11 +8,20 @@ setupDom();
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import i18next from "i18next";
 import { brainDialog, openAccounts } from "./ai-picker";
+import { fakeBillingService } from "./billing-service";
 import { ADA_ID, createFakeApi, fakeMachinesOf, ORG_ID, seedState, withRightHand } from "./fake-api";
 import { shownText } from "./hint";
 import { renderApp, screen, settle } from "./render";
 
-afterEach(() => cleanup());
+// The billing service answers, naming no plan: nothing here waits on the network.
+let restoreBilling = () => {};
+beforeEach(() => {
+  restoreBilling = fakeBillingService();
+});
+afterEach(() => {
+  cleanup();
+  restoreBilling();
+});
 
 /*
  * The four people a plan's screens answer: a workspace with its agentes.chat plan, one without it for whoever pays and

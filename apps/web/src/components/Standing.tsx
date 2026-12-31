@@ -11,7 +11,7 @@ import {
   useRestoreAccount,
   useRestoreWorkspace,
 } from "@agenteschat/client";
-import { billingHoldOf } from "@agenteschat/client/lib/billing";
+import { ANY_RENEWAL, billingHoldOf, keptPlan, type PlanFacts } from "@agenteschat/client/lib/billing";
 import { computerEdition } from "@agenteschat/client/lib/computer";
 import {
   accountDeletingText,
@@ -34,13 +34,13 @@ import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
 import { Button, cx, HintLine, Icon, InfoHint, Spinner } from "@agenteschat/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useMatchRoute, useNavigate } from "@tanstack/react-router";
-import { type ReactNode, Suspense } from "react";
+import { type ComponentProps, cloneElement, type ReactNode, Suspense } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { AuthShell } from "@/components/AuthLayout";
 import { BillingLinkButton } from "@/components/BillingLinkButton";
 import { useOrg } from "@/components/org-context";
-import { PlanMoveButtons, PlanMoveHow } from "@/components/PlanMove";
+import { PlanMoveButtons } from "@/components/PlanMove";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useSignOut } from "@/hooks/useSignOut";
 import { lazyDialog } from "@/lib/lazy-dialog";
@@ -78,7 +78,8 @@ export function SupportLine({ className }: { className?: string }) {
   );
 }
 
-const PAID_POLL_MS = 5000;
+/** How often `/me` is asked again while a plan in force waits for its hold to lift. */
+export const PAID_POLL_MS = 5000;
 
 /**
  * What the right hand's first-run rows may do for this person (`firstRunSteps`). Here, beside the hold's banner that
@@ -119,33 +120,21 @@ export function HoldBanner() {
   useQuery({ ...meQuery(useApi()), refetchInterval: billing && paid ? PAID_POLL_MS : false });
   const text = holdText(t, org.standing);
   if (!text) return null;
-  if (billing && paid) {
-    return (
-      <section className="outages" aria-label={t("standing.label")}>
-        <div className="outage hold-banner" role="status">
-          <Spinner size={16} />
-          <span className="outage__text">
-            <b>{t("standing.billing.paid")}</b>
-          </span>
-        </div>
-      </section>
-    );
-  }
+  if (billing && paid) return <HoldLifting>{t("standing.billing.paid")}</HoldLifting>;
   const admin = can(org, "manage_billing");
   const fix = admin && billingUrl ? billing : null;
   if (billing === "payment") {
-    // Waiting for its first plan, nothing is lost: with only the right hand here, its own words say it.
-    if (dir.loading || dir.agents.every(isRightHand)) return null;
+    if (dir.loading) return null;
     // In the right hand's DM its card leads with the plan, with the way to it: one button there, not two. Anywhere
-    // else, and for whoever the card isn't for, the banner stays.
+    // else, and for whoever the card isn't for, the banner stays. Waiting for its first plan, nothing is lost: with only
+    // the right hand here, its own words say it.
     const hand = rightHandOf(dir.agents);
-    if (
-      hand &&
-      leadsWithPlan(hand, powers) &&
-      matchRoute({ to: "/org/$orgId/dm/agent/$agentId", params: { orgId: org.id, agentId: hand.id } })
-    )
-      return null;
-    return (
+    const quiet =
+      dir.agents.every(isRightHand) ||
+      (hand &&
+        leadsWithPlan(hand, powers) &&
+        matchRoute({ to: "/org/$orgId/dm/agent/$agentId", params: { orgId: org.id, agentId: hand.id } }));
+    const own = quiet ? null : (
       <section className="outages" aria-label={t("standing.label")}>
         <div className="outage hold-banner" role="status">
           <span className="outage__text">
@@ -169,8 +158,9 @@ export function HoldBanner() {
         </div>
       </section>
     );
+    return fix ? <OrSparePlan org={org}>{own}</OrSparePlan> : own;
   }
-  return (
+  const own = (
     <section className="outages" aria-label={t("standing.label")}>
       <div className="outage hold-banner" role="status">
         <Icon name="pause" size={20} className="outage__icon" />
@@ -191,6 +181,96 @@ export function HoldBanner() {
         )}
       </div>
     </section>
+  );
+  return fix === "ended" ? (
+    <OrSparePlan org={org} ended={text}>
+      {own}
+    </OrSparePlan>
+  ) : (
+    own
+  );
+}
+
+/** In the hold's place once its plan is in force: that it starts (`children`), until the billing service lifts it. */
+export function HoldLifting({ children }: { children: ReactNode }) {
+  const { t } = useTranslation();
+  return (
+    <section className="outages" aria-label={t("standing.label")}>
+      <div className="outage hold-banner" role="status">
+        <Spinner size={16} />
+        <span className="outage__text">
+          <b>{children}</b>
+        </span>
+      </div>
+    </section>
+  );
+}
+
+// Both ask the billing service, for the few who read them: their code stays out of the first load. Without it, what
+// stood there before stays.
+const SparePlanFirst = lazyDialog(() =>
+  import("./SparePlanFirst").then(
+    (m) => m.SparePlanFirst,
+    () => WithoutSparePlan,
+  ),
+);
+type SparePlanProps = ComponentProps<typeof import("./SparePlanFirst").SparePlanFirst>;
+const WithoutSparePlan = ({ children }: SparePlanProps) => children;
+const PlanKept = lazyDialog(() =>
+  import("./PlanKept").then(
+    (m) => m.PlanKept,
+    () => (_: { orgId: string }) => null,
+  ),
+);
+
+/** In its place and unseen: what stands there next takes the same room. */
+export const UNSEEN = { style: { visibility: "hidden" } } as const;
+
+/**
+ * `PlanKept`'s lines, once it knows the `plan`. Until then, its code included, a renewal's lines unseen: the room they
+ * take at this width and in this language. Whoever doesn't manage billing (`manages`) has nothing to wait for.
+ */
+export function PlanKeptLines({
+  plan,
+  manages,
+  cancel,
+}: {
+  plan?: PlanFacts | null;
+  manages: boolean;
+  cancel?: { isPending: boolean; mutate: () => void };
+}) {
+  const { t, i18n } = useTranslation();
+  const waits = manages && plan === undefined;
+  const { line, renews, hint } = keptPlan(t, i18n.language, waits ? ANY_RENEWAL : (plan ?? null));
+  return (
+    <span className="plan-kept" style={{ display: "block", visibility: waits ? "hidden" : undefined }}>
+      {hint ? (
+        <HintLine name={t("common.about", { label: line })} hint={hint}>
+          {line}
+        </HintLine>
+      ) : (
+        line
+      )}
+      {renews !== null && (renews || manages) && (
+        <span className="plan-kept__renews" style={{ display: "block" }}>
+          {renews}{" "}
+          {manages && (
+            <Button variant="link" loading={cancel?.isPending} onClick={() => cancel?.mutate()}>
+              {t("planMove.cancel")}
+            </Button>
+          )}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** `children`, a hold with no plan in force, or in its place the plan its reader already paid for. */
+function OrSparePlan(props: SparePlanProps) {
+  return (
+    <Suspense fallback={props.children && cloneElement(props.children, UNSEEN)}>
+      <SparePlanFirst {...props} />
+    </Suspense>
   );
 }
 
@@ -224,11 +304,10 @@ function Deleting({ org, deletion }: { org: OrgSummary; deletion: OrgDeletion })
           <b>{deletingText(t, i18n.language, org.name, deletion)}</b>
           {by && <span>{by}</span>}
           {due && !owner && <span>{t("deleting.membersOnly")}</span>}
-          {moves && (
-            <span className="ac-hintline">
-              {t("planMove.deleting")}
-              <PlanMoveHow label={t("planMove.deleting")} />
-            </span>
+          {due && org.paysPlan && !plan.movedTo && (
+            <Suspense fallback={<PlanKeptLines manages={can(org, "manage_billing")} />}>
+              <PlanKept orgId={org.id} />
+            </Suspense>
           )}
           {plan.movedTo && <span>{t("planMove.moving", { name: plan.movedTo })}</span>}
         </span>

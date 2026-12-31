@@ -86,8 +86,9 @@ import {
 import { type ReactNode, useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
-import { PlanHold, usePlanHold } from "@/components/ai/plan-hold";
+import { usePlanHold } from "@/components/ai/plan-hold";
 import { useConnectAi, useMayConnectAi } from "@/components/connect-ai-context";
+import { PlanHold } from "@/components/HoldPlanButton";
 import { ErrorState, LoadingList } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { PlanModels } from "@/components/PlanModels";

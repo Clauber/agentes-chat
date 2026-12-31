@@ -1,7 +1,12 @@
+import { LINK_END } from "@agenteschat/tokens/link-end";
+
 /** A piece of inline legal text: plain, `**bold**`, or a link (email or https). */
 export type LegalInline = { kind: "text" | "bold"; text: string } | { kind: "link"; text: string; href: string };
 
-const LINKS = /([\w.+-]{1,64}@[\w-]+(?:\.[\w-]+)+|https:\/\/[^\s)]+[^\s).,;])/g;
+const LINKS = new RegExp(
+  `([\\w.+-]{1,64}@[\\w-]+(?:\\.[\\w-]+)+|https:\\/\\/[^\\s)${LINK_END}]+[^\\s).,;${LINK_END}])`,
+  "g",
+);
 
 /** Splits a line into text, bold and links, for any renderer (React in the apps, HTML at build time). */
 export function legalInline(line: string): LegalInline[] {

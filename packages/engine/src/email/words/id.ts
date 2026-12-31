@@ -461,6 +461,11 @@ export const words: EmailWords = {
       { b: org },
       `. Sekarang hanya bisa dibaca dan akan hilang permanen pada ${day} pukul ${time}.`,
     ],
+    plan: (url) => [
+      "Paket yang kamu bayar tetap milikmu dan tetap diperpanjang, kecuali kamu sudah membatalkannya atau pembayaran terakhirnya gagal. Pakai di ruang kerja lain, atau batalkan perpanjangannya di ",
+      { a: "Pembayaranmu", url },
+      ".",
+    ],
     button: "Pulihkan ruang kerja",
     member: "Kalau ini keliru, minta pemilik untuk memulihkannya.",
     why: (org) => `Kamu menerima email ini karena kamu ada di ${org} di agentes.chat.`,

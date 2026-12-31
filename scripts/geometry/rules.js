@@ -1152,7 +1152,7 @@
     /**
      * Two buttons' boxes one over the other: the press goes to whichever is on top. A quiet button's plate shows only
      * under the pointer, so nothing looks wrong until then. What floats over a page (a menu, a pinned bar, a mark on a
-     * corner) is placed out of the flow and is meant to cover.
+     * corner) is placed out of the flow and is meant to cover. Nor does one stand on the room a finger has around another.
      */
     pressover(out) {
       const placed = (el, top) => {
@@ -1190,6 +1190,17 @@
           while (top && !top.contains(b)) top = top.parentElement;
           if (placed(a, top) || placed(b, top)) continue;
           out.push({ rule: "pressover", node: b, el: sig(b), box: sig(a), px: Math.round(over), text: words(b) });
+        }
+      }
+      // On a phone a notice's button stands under its words: a link ending them presses 12 past its line, and the button 6
+      // past its plate, so nearer than the two together the button takes part of the link's.
+      for (const a of document.querySelectorAll(".outage__text .ac-link--action")) {
+        const ra = a.getBoundingClientRect();
+        for (const b of a.closest(".outage")?.querySelectorAll(".outage__acts .ac-btn--sm") ?? []) {
+          const rb = b.getBoundingClientRect();
+          const gap = rb.top - ra.bottom;
+          if (!seen(a) || !seen(b) || gap < 0 || gap > 17.5 || rb.left >= ra.right || rb.right <= ra.left) continue;
+          out.push({ rule: "pressover", node: b, el: sig(b), box: sig(a), px: Math.round(18 - gap), text: words(b) });
         }
       }
     },

@@ -509,6 +509,11 @@ export const words: EmailWords = {
       { b: org },
       `. Ya está en solo lectura y se elimina para siempre el ${day} a las ${time}.`,
     ],
+    plan: (url) => [
+      "El plan que pagas sigue siendo tuyo y sigue renovándose, salvo que lo hayas cancelado o que el último pago haya fallado. Úsalo en otro espacio de trabajo o cancela la renovación en ",
+      { a: "Tus pagos", url },
+      ".",
+    ],
     button: "Restaurar el espacio de trabajo",
     member: "Si es un error, pídele a un propietario que lo restaure.",
     why: (org) => `Recibiste este correo porque formas parte de ${org} en agentes.chat.`,

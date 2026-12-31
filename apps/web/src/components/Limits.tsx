@@ -38,8 +38,10 @@ import { useNavigate } from "@tanstack/react-router";
 import type { CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import { BillingLinkButton, useOpenBilling } from "@/components/BillingLinkButton";
+import { useHoldLifting } from "@/components/HoldPlanButton";
 import { LoadingCards } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
+import { UNSEEN } from "@/components/Standing";
 import { SupportChatButton, useSupportChat } from "@/components/SupportChat";
 import { managedOf } from "@/components/WorkspaceComputer";
 import { usePaidPlan } from "@/lib/paid-return";
@@ -61,7 +63,7 @@ export function useBillingAccess() {
 /**
  * The way to more room beside a full workspace's words, for whoever manages billing: the support chat when no one pays
  * (a plan the agentes.chat team set up), the plan's upgrade when they pay or the plan is on a billing hold; nothing when
- * someone else pays.
+ * someone else pays, or while the plan is here and its hold still lifts.
  */
 export function MembersRoomButton({
   onChat,
@@ -70,10 +72,11 @@ export function MembersRoomButton({
   const { t } = useTranslation();
   const { org } = useOrg();
   const way = membersRoomWay(useWorkspaceLimits(org.id).data, org.standing);
+  const lifting = useHoldLifting();
   if (way === "team") return <SupportChatButton {...button} onOpen={onChat} />;
-  if (way === "ask") return null;
+  if (way === "ask" || lifting.words) return null;
   return (
-    <BillingLinkButton orgId={org.id} from="invite_full" {...button}>
+    <BillingLinkButton orgId={org.id} from="invite_full" {...button} {...(lifting.loading && UNSEEN)}>
       {t("limits.members.upgrade")}
     </BillingLinkButton>
   );

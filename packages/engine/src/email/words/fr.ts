@@ -534,6 +534,11 @@ export const words: EmailWords = {
       { b: org },
       `. Il est en lecture seule et disparaîtra définitivement le ${day} à ${time}.`,
     ],
+    plan: (url) => [
+      "L’abonnement que vous payez reste le vôtre et continue de se renouveler, sauf si vous l’avez résilié ou si le dernier paiement a échoué. Utilisez-le dans un autre espace de travail ou annulez le renouvellement dans ",
+      { a: "Vos paiements", url },
+      ".",
+    ],
     button: "Restaurer l’espace de travail",
     member: "Si c’est une erreur, demandez à un propriétaire de le restaurer.",
     why: (org) => `Vous recevez cet e-mail car vous êtes membre de ${org} sur agentes.chat.`,

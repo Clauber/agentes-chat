@@ -1186,8 +1186,21 @@ export const helpNl: Partial<Record<HelpSlug, HelpDocument>> = {
         heading: "Een werkruimte verwijderen",
         blocks: [
           "Alleen een eigenaar kan een werkruimte verwijderen: **Instellingen\u00a0›\u00a0Algemeen**, onder **Resetten of verwijderen**. Je geeft de naam van de werkruimte op en bewijst dat jij het bent, bijvoorbeeld met een code die naar je e-mail wordt gestuurd.",
-          "Vanaf dat moment kan iedereen hem alleen nog lezen, en stoppen de agents en routines. 7 dagen later wordt hij definitief verwijderd: de gesprekken, bestanden, agents en hun geheugen, en de apps en mailboxen worden ontkoppeld. Bestanden in je eigen opslag blijven daar. Heeft hij een agentes.chat-abonnement, dan wordt dat niet meer verlengd en wordt er niets terugbetaald.",
+          "Vanaf dat moment kan iedereen hem alleen nog lezen, en stoppen de agents en routines. 7 dagen later wordt hij definitief verwijderd: de gesprekken, bestanden, agents en hun geheugen, en de apps en mailboxen worden ontkoppeld. Bestanden in je eigen opslag blijven daar. Heeft hij een agentes.chat-abonnement, dan zegt verwijderen dat niet op: het blijft bij wie ervoor betaalt en wordt verlengd tot die persoon het opzegt. Alleen een abonnement waarvan de laatste betaling niet is gelukt, stopt samen met de werkruimte. Er wordt niets terugbetaald.",
           "Tot die dag kan elke eigenaar hem terughalen met **Werkruimte herstellen**, bovenaan in de app. Daarna is het niet meer ongedaan te maken. Wil je de agents houden, [exporteer de werkruimte](/help/import#export) dan eerst. De export bevat geen gesprekken, en geen pagina's of bestanden die maar sommige mensen zien.",
+        ],
+      },
+      {
+        id: "paid-plan",
+        heading: "Een agentes.chat-abonnement gebruiken of opzeggen",
+        blocks: [
+          {
+            list: [
+              "**Een al betaald abonnement gebruiken**: is een werkruimte van je met een abonnement verwijderd, maak dan een andere, of open er een die je beheert en die geen abonnement heeft. Waar op het web om een abonnement wordt gevraagd, staat wat je al hebt betaald: kies **Hier gebruiken**. Er wordt op dat moment niets in rekening gebracht, en het abonnement houdt zijn betaalde datum en zijn verlenging.",
+              "**Een abonnement opzeggen**: wie ervoor betaalt opent de factureringspagina via **Instellingen\u00a0›\u00a0Abonnement en facturatie** en zegt daar op. Het abonnement werkt tot het einde van de betaalde periode.",
+              "**Opzeggen zonder werkruimte**: open https://billing.agentes.chat/refund, typ het e-mailadres waarmee je hebt betaald en de code die daarheen wordt gestuurd.",
+            ],
+          },
         ],
       },
       {

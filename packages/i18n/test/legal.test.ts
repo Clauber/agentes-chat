@@ -133,6 +133,28 @@ describe("legalInline", () => {
       ],
     );
   });
+
+  // Chinese and Japanese put no space after a link, so their own punctuation ends it.
+  test("full-width punctuation ends a link", () => {
+    const link = { kind: "link" as const, text: "https://example.com/refund", href: "https://example.com/refund" };
+    for (const rest of [
+      "，输入付款时使用的邮箱。",
+      "、または設定を開きます。",
+      "。",
+      "；",
+      "：",
+      "）",
+      "」",
+      "！",
+      "？",
+      "】",
+    ])
+      expect(legalInline(`打开 https://example.com/refund${rest}`)).toEqual([
+        { kind: "text", text: "打开 " },
+        link,
+        { kind: "text", text: rest },
+      ]);
+  });
 });
 
 describe("legal pages in every language", () => {

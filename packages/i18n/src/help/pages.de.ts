@@ -1189,8 +1189,21 @@ export const helpDe: Partial<Record<HelpSlug, HelpDocument>> = {
         heading: "Einen Workspace löschen",
         blocks: [
           "Nur ein Inhaber kann einen Workspace löschen: **Einstellungen\u00a0›\u00a0Allgemein**, unter **Zurücksetzen oder löschen**. Abgefragt werden der Name des Workspace und ein Nachweis, dass du es bist, etwa ein Code an deine E-Mail-Adresse.",
-          "Ab dann können ihn alle nur noch lesen, und seine Agenten und Routinen werden gestoppt. 7 Tage später wird er endgültig gelöscht: seine Unterhaltungen, Dateien, Agenten und ihr Gedächtnis, und seine Apps und Postfächer werden getrennt. Dateien in deinem eigenen Speicher bleiben dort. Hat er einen agentes.chat-Tarif, verlängert sich dieser nicht mehr, und es wird nichts erstattet.",
+          "Ab dann können ihn alle nur noch lesen, und seine Agenten und Routinen werden gestoppt. 7 Tage später wird er endgültig gelöscht: seine Unterhaltungen, Dateien, Agenten und ihr Gedächtnis, und seine Apps und Postfächer werden getrennt. Dateien in deinem eigenen Speicher bleiben dort. Hat er einen agentes.chat-Tarif, kündigt das Löschen ihn nicht: Er bleibt bei der Person, die dafür bezahlt, und verlängert sich, bis sie ihn kündigt. Nur ein Tarif, dessen letzte Zahlung nicht durchgegangen ist, endet mit dem Workspace. Es wird nichts erstattet.",
           "Bis zu diesem Tag kann jeder Inhaber ihn mit **Workspace wiederherstellen** oben in der App zurückholen. Danach lässt es sich nicht mehr rückgängig machen. Um seine Agenten zu behalten, [exportier den Workspace](/help/import#export) vorher. Der Export enthält keine Unterhaltungen und keine Seiten oder Dateien, die nur manche sehen.",
+        ],
+      },
+      {
+        id: "paid-plan",
+        heading: "Einen agentes.chat-Tarif nutzen oder kündigen",
+        blocks: [
+          {
+            list: [
+              "**Einen bereits bezahlten Tarif nutzen**: Wurde ein Workspace von dir mit Tarif gelöscht, erstelle einen neuen oder öffne einen, den du verwaltest und der keinen Tarif hat. Wo er im Web nach einem Tarif fragt, steht, was du schon bezahlt hast: Wähle **Hier nutzen**. Dabei wird nichts berechnet, und der Tarif behält sein bezahltes Datum und seine Verlängerung.",
+              "**Einen Tarif kündigen**: Wer dafür bezahlt, öffnet die Abrechnungsseite unter **Einstellungen\u00a0›\u00a0Tarif und Abrechnung** und kündigt dort. Der Tarif gilt bis zum Ende des bezahlten Zeitraums.",
+              "**Ohne Workspace kündigen**: Öffne https://billing.agentes.chat/refund, gib die E-Mail-Adresse ein, mit der du bezahlt hast, und den Code, der dorthin geschickt wird.",
+            ],
+          },
         ],
       },
       {

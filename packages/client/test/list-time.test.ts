@@ -30,7 +30,7 @@ test('a short date has no full stop of its own and no "de", even where the parts
     expect(formatShortDate("pt-BR", "2026-12-31T12:00:00Z", false, "UTC")).toBe("31 dez");
     expect(formatShortDate("pt-BR", "2026-12-31T12:00:00Z", true, "UTC")).toBe("31 dez 2026");
     expect(formatShortDate("de", "2026-12-31T12:00:00Z", false, "UTC")).toBe("31. Dez");
-    expect(formatShortDate("ru", "2026-05-07T12:00:00Z", true, "UTC")).toBe("7 мая 2026 г.");
+    expect(formatShortDate("ru", "2026-05-07T12:00:00Z", true, "UTC")).toBe("7 мая 2026");
   } finally {
     Intl.DateTimeFormat.prototype.formatToParts = formatToParts;
   }

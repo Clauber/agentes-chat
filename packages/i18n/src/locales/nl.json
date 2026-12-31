@@ -24570,7 +24570,7 @@
     "export": "Wil je de agents houden? <export>Exporteer ze eerst</export>. Het bestand bevat agents, skills, routines, wikipagina's en gedeelde bestanden, geen gesprekken.",
     "bucket": "Bestanden in je eigen opslag blijven daar staan.",
     "github": "De GitHub-app blijft geïnstalleerd op GitHub. Verwijder hem daar.",
-    "plan": "Het abonnement wordt niet meer verlengd. Er wordt niets terugbetaald.",
+    "plan": "Het abonnement blijft bij wie ervoor betaalt.",
     "type": "Typ {{name}} om te bevestigen",
     "submit": "Werkruimte verwijderen"
   },
@@ -24659,11 +24659,25 @@
     "deleted": "Je account verdwijnt op {{date}} definitief. Log daarvoor in om het te herstellen."
   },
   "planMove": {
-    "warning": "Je abonnement blijft bij deze werkruimte en wordt niet meer verlengd. Eerst naar een andere werkruimte van je verplaatsen?",
-    "deleting": "Je abonnement wordt hiermee niet meer verlengd. Je kunt het naar een andere werkruimte verplaatsen.",
-    "how": "Dezelfde kaart en de al betaalde periode gaan mee. Er wordt niets opnieuw in rekening gebracht en niets terugbetaald.",
+    "paid": "Je abonnement is betaald tot {{date}}. Gebruik het in een andere werkruimte.",
+    "renews": "Het wordt nog steeds verlengd: {{amount}} op die datum.",
+    "renewsThen": "Het wordt nog steeds verlengd op die datum.",
+    "cancel": "Verlenging opzeggen",
+    "warning": "Je abonnement blijft van jou en wordt nog steeds verlengd, tenzij je het hebt opgezegd of de laatste betaling is mislukt. Je kunt het in een andere werkruimte gebruiken.",
+    "deleting": "Je abonnement blijft van jou en wordt nog steeds verlengd. Je kunt het in een andere werkruimte gebruiken.",
+    "late": "De laatste betaling van je abonnement is niet gelukt, dus het stopt samen met deze werkruimte.",
+    "how": "Het kan naar een andere werkruimte die je beheert en die geen abonnement heeft, met dezelfde kaart, de betaalde periode en de verlenging, als die nog aanstaat. Er wordt nu niets in rekening gebracht en niets terugbetaald.",
     "button": "Mijn abonnement naar {{name}} verplaatsen",
     "moving": "Je abonnement gaat naar {{name}}. Het is er over ongeveer een minuut."
+  },
+  "sparePlan": {
+    "title": "Je abonnement {{name}} is betaald tot {{date}}",
+    "renews": "Er wordt nu niets in rekening gebracht. Het wordt op die datum verlengd voor {{price}}.",
+    "renewsThen": "Er wordt nu niets in rekening gebracht. Het wordt op die datum verlengd.",
+    "ends": "Er wordt nu niets in rekening gebracht, en het wordt niet verlengd.",
+    "use": "Hier gebruiken",
+    "skip": "Zonder abonnement begint {{agent}} niet met werken en wacht de eerste levering. Je kunt het jouwe later gebruiken, in de workspace.",
+    "on": "Het abonnement {{name}} zit nu in deze werkruimte. De agents beginnen zo."
   },
   "billing": {
     "open": "Factureringspagina openen",

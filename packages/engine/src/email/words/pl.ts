@@ -535,6 +535,11 @@ export const words: EmailWords = {
       { b: org },
       `. Jest już tylko do odczytu i zniknie na dobre ${day} o ${time}.`,
     ],
+    plan: (url) => [
+      "Plan, za który płacisz, pozostaje Twój i nadal się odnawia, chyba że został już anulowany lub ostatnia płatność się nie powiodła. Użyj go w innej przestrzeni roboczej albo anuluj odnawianie na stronie ",
+      { a: "Twoje płatności", url },
+      ".",
+    ],
     button: "Przywróć przestrzeń roboczą",
     member: "Jeśli to pomyłka, poproś właściciela o jej przywrócenie.",
     why: (org) => `Otrzymujesz tę wiadomość, ponieważ jesteś w przestrzeni roboczej ${org} w agentes.chat.`,

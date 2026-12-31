@@ -161,6 +161,12 @@ const Proof = z.object({
     .optional(),
   password: z.string().min(1).max(128).optional(),
 });
+const Deletion = Proof.extend({
+  planStays: z.literal(true).optional().openapi({
+    description:
+      "The app told the person that the workspace's plan stays with whoever pays for it and goes on renewing. Kept with the deletion and passed to the billing service in the operator's `organization.deletion_requested`: without it, the renewal stops (ADR 0079).",
+  }),
+});
 const PROOF_TEXT =
   "Proof that it's you: the `code` emailed by `POST …/deletion/code` (403 `reauth.code` without one; `reauth.code_wrong`, `reauth.code_expired` or `reauth.code_tries` when refused, and 429 `reauth.code_limit` for every code once the account's 10 wrong tries of the day are spent; it works once, for this deletion only). On a server that sends no email, `password` instead (403 `reauth.password` without it or wrong, 429 after 5 in 15 minutes), or nothing from the owner `GET /me` marks `confirmsOnThisMac` who signed in less than 10 minutes ago (403 `reauth.sign_in` past that).";
 const Sent = json(
@@ -402,7 +408,9 @@ export function accountRoutes(deps: AppDeps) {
     db,
     pubsub: deps.adapters.pubsub,
     hub: deps.extras?.sandbox?.machines?.hub,
-    emails: deps.adapters.email.delivers ? { publicUrl: config.PUBLIC_URL, support: config.SUPPORT_EMAIL } : null,
+    emails: deps.adapters.email.delivers
+      ? { publicUrl: config.PUBLIC_URL, support: config.SUPPORT_EMAIL, billingUrl: config.BILLING_URL }
+      : null,
   };
   const codes = {
     db,
@@ -1994,7 +2002,7 @@ export function accountRoutes(deps: AppDeps) {
       security,
       summary: "Delete a workspace (owners)",
       description: `It turns read-only for everyone now: its members still read it, every other change answers 403 \`org.deleting\` (restoring it, leaving it, read marks, the inbox and their own settings there stay open), and its people's apps hear an \`org.deleting\` org event. Its work stops, and it is deleted for good 7 days later. Until then any owner can restore it (\`DELETE …/deletion\`). ${PROOF_TEXT} A workspace takes 3 deletions a day (429). Already being deleted, it answers 202 with its date before any proof, and nobody is told again. 403 \`forbidden\` for anyone but an owner, \`org.suspended\` while suspended.`,
-      request: { params: OrgParams, body: body(Proof) },
+      request: { params: OrgParams, body: body(Deletion) },
       responses: {
         202: json(
           z.object({
@@ -2013,11 +2021,12 @@ export function accountRoutes(deps: AppDeps) {
       const { orgId } = c.req.valid("param");
       const due = (await requireOwnerToDelete(db, user.id, orgId)).standing?.deletionDueAt;
       if (due) return c.json({ deletion: { dueAt: due.toISOString() } }, 202);
-      await prove(c, user.id, orgId, c.req.valid("json"));
+      const { planStays, ...proof } = c.req.valid("json");
+      await prove(c, user.id, orgId, proof);
       if (!(await deps.adapters.rateLimiter.consume(`org-deletion:${orgId}`, DELETIONS_PER_DAY)).allowed) {
         return apiError(c, 429, "rate_limited", "This workspace was deleted too many times today. Try again tomorrow.");
       }
-      const { dueAt } = await scheduleDeletion(deletion, user.id, orgId, "owner");
+      const { dueAt } = await scheduleDeletion(deletion, user.id, orgId, "owner", { planStays });
       deps.wakeWorkers?.();
       return c.json({ deletion: { dueAt: dueAt.toISOString() } }, 202);
     },

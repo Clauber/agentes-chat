@@ -5,6 +5,7 @@ setupDom();
 
 import { ApiError } from "@agenteschat/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
+import { fakeBillingService } from "./billing-service";
 import {
   ADA_ID,
   ATLAS_ID,
@@ -96,6 +97,7 @@ describe("the first-run checklist", () => {
     const org = state.me?.organizations[0];
     if (org) org.standing = { state: "hold", reason: "payment" };
     state.authConfig = { billingUrl: "https://billing.example.com" };
+    const restoreBilling = fakeBillingService();
     // The link isn't minted: the click is all this test follows, never a page left.
     state.billingLinkError = new ApiError(503, "billing.unavailable", "Billing is down");
     const api = createFakeApi(state);
@@ -103,6 +105,7 @@ describe("the first-run checklist", () => {
     fakeMachinesOf.get(api)?.setSetup({ state: null });
     await renderApp(`/org/${ORG_ID}/dm/agent/${LODI_ID}`, { api });
     await settle(12);
+    restoreBilling();
     expect(rows().map((r) => r.querySelector(".ac-mediarow__head")?.textContent)).toEqual([
       "Ligue o time.",
       "Conecte uma IA.",

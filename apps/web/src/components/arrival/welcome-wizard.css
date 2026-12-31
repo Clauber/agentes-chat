@@ -133,6 +133,16 @@
 .wiz-board li > .ac-btn {
   flex: none;
 }
+/* The plan's row, whose words take the button's room too: the pair stays as the other rows', on the row's middle. */
+.wiz-board__plan {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.wiz-board .hold-over {
+  align-items: center;
+}
 .wiz-board__mark {
   display: grid;
   flex: none;

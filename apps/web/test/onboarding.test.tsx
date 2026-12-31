@@ -241,13 +241,21 @@ const settingUp = (
  * The billing service: its public plan list (`null`: it can't be read), and what it takes off for the workspace
  * (`offer`, at `/offer.json`, answered with `offerStatus`). Returns what the browser asked it, and with which cookies.
  */
-const plans = (list: unknown | null, offer: unknown = null, offerStatus = 200, choice?: unknown) => {
+const plans = (
+  list: unknown | null,
+  offer: unknown = null,
+  offerStatus = 200,
+  choice?: unknown,
+  waiting?: unknown,
+  plan?: unknown,
+) => {
   const asked: { url: string; credentials: RequestCredentials | undefined }[] = [];
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     asked.push({ url, credentials: init?.credentials });
     const asksOffer = url.includes("/offer.json");
-    const body = asksOffer ? { offer, ...(choice ? { choice } : {}) } : list;
+    const own = { offer, ...(choice ? { choice } : {}), ...(waiting ? { waiting } : {}), ...(plan ? { plan } : {}) };
+    const body = asksOffer ? own : list;
     return body === null
       ? new Response("", { status: 404 })
       : new Response(JSON.stringify(body), {
@@ -1360,6 +1368,33 @@ describe("the plan (agentes.chat Cloud, ADR 0079)", () => {
     expect(box().textContent).not.toMatch(/[Cc]ontrat/);
     await click(button(/^Assinar o plano Equipe/), 6);
     expect(calls(state, "orgs.billingLink").map((c) => c.args)).toEqual([[ORG_ID, "onboarding", "team"]]);
+  });
+
+  test("a plan they already paid for takes the offer's place: its day, its renewal and one button, to the billing page", async () => {
+    const waiting = { plan: "team", until: "2027-08-20", renews: true, price: "$360" };
+    plans(PLANS, null, 200, undefined, waiting);
+    const state = settingUp({ held: true, step: "agents", area: "support" });
+    await open(state);
+    expect(heading()?.replaceAll("\u00a0", " ")).toBe("Seu plano Equipe está pago até 20 ago 2027");
+    expect(lead()).toBe("Nada é cobrado agora. Ele renova nessa data por $360.");
+    expect(box().querySelector(".onb-offer")).toBeNull();
+    expect(footNote()).toBe("Agora não");
+    expect(footActs()).toEqual([expect.stringMatching(/^Usar aqui/)]);
+    // No plan in the link: the billing page offers theirs first, and never a second one's Checkout.
+    await click(button(/^Usar aqui/), 6);
+    expect(calls(state, "orgs.billingLink").map((c) => c.args)).toEqual([[ORG_ID, "onboarding"]]);
+    await click(button("Agora não"));
+    expect(screen().getByRole("dialog").textContent).toContain("Usar aqui");
+    expect(screen().getByRole("dialog").textContent).toContain("Dá para usar o seu depois, no workspace.");
+  });
+
+  test("back once that plan is in this workspace: it says so and offers none, until the hold lifts", async () => {
+    plans(PLANS, null, 200, undefined, undefined, { name: "Equipe", next: { on: "2027-08-20", amount: "$360" } });
+    await open(settingUp({ held: true, step: "agents", area: "support" }));
+    expect(heading()).toBe("O time da Acme começa com a Iara");
+    expect(box().textContent).toContain("O plano Equipe já está neste workspace. Os agentes começam em instantes.");
+    expect(box().querySelector(".onb-offer")).toBeNull();
+    expect(footActs()).toEqual([]);
   });
 
   test("on a phone, Not now goes under the step's button, never over it", async () => {

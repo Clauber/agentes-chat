@@ -1188,8 +1188,21 @@ export const helpTr: Partial<Record<HelpSlug, HelpDocument>> = {
         heading: "Bir çalışma alanını silmek",
         blocks: [
           "Bir çalışma alanını yalnızca bir sahip silebilir: **Ayarlar\u00a0›\u00a0Genel**, **Sıfırla veya sil** altında. Çalışma alanının adı ve siz olduğunuzun kanıtı istenir, örneğin e-postanıza gönderilen bir kod.",
-          "O andan itibaren herkes yalnızca okuyabilir, ajanları ve rutinleri durur. 7 gün sonra kalıcı olarak silinir: konuşmaları, dosyaları, ajanları ve onların belleği. Uygulamaların ve posta kutularının bağlantısı da kesilir. Kendi depolamanızdaki dosyalar orada kalır. agentes.chat planı varsa plan yenilenmez ve para iadesi yapılmaz.",
+          "O andan itibaren herkes yalnızca okuyabilir, ajanları ve rutinleri durur. 7 gün sonra kalıcı olarak silinir: konuşmaları, dosyaları, ajanları ve onların belleği. Uygulamaların ve posta kutularının bağlantısı da kesilir. Kendi depolamanızdaki dosyalar orada kalır. agentes.chat planı varsa silmek planı iptal etmez: plan, ücretini ödeyen kişide kalır ve o kişi iptal edene kadar yenilenir. Yalnızca son ödemesi gerçekleşmeyen plan çalışma alanıyla birlikte sona erer. Para iadesi yapılmaz.",
           "O güne kadar herhangi bir sahip, uygulamanın üst kısmındaki **Çalışma alanını geri yükle** ile onu geri getirebilir. Sonrasında geri alınamaz. Ajanlarını saklamak için önce [çalışma alanını dışa aktarın](/help/import#export). Dışa aktarılan dosyada konuşmalar ile yalnızca bazı kişilerin gördüğü sayfalar ve dosyalar bulunmaz.",
+        ],
+      },
+      {
+        id: "paid-plan",
+        heading: "agentes.chat planını kullanmak veya iptal etmek",
+        blocks: [
+          {
+            list: [
+              "**Ücretini ödediğiniz bir planı kullanmak**: planı olan bir çalışma alanınız silindiyse yenisini oluşturun veya yönettiğiniz, planı olmayan bir çalışma alanını açın. Web'de plan istediği yerde ücretini ödediğiniz plan görünür: **Burada kullan**'ı seçin. O anda ücret alınmaz, planın ödenmiş tarihi ve yenilemesi aynı kalır.",
+              "**Bir planı iptal etmek**: ücretini ödeyen kişi **Ayarlar\u00a0›\u00a0Plan ve faturalandırma** bölümünden faturalandırma sayfasını açar ve orada iptal eder. Plan, ödenmiş dönemin sonuna kadar çalışır.",
+              "**Çalışma alanınız kalmadıysa iptal etmek**: https://billing.agentes.chat/refund adresini açın, ödeme yaptığınız e-postayı ve oraya gönderilen kodu yazın.",
+            ],
+          },
         ],
       },
       {

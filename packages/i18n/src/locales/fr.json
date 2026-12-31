@@ -25244,7 +25244,7 @@
     "export": "Vous voulez garder ses agents ? <export>Exportez-les d'abord</export>. Le fichier contient les agents, les compétences, les routines, les pages du wiki et les fichiers partagés, pas les conversations.",
     "bucket": "Les fichiers de votre propre stockage y restent.",
     "github": "L'app GitHub reste installée sur GitHub. Supprimez-la là-bas.",
-    "plan": "Son abonnement n'est plus renouvelé. Rien n'est remboursé.",
+    "plan": "Son abonnement reste à la personne qui le paie.",
     "type": "Saisissez {{name}} pour confirmer",
     "submit": "Supprimer l'espace de travail"
   },
@@ -25336,11 +25336,25 @@
     "deleted": "Votre compte disparaît définitivement le {{date}}. Connectez-vous avant pour le restaurer."
   },
   "planMove": {
-    "warning": "Ton abonnement reste avec cet espace de travail et n'est plus renouvelé. Le déplacer d'abord vers un autre de tes espaces ?",
-    "deleting": "Ton abonnement n'est plus renouvelé avec lui. Tu peux le déplacer vers un autre espace de travail.",
-    "how": "La même carte et la période déjà payée le suivent. Rien n'est facturé à nouveau et rien n'est remboursé.",
+    "paid": "Votre abonnement est payé jusqu'au {{date}}. Utilisez-le dans un autre espace de travail.",
+    "renews": "Il continue de se renouveler : {{amount}} à cette date.",
+    "renewsThen": "Il continue de se renouveler à cette date.",
+    "cancel": "Annuler le renouvellement",
+    "warning": "Votre abonnement reste le vôtre et continue de se renouveler, sauf si vous l'avez résilié ou si le dernier paiement a échoué. Vous pouvez l'utiliser dans un autre espace de travail.",
+    "deleting": "Votre abonnement reste le vôtre et continue de se renouveler. Vous pouvez l'utiliser dans un autre espace de travail.",
+    "late": "Le dernier paiement de votre abonnement n'est pas passé, il prend donc fin avec cet espace de travail.",
+    "how": "Il peut aller dans un autre espace de travail que vous gérez et qui n'a pas d'abonnement, avec la même carte, la période déjà payée et le renouvellement, s'il est encore actif. Rien n'est facturé maintenant et rien n'est remboursé.",
     "button": "Déplacer mon abonnement vers {{name}}",
-    "moving": "Ton abonnement est en route vers {{name}}. Il y sera dans une minute environ."
+    "moving": "Votre abonnement est en route vers {{name}}. Il y sera dans une minute environ."
+  },
+  "sparePlan": {
+    "title": "Votre abonnement {{name}} est payé jusqu'au {{date}}",
+    "renews": "Rien n'est facturé maintenant. Il se renouvelle à cette date pour {{price}}.",
+    "renewsThen": "Rien n'est facturé maintenant. Il se renouvelle à cette date.",
+    "ends": "Rien n'est facturé maintenant, et il ne se renouvelle pas.",
+    "use": "Utiliser ici",
+    "skip": "Sans abonnement, {{agent}} ne commence pas à travailler et la première livraison attend. Vous pourrez utiliser le vôtre plus tard, dans le workspace.",
+    "on": "L'abonnement {{name}} est maintenant dans cet espace de travail. Les agents démarrent dans un instant."
   },
   "billing": {
     "open": "Ouvrir la page de facturation",

@@ -25262,7 +25262,7 @@
     "export": "Vuoi tenere i suoi agenti? <export>Prima esportali</export>. Il file contiene agenti, skill, routine, pagine della wiki e file condivisi, non conversazioni.",
     "bucket": "I file nel tuo storage restano lì.",
     "github": "L'app GitHub resta installata su GitHub. Rimuovila da lì.",
-    "plan": "Il suo piano non si rinnova più. Nulla viene rimborsato.",
+    "plan": "Il suo piano resta a chi lo paga.",
     "type": "Scrivi {{name}} per confermare",
     "submit": "Elimina spazio di lavoro"
   },
@@ -25354,11 +25354,25 @@
     "deleted": "Il tuo account sparisce per sempre il {{date}}. Accedi prima di allora per ripristinarlo."
   },
   "planMove": {
-    "warning": "Il tuo piano resta con questo spazio di lavoro e non si rinnova più. Vuoi spostarlo prima in un altro dei tuoi?",
-    "deleting": "Il tuo piano non si rinnova più con lui. Puoi spostarlo in un altro spazio di lavoro.",
-    "how": "La stessa carta e il periodo già pagato vanno con lui. Niente viene addebitato di nuovo e niente viene rimborsato.",
+    "paid": "Il tuo piano è pagato fino al {{date}}. Usalo in un altro spazio di lavoro.",
+    "renews": "Continua a rinnovarsi: {{amount}} in quella data.",
+    "renewsThen": "Continua a rinnovarsi in quella data.",
+    "cancel": "Annulla il rinnovo",
+    "warning": "Il tuo piano resta tuo e continua a rinnovarsi, salvo che tu l'abbia disdetto o che l'ultimo pagamento sia fallito. Puoi usarlo in un altro spazio di lavoro.",
+    "deleting": "Il tuo piano resta tuo e continua a rinnovarsi. Puoi usarlo in un altro spazio di lavoro.",
+    "late": "L'ultimo pagamento del tuo piano non è andato a buon fine, quindi termina con questo spazio di lavoro.",
+    "how": "Può passare a un altro spazio di lavoro che gestisci e che non ha un piano, con la stessa carta, il periodo già pagato e il rinnovo, se è ancora attivo. Ora non viene addebitato nulla e nulla viene rimborsato.",
     "button": "Sposta il mio piano in {{name}}",
     "moving": "Il tuo piano si sta spostando in {{name}}. Arriva in circa un minuto."
+  },
+  "sparePlan": {
+    "title": "Il tuo piano {{name}} è pagato fino al {{date}}",
+    "renews": "Ora non viene addebitato nulla. Si rinnova in quella data per {{price}}.",
+    "renewsThen": "Ora non viene addebitato nulla. Si rinnova in quella data.",
+    "ends": "Ora non viene addebitato nulla, e non si rinnova.",
+    "use": "Usa qui",
+    "skip": "Senza un piano, {{agent}} non inizia a lavorare e la prima consegna aspetta. Puoi usare il tuo dopo, nel workspace.",
+    "on": "Il piano {{name}} ora è in questo spazio di lavoro. Gli agenti partono tra un attimo."
   },
   "billing": {
     "open": "Apri la pagina di fatturazione",

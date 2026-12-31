@@ -95,6 +95,7 @@ import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { ConnectHave, type HaveItem, HaveRow, haveMark, renameOf, sortHave } from "@/components/arrival/ConnectHave";
 import { ToolOffWayOut } from "@/components/devices/ToolOneClick";
+import { PlanHold } from "@/components/HoldPlanButton";
 import { useOrg } from "@/components/org-context";
 import { KeyMismatch, KeyRefused } from "@/components/ProviderKey";
 import { managedOf, SetupProgress, useSetupWait, useWaitReader } from "@/components/WorkspaceComputer";
@@ -105,7 +106,7 @@ import { AddAccount, OpenPage, Step, StepTitle } from "./AddAccountFlow";
 import { CliCheckAgain, CliMissing } from "./CliMissing";
 import { EndpointForm } from "./EndpointForm";
 import { AnswersLine, usePlanRepliesShown } from "./PlanReplies";
-import { PlanHold, usePlanHold } from "./plan-hold";
+import { usePlanHold } from "./plan-hold";
 
 export { PlanHold, usePlanHold };
 

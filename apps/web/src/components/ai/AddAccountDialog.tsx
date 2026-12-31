@@ -39,9 +39,10 @@ import {
   useGatesWithoutAgent,
 } from "@/components/ai/ConnectAiSteps";
 import { EndpointForm } from "@/components/ai/EndpointForm";
-import { PlanHold, usePlanHold } from "@/components/ai/plan-hold";
+import { usePlanHold } from "@/components/ai/plan-hold";
 import { ConnectChoices } from "@/components/arrival/ConnectChoices";
 import { useDawn } from "@/components/arrival/TeamScene";
+import { PlanHold } from "@/components/HoldPlanButton";
 import { useOrg } from "@/components/org-context";
 import { ProviderKeySelect } from "@/components/ProviderKey";
 import { useDirectory } from "@/hooks/useDirectory";

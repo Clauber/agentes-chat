@@ -447,7 +447,7 @@ export interface SetupCardRow {
   icon: IconName;
   done: boolean;
   title: string;
-  desc?: string | undefined;
+  desc?: ReactNode;
   /** Its line just after it was done, in the agent's voice. */
   saying?: string | null;
   /** Its button (a link once done); none: nothing to press for this person, or the row waits (`dim`). */

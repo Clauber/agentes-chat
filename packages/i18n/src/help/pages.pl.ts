@@ -1179,8 +1179,21 @@ export const helpPl: Partial<Record<HelpSlug, HelpDocument>> = {
         heading: "Usuwanie przestrzeni roboczej",
         blocks: [
           "Przestrzeń roboczą może usunąć tylko właściciel: **Ustawienia\u00a0›\u00a0Ogólne**, w sekcji **Zresetuj lub usuń**. Trzeba podać jej nazwę i potwierdzić, że to Ty, na przykład kodem wysłanym na Twój e-mail.",
-          "Od tej chwili wszyscy mogą ją tylko czytać, a jej agenci i rutyny się zatrzymują. Po 7 dniach zostaje trwale usunięta: rozmowy, pliki, agenci i ich pamięć, a aplikacje i skrzynki pocztowe zostają odłączone. Pliki w Twoim własnym magazynie tam zostają. Jeśli ma plan agentes.chat, plan nie będzie odnawiany i nic nie zostanie zwrócone.",
+          "Od tej chwili wszyscy mogą ją tylko czytać, a jej agenci i rutyny się zatrzymują. Po 7 dniach zostaje trwale usunięta: rozmowy, pliki, agenci i ich pamięć, a aplikacje i skrzynki pocztowe zostają odłączone. Pliki w Twoim własnym magazynie tam zostają. Jeśli ma plan agentes.chat, usunięcie nie anuluje planu: zostaje przy osobie, która za niego płaci, i odnawia się, dopóki ta osoba go nie anuluje. Tylko plan, za który ostatnia płatność nie przeszła, kończy się razem z przestrzenią roboczą. Nic nie zostanie zwrócone.",
           "Do tego dnia każdy właściciel może ją odzyskać przyciskiem **Przywróć przestrzeń roboczą** u góry aplikacji. Potem nie da się tego cofnąć. Aby zachować jej agentów, najpierw [wyeksportuj przestrzeń roboczą](/help/import#export). Eksport nie zawiera rozmów ani stron i plików, które widzą tylko niektóre osoby.",
+        ],
+      },
+      {
+        id: "paid-plan",
+        heading: "Używanie i anulowanie planu agentes.chat",
+        blocks: [
+          {
+            list: [
+              "**Użycie opłaconego planu**: gdy Twoja przestrzeń robocza z planem została usunięta, utwórz nową albo otwórz taką, którą zarządzasz i która nie ma planu. Tam, gdzie w przeglądarce prosi o plan, widać, co już jest opłacone: wybierz **Użyj tutaj**. W tym momencie nic nie zostanie pobrane, a plan zachowuje opłaconą datę i odnawianie.",
+              "**Anulowanie planu**: osoba, która za niego płaci, otwiera stronę płatności w **Ustawienia\u00a0›\u00a0Plan i płatności** i tam anuluje. Plan działa do końca opłaconego okresu.",
+              "**Anulowanie bez przestrzeni roboczej**: otwórz https://billing.agentes.chat/refund, wpisz e-mail użyty przy płatności i kod, który na niego przyjdzie.",
+            ],
+          },
         ],
       },
       {

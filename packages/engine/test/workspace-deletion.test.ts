@@ -575,6 +575,71 @@ describe("deleting a workspace", () => {
     expect(events).toEqual([]);
   });
 
+  test("what the app said of the plan is kept with the deletion and in the feed, as its first request said it", async () => {
+    f = await setup();
+    enableOperatorEvents();
+    const ask = (said?: { planStays: true }) => scheduleDeletion(deletionDeps(), f.owner.id, f.org.id, "owner", said);
+    const kept = async () => (await feedOf("organization.deletion_requested")).map((e) => e.data);
+    // An app from before the field, then a newer one while it is being deleted already: it stays as first asked.
+    const old = { dueAt: (await ask()).dueAt.toISOString(), via: "owner" };
+    await ask({ planStays: true });
+    expect(await kept()).toEqual([old]);
+    // Taken back and asked again, each request says its own.
+    await restoreWorkspace(deletionDeps(), f.owner.id, f.org.id);
+    const said = { dueAt: (await ask({ planStays: true })).dueAt.toISOString(), via: "owner", planStays: true };
+    await ask();
+    expect(await kept()).toEqual([old, said]);
+    expect((await auditOf("organization.deletion_scheduled")).map((a) => a.details)).toEqual([old, said]);
+    await restoreWorkspace(deletionDeps(), f.owner.id, f.org.id);
+    const last = { dueAt: (await ask()).dueAt.toISOString(), via: "owner" };
+    expect(await kept()).toEqual([old, said, last]);
+  });
+
+  test("someone else pays for its plan: their email alone says it goes on and where to cancel, and the event that they were told", async () => {
+    f = await setup();
+    enableOperatorEvents();
+    const bia = await addMember(f.db, f.org.id, "admin", "bia");
+    await addMember(f.db, f.org.id, "member", "caio");
+    const payer = (payerUserId: string) =>
+      f.db.update(schema.organizations).set({ payerUserId }).where(eq(schema.organizations.id, f.org.id));
+    const billed: DeletionDeps = {
+      ...deletionDeps(),
+      emails: { publicUrl: PUBLIC_URL, billingUrl: "https://billing.example.com/" },
+    };
+    /** Deletes and takes it back: whose email spoke of the plan, with its link, and whom the event says was told. */
+    const told = async (said: { planStays?: true }, deps = billed) => {
+      await f.db.delete(schema.outbox);
+      await f.db.delete(schema.operatorEvents);
+      await scheduleDeletion(deps, f.owner.id, f.org.id, "owner", said);
+      const emails: [string, { planUrl?: string }][] = Object.entries(await emailsOf("workspace_deleting"));
+      const [event] = await feedOf("organization.deletion_requested");
+      await restoreWorkspace(deps, f.owner.id, f.org.id);
+      return {
+        links: emails.flatMap(([to, { planUrl }]) => (planUrl ? [[to, planUrl]] : [])),
+        payerTold: (event?.data as { payerTold?: string } | undefined)?.payerTold,
+      };
+    };
+    const nobody = { links: [], payerTold: undefined };
+    const stays = { planStays: true } as const;
+
+    await payer(bia.id);
+    expect(await told(stays)).toEqual({
+      links: [[bia.email, "https://billing.example.com/reembolso"]],
+      payerTold: bia.id,
+    });
+    await f.db.update(schema.users).set({ locale: "de" }).where(eq(schema.users.id, bia.id));
+    expect((await told(stays)).links).toEqual([[bia.email, "https://billing.example.com/refund"]]);
+    // An older app said the renewal stops, and with no email or no billing service nobody hears of it.
+    expect(await told({})).toEqual(nobody);
+    expect(await told(stays, { ...billed, emails: null })).toEqual(nobody);
+    expect(await told(stays, deletionDeps())).toEqual(nobody);
+    // Who deleted it read it in the dialog; a payer who left gets no email.
+    await payer(f.owner.id);
+    expect(await told(stays)).toEqual(nobody);
+    await payer("gone");
+    expect(await told(stays)).toEqual(nobody);
+  });
+
   test("holds refuse no deletion: a trust hold and the operator's deletion hold make the purge wait, billing holds don't; a suspension refuses its owners", async () => {
     f = await setup();
     const deps = deletionDeps();

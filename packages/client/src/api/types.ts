@@ -734,6 +734,12 @@ export interface DeletionProofInput {
   password?: string;
 }
 
+/** `POST /organizations/{id}/deletion`: the proof, and what the person was told of the plan. */
+export interface DeleteWorkspaceInput extends DeletionProofInput {
+  /** The app said that the plan stays with whoever pays for it and goes on renewing (ADR 0079). Left out otherwise. */
+  planStays?: true;
+}
+
 /** `GET /account/deletion`: what deleting my account would close, leave and remove. */
 export interface AccountDeletionPlan {
   /**

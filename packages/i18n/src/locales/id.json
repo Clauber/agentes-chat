@@ -23717,7 +23717,7 @@
     "export": "Mau menyimpan agennya? <export>Ekspor dulu</export>. File-nya berisi agen, skill, rutinitas, halaman wiki, dan file yang dibagikan, bukan percakapan.",
     "bucket": "File di penyimpananmu sendiri tetap ada di sana.",
     "github": "Aplikasi GitHub tetap terpasang di GitHub. Hapus di sana.",
-    "plan": "Paketnya berhenti diperpanjang. Tidak ada pengembalian dana.",
+    "plan": "Paketnya tetap milik orang yang membayarnya.",
     "type": "Ketik {{name}} untuk konfirmasi",
     "submit": "Hapus ruang kerja"
   },
@@ -23803,11 +23803,25 @@
     "deleted": "Akunmu hilang selamanya pada {{date}}. Masuk sebelum itu untuk memulihkannya."
   },
   "planMove": {
-    "warning": "Paketmu tetap di ruang kerja ini dan berhenti diperpanjang. Pindahkan dulu ke ruang kerjamu yang lain?",
-    "deleting": "Paketmu berhenti diperpanjang bersamanya. Kamu bisa memindahkannya ke ruang kerja lain.",
-    "how": "Kartu yang sama dan periode yang sudah dibayar ikut pindah. Tidak ada tagihan ulang dan tidak ada pengembalian dana.",
+    "paid": "Paketmu sudah dibayar sampai {{date}}. Pakai di ruang kerja lain.",
+    "renews": "Paket ini tetap diperpanjang: {{amount}} pada tanggal itu.",
+    "renewsThen": "Paket ini tetap diperpanjang pada tanggal itu.",
+    "cancel": "Batalkan perpanjangan",
+    "warning": "Paketmu tetap milikmu dan tetap diperpanjang, kecuali kamu sudah membatalkannya atau pembayaran terakhirnya gagal. Kamu bisa memakainya di ruang kerja lain.",
+    "deleting": "Paketmu tetap milikmu dan tetap diperpanjang. Kamu bisa memakainya di ruang kerja lain.",
+    "late": "Pembayaran terakhir paketmu gagal, jadi paket itu berakhir bersama ruang kerja ini.",
+    "how": "Paket ini bisa dipindahkan ke ruang kerja lain yang kamu kelola dan belum punya paket, dengan kartu dan periode yang sudah dibayar, serta perpanjangannya jika masih aktif. Tidak ada tagihan sekarang dan tidak ada pengembalian dana.",
     "button": "Pindahkan paketku ke {{name}}",
     "moving": "Paketmu sedang dipindahkan ke {{name}}. Sampai dalam sekitar satu menit."
+  },
+  "sparePlan": {
+    "title": "Paket {{name}} milikmu sudah dibayar sampai {{date}}",
+    "renews": "Tidak ada tagihan sekarang. Paket diperpanjang pada tanggal itu seharga {{price}}.",
+    "renewsThen": "Tidak ada tagihan sekarang. Paket diperpanjang pada tanggal itu.",
+    "ends": "Tidak ada tagihan sekarang, dan paket tidak diperpanjang.",
+    "use": "Pakai di sini",
+    "skip": "Tanpa paket, {{agent}} belum mulai bekerja dan pengiriman pertama menunggu. Kamu bisa memakai paketmu nanti, di workspace.",
+    "on": "Paket {{name}} sekarang ada di ruang kerja ini. Para agen mulai sebentar lagi."
   },
   "billing": {
     "open": "Buka halaman penagihan",

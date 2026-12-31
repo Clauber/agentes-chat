@@ -509,6 +509,11 @@ export const words: EmailWords = {
       { b: org },
       ` verwijderd. Hij is nu alleen-lezen en verdwijnt definitief op ${day} om ${time}.`,
     ],
+    plan: (url) => [
+      "Het abonnement waarvoor je betaalt, blijft van jou en wordt nog steeds verlengd, tenzij je het hebt opgezegd of de laatste betaling is mislukt. Gebruik het in een andere werkruimte of zeg de verlenging op bij ",
+      { a: "Je betalingen", url },
+      ".",
+    ],
     button: "Werkruimte herstellen",
     member: "Is het een vergissing? Vraag een eigenaar om hem te herstellen.",
     why: (org) => `Je krijgt deze e-mail omdat je in ${org} op agentes.chat zit.`,

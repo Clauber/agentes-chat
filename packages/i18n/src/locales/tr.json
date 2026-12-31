@@ -24379,7 +24379,7 @@
     "export": "Ajanlarını saklamak mı istiyorsunuz? <export>Önce dışa aktarın</export>. Dosyada ajanlar, beceriler, rutinler, wiki sayfaları ve paylaşılan dosyalar bulunur, konuşmalar bulunmaz.",
     "bucket": "Kendi depolama alanınızdaki dosyalar orada kalır.",
     "github": "GitHub uygulaması GitHub'da yüklü kalır. Onu oradan kaldırın.",
-    "plan": "Planı yenilenmez. Para iadesi yapılmaz.",
+    "plan": "Planı, ücretini ödeyen kişide kalır.",
     "type": "Onaylamak için {{name}} yazın",
     "submit": "Çalışma alanını sil"
   },
@@ -24468,11 +24468,25 @@
     "deleted": "Hesabınız {{date}} tarihinde kalıcı olarak kaybolur. Geri yüklemek için bundan önce giriş yapın."
   },
   "planMove": {
-    "warning": "Planın bu çalışma alanında kalır ve yenilenmez. Önce başka bir çalışma alanına taşımak ister misin?",
-    "deleting": "Planın bununla birlikte yenilenmez. Planını başka bir çalışma alanına taşıyabilirsin.",
-    "how": "Aynı kart ve ödenmiş dönem planla birlikte gider. Tekrar ücret alınmaz ve iade yapılmaz.",
+    "paid": "Planınızın ücreti {{date}} tarihine kadar ödendi. Onu başka bir çalışma alanında kullanın.",
+    "renews": "Yenilenmeye devam eder: o tarihte {{amount}}.",
+    "renewsThen": "O tarihte yenilenmeye devam eder.",
+    "cancel": "Yenilemeyi iptal et",
+    "warning": "Planınız sizde kalır, iptal etmediyseniz ve son ödemesi başarısız olmadıysa yenilenmeye devam eder. Onu başka bir çalışma alanında kullanabilirsiniz.",
+    "deleting": "Planınız sizde kalır ve yenilenmeye devam eder. Onu başka bir çalışma alanında kullanabilirsiniz.",
+    "late": "Planınızın son ödemesi gerçekleşmedi, bu yüzden plan bu çalışma alanıyla birlikte sona erer.",
+    "how": "Yönettiğiniz ve planı olmayan başka bir çalışma alanına aynı kart, ödenmiş dönem ve hâlâ açıksa yenilemeyle geçebilir. Şimdi ücret alınmaz ve iade yapılmaz.",
     "button": "Planımı {{name}} alanına taşı",
-    "moving": "Planın {{name}} alanına taşınıyor. Yaklaşık bir dakika içinde orada olur."
+    "moving": "Planınız {{name}} alanına taşınıyor. Yaklaşık bir dakika içinde orada olur."
+  },
+  "sparePlan": {
+    "title": "{{name}} planınızın ücreti {{date}} tarihine kadar ödendi",
+    "renews": "Şimdi ücret alınmaz. O tarihte {{price}} karşılığında yenilenir.",
+    "renewsThen": "Şimdi ücret alınmaz. O tarihte yenilenir.",
+    "ends": "Şimdi ücret alınmaz ve plan yenilenmez.",
+    "use": "Burada kullan",
+    "skip": "Plan olmadan {{agent}} çalışmaya başlamaz ve ilk teslim bekler. Planınızı daha sonra çalışma alanından kullanabilirsiniz.",
+    "on": "{{name}} planı artık bu çalışma alanında. Ajanlar birazdan başlıyor."
   },
   "billing": {
     "open": "Faturalandırma sayfasını aç",

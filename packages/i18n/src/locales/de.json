@@ -24459,7 +24459,7 @@
     "export": "Willst du seine Agenten behalten? <export>Exportier sie zuerst</export>. Die Datei enthält Agenten, Skills, Routinen, Wiki-Seiten und geteilte Dateien, keine Unterhaltungen.",
     "bucket": "Dateien in deinem eigenen Speicher bleiben dort.",
     "github": "Die GitHub-App bleibt auf GitHub installiert. Entferne sie dort.",
-    "plan": "Sein Tarif verlängert sich nicht mehr. Es wird nichts erstattet.",
+    "plan": "Sein Tarif bleibt bei der Person, die dafür bezahlt.",
     "type": "Gib {{name}} ein, um zu bestätigen",
     "submit": "Workspace löschen"
   },
@@ -24548,11 +24548,25 @@
     "deleted": "Dein Konto verschwindet am {{date}} endgültig. Melde dich vorher an, um es wiederherzustellen."
   },
   "planMove": {
-    "warning": "Dein Tarif bleibt bei diesem Workspace und verlängert sich nicht mehr. Willst du ihn vorher in einen anderen Workspace verschieben?",
-    "deleting": "Dein Tarif verlängert sich damit nicht mehr. Du kannst ihn in einen anderen Workspace verschieben.",
-    "how": "Dieselbe Karte und der bezahlte Zeitraum gehen mit. Nichts wird erneut berechnet und nichts erstattet.",
+    "paid": "Dein Tarif ist bis {{date}} bezahlt. Nutze ihn in einem anderen Workspace.",
+    "renews": "Er verlängert sich weiterhin: {{amount}} an diesem Tag.",
+    "renewsThen": "Er verlängert sich weiterhin an diesem Tag.",
+    "cancel": "Verlängerung kündigen",
+    "warning": "Dein Tarif bleibt deiner und verlängert sich weiterhin, es sei denn, du hast ihn gekündigt oder die letzte Zahlung ist fehlgeschlagen. Du kannst ihn in einem anderen Workspace nutzen.",
+    "deleting": "Dein Tarif bleibt deiner und verlängert sich weiterhin. Du kannst ihn in einem anderen Workspace nutzen.",
+    "late": "Die letzte Zahlung für deinen Tarif ist nicht durchgegangen, deshalb endet er mit diesem Workspace.",
+    "how": "Er kann in einen anderen Workspace, den du verwaltest und der keinen Tarif hat, mit derselben Karte, dem bezahlten Zeitraum und der Verlängerung, falls sie noch aktiv ist. Jetzt wird nichts berechnet und nichts erstattet.",
     "button": "Meinen Tarif nach {{name}} verschieben",
     "moving": "Dein Tarif wird nach {{name}} verschoben. In etwa einer Minute ist er da."
+  },
+  "sparePlan": {
+    "title": "Dein Tarif {{name}} ist bis {{date}} bezahlt",
+    "renews": "Jetzt wird nichts berechnet. Er verlängert sich an diesem Tag für {{price}}.",
+    "renewsThen": "Jetzt wird nichts berechnet. Er verlängert sich an diesem Tag.",
+    "ends": "Jetzt wird nichts berechnet, und er verlängert sich nicht.",
+    "use": "Hier nutzen",
+    "skip": "Ohne Tarif fängt {{agent}} nicht an zu arbeiten, und die erste Lieferung wartet. Du kannst deinen später im Workspace nutzen.",
+    "on": "Der Tarif {{name}} ist jetzt in diesem Workspace. Die Agenten starten gleich."
   },
   "billing": {
     "open": "Abrechnungsseite öffnen",

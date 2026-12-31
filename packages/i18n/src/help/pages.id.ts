@@ -1187,8 +1187,21 @@ export const helpId: Partial<Record<HelpSlug, HelpDocument>> = {
         heading: "Menghapus ruang kerja",
         blocks: [
           "Hanya pemilik yang bisa menghapus ruang kerja: **Pengaturan\u00a0›\u00a0Umum**, di **Atur ulang atau hapus**. Yang diminta adalah nama ruang kerja dan bukti bahwa itu kamu, misalnya kode yang dikirim ke emailmu.",
-          "Sejak saat itu semua orang hanya bisa membacanya, dan agen serta rutinitasnya berhenti. 7 hari kemudian ruang kerja dihapus selamanya: percakapan, file, agen, dan memori mereka, dengan aplikasi dan kotak surat diputuskan. File di penyimpananmu sendiri tetap di sana. Jika punya paket agentes.chat, paketnya berhenti diperpanjang dan tidak ada pengembalian dana.",
+          "Sejak saat itu semua orang hanya bisa membacanya, dan agen serta rutinitasnya berhenti. 7 hari kemudian ruang kerja dihapus selamanya: percakapan, file, agen, dan memori mereka, dengan aplikasi dan kotak surat diputuskan. File di penyimpananmu sendiri tetap di sana. Jika punya paket agentes.chat, menghapusnya tidak membatalkan paket: paket tetap milik orang yang membayarnya dan diperpanjang sampai orang itu membatalkannya. Hanya paket yang pembayaran terakhirnya gagal yang berakhir bersama ruang kerja. Tidak ada pengembalian dana.",
           "Sampai hari itu, pemilik mana pun bisa mengembalikannya dengan **Pulihkan ruang kerja**, di bagian atas aplikasi. Setelahnya tidak bisa dibatalkan. Untuk menyimpan agennya, [ekspor ruang kerja](/help/import#export) dulu. Hasil ekspor tidak berisi percakapan, juga halaman atau file yang hanya dilihat sebagian orang.",
+        ],
+      },
+      {
+        id: "paid-plan",
+        heading: "Memakai atau membatalkan paket agentes.chat",
+        blocks: [
+          {
+            list: [
+              "**Memakai paket yang sudah kamu bayar**: jika ruang kerjamu yang punya paket sudah dihapus, buat yang lain, atau buka yang kamu kelola dan belum punya paket. Di web, di tempat ruang kerja meminta paket, tertulis apa yang sudah kamu bayar: pilih **Pakai di sini**. Tidak ada tagihan saat itu, dan paket mempertahankan tanggal yang sudah dibayar serta perpanjangannya.",
+              "**Membatalkan paket**: orang yang membayarnya membuka halaman penagihan dari **Pengaturan\u00a0›\u00a0Paket dan tagihan** dan membatalkannya di sana. Paket berlaku sampai akhir periode yang sudah dibayar.",
+              "**Membatalkan tanpa ruang kerja**: buka https://billing.agentes.chat/refund, ketik email yang kamu pakai untuk membayar dan kode yang dikirim ke sana.",
+            ],
+          },
         ],
       },
       {

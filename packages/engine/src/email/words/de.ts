@@ -526,6 +526,11 @@ export const words: EmailWords = {
       { b: org },
       ` gelöscht. Er ist jetzt schreibgeschützt und wird am ${day} um ${time} endgültig entfernt.`,
     ],
+    plan: (url) => [
+      "Der Tarif, für den du bezahlst, bleibt deiner und verlängert sich weiterhin, es sei denn, du hast ihn gekündigt oder die letzte Zahlung ist fehlgeschlagen. Nutze ihn in einem anderen Workspace oder kündige die Verlängerung unter ",
+      { a: "Deine Zahlungen", url },
+      ".",
+    ],
     button: "Workspace wiederherstellen",
     member: "Wenn das ein Fehler ist, bitte einen Inhaber, ihn wiederherzustellen.",
     why: (org) => `Du erhältst diese E-Mail, weil du in ${org} auf agentes.chat bist.`,

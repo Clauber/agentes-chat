@@ -1191,8 +1191,21 @@ export const helpFr: Partial<Record<HelpSlug, HelpDocument>> = {
         heading: "Supprimer un espace de travail",
         blocks: [
           "Seul un propriétaire peut supprimer un espace de travail : **Paramètres\u00a0›\u00a0Général**, sous **Réinitialiser ou supprimer**. L'app demande le nom de l'espace de travail et une preuve que c'est bien vous, comme un code envoyé à votre adresse e-mail.",
-          "À partir de là, tout le monde peut seulement le lire, et ses agents et ses routines s'arrêtent. 7 jours plus tard, il est supprimé définitivement : ses conversations, fichiers, agents et leur mémoire, avec ses apps et boîtes mail déconnectées. Les fichiers dans votre propre stockage y restent. S'il a un abonnement agentes.chat, celui-ci n'est plus renouvelé et rien n'est remboursé.",
+          "À partir de là, tout le monde peut seulement le lire, et ses agents et ses routines s'arrêtent. 7 jours plus tard, il est supprimé définitivement : ses conversations, fichiers, agents et leur mémoire, avec ses apps et boîtes mail déconnectées. Les fichiers dans votre propre stockage y restent. S'il a un abonnement agentes.chat, la suppression ne le résilie pas : il reste à la personne qui le paie et se renouvelle jusqu'à ce qu'elle le résilie. Seul un abonnement dont le dernier paiement n'est pas passé prend fin avec l'espace de travail. Rien n'est remboursé.",
           "Jusqu'à ce jour, n'importe quel propriétaire peut le récupérer avec **Restaurer l'espace de travail**, en haut de l'app. Ensuite, c'est irréversible. Pour garder ses agents, [exportez l'espace de travail](/help/import#export) d'abord. L'export ne contient pas de conversations, ni de pages ou de fichiers que seules certaines personnes voient.",
+        ],
+      },
+      {
+        id: "paid-plan",
+        heading: "Utiliser ou résilier un abonnement agentes.chat",
+        blocks: [
+          {
+            list: [
+              "**Utiliser un abonnement déjà payé** : quand un de vos espaces de travail avec abonnement a été supprimé, créez-en un autre, ou ouvrez-en un que vous gérez et qui n'a pas d'abonnement. Là où il demande un abonnement, sur le web, il indique ce que vous avez déjà payé : choisissez **Utiliser ici**. Rien n'est facturé à ce moment, et l'abonnement garde sa date payée et son renouvellement.",
+              "**Résilier un abonnement** : la personne qui le paie ouvre la page de facturation dans **Paramètres\u00a0›\u00a0Abonnement et facturation** et résilie là. L'abonnement fonctionne jusqu'à la fin de la période déjà payée.",
+              "**Résilier sans espace de travail** : ouvrez https://billing.agentes.chat/refund, saisissez l'adresse e-mail avec laquelle vous avez payé et le code qui y est envoyé.",
+            ],
+          },
         ],
       },
       {
