@@ -399,11 +399,13 @@ fn relaunch(app: &AppHandle, behind: bool) {
 }
 
 /// `$0` the bundle, `$1` the pid to wait for (at most 30 s), `$2` an option of `open` or nothing, the rest the app's
-/// arguments.
+/// arguments. The process is gone some milliseconds before macOS takes the app off its list of those running
+/// (`lsappinfo`), and an `open` in between only brings the ended one to the front: it waits for both.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 const RELAUNCH_SCRIPT: &str = concat!(
     r#"pid=$1; how=$2; shift 2; i=0; "#,
-    r#"while kill -0 "$pid" 2>/dev/null && [ $i -lt 300 ]; do sleep 0.1; i=$((i+1)); done; "#,
+    r#"while { kill -0 "$pid" 2>/dev/null || /usr/bin/lsappinfo list 2>/dev/null | grep -q "pid = $pid "; } "#,
+    r#"&& [ $i -lt 300 ]; do sleep 0.1; i=$((i+1)); done; "#,
     r#"exec /usr/bin/open $how "$0" --args "$@""#,
 );
 
@@ -1257,6 +1259,13 @@ pub fn run() {
             if !app.state::<Runners>().is_shut_down() {
                 api.prevent_exit();
                 begin_quit(app.clone());
+            }
+        }
+        // The system ends the app (the Dock's Quit, the end of the session): it asks nothing first (no `ExitRequested`)
+        // and the process goes as this returns, so the children stop here.
+        RunEvent::Exit => {
+            if !app.state::<Runners>().is_shut_down() {
+                stop_children(app);
             }
         }
         // A click on the Dock icon: bring the app's window back.

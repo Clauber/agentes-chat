@@ -1217,10 +1217,13 @@ impl LocalServer {
     }
 
     /// A start's turn on the folder, once whoever works on its data is done. None when there is nothing to start any
-    /// more: it was started meanwhile, or stopped by the person or by the app quitting.
+    /// more: it was started meanwhile, or stopped by the person or by the app quitting. The wait isn't the server's:
+    /// the time its starts have to answer (`trying_since`) moves on by as much.
     fn turn(&self, quitting: &dyn Fn() -> bool) -> Option<Data<'_>> {
+        let asked = Instant::now();
         let data = self.data();
         let mut inner = self.inner();
+        inner.trying_since = inner.trying_since.map(|since| since + asked.elapsed());
         if inner.pid.is_some() {
             return None;
         }
@@ -4313,6 +4316,11 @@ mod tests {
         assert!(!starts(false, &|inner| inner.on_purpose = true), "stopped again meanwhile");
         assert_eq!(inner().phase, Some(Phase::Stopped));
         assert!(!starts(true, &|_| {}), "the app is quitting");
+
+        // A start that failed once tries again behind a copy: the wait doesn't count as time it had to answer.
+        let first = Instant::now();
+        assert!(starts(false, &|inner| *inner = Inner { failed: 1, trying_since: Some(first), ..Inner::default() }));
+        assert!(inner().trying_since.unwrap() >= first + Duration::from_millis(100));
     }
 
     #[test]
