@@ -1881,11 +1881,12 @@ test.if(process.platform !== "win32")(
     mkdirSync(dir, { recursive: true });
     writeFileSync(path.join(dir, "signed-in"), "");
     // The CLIs answer once `gate` exists: the first look is still going when hello goes out.
+    // At most a minute: a run killed midway leaves nobody to make it.
     const gate = path.join(home, "gate");
     const fakeCli = [
       "/bin/sh",
       "-c",
-      'while [ ! -e "$0" ]; do sleep 0.01; done; exec "$@"',
+      'n=0; while [ ! -e "$0" ]; do [ $n -lt 6000 ] || exit 1; sleep 0.01; n=$((n+1)); done; exec "$@"',
       gate,
       process.execPath,
       path.join(import.meta.dir, "fake-account-cli.mjs"),

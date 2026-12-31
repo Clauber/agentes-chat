@@ -769,7 +769,8 @@ test.if(posix)("a certificate goes with the runner when it stops, though its com
     const keys = await openExecKeys(runnerVault, "agent", parseExecVault({ keyId, keys: [{ name: "ACME", file: "pfx", box }] }));
     const stop = new AbortController();
     const at = process.env.TMPDIR + "/pid";
-    const command = 'trap "" TERM; echo $$ > "$TMPDIR/pid.new"; mv "$TMPDIR/pid.new" "$TMPDIR/pid"; while :; do sleep 0.1; done';
+    // At most a minute: a run killed midway leaves nobody to stop this wait.
+    const command = 'trap "" TERM; echo $$ > "$TMPDIR/pid.new"; mv "$TMPDIR/pid.new" "$TMPDIR/pid"; n=0; while [ $n -lt 600 ]; do sleep 0.1; n=$((n+1)); done';
     void runCommand({ command, cwd: process.env.TMPDIR, timeoutSeconds: 60, env: keys.env, signal: stop.signal, endGroup: true })
       .finally(keys.close);
     while (!existsSync(at)) await Bun.sleep(20);

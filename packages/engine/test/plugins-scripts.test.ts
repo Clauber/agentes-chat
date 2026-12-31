@@ -583,7 +583,12 @@ describe("sign-ins in the background", () => {
     // wacli holds its store while it waits for the phone: a second one beside it is refused.
     executable(
       join(h, PLUGIN_BIN, "wacli"),
-      ["#!/bin/sh", 'echo "$$" >> "$HOME/wacli-pids"', "while :; do sleep 0.1; done"].join("\n"),
+      [
+        "#!/bin/sh",
+        'echo "$$" >> "$HOME/wacli-pids"',
+        // At most a minute: a run killed midway leaves nobody to stop this wait.
+        "n=0; while [ $n -lt 600 ]; do sleep 0.1; n=$((n+1)); done",
+      ].join("\n"),
     );
     const pids = () =>
       existsSync(join(h, "wacli-pids"))

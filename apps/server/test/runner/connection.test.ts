@@ -1737,7 +1737,8 @@ describe.skipIf(process.platform === "win32")("a command outlives a dropped link
     await waitFor(() => found() !== undefined, 5000);
     return found() as Sent;
   };
-  const untilGo = "while [ ! -f go ]; do sleep 0.05; done";
+  // At most a minute: a run killed midway leaves nobody to say go.
+  const untilGo = "n=0; while [ ! -f go ]; do [ $n -lt 1200 ] || exit 1; sleep 0.05; n=$((n+1)); done";
 
   test("before: the drop killed it; now it runs on, and the next link takes it over with its output under the new id", async () => {
     const t = links();

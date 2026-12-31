@@ -206,7 +206,8 @@ test(`at most ${MAX_CLONES} clones at once; the rest wait, and a clone outlives 
       'for a in "$@"; do',
       '  if [ "$a" = clone ]; then',
       `    echo start >> '${log}'`,
-      `    while [ ! -f '${release}' ]; do sleep 0.05; done`,
+      // At most a minute: a run killed midway leaves nobody to release it.
+      `    n=0; while [ ! -f '${release}' ]; do [ $n -lt 1200 ] || exit 1; sleep 0.05; n=$((n+1)); done`,
       "    break",
       "  fi",
       "done",
