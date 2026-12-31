@@ -4182,7 +4182,7 @@ export const ptBR = {
     applyAll_one: "Aplicar a sugestão",
     applyAll_other: "Aplicar {{count}} sugestões",
     notNow: "Agora não",
-    dismissed: "Nada muda por agora. Pergunte qualquer coisa sobre a semana aqui.",
+    dismissed: "Nada muda por agora.",
     change: "Mudar",
     every: {
       sun: "Todo domingo às {{time}}",
@@ -4856,8 +4856,6 @@ export const ptBR = {
       allowlist: "Quem enviou está fora da lista de remetentes permitidos, então {{name}} não leu.",
       unsafe: "Isto parece perigoso, então {{name}} não leu.",
       person: "Alguém daqui moveu os e-mails deste remetente para o spam, então {{name}} não lê.",
-      show: "Mostrar texto",
-      not: "Não é spam, deixar {{name}} ler",
       notSpam: "Não é spam",
       textLabel: "O que o e-mail diz",
       noText: "Não tem texto.",
@@ -5228,7 +5226,6 @@ export const ptBR = {
       save: "Salvar",
       for: "Para {{where}}",
       everyComputer: "todos os computadores do workspace",
-      saved: "{{proxy}} salvo para {{where}}",
       adminOnly: "Um admin salva",
     },
     connect_ai: {
@@ -14190,11 +14187,10 @@ export const ptBR = {
     },
     offer: {
       title: "Mensagens de voz",
-      download: "Baixar {{size}} e ligar",
+      download: "Baixar {{size}}",
       choose: "Escolher como",
       askOwner: "Transformar voz em texto neste servidor",
       askMember: "Pedir para ligar as mensagens de voz",
-      on: "As mensagens de voz estão ligadas: os agentes leem como texto.",
     },
     setup: {
       memberTitle: "A voz ainda não está ligada aqui",

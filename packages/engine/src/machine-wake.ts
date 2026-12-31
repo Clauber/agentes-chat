@@ -6,6 +6,7 @@ import { type MachineRow, machineOnline, publishMachineUpdated, shownStandby, TA
 import { recordWakeWanted } from "./operator-events";
 import { enqueue } from "./outbox";
 import { isRightHand, RIGHT_HAND, rightHandPerson, thinkingAgent } from "./right-hand";
+import { recheckAfter } from "./routine-scripts/store";
 import { routineFiresAt } from "./routines";
 import { agentsOn, openOrg, standingRefusal } from "./standing";
 
@@ -13,12 +14,15 @@ const {
   machines,
   agents,
   agentRuns,
+  machineAccounts,
   machineTasks,
   machineHolds,
   browserHandoffs,
   organizationMembers,
   organizations,
+  rightHandBrains,
   routines,
+  routineScripts,
 } = schema;
 
 /**
@@ -53,18 +57,39 @@ const wantedWrites = new Map<string, number>();
 const managedRow = (machineId: string) =>
   and(eq(machines.id, machineId), eq(machines.kind, "managed"), isNull(machines.deletedAt));
 
+/** Claims a write slot for `machineId`'s `wanted_at` at most once every `WANTED_WRITE_MS` per process. */
+function claimWantedWrite(machineId: string, now: number): boolean {
+  const last = wantedWrites.get(machineId);
+  if (last !== undefined && now >= last && now - last < WANTED_WRITE_MS) return false;
+  if (wantedWrites.size >= 10_000) wantedWrites.clear();
+  wantedWrites.set(machineId, now);
+  return true;
+}
+
+/**
+ * Records use of the workspace's own computer (`wanted_at`) without asking to wake it: `hub.call` notes it when a
+ * work request starts, periodically while it stays in flight past `WANTED_BUSY_MS`, and when it ends. Throttled to
+ * `WANTED_WRITE_MS` per computer and server process (sharing the window with `wantMachine`), so sequential calls don't
+ * rewrite the row on every request.
+ */
+export async function noteMachineUse(db: Database, machineId: string, now = Date.now()) {
+  if (!claimWantedWrite(machineId, now)) return;
+  const at = new Date(now).toISOString();
+  await db
+    .update(machines)
+    .set({
+      wantedAt: sql`greatest(coalesce(${machines.wantedAt}, '-infinity'::timestamptz), ${at}::timestamptz)`,
+    })
+    .where(managedRow(machineId));
+}
+
 /**
  * Something wants this computer now: the workspace's own computer keeps when (`wanted_at`), and one in standby asks the
  * operator to wake it (`machine.wake_wanted`). Any other computer: nothing.
  */
 export async function wantMachine(db: Database, machineId: string, why: WakeWhy, now = Date.now()) {
   if (why === "intent") return guessWake(db, machineId, now);
-  const last = wantedWrites.get(machineId);
-  const write = last === undefined || now - last >= WANTED_WRITE_MS;
-  if (write) {
-    if (wantedWrites.size >= 10_000) wantedWrites.clear();
-    wantedWrites.set(machineId, now);
-  }
+  const write = claimWantedWrite(machineId, now);
   const columns = { orgId: machines.orgId, standbyAt: machines.standbyAt };
   const [row] = write
     ? await db
@@ -207,13 +232,16 @@ export async function setMachineStandby(
 
 /**
  * Whether the workspace's own computer is in use now (`busy`) and when it last was (`lastUsedAt`), for the operator to
- * decide when it sleeps. Busy: a run of the workspace queued or running, a run waiting for this computer, a task
+ * decide when it sleeps. Busy: a run using this computer queued or running, a run waiting for this computer, a task
  * running on it, something an agent keeps running on it (a live hold, ADR 0176), someone in control of one of its
  * agents' screens, or someone wanting it in the last `WANTED_BUSY_MS`.
- * Last used: the latest of the workspace's runs and this computer's tasks (of the last 7 days), `wanted_at`, and its
- * people's last visit; last worked (`workedAt`): the same without the visit. Next routine (`routineDueAt`): when the
- * soonest routine that starts a run of an agent working on this computer fires, so the operator has it awake by then.
- * One query.
+ * Last used: the latest of runs that used this computer and its tasks (of the last 7 days), `wanted_at`, and its
+ * people's last visit; last worked (`workedAt`): the same without the visit. Pure API runs that never touch this
+ * computer neither keep it awake nor count as work on it; ones that send work calls to it through `hub.call` refresh
+ * `wanted_at` (`noteMachineUse`) at start, while in flight past `WANTED_BUSY_MS`, and at end.
+ * Next routine (`routineDueAt`): when the soonest routine that starts a computer-brain run on this computer fires,
+ * skipping scheduled routines handled by an active script not yet due for recheck, so the operator has it awake only
+ * when needed. One query.
  */
 export async function machineActivity(
   db: Database,
@@ -223,13 +251,33 @@ export async function machineActivity(
   const { id, orgId } = machine;
   const since = sql`${new Date(now.getTime() - ACTIVITY_WINDOW_MS).toISOString()}::timestamptz`;
   const nowAt = sql`${now.toISOString()}::timestamptz`;
+  // Shortest script recheck window (ADR 0317 §4): active scripts reviewed more recently than this never recheck on
+  // the next firing, so the firing does not need the computer awake ahead of time.
+  const recheckMinSecs = Math.floor(recheckAfter(7 * 24) / 1_000);
+  // Right hand using this computer via a person's plan on it (even when the workspace right hand defaults to the API).
+  const rightHandPlanOnMachine = sql`exists (select 1 from ${rightHandBrains} rhb
+    where rhb.org_id = ${orgId} and rhb.brain <> 'model'
+      and (rhb.machine_id = ${id}
+        or rhb.brain_account_id in (select ma.id from ${machineAccounts} ma
+          where ma.org_id = ${orgId} and ma.machine_id = ${id})))`;
+  // An agent that works on this computer, by its own page.
+  const agentHere = sql`(a.machine_id = ${id} or (a.machine_id is null and a.builtin = ${RIGHT_HAND}))`;
+  // Its agents are lists read once, never a join: past a join, `runAt`'s newest run is found by a read of them all.
+  const runOnMachine = sql`(r.browser_machine_id = ${id}
+    or r.waiting_machine_id = ${id}
+    or r.state->'roomAsk'->>'machineId' = ${id}::text
+    or (r.brain <> 'model' and r.agent_id = any(array(select a.id from ${agents} a
+      where a.org_id = ${orgId} and ${agentHere})))
+    or (r.brain is null and r.agent_id = any(array(select a.id from ${agents} a
+      where a.org_id = ${orgId} and ((${agentHere} and coalesce(a.brain, 'model') <> 'model')
+        or (a.machine_id is null and a.builtin = ${RIGHT_HAND} and ${rightHandPlanOnMachine}))))))`;
   // A null never reaches a decoder: the type says it may still come back.
   const at = (v: string | Date): Date | null => new Date(v);
   const [row] = await db
     .select({
       wantedAt: machines.wantedAt,
-      working: sql<boolean>`exists (select 1 from ${agentRuns}
-          where ${agentRuns.orgId} = ${orgId} and ${agentRuns.status} in ('queued', 'running'))
+      working: sql<boolean>`exists (select 1 from ${agentRuns} r
+          where r.org_id = ${orgId} and r.status in ('queued', 'running') and ${runOnMachine})
         or exists (select 1 from ${agentRuns}
           where ${agentRuns.waitingMachineId} = ${id} and ${agentRuns.status} = 'waiting_input')
         or exists (select 1 from ${machineTasks}
@@ -241,11 +289,17 @@ export async function machineActivity(
           where ${browserHandoffs.orgId} = ${orgId} and ${browserHandoffs.machineId} = ${id}
             and ${browserHandoffs.status} = 'active')`,
       // The last run finished and the active ones (a run has `finished_at` once it isn't active), each on its own partial
-      // index: never every run of the window, thousands in a busy workspace.
+      // index. The first goes from the newest back and stops at one on this computer: never every run of the window,
+      // thousands in a busy workspace.
       runAt: sql<Date | null>`greatest(
-        (select max(r.finished_at) from ${agentRuns} r where r.org_id = ${orgId} and r.finished_at > ${since}),
-        (select max(r.updated_at) from ${agentRuns} r where r.org_id = ${orgId} and r.created_at > ${since}
-          and r.status in ('queued', 'running', 'waiting_approval', 'waiting_input')))`.mapWith(at),
+        (select r.finished_at from ${agentRuns} r
+          where r.org_id = ${orgId} and r.finished_at > ${since} and ${runOnMachine}
+          order by r.finished_at desc limit 1),
+        (select max(r.updated_at) from ${agentRuns} r
+          where r.org_id = ${orgId} and r.created_at > ${since}
+            and r.status in ('queued', 'running', 'waiting_approval', 'waiting_input') and ${runOnMachine}))`.mapWith(
+        at,
+      ),
       // Agent by agent, on the (org_id, agent_id, created_at) index.
       taskAt: sql<Date | null>`(select max(t.updated_at) from ${agents} a
         join ${machineTasks} t on t.org_id = a.org_id and t.agent_id = a.id and t.created_at > ${since}
@@ -253,9 +307,10 @@ export async function machineActivity(
       seenAt: sql<Date | null>`(select max(${organizationMembers.lastSeenAt}) from ${organizationMembers}
         where ${organizationMembers.orgId} = ${orgId})`.mapWith(at),
       // Paused, deleted and fired-once routines have no next slot, and a reminder only posts. A slot of a workspace
-      // that can't work or has all its agents paused, or of a held agent, passes without a run (`standingRefusal` in `fireClaimedRun`). The right hand
-      // works on the workspace's own computer, the only one this is read for. Inner names are aliased: unqualified ones
-      // here resolve to `routines`.
+      // that can't work or has all its agents paused, or of a held agent, passes without a run (`standingRefusal` in
+      // `fireClaimedRun`). API-brain routines and scheduled routines handled by a freshly reviewed active script don't
+      // need the computer awake ahead of time. The right hand works on the workspace's own computer, the only one this
+      // is read for. Inner names are aliased: unqualified ones here resolve to `routines`.
       routineDueAt: sql<Date | null>`(select min(${routineFiresAt}) from ${routines}
         where ${routines.orgId} = ${orgId} and ${routines.active} and ${routines.deletedAt} is null
           and ${routines.nextRunAt} is not null and ${routines.triggerType} in ('schedule', 'once')
@@ -263,7 +318,14 @@ export async function machineActivity(
           and exists (select 1 from ${organizations} where ${organizations.id} = ${orgId} and ${openOrg} and ${agentsOn})
           and ${routines.agentId} in (select ra.id from ${agents} ra where ra.org_id = ${orgId}
             and ra.operator_hold_at is null
-            and (ra.machine_id = ${id} or (ra.machine_id is null and ra.builtin = ${RIGHT_HAND}))))`.mapWith(at),
+            and ((ra.machine_id = ${id} and coalesce(ra.brain, 'model') <> 'model')
+              or (ra.machine_id is null and ra.builtin = ${RIGHT_HAND}
+                and (coalesce(ra.brain, 'model') <> 'model' or ${rightHandPlanOnMachine}))))
+          and not (${routines.triggerType} = 'schedule' and ${routines.scriptsAllowed}
+            and coalesce((select rs.reviewed_at from ${routineScripts} rs
+              where rs.org_id = routines.org_id and rs.routine_id = routines.id
+                and rs.agent_id = routines.agent_id and rs.status = 'active'), '-infinity'::timestamptz)
+              > (${routineFiresAt}) - (${recheckMinSecs}::int * interval '1 second')))`.mapWith(at),
     })
     .from(machines)
     .where(planOnce(eq(machines.id, id)));

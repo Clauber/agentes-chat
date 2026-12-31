@@ -32,6 +32,7 @@ import { breaksAfterAt, sentLine } from "@agenteschat/client/lib/text";
 import { type ReactNode, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
+import Animated, { LayoutAnimationConfig } from "react-native-reanimated";
 import { useOrg } from "@/providers/org";
 import {
   ACT_LINE,
@@ -51,11 +52,15 @@ import {
   SearchField,
   Segmented,
   SkeletonList,
+  type SwipeAction,
+  SwipeRow,
   Text,
   textLineOf,
   useFontScale,
+  useReducedMotion,
   useToast,
 } from "@/ui";
+import { AMONG_OTHERS } from "@/ui/entrances";
 import { router } from "@/ui/navigation";
 import { controlRadius } from "@/ui/radius";
 import { SPACE, TOUCH } from "@/ui/rhythm";
@@ -139,7 +144,7 @@ export function useMoveToSpam(agentId: string) {
   // Not in the call's own callbacks, which go with the screen that made it.
   const move = (id: string, spam: boolean) => setSpam.mutateAsync({ id, spam });
   return (id: string) =>
-    void move(id, true).then(
+    move(id, true).then(
       () =>
         toast({
           title: t("agentEmail.spam.done"),
@@ -241,7 +246,23 @@ export function AgentEmailScreen({ id, from = "inbox" }: { id: string; from?: Em
   const list = useAgentEmail(orgId, id, { filter: EMAIL_FILTER[folder], q: search, enabled: reads });
   useRefetchOnReturn(list.refetch);
   const pull = usePullRefresh(() => Promise.allSettled([settings.refetch(), list.refetch()]));
-  const threads = useMemo(() => list.data?.pages.flatMap((p) => p.threads) ?? [], [list.data]);
+  // What is on its way to the server, by conversation: one that is marked isn't marked again until it is there, and one
+  // that is moved is off the list at once, and back if the server refuses.
+  const [going, setGoing] = useState<ReadonlyMap<string, "mark" | "move">>(new Map());
+  // The same by now, for a menu that was opened before: it keeps the `going` of then.
+  const [goingNow] = useState(() => new Set<string>());
+  const threads = useMemo(
+    () => list.data?.pages.flatMap((p) => p.threads).filter((thread) => going.get(thread.id) !== "move") ?? [],
+    [list.data, going],
+  );
+  const during = async (thread: string, what: "mark" | "move", done: Promise<unknown>) => {
+    goingNow.add(thread);
+    setGoing((now) => new Map(now).set(thread, what));
+    await done;
+    goingNow.delete(thread);
+    setGoing((now) => new Map([...now].filter(([one, its]) => one !== thread || its !== what)));
+  };
+  const motion = useReducedMotion() ? null : AMONG_OTHERS;
   const title = t("agentPage.tabs.email");
 
   if (!agent || !reads) {
@@ -320,23 +341,27 @@ export function AgentEmailScreen({ id, from = "inbox" }: { id: string; from?: Em
   const asks =
     folder === "inbox" && !search && first ? asksLine(t, first, agent.name, (s) => quotedSubject(t, s)) : null;
 
+  const mark = (thread: AgentEmailThread) => {
+    if (goingNow.has(thread.id)) return;
+    const done = thread.unread
+      ? markRead.mutateAsync({ id: thread.id, asOf: first?.asOf })
+      : markUnread.mutateAsync(thread.id);
+    void during(thread.id, "mark", done.catch(failed));
+  };
+  const toSpam = (thread: AgentEmailThread) => void during(thread.id, "move", moveToSpam(thread.id));
+  // A server that says no `asOf` is older than all of it.
+  const acts = folder !== "sent" && Boolean(first?.asOf);
   const menu = (thread: AgentEmailThread) =>
     chooseAction(
       emailWho(thread.name, thread.address, names),
       [
-        thread.unread
-          ? {
-              label: t("contextMenu.markRead"),
-              icon: "read" as const,
-              onPress: () => markRead.mutate({ id: thread.id, asOf: first?.asOf }),
-            }
-          : {
-              label: t("contextMenu.markUnread"),
-              icon: "unread" as const,
-              onPress: () => markUnread.mutate(thread.id, { onError: failed }),
-            },
+        {
+          label: t(thread.unread ? "contextMenu.markRead" : "contextMenu.markUnread"),
+          icon: thread.unread ? ("read" as const) : ("unread" as const),
+          onPress: () => mark(thread),
+        },
         ...(folder === "inbox"
-          ? [{ label: t("agentEmail.spam.move"), icon: "eyeoff" as const, onPress: () => moveToSpam(thread.id) }]
+          ? [{ label: t("agentEmail.spam.move"), icon: "eyeoff" as const, onPress: () => toSpam(thread) }]
           : []),
         ...(folder === "inbox" && counts?.unread
           ? [
@@ -418,18 +443,27 @@ export function AgentEmailScreen({ id, from = "inbox" }: { id: string; from?: Em
         ) : coming ? (
           <SkeletonList rows={5} />
         ) : threads.length > 0 ? (
-          threads.map((thread) => (
-            <ThreadRow
-              key={thread.id}
-              thread={thread}
-              agent={agent.name}
-              names={names}
-              folder={folder}
-              onOpen={() => openAgentEmailThread(id, thread.id, folder)}
-              // A server that says no `asOf` is older than all of it.
-              {...(folder === "sent" || !first?.asOf ? {} : { onMenu: () => menu(thread) })}
-            />
-          ))
+          // Another folder is another list: it comes whole, with nothing of the last one leaving through it.
+          <LayoutAnimationConfig key={folder} skipEntering skipExiting>
+            <View collapsable={false}>
+              {threads.map((thread) => (
+                <Animated.View key={thread.id} {...motion}>
+                  <ThreadRow
+                    thread={thread}
+                    agent={agent.name}
+                    names={names}
+                    folder={folder}
+                    going={going.has(thread.id)}
+                    onOpen={() => openAgentEmailThread(id, thread.id, folder)}
+                    onMark={acts ? () => mark(thread) : undefined}
+                    // Nothing in Spam: a blind swipe would let the agent read what was held back.
+                    onSpam={acts && folder === "inbox" ? () => toSpam(thread) : undefined}
+                    onMenu={acts ? () => menu(thread) : undefined}
+                  />
+                </Animated.View>
+              ))}
+            </View>
+          </LayoutAnimationConfig>
         ) : search ? (
           <EmptyState
             size="panel"
@@ -551,22 +585,30 @@ function EmailNote({
 
 /**
  * One conversation: who and when, then what about and how it starts. Read or not is the dot and the weight of the name,
- * and there is one other mark at most (`rowMark`).
+ * and there is one other mark at most (`rowMark`). As in the inbox, a swipe to the right marks it read or unread, one to
+ * the left takes it away, to Spam, and a hold has the rest; a screen reader has them all as the row's actions.
  */
 function ThreadRow({
   thread,
   agent,
   names,
   folder,
+  going,
   onOpen,
+  onMark,
+  onSpam,
   onMenu,
 }: {
   thread: AgentEmailThread;
   agent: string;
   names: EmailNames;
   folder: EmailFolder;
+  /** What was done to it is on its way to the server. */
+  going: boolean;
   onOpen: () => void;
-  onMenu?: () => void;
+  onMark: (() => void) | undefined;
+  onSpam: (() => void) | undefined;
+  onMenu: (() => void) | undefined;
 }) {
   const { t } = useTranslation();
   const c = useColors();
@@ -583,8 +625,19 @@ function ThreadRow({
   // A mark, not "Ada:", which a stranger's own words could start with. In Sent they are always the agent's.
   const ours = Boolean(start) && thread.lastIsOurs && !sent;
   const time = when.short(thread.at);
-  const nameMiddle = textLineOf("body", fontScale).middle;
-  return (
+  const read: SwipeAction | undefined = onMark && {
+    label: t(unread ? "contextMenu.markRead" : "contextMenu.markUnread"),
+    word: t(unread ? "mobile.chats.swipe.read" : "mobile.chats.swipe.unread"),
+    icon: unread ? "read" : "unread",
+    onAction: onMark,
+  };
+  const spam: SwipeAction | undefined = onSpam && {
+    label: t("agentEmail.spam.move"),
+    word: t("agentEmail.folder.spam"),
+    icon: "eyeoff",
+    onAction: onSpam,
+  };
+  const row = (
     <RowPressable
       style={styles.row}
       hold
@@ -603,12 +656,16 @@ function ThreadRow({
       {...(onMenu
         ? {
             onLongPress: onMenu,
-            accessibilityActions: [{ name: "longpress", label: t("common.more") }],
-            onAccessibilityAction: onMenu,
+            accessibilityActions: [
+              ...(read ? [{ name: "read", label: read.label }] : []),
+              ...(spam ? [{ name: "spam", label: spam.label }] : []),
+              { name: "longpress", label: t("common.more") },
+            ],
+            onAccessibilityAction: ({ nativeEvent: { actionName } }) =>
+              (actionName === "read" ? read?.onAction : actionName === "spam" ? spam?.onAction : onMenu)?.(),
           }
         : {})}
     >
-      {unread ? <View style={[styles.dot, { backgroundColor: c.info, top: DOT_TOP + nameMiddle }]} /> : null}
       <View style={styles.top}>
         <Text variant="body" numberOfLines={lines} style={[styles.grow, unread ? styles.unread : null]}>
           {name}
@@ -624,25 +681,33 @@ function ThreadRow({
           {mark ? ` ${time}` : time}
         </Text>
       </View>
-      <Text variant="small" tone="ink2" numberOfLines={lines}>
-        {isolate(subject)}
-        {start ? (
-          <Text variant="small" tone="muted">
-            {"  "}
-            {ours ? <InlineIcon name="replyTo" variant="small" color={c.muted} /> : null}
-            {isolate(start)}
-          </Text>
+      <View style={styles.about}>
+        <Text variant="small" tone="ink2" numberOfLines={lines} style={styles.grow}>
+          {isolate(subject)}
+          {start ? (
+            <Text variant="small" tone="muted">
+              {"  "}
+              {ours ? <InlineIcon name="replyTo" variant="small" color={c.muted} /> : null}
+              {isolate(start)}
+            </Text>
+          ) : null}
+        </Text>
+        {/* Under the time, on the first line, as a list row's (`ListRow`): a read one has no room kept for it. */}
+        {unread ? (
+          <View style={[styles.end, { height: textLineOf("small", fontScale).height }]}>
+            <View style={[styles.dot, { backgroundColor: c.ink }]} />
+          </View>
         ) : null}
-      </Text>
+      </View>
     </RowPressable>
   );
+  return (
+    <SwipeRow left={read} right={spam} still={going}>
+      {/* The swipe's keys stand under the row, so the row is opaque. */}
+      <View style={{ backgroundColor: c.bg }}>{row}</View>
+    </SwipeRow>
+  );
 }
-
-/** The dot's room at a row's start, there for a read one too: nothing moves when it goes. */
-const DOT = SPACE[2];
-/** From the row's top to the dot's, less the middle of the name's first line. */
-const DOT_TOP = SPACE[3] - DOT / 2;
-const TEXT_X = SCREEN_X + DOT + SPACE[2];
 
 const styles = StyleSheet.create({
   head: { paddingHorizontal: SCREEN_X, paddingBottom: SPACE[2], gap: SPACE[3] },
@@ -655,8 +720,10 @@ const styles = StyleSheet.create({
   asks: { alignItems: "center" },
   line: { columnGap: SPACE[4] },
   grow: { flex: 1, minWidth: 0 },
-  row: { paddingLeft: TEXT_X, paddingRight: SCREEN_X, paddingVertical: SPACE[3] },
-  dot: { position: "absolute", left: SCREEN_X, width: DOT, height: DOT, borderRadius: DOT / 2 },
+  row: { paddingHorizontal: SCREEN_X, paddingVertical: SPACE[3] },
+  about: { flexDirection: "row", alignItems: "flex-start", gap: SPACE[3] },
+  end: { justifyContent: "center" },
+  dot: { width: 10, height: 10, borderRadius: 5 },
   top: { flexDirection: "row", alignItems: "baseline", gap: SPACE[3] },
   unread: { fontWeight: "700" },
   more: { alignItems: "center", paddingTop: SPACE[4] },

@@ -3,7 +3,8 @@
  * (ADR 0025). Bundled to one file for Node.js 22+ and Bun:
  *   bun build apps/server/runner/main.ts --target=node --banner '#!/usr/bin/env node' --outfile apps/web/dist/runner/agentes-runner.mjs
  * or compiled to one executable for the desktop app (ADR 0036), no runtime needed:
- *   bun build --compile --target=bun-darwin-arm64 apps/server/runner/main.ts --outfile agentes-runner
+ *   bun build --compile --target=bun-darwin-arm64 apps/server/runner/main.ts \
+ *     --no-compile-autoload-bunfig --no-compile-autoload-dotenv --outfile agentes-runner
  */
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, realpathSync, renameSync, writeFileSync } from "node:fs";
@@ -615,11 +616,14 @@ async function worker(p: Parsed): Promise<number> {
   console.info = toStderr;
   console.debug = toStderr;
   process.stdout.on("error", () => {});
+  const folder = expandHome(dir);
+  // Started in our program's own folder (`inOwnFolder`): what it starts in turn begins in its agent's.
+  process.chdir(folder);
   return runWorker({
     agentId,
     browserPorts: browserPortsForUid(process.getuid?.() ?? 0),
     home: runnerHome(),
-    dir: expandHome(dir),
+    dir: folder,
     input: process.stdin,
     output: process.stdout,
     // The root runner's log stamps it.

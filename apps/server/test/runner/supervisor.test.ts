@@ -4756,7 +4756,10 @@ test("the launch line: the agent's launcher, then this runner's worker with the 
   const cmd = workerCommand(ana, runner, home, true, false, false);
   expect(cmd.argv).toEqual([
     ...systemLauncher(ana, true, false, false).prefix,
-    ...runner,
+    // From our program's own folder, never the agent's home.
+    "/opt/agentes-runner/bin/bun",
+    "--cwd=/opt/agentes-runner",
+    "/opt/agentes-runner/agentes-runner.mjs",
     "worker",
     "--agent",
     ANA.id,

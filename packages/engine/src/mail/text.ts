@@ -1,4 +1,5 @@
 import type { MailAddress } from "@agenteschat/adapters";
+import { LINK_END } from "@agenteschat/tokens/link-end";
 import { cutText } from "../format";
 import { neutralizeUntrusted } from "../untrusted";
 
@@ -28,10 +29,11 @@ export const oneLine = (s: string, max = 200) => {
   return flat.length > max ? `${cutText(flat, max - 1)}…` : flat;
 };
 
+const LINK_EDGE = new RegExp(`[\\s<>"'\`${LINK_END}]`);
 /** Where a link that runs to the end of `text` begins; its length when none does. */
 function linkAtEnd(text: string): number {
   let word = text.length;
-  while (word > 0 && !/[\s<>"'`]/.test(text[word - 1] as string)) word--;
+  while (word > 0 && !LINK_EDGE.test(text[word - 1] as string)) word--;
   const link = text.slice(word).search(/https?:\/\//i);
   return link < 0 ? text.length : word + link;
 }

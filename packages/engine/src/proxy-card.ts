@@ -1,6 +1,7 @@
 import type { PubSub } from "@agenteschat/adapters";
 import { type ProxyAddress, parseProxyUrl, proxyLabel, proxyUrlOf } from "@agenteschat/adapters/proxy-dial";
 import { and, arrayOverlaps, desc, eq, gte, inArray, isNull, schema, sql } from "@agenteschat/db";
+import { LINK_END } from "@agenteschat/tokens/link-end";
 import { type AgentProxyDeps, setAgentProxy, testAgentProxy } from "./agent-proxies";
 import { cardPlace, NO_PERSON_READS } from "./consultations";
 import { publishDelivery } from "./delivery";
@@ -51,6 +52,8 @@ function untrailed(raw: string) {
   return raw.slice(0, end);
 }
 
+const PROXY_ADDRESS = new RegExp(`\\b(?:socks5h?|https?):\\/\\/[^\\s<>"'\`${LINK_END}]+`, "gi");
+
 /** What a saved proxy's password reads as in the conversation afterwards. */
 const HIDDEN = "•••";
 
@@ -60,7 +63,7 @@ const HIDDEN = "•••";
  */
 export function proxiesIn(text: string): ProxyAddress[] {
   const out: ProxyAddress[] = [];
-  for (const [found] of text.matchAll(/\b(?:socks5h?|https?):\/\/[^\s<>"'`]+/gi)) {
+  for (const [found] of text.matchAll(PROXY_ADDRESS)) {
     const raw = untrailed(found);
     const p = parseProxyUrl(raw);
     if (!p || p.password === HIDDEN) continue;

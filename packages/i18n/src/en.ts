@@ -4499,7 +4499,7 @@ export const en = {
     applyAll_one: "Apply it",
     applyAll_other: "Apply {{count}} suggestions",
     notNow: "Not now",
-    dismissed: "Nothing changes for now. Ask anything about the week here.",
+    dismissed: "Nothing changes for now.",
     change: "Change",
     /** When the card comes, in the workspace's time zone. */
     every: {
@@ -5178,9 +5178,6 @@ export const en = {
       allowlist: "The sender isn't on the list of allowed senders, so {{name}} hasn't read it.",
       unsafe: "This looks unsafe, so {{name}} hasn't read it.",
       person: "Someone here moved this sender's email to Spam, so {{name}} doesn't read it.",
-      /** Its two buttons. The second lets the agent read and answer it. */
-      show: "Show text",
-      not: "Not spam, let {{name}} read it",
       /** The one button under an email in Spam: it moves to the inbox, where the agent reads and answers it. */
       notSpam: "Not spam",
       /** The shown text's name to a screen reader. */
@@ -5595,7 +5592,6 @@ export const en = {
       /** `where`: a computer's name, or `everyComputer`. */
       for: "For {{where}}",
       everyComputer: "every computer in the workspace",
-      saved: "Saved {{proxy}} for {{where}}",
       adminOnly: "An admin saves it",
     },
     connect_ai: {
@@ -14647,11 +14643,10 @@ export const en = {
     /** The right hand's card (`offer_voice_setup`). `size`: the download, "738 MB". */
     offer: {
       title: "Voice messages",
-      download: "Download {{size}} and turn on",
+      download: "Download {{size}}",
       choose: "Choose how",
       askOwner: "Turn voice into text on this server",
       askMember: "Ask to turn on voice messages",
-      on: "Voice messages are on: agents read them as text.",
     },
     /** The microphone's first press where nothing turns voice into text yet (`VoiceSetupDialog`). */
     setup: {

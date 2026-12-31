@@ -720,6 +720,12 @@ beforeAll(async () => {
       answered: "tripwire-answered",
     },
   });
+  await db.insert(schema.rightHandBrains).values({
+    orgId,
+    userId: ownerId,
+    brain: "claude_code",
+    brainAccountId: accountId,
+  });
   await db.insert(schema.machineProvisioning).values({
     orgId,
     state: "ready",

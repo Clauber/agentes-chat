@@ -21,12 +21,15 @@
   display: flex;
   /* A title that wraps on a phone keeps the count beside its first line. */
   align-items: baseline;
-  gap: 10px;
+  /* The ×'s plate reaches 8 into it (`.ac-acts`), and stands 8 from the count. */
+  gap: var(--space-4);
   /* The × beside the title's 22px line stands `--action-clear` from the card's top, as from its side. */
   padding: calc(var(--action-clear) + (var(--control-h-sm) - 22px) / 2) var(--space-4) var(--space-2h);
 }
 .setup-cl__head b {
+  min-width: 0;
   font-size: var(--text-base);
+  overflow-wrap: anywhere;
 }
 .setup-cl__head small {
   flex: none;

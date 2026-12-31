@@ -3726,7 +3726,7 @@
     "gone": "已不适用",
     "applyAll_other": "应用 {{count}} 条建议",
     "notNow": "以后再说",
-    "dismissed": "目前没有变化。关于这一周的问题都可以在这里问。",
+    "dismissed": "目前没有变化。",
     "change": "更改",
     "every": {
       "sun": "每周日 {{time}}",
@@ -4274,8 +4274,6 @@
       "allowlist": "发件人不在允许的发件人名单中，所以 {{name}} 没有读。",
       "unsafe": "这封邮件看起来不安全，所以 {{name}} 没有读。",
       "person": "这里有人把这个发件人的邮件移到了垃圾邮件，所以 {{name}} 不会读。",
-      "show": "显示正文",
-      "not": "不是垃圾邮件，让 {{name}} 读",
       "notSpam": "不是垃圾邮件",
       "textLabel": "邮件内容",
       "noText": "没有正文。",
@@ -4603,7 +4601,6 @@
       "save": "保存",
       "for": "用于：{{where}}",
       "everyComputer": "工作区的所有电脑",
-      "saved": "已为{{where}}保存 {{proxy}}",
       "adminOnly": "由管理员保存"
     },
     "connect_ai": {
@@ -12806,11 +12803,10 @@
     },
     "offer": {
       "title": "语音消息",
-      "download": "下载 {{size}} 并开启",
+      "download": "下载 {{size}}",
       "choose": "选择方式",
       "askOwner": "在这台服务器上把语音转成文字",
-      "askMember": "请求开启语音消息",
-      "on": "语音消息已开启：智能体会以文字形式读取。"
+      "askMember": "请求开启语音消息"
     },
     "setup": {
       "memberTitle": "这里还没有开启语音",

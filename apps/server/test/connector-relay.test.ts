@@ -181,6 +181,9 @@ test("handed to the desktop app's window, `iss` rides along and is checked again
     error: { code: "connector.missing_issuer" },
   });
   expect(w.v.seen.traded).toEqual([]);
-  await complete({ state: mine.state, code: "abc", iss: ISSUER });
+  const longCode = "c".repeat(3000);
+  expect((await complete({ state: mine.state, code: "c".repeat(8001), iss: ISSUER })).status).toBe(400);
+  expect(w.v.seen.traded).toEqual([]);
+  await complete({ state: mine.state, code: longCode, iss: ISSUER });
   expect(w.v.seen.traded).toEqual([RELAY]);
 });

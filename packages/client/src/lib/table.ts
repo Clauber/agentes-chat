@@ -1,3 +1,4 @@
+import { LINK_END } from "@agenteschat/tokens/link-end";
 import { plainInline } from "@agenteschat/ui/markdown";
 import { siteName } from "./sites";
 
@@ -43,7 +44,8 @@ export function tableColumnKinds(rows: readonly (readonly TableCellRead[])[], co
 }
 
 const LINK_ONLY = /^\[[^\]]+\]\([^)\s]+\)$/;
-const ADDRESS_ONLY = /^<?https?:\/\/\S+>?$/i;
+/** A cell that is nothing but an address, which is its first group. */
+export const ADDRESS_ONLY = new RegExp(`^<?(https?:\\/\\/[^\\s<>${LINK_END}]+)>?$`, "i");
 
 /** A cell of a table as written (its Markdown), read for its column's kind. */
 export function tableCellRead(raw: string): TableCellRead {

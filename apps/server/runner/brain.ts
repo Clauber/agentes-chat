@@ -138,7 +138,7 @@ import {
   type WrittenCall,
   withHiddenTools,
 } from "./mcp";
-import { isInside, resolveForAgent, runTmpEnv } from "./paths";
+import { isInside, realFolder, resolveForAgent, runTmpEnv } from "./paths";
 import { resetIso } from "./plan-usage";
 import { claudeAtLeast, REPO_PLUGIN_MIN_CLAUDE, repoPlugin, repoPluginPrint } from "./repo-plugin";
 import type { Spawn } from "./scope-gate";
@@ -1340,6 +1340,42 @@ export function repoInstructions(cwd: string): string {
   });
   if (files.length === 0) return "";
   return `\n\n${REPO_HEADING}\n${files.join("\n\n").slice(0, REPO_INSTRUCTIONS_MAX)}`;
+}
+
+/** Most of a project's AGENTS.md a Codex thread starts with, in bytes: Codex's own `project_doc_max_bytes`. */
+export const CODEX_AGENTS_MAX_BYTES = 32 * 1024;
+
+/**
+ * A project's AGENTS.md for a new Codex thread: Codex reads none in a project named untrusted, as ours always are
+ * (`codexOwnSettings`). The same files it would take, by the folder's real path: from the one with `.git` down to
+ * `cwd`, or `cwd` alone, each one's AGENTS.override.md or else its AGENTS.md. "" with none.
+ */
+export function codexRepoInstructions(cwd: string): string {
+  const own = realFolder(cwd);
+  const folders = [own];
+  while (!existsSync(path.join(folders[0] as string, ".git"))) {
+    const up = path.dirname(folders[0] as string);
+    if (up === folders[0]) {
+      folders.splice(0, folders.length, own);
+      break;
+    }
+    folders.unshift(up);
+  }
+  let left = CODEX_AGENTS_MAX_BYTES;
+  const files = folders.flatMap((dir) => {
+    try {
+      const file = ["AGENTS.override.md", "AGENTS.md"]
+        .map((name) => path.join(dir, name))
+        .find((f) => statSync(f, { throwIfNoEntry: false })?.isFile());
+      const bytes = file && left > 0 ? readFileSync(file).subarray(0, left) : undefined;
+      left -= bytes?.length ?? 0;
+      const text = bytes?.toString("utf8").trim();
+      return text ? [`## ${file}\n${text}`] : [];
+    } catch {
+      return [];
+    }
+  });
+  return files.length === 0 ? "" : `\n\n${REPO_HEADING}\n${files.join("\n\n")}`;
 }
 
 /**

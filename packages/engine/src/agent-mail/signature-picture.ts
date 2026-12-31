@@ -50,15 +50,19 @@ export interface SignatureDrawing {
   logo: Uint8Array | null;
 }
 
-/** A PNG of 800×200, or null when it can't be drawn here (no rasterizer): the email goes with its lines alone. */
-export const signaturePicture = (d: SignatureDrawing): Promise<Uint8Array | null> => draw(d).catch(() => null);
+/** 800×200. A JPEG has square corners: who shows it rounds them, as the email does (`emailHtml`). */
+export interface DrawnPicture {
+  bytes: Uint8Array;
+  contentType: "image/png" | "image/jpeg";
+}
 
-async function draw(d: SignatureDrawing): Promise<Uint8Array | null> {
+/** Null when it can't be drawn here (no rasterizer): the email goes with its lines alone. */
+export const signaturePicture = (d: SignatureDrawing): Promise<DrawnPicture | null> => draw(d).catch(() => null);
+
+async function draw(d: SignatureDrawing): Promise<DrawnPicture | null> {
   const look = normalizeAppearance(d.look);
   const color = look.color && look.color !== "sky" ? look.color : workspaceSky(d.accent);
-  // Its colors cut before the agent is drawn over them, so the dither stays off the agent and the badge.
-  const photo =
-    typeof d.background === "object" && d.photo ? await fewColors(d.photo, 160, true).catch(() => null) : null;
+  const photo = typeof d.background === "object" && d.photo ? await asPng(d.photo).catch(() => null) : null;
   const sky = typeof d.background === "object" ? "color" : d.background;
   // The other three skies are light behind the agent, whatever its color.
   const dark = photo ? await darkAtStart(photo) : sky === "night";
@@ -66,7 +70,7 @@ async function draw(d: SignatureDrawing): Promise<Uint8Array | null> {
   const words = drawableWords(d.name, d.workspace);
   const svg = [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${PX_W}" height="${PX_H}" viewBox="0 0 ${W} ${H}">`,
-    `<clipPath id="card"><rect width="${W}" height="${H}" rx="${RADIUS}"/></clipPath><g clip-path="url(#card)">`,
+    `<clipPath id="card"><rect width="${W}" height="${H}" rx="${photo ? 0 : RADIUS}"/></clipPath><g clip-path="url(#card)">`,
     photo ? image(photo, 0, 0, W, H) : skyImage(sky, color),
     agent(color, look.eyes, look.accessory, dark),
     words ? badge(words, logo ? 200 : 268) : "",
@@ -74,7 +78,8 @@ async function draw(d: SignatureDrawing): Promise<Uint8Array | null> {
     "</g></svg>",
   ].join("");
   const png = await rasterOwnSvg(svg, { fonts: words?.fonts.map((f) => f.file), width: PX_W });
-  return png && photo ? fewColors(png, 256, false) : png;
+  if (!png) return null;
+  return photo ? smooth(png) : { bytes: png, contentType: "image/png" };
 }
 
 /** Whether the picture says both names. When it doesn't it has no badge, and the agent's name has to stand in words. */
@@ -83,9 +88,13 @@ export const signatureSaysNames = (name: string, workspace: string) => drawableW
 const image = (png: Uint8Array, x: number, y: number, w: number, h: number, attrs = "") =>
   `<image x="${x}" y="${y}" width="${w}" height="${h}" ${attrs} href="data:image/png;base64,${Buffer.from(png).toString("base64")}"/>`;
 
-/** A photo's thousands of colors weigh five times these in a PNG, and an email carries it. */
-const fewColors = (picture: Uint8Array, colors: number, dither: boolean) =>
-  new Bun.Image(picture).png({ palette: true, colors, dither, compressionLevel: 9 }).bytes();
+const asPng = (picture: Uint8Array) => new Bun.Image(picture).png({ compressionLevel: 1 }).bytes();
+
+/** A photo as an email carries it. As a PNG it weighs ten times this, or has too few colors for a smooth sky. */
+const smooth = async (picture: Uint8Array): Promise<DrawnPicture> => ({
+  bytes: await new Bun.Image(picture).jpeg({ quality: 90 }).bytes(),
+  contentType: "image/jpeg",
+});
 
 /* ---------- the sky ---------- */
 
@@ -397,13 +406,12 @@ const MAX_BYTES = 5 * 1024 * 1024;
 const MAX_PIXELS = 40_000_000;
 /** Scaled to cover the picture's box, an upload far longer than that box would take more than this: it isn't drawn. */
 const MAX_SCALED = 12_000_000;
-/** A picture heavier than this has its colors cut (`fewColors`). */
+/** Up to this an upload stays a PNG, exact: it is a logo or words. Heavier, it goes as a JPEG where that weighs less. */
 const HEAVY = 60 * 1024;
 /** Never an SVG: it is a document, and drawing one a stranger wrote can run for as long as they like. */
 const FORMATS = new Set(["png", "jpeg", "webp"]);
 
 type Framing = { x: number; y: number; use: "picture" | "photo" };
-type Redrawn = { bytes: Uint8Array; contentType: "image/png" | "image/jpeg" };
 
 /** The last one asked for; it never fails. */
 let redrawing: Promise<unknown> = Promise.resolve();
@@ -412,16 +420,16 @@ let redrawing: Promise<unknown> = Promise.resolve();
  * An uploaded picture or photo drawn again at 800×200, so only what is seen of it is ever kept or sent: a JPEG, PNG or
  * WebP (an animated one's first frame) of 5 MB and 40 megapixels at most, on white where it is see-through. `x` and `y`
  * (0 to 1) are its point of interest, as in CSS's `background-position`. A `picture` goes under an email as it is, so
- * its corners are round; a `photo` goes behind the agent. Null for anything else. One at a time in a process: a file of
- * 5 KB can hold 40 megapixels, which take hundreds of MB while they are decoded.
+ * a PNG's corners are round; a `photo` goes behind the agent. Null for anything else. One at a time in a process: a
+ * file of 5 KB can hold 40 megapixels, which take hundreds of MB while they are decoded.
  */
-export function redrawPicture(file: Uint8Array, o: Framing): Promise<Redrawn | null> {
+export function redrawPicture(file: Uint8Array, o: Framing): Promise<DrawnPicture | null> {
   const drawn = redrawing.then(() => redraw(file, o));
   redrawing = drawn;
   return drawn;
 }
 
-async function redraw(file: Uint8Array, o: Framing): Promise<Redrawn | null> {
+async function redraw(file: Uint8Array, o: Framing): Promise<DrawnPicture | null> {
   if (file.byteLength > MAX_BYTES) return null;
   try {
     const source = new Bun.Image(firstFrame(file), { maxPixels: MAX_PIXELS });
@@ -434,24 +442,20 @@ async function redraw(file: Uint8Array, o: Framing): Promise<Redrawn | null> {
     if (!scaled) return null;
     const within = (share: number) => Math.min(1, Math.max(0, Number.isFinite(share) ? share : 0.5));
     const [left, top] = [Math.round((w - PX_W) * within(o.x)), Math.round((h - PX_H) * within(o.y))];
-    const rgba = new Uint8Array(PX_W * PX_H * 4);
+    const rgba = new Uint8Array(PX_W * PX_H * 4).fill(255);
     for (let y = 0; y < PX_H; y++)
       for (let x = 0; x < PX_W; x++) {
         const from = (top + y) * w + left + x;
         const to = (y * PX_W + x) * 4;
         const alpha = (scaled.alpha[from] ?? 255) / 255;
         for (let k = 0; k < 3; k++) rgba[to + k] = Math.round(255 + ((scaled.rgb[from * 3 + k] ?? 255) - 255) * alpha);
-        rgba[to + 3] = o.use === "picture" ? cornerAlpha(x, y) : 255;
       }
-    const drawn = rgbaPng(rgba, PX_W, PX_H);
-    const png = await new Bun.Image(drawn).png({ compressionLevel: 9 }).bytes();
-    if (o.use === "picture") {
-      return { bytes: png.byteLength > HEAVY ? await fewColors(png, 256, true) : png, contentType: "image/png" };
-    }
-    const jpeg = await new Bun.Image(drawn).jpeg({ quality: 88 }).bytes();
-    return jpeg.byteLength < png.byteLength
-      ? { bytes: jpeg, contentType: "image/jpeg" }
-      : { bytes: png, contentType: "image/png" };
+    const jpeg = await smooth(rgbaPng(rgba, PX_W, PX_H));
+    if (o.use === "picture")
+      for (let y = 0; y < PX_H; y++) for (let x = 0; x < PX_W; x++) rgba[(y * PX_W + x) * 4 + 3] = cornerAlpha(x, y);
+    const png = await new Bun.Image(rgbaPng(rgba, PX_W, PX_H)).png({ compressionLevel: 9 }).bytes();
+    const small = png.byteLength <= Math.max(o.use === "picture" ? HEAVY : 0, jpeg.bytes.byteLength);
+    return small ? { bytes: png, contentType: "image/png" } : jpeg;
   } catch {
     // Not a picture after all, a broken one, or too many pixels.
     return null;

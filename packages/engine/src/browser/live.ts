@@ -633,7 +633,11 @@ export function createBrowserLive(deps: BrowserLiveDeps) {
     try {
       if (mode === null) {
         closeView(state);
-        await deps.hub.call(state.machineId, { op: "browser.stream.stop", agent, ...profileOp(agentId) });
+        await deps.hub.call(
+          state.machineId,
+          { op: "browser.stream.stop", agent, ...profileOp(agentId) },
+          { notUse: true },
+        );
         if (!profileIdOfKey(agentId)) {
           deps.keepPicture?.({ orgId: state.orgId, agentId, machineId: state.machineId });
         }
@@ -912,11 +916,15 @@ export function createBrowserLive(deps: BrowserLiveDeps) {
     if (old.mode !== null) {
       old.mode = null;
       void deps.hub
-        .call(old.machineId, {
-          op: "browser.stream.stop",
-          agent: { id: agentId, handle: old.handle },
-          ...profileOp(agentId),
-        })
+        .call(
+          old.machineId,
+          {
+            op: "browser.stream.stop",
+            agent: { id: agentId, handle: old.handle },
+            ...profileOp(agentId),
+          },
+          { notUse: true },
+        )
         .catch(() => {});
     }
   }
@@ -1493,13 +1501,17 @@ export function createBrowserLive(deps: BrowserLiveDeps) {
         await Promise.all(
           due.slice(i, i + KEEPALIVE_PARALLEL).map((h) =>
             deps.hub
-              .call(h.machineId, {
-                op: "browser.act",
-                agent: { id: h.agentId, handle: h.handle },
-                command: "get",
-                args: ["url"],
-                timeoutSeconds: 10,
-              })
+              .call(
+                h.machineId,
+                {
+                  op: "browser.act",
+                  agent: { id: h.agentId, handle: h.handle },
+                  command: "get",
+                  args: ["url"],
+                  timeoutSeconds: 10,
+                },
+                { notUse: true },
+              )
               .catch(() => {}),
           ),
         );

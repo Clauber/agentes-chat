@@ -290,7 +290,7 @@ p {
 .outage {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-2);
   min-height: 44px;
   padding: var(--action-clear) var(--action-clear) var(--action-clear) var(--space-4);
 }
@@ -330,7 +330,6 @@ p {
 /* On the strip it follows the buttons at their own gap; on phones it goes up to the title's line (responsive.css). */
 .outage__close {
   flex: none;
-  margin-left: -6px;
 }
 
 /* "Trocar o computador" */
@@ -4871,7 +4870,7 @@ html:not([data-pointer]) .settings__link:focus-visible {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-2);
 }
 .cflow-agents {
   list-style: none;
@@ -5046,6 +5045,7 @@ html:not([data-pointer]) .settings__link:focus-visible {
 }
 .mail-list__clear {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
@@ -6485,6 +6485,8 @@ html:not([data-pointer]) .save-wiki__page:focus-visible {
   place-items: center;
   width: 18px;
   height: 18px;
+  /* Its plate 8 from the words, the pill's and the bar's own gap being the icon's. */
+  margin-inline-start: calc(var(--space-2) - var(--icon-gap-sm));
   padding: 0;
   border: 0;
   border-radius: 5px;
@@ -6545,6 +6547,7 @@ html:not([data-pointer]) .composer-reply__close:focus-visible {
 .composer-quote__who {
   flex: 1;
   min-width: 0;
+  overflow-wrap: anywhere;
   font-weight: 600;
   color: var(--ink2);
 }
@@ -6986,6 +6989,10 @@ p.run-canceled {
 }
 .ac-typing__browser.ac-btn {
   color: var(--ink2);
+}
+/* The count's end 8 from the ⋯'s plate, the line's own gap being 6. */
+.return-line__more {
+  margin-inline-end: calc(var(--space-1) / 2);
 }
 .ac-typing__menu.ac-btn {
   margin-left: auto;
@@ -8000,7 +8007,7 @@ html:not([data-pointer]) .izoom__stage:focus-visible {
 .machine-command {
   display: flex;
   align-items: flex-start;
-  gap: var(--space-1);
+  gap: var(--space-2);
   border-radius: var(--control-r-md);
   background: var(--surface-sunken);
   box-shadow: inset 0 0 0 1px var(--line);
@@ -9363,7 +9370,7 @@ html:not([data-pointer]) .newag__addrow:focus-visible {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
   color: var(--muted);
   font-size: var(--text-sm);
 }
@@ -9907,7 +9914,7 @@ html:not([data-pointer]) .newag__addrow:focus-visible {
 .agp-addacct__head {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-2);
 }
 .agp-addacct__head > .ac-btn {
   margin-inline-start: -8px;
@@ -11744,9 +11751,14 @@ html:not([data-pointer]) .sidebar__section-toggle:focus-visible {
 .sidebar__section-add[data-state="open"] {
   opacity: 1;
 }
-/* Two of them side by side (Agentes' ⋯ and +) stand 8 apart, as every pair of icon buttons: the head's gap is 2. */
-.sidebar__section-add.ac-btn + .sidebar__section-add.ac-btn {
+/* Two of them side by side (Agentes' ⋯ and +) stand 8 apart, as every pair of icon buttons, and one after a closed
+   section's count 8 from it: the head's gap is 2. */
+:is(.sidebar__section-add, .sidebar__unread) + .sidebar__section-add {
   margin-inline-start: calc(var(--space-2) - 2px);
+}
+/* That room comes out of the air after the chevron, never out of the section's name. */
+.sidebar__section-toggle:has(+ .sidebar__unread) {
+  padding-inline-end: var(--space-half);
 }
 /*
  * Channel categories (ADR 0080). Closed, a category also keeps in sight its unread channels and agents and the agents
@@ -12659,6 +12671,10 @@ html:not([data-pointer]) .ac-typing__see:focus-visible {
 .agp-file:first-child {
   border-top: 0;
 }
+/* Its plate 8 from words as long as their column. */
+.agp-file__open {
+  margin-inline-start: var(--space-1);
+}
 .agp-file__text {
   display: flex;
   flex: 1;
@@ -12709,6 +12725,7 @@ html:not([data-pointer]) .ac-typing__see:focus-visible {
   }
   .agp-file__open {
     justify-self: start;
+    margin-inline-start: 0;
   }
 }
 /* "Carregar mais": the agent's next page of files, centred under them. */

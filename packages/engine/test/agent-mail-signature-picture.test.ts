@@ -2,6 +2,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 import { ACCESSORY_NAMES, AGENT_GRADIENTS } from "@agenteschat/ui/agent/engine";
 import {
+  type DrawnPicture,
   redrawPicture,
   type SignatureDrawing,
   signaturePicture,
@@ -31,8 +32,8 @@ const ADA: SignatureDrawing = {
 
 /** The picture's pixels: `at(x, y)` is [r, g, b, a] there, in the file's 800×200. */
 async function drawn(d: Partial<SignatureDrawing> = {}) {
-  const bytes = await signaturePicture({ ...ADA, ...d });
-  return { bytes: bytes as Uint8Array, ...pixelsOf(bytes as Uint8Array) };
+  const { bytes, contentType } = (await signaturePicture({ ...ADA, ...d })) as DrawnPicture;
+  return { bytes, contentType, ...pixelsOf(await new Bun.Image(bytes).png().bytes()) };
 }
 function pixelsOf(png: Uint8Array) {
   const p = decodePng(png);
@@ -217,6 +218,42 @@ test("an upload is cut to the picture's shape around the point", async () => {
   expect([at(0, 0)[3], at(799, 0)[3], at(0, 199)[3], at(400, 100)[3]]).toEqual([0, 0, 0, 255]);
 });
 
+/** Colors running into each other all over, as a sky does, with a photo's grain: far too many for a light PNG. */
+const SKY = painted(800, 200, (x, y) => {
+  const grain = (k: number) => Math.imul(Math.imul(x + 1, 374761393) ^ Math.imul(y + 1, 668265263), k) >>> 30;
+  return [250 - x * 0.24 + grain(31), 190 - x * 0.1 + grain(17), 110 + y * 0.2 + grain(23), 255];
+});
+
+test("a picture that weighs less as a PNG than as a JPEG stays exact", async () => {
+  // As lines of small print: every pixel one of eight grays, with nothing to do with the one beside it.
+  const gray = (x: number, y: number) =>
+    36 * (Math.imul(Math.imul(x + 1, 374761393) ^ Math.imul(y + 1, 668265263), 31) >>> 29);
+  const print = painted(800, 200, (x, y) => [gray(x, y), gray(x, y), gray(x, y), 255]);
+  const { bytes, contentType } = (await redrawPicture(print, { x: 0.5, y: 0.5, use: "picture" })) as DrawnPicture;
+  expect(contentType).toBe("image/png");
+  // Heavier than what stays a PNG in any case, or it would prove nothing.
+  expect(bytes.byteLength).toBeGreaterThan(60 * 1024);
+  const { at } = pixelsOf(bytes);
+  expect([at(301, 77)[0], at(302, 77)[0]]).toEqual([gray(301, 77), gray(302, 77)]);
+});
+
+test("a photo stays smooth and light, alone or behind the agent", async () => {
+  const alone = (await redrawPicture(SKY, { x: 0.5, y: 0.5, use: "picture" })) as DrawnPicture;
+  const photo = (await redrawPicture(SKY, { x: 0.5, y: 0.5, use: "photo" }))?.bytes as Uint8Array;
+  const behind = await drawn({ background: { photo: "p" }, photo });
+  for (const { bytes, contentType } of [alone, behind]) {
+    expect(contentType).toBe("image/jpeg");
+    expect(bytes.byteLength).toBeLessThan(60 * 1024);
+    const { at } = pixelsOf(await new Bun.Image(bytes).png().bytes());
+    // At the end, clear of the agent, the badge and the logo: no speck stands out from the pixel beside it.
+    let step = 0;
+    for (let y = 4; y < 196; y++)
+      for (let x = 700; x < 795; x++)
+        for (let k = 0; k < 3; k++) step = Math.max(step, Math.abs((at(x, y)[k] ?? 0) - (at(x + 1, y)[k] ?? 0)));
+    expect(step).toBeLessThan(8);
+  }
+});
+
 test("a photo taken with the phone on its side stands upright", async () => {
   const jpeg = await new Bun.Image(painted(200, 800, (_, y) => (y < 400 ? RED : BLUE))).jpeg({ quality: 95 }).bytes();
   // EXIF orientation 6: shown turned a quarter clockwise, its top (red) at the right.
@@ -322,7 +359,7 @@ test("a photo behind the agent leaves the badge white, and what it wears shows o
     const photo = (await redrawPicture(noise(dark), { x: 0.5, y: 0.5, use: "photo" }))?.bytes as Uint8Array;
     const { bytes, box, at } = await drawn({ background: { photo: "p" }, photo });
     expect(bytes.byteLength).toBeLessThan(120 * 1024);
-    expect(box(240, 32, 260, 160).every((c) => c.every((v) => v === 255))).toBe(true);
+    expect(box(240, 32, 260, 160).every((c) => c.every((v) => v > 245))).toBe(true);
     // The middle of the headset's band, over the head.
     return at(124, 15).slice(0, 3);
   };

@@ -184,6 +184,8 @@ describe("skills from a private repository (web and phone)", () => {
     ["with www and a last slash", "http://www.github.com/acme/skills/", "acme/skills"],
     ["with what a page put after it", "github.com/acme/skills?tab=readme-ov-file#install", "acme/skills"],
     ["in a sentence", "Dá uma olhada em https://github.com/acme/skills.", "acme/skills"],
+    ["before Chinese words", "https://github.com/acme/skills/tree/main，请安装", "acme/skills/tree/main"],
+    ["in a Japanese sentence", "これは https://github.com/acme/skills/tree/main。追加して", "acme/skills/tree/main"],
     ["in a formatted link", "[Skills](https://github.com/acme/skills) da Acme", "acme/skills"],
     ["only the repository's name", " acme/agent-skills ", "acme/agent-skills"],
     ["a dot in the name", "github.com/acme/skills.js", "acme/skills.js"],

@@ -4039,7 +4039,7 @@
     "applyAll_many": "Applica {{count}} suggerimenti",
     "applyAll_other": "Applica {{count}} suggerimenti",
     "notNow": "Non ora",
-    "dismissed": "Per ora non cambia nulla. Chiedi qui qualsiasi cosa sulla settimana.",
+    "dismissed": "Per ora non cambia nulla.",
     "change": "Cambia",
     "every": {
       "sun": "Ogni domenica alle {{time}}",
@@ -4622,8 +4622,6 @@
       "allowlist": "Chi l'ha inviata non è nella lista dei mittenti ammessi, quindi {{name}} non l'ha letta.",
       "unsafe": "Questa email non sembra sicura, quindi {{name}} non l'ha letta.",
       "person": "Qualcuno qui ha spostato nello spam le email di questo mittente, quindi {{name}} non le legge.",
-      "show": "Mostra testo",
-      "not": "Non è spam, lascia che {{name}} la legga",
       "notSpam": "Non è spam",
       "textLabel": "Cosa dice l'email",
       "noText": "Non ha testo.",
@@ -4971,7 +4969,6 @@
       "save": "Salva",
       "for": "Per {{where}}",
       "everyComputer": "tutti i computer del workspace",
-      "saved": "{{proxy}} salvato per {{where}}",
       "adminOnly": "Lo salva un admin"
     },
     "connect_ai": {
@@ -13803,11 +13800,10 @@
     },
     "offer": {
       "title": "Messaggi vocali",
-      "download": "Scarica {{size}} e attiva",
+      "download": "Scarica {{size}}",
       "choose": "Scegli come",
       "askOwner": "Trasforma la voce in testo su questo server",
-      "askMember": "Chiedi di attivare i messaggi vocali",
-      "on": "I messaggi vocali sono attivi: gli agenti li leggono come testo."
+      "askMember": "Chiedi di attivare i messaggi vocali"
     },
     "setup": {
       "memberTitle": "La voce non è ancora attiva qui",

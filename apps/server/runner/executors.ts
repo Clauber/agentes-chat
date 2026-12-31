@@ -402,6 +402,9 @@ export function cliSpawn(
   return { file: resolveCommand(file, pathList), args: [...pre, ...args] };
 }
 
+/** A folder of no project. */
+export const NO_PROJECT_FOLDER = process.platform === "win32" ? homedir() : "/";
+
 const defaultRun: Run = (command, args, input) =>
   new Promise((resolve) => {
     const run = cliSpawn([command], args);
@@ -409,6 +412,7 @@ const defaultRun: Run = (command, args, input) =>
       run.file,
       run.args,
       {
+        cwd: NO_PROJECT_FOLDER,
         encoding: "buffer",
         timeout: 8000,
         maxBuffer: 1024 * 1024,

@@ -228,6 +228,7 @@ export {
   type EventPillActionProps,
   EventPillMore,
   type EventPillProps,
+  EventPillResult,
 } from "./components/EventPill";
 export { FactLine, type LineFact, type LineFactTone } from "./components/FactLine";
 export { type Fact, FactStrip, type FactTone } from "./components/FactStrip";

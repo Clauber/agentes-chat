@@ -21,6 +21,7 @@ import {
 } from "@agenteschat/db";
 import { isEveryoneWord, mentionsEveryone, unquoted } from "@agenteschat/i18n/everyone";
 import { HANDLE_END } from "@agenteschat/tokens/handle-end";
+import { BARE_LINK } from "@agenteschat/tokens/link-end";
 import { CHANNEL_REF, channelRefNames } from "@agenteschat/ui/channel-refs";
 import { ownLine, plainLine } from "@agenteschat/ui/markdown";
 import { type AgentActionView, actionsOf, actionsRead } from "./agent-actions";
@@ -543,14 +544,14 @@ export function parseMentionHandles(body: string): string[] {
 }
 
 /** Code and links, as the apps show them (a fence nobody closed runs to the end): what stands there stays as written. */
-const CODE_OR_LINK = /```[\s\S]*?(?:```|$)|`[^`\n]+`|\[[^\]]*\]\([^)\s]*\)|https?:\/\/\S+/;
+const CODE_OR_LINK = `${/```[\s\S]*?(?:```|$)|`[^`\n]+`|\[[^\]]*\]\([^)\s]*\)/.source}|${BARE_LINK}`;
 
 /** What stands around an `@Name`: no letter that would make it part of a word, an address, a package or a domain. */
 const BEFORE_NAME = "(^|[^\\p{L}\\p{N}\\p{M}_@./])";
 const AFTER_NAME = "(?![\\p{L}\\p{N}\\p{M}_@/-]|\\.[\\p{L}\\p{N}])";
 /** One `@word` in any letters and accents, code and links aside. */
 const ACCENTED_MENTION = new RegExp(
-  `${CODE_OR_LINK.source}|${BEFORE_NAME}@([\\p{L}\\p{N}][\\p{L}\\p{N}\\p{M}_-]*)${AFTER_NAME}`,
+  `${CODE_OR_LINK}|${BEFORE_NAME}@([\\p{L}\\p{N}][\\p{L}\\p{N}\\p{M}_-]*)${AFTER_NAME}`,
   "gu",
 );
 
@@ -592,7 +593,7 @@ export function mentionsByName(
     .sort((a, b) => b.length - a.length)
     .map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
     .join("|");
-  const mention = new RegExp(`${CODE_OR_LINK.source}|${BEFORE_NAME}@(${names})${AFTER_NAME}`, "giu");
+  const mention = new RegExp(`${CODE_OR_LINK}|${BEFORE_NAME}@(${names})${AFTER_NAME}`, "giu");
   const byName = body.replace(mention, (whole, before: string | undefined, written: string | undefined) => {
     if (written === undefined) return whole;
     const name = key(written);
@@ -633,7 +634,7 @@ export function mentionsAsNames(
   for (const m of [...members].sort((a, b) => Number(a.person) - Number(b.person))) {
     if (m.handle) nameOf.set(m.handle.toLowerCase(), m.name?.trim() ?? "");
   }
-  const mention = new RegExp(`${CODE_OR_LINK.source}|(^|[^\\w@./])@([a-zA-Z0-9][a-zA-Z0-9_-]{1,31})${HANDLE_END}`, "g");
+  const mention = new RegExp(`${CODE_OR_LINK}|(^|[^\\w@./])@([a-zA-Z0-9][a-zA-Z0-9_-]{1,31})${HANDLE_END}`, "g");
   return body.replace(mention, (whole, before: string | undefined, handle: string | undefined) => {
     if (handle === undefined || isEveryoneWord(handle)) return whole;
     const name = nameOf.get(handle.toLowerCase());
@@ -681,7 +682,7 @@ export function parseChannelNames(body: string): string[] {
   const prose = body
     .replace(/```[\s\S]*?```/g, " ")
     .replace(/`[^`\n]+`/g, " ")
-    .replace(/\[[^\]]*\]\([^)\s]*\)|https?:\/\/\S+/g, " ");
+    .replace(new RegExp(`\\[[^\\]]*\\]\\([^)\\s]*\\)|${BARE_LINK}`, "g"), " ");
   const found = new Set<string>();
   for (const match of prose.matchAll(CHANNEL_REF)) {
     for (const name of channelRefNames(match[2] ?? "")) found.add(name);

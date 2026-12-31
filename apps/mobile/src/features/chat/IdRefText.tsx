@@ -2,7 +2,7 @@ import { useIdRef } from "@agenteschat/client";
 import type { ReactElement } from "react";
 import { Text as RNText, StyleSheet } from "react-native";
 import { useOrg } from "@/providers/org";
-import { type ChipLine, Icon, InlineChip, InlineMark, type TextVariant } from "@/ui";
+import { type ChipLine, Icon, InlineChip, InlineMark, MARK_GAP, type TextVariant } from "@/ui";
 import { router } from "@/ui/navigation";
 import { os } from "@/ui/Text";
 import { weightOn, weights } from "@/ui/type-scale";
@@ -57,12 +57,9 @@ export function IdRefText({
   if (ref.kind === "file") return <FilePillText orgId={orgId} id={ref.id} title={ref.title} line={line} ink={ink} />;
   const words = `#${ref.number} ${ref.title}`;
   return (
-    <LinkWords
-      accessibilityLabel={words}
-      onPress={() => router.push(`/issues/${ref.number}`)}
-      style={[styles.ref, named.pill]}
-    >
-      <InlineMark line={chip}>{(size) => <Icon name="issue" size={size} color={named.pill.color} />}</InlineMark>{" "}
+    <LinkWords accessibilityLabel={words} onPress={() => router.push(`/issues/${ref.number}`)} style={styles.ref}>
+      <InlineMark line={chip}>{(size) => <Icon name="issue" size={size} color={named.color} />}</InlineMark>
+      {MARK_GAP}
       <RNText style={named.words}>{words}</RNText>
     </LinkWords>
   );
@@ -71,5 +68,5 @@ export function IdRefText({
 const styles = StyleSheet.create({
   // Raw text in the message's paragraph, which the kit's `Text` doesn't reach: semibold on iOS, Material's medium on
   // Android.
-  ref: { fontWeight: weightOn(os, weights.semibold), borderRadius: 4 },
+  ref: { fontWeight: weightOn(os, weights.semibold) },
 });

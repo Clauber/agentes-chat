@@ -794,6 +794,7 @@ describe("routeMessage", () => {
         { orgId: f.org.id, messageId: then.id },
       );
       expect(routed.selected).toEqual([f.agent.id]);
+      expect((await decide((await post("@bia https://example.com/a。可以确认数字吗？")).id)).selected).toEqual([]);
       // Alone, the same question is Bia's.
       expect((await decide((await post("@bia você confere os números antes?")).id)).selected).toEqual([]);
     });

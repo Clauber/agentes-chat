@@ -1,3 +1,4 @@
+import { LINK_END } from "@agenteschat/tokens/link-end";
 import { matchesWords } from "@agenteschat/ui/search";
 import type { TFunction } from "i18next";
 import { ApiError } from "../api/http";
@@ -73,10 +74,14 @@ export const pickableCount = (choices: readonly { name: string }[]) => new Set(c
 export const githubRepoLink = (fullName: string) => `https://github.com/${fullName}`;
 
 /** A whole link to a repository on GitHub, or to what is in one (a file's as its "Raw" button gives it, too). */
-const GITHUB_LINK = /^https:\/\/(?:github|raw\.githubusercontent)\.com\/[^/\s]+\/[^/\s]\S*$/;
+const GITHUB_LINK = new RegExp(
+  `^https:\\/\\/(?:github|raw\\.githubusercontent)\\.com\\/[^/\\s]+\\/[^/\\s][^\\s${LINK_END}]*$`,
+);
 /** An address there among other words, down to where it ends: a space, a quote, a bracket or its query. */
-const GITHUB_ADDRESS =
-  /(?:^|[^\w.-])(?:www\.)?(github\.com|raw\.githubusercontent\.com)\/([\w-]+\/[\w.-]+(?:\/[^\s"'<>()[\]?#]*)?)/i;
+const GITHUB_ADDRESS = new RegExp(
+  `(?:^|[^\\w.-])(?:www\\.)?(github\\.com|raw\\.githubusercontent\\.com)\\/([\\w-]+\\/[\\w.-]+(?:\\/[^\\s"'<>()[\\]?#${LINK_END}]*)?)`,
+  "i",
+);
 
 /**
  * The GitHub link in what was typed or pasted: with its `https://` or without, alone or in a sentence, or only a

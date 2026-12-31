@@ -770,6 +770,16 @@ describe("markdown", () => {
       { kind: "link", text: "https://github.com/acme/app/pull/76", href: "https://github.com/acme/app/pull/76" },
       { kind: "text", text: "." },
     ]);
+    for (const [before, address, after] of [
+      ["请看", "https://x.com/文档", "，然后回复。"],
+      ["資料は「", "https://x.com/a%EF%BC%8Cb", "」です。"],
+      ["문서는 ", "https://x.com/문서", ", 확인해 주세요."],
+    ])
+      expect(parseInline(`${before}${address}${after}`)).toEqual([
+        { kind: "text", text: before },
+        { kind: "link", text: address, href: address },
+        { kind: "text", text: after },
+      ]);
     expect(parseInline("(veja https://x.com/a_b_c)")).toEqual([
       { kind: "text", text: "(veja " },
       { kind: "link", text: "https://x.com/a_b_c", href: "https://x.com/a_b_c" },

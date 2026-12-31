@@ -36,7 +36,7 @@ export function parseRelayReturn(
   }
   const state = field("state");
   const code = field("code");
-  if (!state || !code || state.length > 200 || code.length > 2000) return null;
+  if (!state || !code || state.length > 200 || code.length > 8000) return null;
   const iss = field("iss");
   return { state, code, ...(iss ? { iss } : {}) };
 }

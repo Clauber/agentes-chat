@@ -979,6 +979,11 @@ html:not([data-pointer]) .thsel-cap__handle:focus-visible,
   cursor: pointer;
   transition: background-color 0.15s;
 }
+/* Two on one line, the comments' and the replies': the second reaches 6 back, and stands 10 from the first. On the first
+   one's end, so that a second that wraps under it keeps its edge. */
+.thread-line:has(+ .thread-line) {
+  margin-inline-end: var(--space-4);
+}
 [data-theme="dark"] .thread-line {
   --line-plate: 6%;
 }

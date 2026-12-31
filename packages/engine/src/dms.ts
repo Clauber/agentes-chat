@@ -57,7 +57,10 @@ export function noDmRefusal(
   );
 }
 
-/** `noDmRefusal` for a message a person writes in a channel: thrown in their DM with an agent, nothing elsewhere. */
+/**
+ * Refuses what a person writes in a DM that takes nothing from them: with someone who blocked them or they blocked, with
+ * an archived agent (nobody would answer) and with an agent their roles don't write to (`noDmRefusal`). Nothing elsewhere.
+ */
 export async function requireDmWriter(
   db: Executor,
   orgId: string,
@@ -67,16 +70,16 @@ export async function requireDmWriter(
   if (channel.kind !== "dm") return;
   const [first, second] = dmPeople(channel.dmKey);
   if (first && second) await requireContact(db, orgId, first, second);
-  if (can(membership, "dm_agents")) return;
   const agentId = (channel.dmKey ?? "")
     .split("|")
     .find((p) => p.startsWith("a:"))
     ?.slice(2);
   if (!agentId) return;
   const [agent] = await db
-    .select({ id: agents.id, name: agents.name, builtin: agents.builtin })
+    .select({ id: agents.id, name: agents.name, builtin: agents.builtin, archivedAt: agents.archivedAt })
     .from(agents)
     .where(and(eq(agents.orgId, orgId), eq(agents.id, agentId)));
+  if (agent?.archivedAt) throw new ForbiddenError("This agent was archived", "dm.agent_archived");
   const refusal = agent && noDmRefusal(membership, agent);
   if (refusal) throw refusal;
 }
@@ -163,12 +166,14 @@ export async function openDm(
   actorId: string,
   orgId: string,
   target: DmTarget,
-  options: { pubsub?: PubSub } = {},
+  /** `archived`: the one they already have with an archived agent opens too, to read (`requireDmWriter`). */
+  options: { pubsub?: PubSub; archived?: boolean } = {},
 ) {
   const membership = await requirePermission(db, actorId, orgId, "post");
   let other: string;
   let blockedAgent: Agent | null = null;
   let noDm: ForbiddenError | null = null;
+  let away = false;
   if ("userId" in target) {
     if (target.userId === actorId) throw new ValidationError("Pick someone else");
     if (!(await getMembership(db, target.userId, orgId)))
@@ -178,13 +183,20 @@ export async function openDm(
     const [agent] = await db
       .select()
       .from(agents)
-      .where(and(eq(agents.id, target.agentId), eq(agents.orgId, orgId), isNull(agents.archivedAt)));
+      .where(
+        and(
+          eq(agents.id, target.agentId),
+          eq(agents.orgId, orgId),
+          isNull(options.archived ? agents.deletedAt : agents.archivedAt),
+        ),
+      );
     if (!agent) throw new NotFoundError("Agent not found");
     // Who manages the agent opens it anyway (its composer says why it won't answer and offers to let them in); a
     // private agent stays closed to who merely holds "Editar qualquer agente" (ADR 0085 addendum of 2026-11-17).
     if (!canTalkTo(agent, actorId, speakerOf(membership)) && !managesAgent(agent, actorId, membership))
       blockedAgent = agent;
     noDm = noDmRefusal(membership, agent);
+    away = agent.archivedAt !== null;
     other = `a:${target.agentId}`;
   }
   const dmKey = keyOf([`u:${actorId}`, other]);
@@ -196,6 +208,7 @@ export async function openDm(
         .where(and(eq(channels.orgId, orgId), eq(channels.dmKey, dmKey)))
     )[0];
   const found = await existing();
+  if (!found && away) throw new NotFoundError("Agent not found");
   // Being deleted, the workspace opens the DMs it has as they are, bringing nobody back, and starts none (ADR 0088 §7).
   const closed = closedRefusal(membership.standing);
   if (closed) {

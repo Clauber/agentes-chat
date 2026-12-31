@@ -54,6 +54,17 @@ export function selfCommand(p: ProcessShape, resolve: (p: string) => string = re
   return [p.execPath, resolve(p.argv1 as string)];
 }
 
+/**
+ * `command` (`selfCommand`'s) for one that starts this runner in a folder that isn't ours: our MCP server, which a
+ * coding program starts in its turn's folder, and an agent's worker. Bun reads settings from the folder it starts in, so it goes to the script's
+ * own folder first. Node reads none, and a compiled runner is built to read none (`desktop.yml`).
+ */
+export function inOwnFolder(command: readonly string[], bun = Boolean(process.versions.bun)): string[] {
+  const [runtime, script] = command;
+  if (!bun || !runtime || !script) return [...command];
+  return [runtime, `--cwd=${path.dirname(script)}`, ...command.slice(1)];
+}
+
 /** This process, as `isCompiled` and `selfCommand` see it. */
 export function currentProcess(): ProcessShape {
   const bun = (globalThis as { Bun?: { main?: unknown } }).Bun;

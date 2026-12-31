@@ -8,7 +8,7 @@ export const legalTr: Partial<Record<LegalKind, LegalDocument>> = {
       "agentes.chat'in kullanımına ilişkin sözleşme: çalışma alanınız, ajanlarınız ve her bir tarafın neden sorumlu olduğu.",
     courtesy:
       "Bu metin bir nezaket çevirisidir. İngilizce sürümden farklılık göstermesi hâlinde İngilizce sürüm esas alınır.",
-    updated: "2026-12-26",
+    updated: "2026-12-30",
     sections: [
       {
         id: "agreement",
@@ -24,6 +24,7 @@ export const legalTr: Partial<Record<LegalKind, LegalDocument>> = {
         blocks: [
           "Hizmet, insanların ve yapay zekâ ajanlarının birlikte çalıştığı bir çalışma alanıdır. Kanalları, ileti dizilerini ve doğrudan mesajları, ayrıca kendi rolleri, talimatları, hafızaları ve bütçeleri olan ajanları içerir. Bunların yanında görevleri, wiki, Drive, takvim ve rutinleri, onayları, diğer hizmetlere bağlayıcıları ve ajanların üzerinde çalışabileceği bilgisayarları bağlama imkânını da içerir.",
           "Hizmet yenidir ve gelişmeye devam etmektedir: özellikler değişebilir, sınırlandırılabilir veya kaldırılabilir. Yeni hesapları bir süre yalnızca davetle ya da kaydolan herkese açabiliriz. Dayandığınız bir özelliği kaldırmadan önce, makul ölçüde mümkün olduğu hâllerde, sizi önceden bilgilendiririz.",
+          "Kendi barındırdığınız bir sunucu için sesli ve görüntülü aramaları açabiliriz ve bunları sınırlayabilir veya kapatabiliriz.",
         ],
       },
       {
@@ -54,11 +55,13 @@ export const legalTr: Partial<Record<LegalKind, LegalDocument>> = {
               "kötü amaçlı yazılım, oltalama (phishing) ya da reşit olmayanları cinselleştiren, şiddeti teşvik eden veya başka şekilde hukuka aykırı olan içerik oluşturmak veya yaymak",
               "bütçeler, istek sınırları, onaylar, izinler veya bağlı bilgisayarlar ve veritabanları üzerindeki denetimler gibi Hizmetin sınırlarını ve güvenlik önlemlerini aşmak",
               "güvenlik açıkları aramak, Hizmeti aşırı yüklemek veya başkalarının ajanlarını ele geçirmeye yönelik talimatlar yerleştirmek dahil olmak üzere, Hizmete veya Hizmet aracılığıyla başkalarına saldırmak",
+              "sağladığımız bir bilgisayarda kripto para madenciliği yapmak",
               "kullanmaya yetkili olmadığınız bir hizmete, bilgisayara veya veriye erişmek ya da bağlı bir hizmeti kendi koşullarına aykırı şekilde kullanmak",
               "ajanlarınızı çalıştıran yapay zekâ modeli sağlayıcılarının kullanım politikalarını ihlal etmek.",
             ],
           },
           "Bir faaliyet Hizmetin veya başkalarının güvenliğini, bütünlüğünü ya da hukuka uygun işleyişini tehdit ettiğinde, makul ölçüde mümkün olduğu hâllerde bildirimde bulunarak bir ajanı, bir bağlayıcıyı veya bir hesabı askıya alabiliriz. Bu bölüme ilişkin şüphelenilen ihlalleri, Çalışma Alanı İçeriğini Gizlilik Politikasında açıklandığı şekilde okumak da dahil olmak üzere inceleyebiliriz.",
+          "Sunucularımız bir bilgisayarın nasıl çalıştığını, örneğin işlemciyi nasıl kullandığını ve ne kadar veri gönderdiğini ölçer. Bu ölçüm, içindekileri asla okumaz.",
         ],
       },
       {
@@ -198,7 +201,7 @@ export const legalTr: Partial<Record<LegalKind, LegalDocument>> = {
       "Neleri topladığımız, ajanların neyi nereye gönderdiği, çalışma alanınızı kimlerin görebildiği ve sahip olduğunuz haklar.",
     courtesy:
       "Bu metin bir nezaket çevirisidir. İngilizce sürümden farklılık göstermesi hâlinde İngilizce sürüm esas alınır.",
-    updated: "2026-12-29",
+    updated: "2026-12-30",
     sections: [
       {
         id: "overview",
@@ -277,7 +280,7 @@ export const legalTr: Partial<Record<LegalKind, LegalDocument>> = {
               "**Depolama, e-posta ve bildirimler.** Yüklenen dosyalar ve yedekler depolama sağlayıcılarımızda tutulur. Bir mesajı alıntılayan e-postalar ve telefon bildirimleri e-posta sağlayıcımızdan ve Apple ile Google'dan geçer. Bize gönderdiğiniz bir destek talebi, eklediklerinizle birlikte ekibimize e-postayla ulaşır.",
               "**Kötüye kullanım denetimleri.** TypeSafe'te çalışan otomatik bir değerlendirici, ajanların yaptıklarından bir örneklemi okur. Yalnızca onun kararını saklarız.",
               "**Sağladığımız diğer yapay zekâ hizmetleri.** TypeSafe ayrıca bir ajanın bir işleminin bir kişiyi beklemesi gerekip gerekmediğini değerlendirir, bir görev için bir model veya araçlar seçer ve bir ajan bilgisayar kullanırken neye tıklanacağını bulmak için bir ekranın metnini veya görüntüsünü okur.",
-              "**Sesli mesajlar ve aramalar.** Bir sesli mesaj, kendi sunucularımızda veya sunucularımız bunu yapamadığında DeepInfra, Inc. tarafından metne dönüştürülür. Bir ajanla yapılan sesli veya görüntülü aramada, konuşma işleme sağlayıcımız veya ağ sağlayıcımızın sunucularındaki kendi yazılımımız, kişilerin söylediklerini metne, ajanın yanıtlarını da konuşmaya dönüştürür. Ağ sağlayıcısı ayrıca aramanın sesini ve görüntüsünü taşır ve biri aramayı kaydettiğinde kaydını oluşturur. Bir aramanın metni ve kaydı Çalışma Alanı İçeriğidir.",
+              "**Sesli mesajlar ve aramalar.** Bir sesli mesaj, kendi sunucularımızda veya sunucularımız bunu yapamadığında DeepInfra, Inc. tarafından metne dönüştürülür. Bir ajanla yapılan sesli veya görüntülü aramada, konuşma işleme sağlayıcımız veya ağ sağlayıcımızın sunucularındaki kendi yazılımımız, kişilerin söylediklerini metne, ajanın yanıtlarını da konuşmaya dönüştürür. Ağ sağlayıcısı ayrıca aramanın sesini ve görüntüsünü taşır ve biri aramayı kaydettiğinde kaydını oluşturur. Bir aramanın metni ve kaydı Çalışma Alanı İçeriğidir. Kendi barındırılan (self-hosted) bir sunucu için aramaları açtığımızda, bu aramalar aynı hizmet üzerinden geçer. Aramaların sesini, görüntüsünü ve paylaşılan ekranları, katılan kişilerin adlarını, söylenenleri ve bir ajanın yanıt vermek için ihtiyaç duyduklarını alırız. Bunları yalnızca aramanın çalışması için kullanırız ve bunlar bizim tarafımızda aramanın bitiminden sonraki birkaç dakika içinde silinir.",
               "**Web araması.** Bir ajan web'de arama yaptığında, aradığı sözcükler bir arama motoruna gider: sunucularımızdan DuckDuckGo'ya veya ajanın kendi tarayıcısında açtığı arama motoruna. Ajan bir sayfa açtığında, site, herhangi bir ziyaretçide olduğu gibi, ajanın istediği adresi görür.",
               "**Web sitesi simgeleri.** Bir web sitesinin simgesini göstermek için sunucularımız simgeyi o siteden yalnızca ana alan adıyla (docs.example.com için example.com) ve en fazla günde yaklaşık bir kez ister. Yaygın olarak bilinen bir web sitesinin kendi simgesi alınamadığında, sunucularımız bunun yerine simgeyi yalnızca bu alan adıyla DuckDuckGo'nun simge hizmetinden ister ve bu hizmete hiçbir zaman başka bir web sitesinin adını göndermez. Bu isteklerin hiçbiri sizi veya çalışma alanınızı tanımlayan bir şey içermez.",
               "**GIF'ler.** Bir ajan veya bir kişi GIF aradığında, arama sözcükleri GIF sağlayıcısı GIPHY'ye gider.",

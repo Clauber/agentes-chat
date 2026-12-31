@@ -6,12 +6,13 @@ import {
   MACHINE_PROTOCOL_VERSION,
   type MachineRequest,
   VOICE_BRAIN_PROTOCOL,
+  VOICE_CODEX_PROTOCOL,
   VOICE_YIELDS_PROTOCOL,
   type VoiceServiceConfig,
   type WireBrainEvent,
 } from "@agenteschat/adapters";
 import { and, eq, isNull, schema, sql } from "@agenteschat/db";
-import { usdToNanoUsd } from "@agenteschat/providers";
+import { modelForTier, usdToNanoUsd } from "@agenteschat/providers";
 import {
   applyVoiceEvents,
   assertMayStart,
@@ -309,6 +310,12 @@ async function world(
     },
     onKey: () => agentSet({ brain: "model", brainAccountId: null, machineId: null }),
   };
+}
+/** The agent on the computer's own ChatGPT sign-in. */
+async function onCodex(w: Awaited<ReturnType<typeof world>>, protocol = MACHINE_PROTOCOL_VERSION) {
+  await w.agentSet({ brain: "codex", brainAccountId: null, brainModel: null });
+  w.status.executors = { ...w.status.executors, codex: { version: "1.0.0", loggedIn: true } } as never;
+  w.status.protocol = protocol;
 }
 type Refused = { said: string; cost?: number; code?: string; ai?: string; say?: string; forYou?: boolean };
 
@@ -938,14 +945,86 @@ test("all its waits together end before the voice service gives up on the answer
 
 test("a CLI that starts at each answer has longer to its first word", async () => {
   const w = await world();
-  await w.agentSet({ brain: "codex", brainAccountId: null, brainModel: null });
-  w.status.executors = { ...w.status.executors, codex: { version: "1.0.0", loggedIn: true } } as never;
+  await onCodex(w, VOICE_CODEX_PROTOCOL - 1);
   w.run(async (turn, io, n) => {
     await Bun.sleep(400);
     return answers(turn, io, n);
   });
   expect(await w.ask()).toMatchObject({ said: "On it." });
   expect(w.turns[0]).toMatchObject({ kind: "codex" });
+});
+
+test("Codex on a computer that keeps its process: opened at the join, short waits once it answered, and it decides", async () => {
+  const w = await world();
+  await onCodex(w);
+  await voiceWarm(w.calls, { callId: w.call.id, agentId: w.agentId, system: "You talk in a call.", own: "Dev." });
+  await w.until(() => w.warms.length === 1);
+  expect((await w.ask()).said).toBe("On it.");
+  expect(w.warms[0]).toMatchObject({ kind: "codex", session: w.turns[0]?.session, effort: "low" });
+  const late: Script = async (turn, io, n) => {
+    await Bun.sleep(400);
+    return answers(turn, io, n);
+  };
+  w.run(late);
+  // One open process has less than a CLI that starts.
+  expect(await w.ask()).toMatchObject({ said: "", code: "call.ai" });
+  await w.join(w.bia.id);
+  w.run(listing('["a1"]'));
+  expect(await w.who("is it out")).toMatchObject({ answer: [w.agentId], reason: "plan 1" });
+  expect(w.turns.at(-1)).toMatchObject({ kind: "codex", effort: "low", model: w.turns[0]?.model });
+  expect(w.turns.at(-1)?.voice).toMatchObject({ yields: true });
+  await voiceWarm(w.calls, { callId: w.call.id, agentId: w.agentId, system: "", end: true });
+  await w.until(() => w.processes.size === 0);
+});
+
+test("a computer whose program starts Codex for each answer opens nothing for it, and never decides", async () => {
+  const w = await world();
+  await onCodex(w, VOICE_CODEX_PROTOCOL - 1);
+  await w.join(w.bia.id);
+  await voiceWarm(w.calls, { callId: w.call.id, agentId: w.agentId, system: "You talk in a call." });
+  expect((await w.who("is it out")).reason).toBe("rule");
+  expect((await w.ask()).said).toBe("On it.");
+  expect(w.warms).toHaveLength(0);
+});
+
+test("a Codex that had to start for its answer isn't taken for an open one: the next has the longer wait too", async () => {
+  const w = await world();
+  await onCodex(w);
+  w.run(async (turn, io, n) => {
+    await Bun.sleep(400);
+    await answers(turn, io, n);
+    return { type: "done", text: "On it.", timings: { warm: false, cold: "exec" } };
+  });
+  expect((await w.ask()).said).toBe("On it.");
+  expect((await w.ask()).said).toBe("On it.");
+});
+
+test("a ChatGPT plan without the everyday model speaks on the small one, not on whatever Codex would choose", async () => {
+  const w = await world();
+  await onCodex(w);
+  const small = modelForTier("openai", "small") as string;
+  w.run(async (turn, io, n) =>
+    turn.model === small
+      ? answers(turn, io, n)
+      : failed("codex_failed", `The '${turn.model}' model is not supported when using Codex with a ChatGPT account.`),
+  );
+  expect((await w.ask()).said).toBe("On it.");
+  expect((await w.ask()).said).toBe("On it.");
+  expect(w.turns.slice(1).map((t) => t.model)).toEqual([small, small]);
+});
+
+test("a ChatGPT plan without the everyday model decides on the small one, in the same decision", async () => {
+  const w = await world();
+  await onCodex(w);
+  await w.join(w.bia.id);
+  const small = modelForTier("openai", "small") as string;
+  w.run(async (turn) =>
+    turn.model === small
+      ? done("[]")
+      : failed("codex_failed", `The '${turn.model}' model is not supported when using Codex with a ChatGPT account.`),
+  );
+  for (let i = 0; i < 2; i++) expect(await w.who("is it out")).toEqual({ answer: [], reason: "plan 0" });
+  expect(w.turns.slice(1).map((t) => t.model)).toEqual([small, small]);
 });
 
 test("a dropped link, an error or a silence after its first words ends it there: nothing goes on in its place", async () => {
@@ -1463,8 +1542,8 @@ test("the service hanging up stops the decision, and counts nothing against its 
 
 test("only agents whose AI starts anew each time, or whose computer is getting ready: the rule, and nothing waits or is asked", async () => {
   const w = await world({ platform: { resolve: async () => ({ apiKey: "server-key-not-real" }) } });
-  await w.agentSet({ brain: "codex", brainAccountId: null, brainModel: null });
-  w.status.executors = { ...w.status.executors, codex: { version: "1.0.0", loggedIn: true } } as never;
+  await w.agentSet({ brain: "cursor", brainAccountId: null, brainModel: null });
+  w.status.executors = { ...w.status.executors, cursor: { version: "2026.11.01", loggedIn: true } } as never;
   expect(await w.who("is it out")).toEqual({ answer: [w.agentId], reason: "rule" });
   await w.agentSet({ brain: "claude_code", brainAccountId: OWNS });
   w.status.online = false;

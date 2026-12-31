@@ -34,6 +34,7 @@ import {
   teamWeekGroupTitle,
   teamWeekItemText,
   teamWeekLessOf,
+  teamWeekPutAway,
   teamWeekRowMessage,
   teamWeekRowPlace,
   teamWeekRowState,
@@ -111,7 +112,8 @@ export function TeamWeekCardView({ message, card }: { message: Message; card: Te
   // A number the reader named is read, never applied or put off with "Agora não".
   const open = card.rows.filter((row) => stateOf(row) === "open" && !isChange(row) && row.kind !== "kpi");
   // What waits or is stuck is opened, not applied: the head counts only what the card suggests.
-  const suggested = open.filter((row) => !teamWeekRowPlace(row));
+  const away = card.rows.filter((row) => card.dismissedAt && teamWeekPutAway(card, row, stateOf(row)));
+  const suggested = (card.dismissedAt ? away : open).filter((row) => !teamWeekRowPlace(row));
   const marked = open.filter((row) => !opensPlace(row) && isMarked(row));
   const failed = (e: unknown) => toast.show(errorText(t, e), "error");
   const doneText = (row: TeamWeekRow) => teamWeekDoneText(t, row, lodi?.name ?? RIGHT_HAND_DEFAULT.name);
@@ -151,8 +153,7 @@ export function TeamWeekCardView({ message, card }: { message: Message; card: Te
   const less = (row: TeamWeekRow) =>
     act.mutateAsync({ messageId: message.id, act: { rowId: row.id, ...teamWeekLessOf(row).act } }).catch(failed);
   const ended = (row: TeamWeekRow, state: TeamWeekRowState) => t(teamWeekEndedKey(card, row, state));
-  const dismissed = !!card.dismissedAt;
-  // The reader's own numbers lead the card, above its counts, and stay when the rest is put away.
+  // The reader's own numbers lead the card, above its counts, and stay open when the rest is put away.
   const kpis = card.rows.filter((row) => row.kind === "kpi");
   const rows = card.rows.filter((row) => row.kind !== "kpi");
   const sectionKey = teamWeekSectionKey(card);
@@ -168,6 +169,7 @@ export function TeamWeekCardView({ message, card }: { message: Message; card: Te
         line={text.line}
         doneText={doneText(row)}
         endedText={ended(row, stateOf(row))}
+        putAway={teamWeekPutAway(card, row, stateOf(row))}
         onOpen={() => {
           if (place) void go(place);
         }}
@@ -188,68 +190,65 @@ export function TeamWeekCardView({ message, card }: { message: Message; card: Te
       <div className="rq__head ac-tailrow">
         {/* The message's own words, with its dates. */}
         <span className="rq__top-words">{serverBody(t, message.body, message.meta ?? undefined, locale)}</span>
-        {suggested.length > 0 && !dismissed && (
-          <span className="rq__state ac-tail">
-            <WaitMark />
+        {suggested.length > 0 && (
+          <span className={cx("rq__state ac-tail", card.dismissedAt && "tw__away")}>
+            {!card.dismissedAt && <WaitMark />}
             {t("teamWeek.suggestions", { count: suggested.length })}
           </span>
         )}
       </div>
       {card.lead && <p className="tw__lead">{card.lead}</p>}
       {kpis.length > 0 && <div className="tw__list tw__kpis">{kpis.map(placeRow)}</div>}
-      {dismissed ? (
-        <p className="tw__dismissed">{t("teamWeek.dismissed")}</p>
-      ) : (
-        rows.length > 0 && (
-          <section className="tw__sec">
-            {sectionKey && <h4 className="tw__sec-t">{t(sectionKey)}</h4>}
-            <div className="tw__list">
-              {rows.filter(opensPlace).map(placeRow)}
-              {teamWeekGroups(rows).map((group) => (
-                <MarkGroup
-                  key={group.agentId ?? group.rows[0]?.id}
-                  agentId={group.agentId}
-                  title={teamWeekGroupTitle(t, group, names)}
-                >
-                  {group.rows.map((row) => {
-                    const text = teamWeekItemText(t, locale, row, names);
-                    const item = (
-                      <MarkRow
-                        key={row.id}
-                        message={message}
-                        state={stateOf(row)}
-                        title={text.title}
-                        line={text.line}
-                        marked={isMarked(row)}
-                        onMark={(on) => setMarks((m) => ({ ...m, [row.id]: on }))}
-                        change={isChange(row)}
-                        proposal={proposals.find((p) => "proposalId" in row && p.id === row.proposalId)}
-                        doneText={doneText(row)}
-                        endedText={ended(row, stateOf(row))}
-                        onSkip={skipsAlone(row) ? () => skip(row) : undefined}
-                        onLess={() => less(row)}
-                        applying={applying}
-                        busy={applying || act.isPending}
-                      />
-                    );
-                    // A row about no agent has no face over it: the kind's icon in the face's place.
-                    return group.agentId ? (
-                      item
-                    ) : (
-                      <div key={row.id} className="tw__alone">
-                        <KindIcon row={row} />
-                        {item}
-                      </div>
-                    );
-                  })}
-                </MarkGroup>
-              ))}
-            </div>
-          </section>
-        )
+      {rows.length > 0 && (
+        <section className="tw__sec">
+          {sectionKey && <h4 className="tw__sec-t">{t(sectionKey)}</h4>}
+          <div className="tw__list">
+            {rows.filter(opensPlace).map(placeRow)}
+            {teamWeekGroups(rows).map((group) => (
+              <MarkGroup
+                key={group.agentId ?? group.rows[0]?.id}
+                agentId={group.agentId}
+                title={teamWeekGroupTitle(t, group, names)}
+              >
+                {group.rows.map((row) => {
+                  const text = teamWeekItemText(t, locale, row, names);
+                  const item = (
+                    <MarkRow
+                      key={row.id}
+                      message={message}
+                      state={stateOf(row)}
+                      title={text.title}
+                      line={text.line}
+                      marked={isMarked(row)}
+                      onMark={(on) => setMarks((m) => ({ ...m, [row.id]: on }))}
+                      change={isChange(row)}
+                      proposal={proposals.find((p) => "proposalId" in row && p.id === row.proposalId)}
+                      doneText={doneText(row)}
+                      endedText={ended(row, stateOf(row))}
+                      putAway={teamWeekPutAway(card, row, stateOf(row))}
+                      onSkip={skipsAlone(row) ? () => skip(row) : undefined}
+                      onLess={() => less(row)}
+                      applying={applying}
+                      busy={applying || act.isPending}
+                    />
+                  );
+                  // A row about no agent has no face over it: the kind's icon in the face's place.
+                  return group.agentId ? (
+                    item
+                  ) : (
+                    <div key={row.id} className="tw__alone">
+                      <KindIcon row={row} />
+                      {item}
+                    </div>
+                  );
+                })}
+              </MarkGroup>
+            ))}
+          </div>
+        </section>
       )}
-      <RequestFoot>
-        {!dismissed && marked.length > 0 && (
+      <RequestFoot told={Boolean(card.dismissedAt)}>
+        {marked.length > 0 && (
           <Button
             size="sm"
             variant="primary"
@@ -260,7 +259,7 @@ export function TeamWeekCardView({ message, card }: { message: Message; card: Te
             {teamWeekApplyLabel(t, marked)}
           </Button>
         )}
-        {!dismissed && open.length > 0 && (
+        {open.length > 0 && (
           <Button
             size="sm"
             variant="ghost"
@@ -271,6 +270,7 @@ export function TeamWeekCardView({ message, card }: { message: Message; card: Te
             {t("teamWeek.notNow")}
           </Button>
         )}
+        {card.dismissedAt && <p className="tw__dismissed">{t("teamWeek.dismissed")}</p>}
         <span className="rq__end ac-tail tw__when">
           <TeamWeekWhen period={card.period ?? "week"} />
         </span>
@@ -311,6 +311,7 @@ function PlaceRow({
   line,
   doneText,
   endedText,
+  putAway,
   onOpen,
   onLess,
   lessLabel,
@@ -323,6 +324,8 @@ function PlaceRow({
   doneText: string;
   /** What it says once it ended another way than done. */
   endedText: string;
+  /** Put away: its line stays, and `endedText` stands where "Less of this" did. */
+  putAway: boolean;
   onOpen: () => void;
   /** "Less of this": that kind of row stops coming to the reader ("Stop tracking" for a number they named). */
   onLess: () => Promise<unknown>;
@@ -342,19 +345,22 @@ function PlaceRow({
   );
   if (state !== "open")
     return (
-      <div className="tw__go" data-ended="">
-        {lead}
-        <span className="tw__text">
-          <span className="tw__title">{title}</span>
-          {state === "done" ? (
-            <span className="tw__line ac-iconline" data-ok="">
-              <Icon name="check" size={14} />
-              <span>{doneText}</span>
-            </span>
-          ) : (
-            <span className="tw__line">{endedText}</span>
-          )}
-        </span>
+      <div className="tw__place">
+        <div className="tw__go" data-ended="">
+          {lead}
+          <span className="tw__text">
+            <span className="tw__title">{title}</span>
+            {state === "done" ? (
+              <span className="tw__line ac-iconline" data-ok="">
+                <Icon name="check" size={14} />
+                <span>{doneText}</span>
+              </span>
+            ) : (
+              <span className="tw__line">{putAway ? line : endedText}</span>
+            )}
+          </span>
+        </div>
+        {putAway && <span className="tw__ends tw__line">{endedText}</span>}
       </div>
     );
   const asks = row.kind === "approvals" ? row.approvalIds : null;
@@ -438,6 +444,7 @@ function MarkRow({
   proposal,
   doneText,
   endedText,
+  putAway,
   onSkip,
   onLess,
   applying,
@@ -455,6 +462,8 @@ function MarkRow({
   doneText: string;
   /** What it says once it ended another way than done. */
   endedText: string;
+  /** Put away: its line stays, and `endedText` stands where its actions did. */
+  putAway: boolean;
   /** "Dismiss": puts this one suggestion away for good. Absent on a row that has none. */
   onSkip?: () => Promise<unknown>;
   /** "Less of this": that kind of row stops coming to the reader. */
@@ -551,10 +560,19 @@ function MarkRow({
               {receipt?.undoneAt ? t("rightHand.card.undone") : doneText}
             </span>
           ) : (
-            <span className="tw__line">{endedText}</span>
+            <span className="tw__line">{putAway ? line : endedText}</span>
           )}
         </span>
       </div>
+      {putAway && (
+        // Its words over the room of the action they take the place of: the row's own words never wrap anew.
+        <span className="tw__ends tw__put">
+          <span className="tw__held" aria-hidden="true" inert>
+            <LessButton onLess={onLess} busy />
+          </span>
+          <span className="tw__line">{endedText}</span>
+        </span>
+      )}
       {undoable && (
         <Button
           variant="link"

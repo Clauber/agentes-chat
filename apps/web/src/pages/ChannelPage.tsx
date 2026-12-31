@@ -2751,8 +2751,10 @@ function ChannelView({
       setPanel({ id: threadId, reply: false, focus: messageId });
     } else openNotification(waitingOpen(item), org.id);
   };
+  const dmAgent = chrome?.dmAgentId ? dir.agentById.get(chrome.dmAgentId) : undefined;
   // A DM with an agent: its tasks (ADR 0128), a pill in the header while it has any, opening them in the side panel.
-  const tasksAgentId = chrome?.dmAgentId && !thread ? chrome.dmAgentId : null;
+  // None for an archived agent, whose DM only opens to read.
+  const tasksAgentId = dmAgent && !thread ? dmAgent.id : null;
   // Run events here update the pill live. Poll every 15 s for changes elsewhere: each read covers the
   // workspace's tasks, and an agent's DM is the screen most often left open.
   const taskView = useTaskManager(org.id, {
@@ -2775,7 +2777,6 @@ function ChannelView({
 
   // `[[` in the composer links wiki pages.
   const wikiPages = useWikiTree(org.id);
-  const dmAgent = chrome?.dmAgentId ? dir.agentById.get(chrome.dmAgentId) : undefined;
   const conversationLook = useConversationLook(
     Boolean(chrome?.dmAgentId || chrome?.dmPersonId || thread?.channelKind === "dm"),
     dmAgent ? colorOf(dmAgent) : undefined,

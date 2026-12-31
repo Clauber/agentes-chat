@@ -3727,7 +3727,7 @@
     "gone": "Tidak berlaku lagi",
     "applyAll_other": "Terapkan {{count}} saran",
     "notNow": "Nanti saja",
-    "dismissed": "Belum ada yang berubah. Tanyakan apa saja tentang minggu ini di sini.",
+    "dismissed": "Belum ada yang berubah.",
     "change": "Ubah",
     "every": {
       "sun": "Setiap Minggu pukul {{time}}",
@@ -4289,8 +4289,6 @@
       "allowlist": "Pengirimnya tidak ada di daftar pengirim yang diizinkan, jadi {{name}} belum membacanya.",
       "unsafe": "Ini terlihat tidak aman, jadi {{name}} belum membacanya.",
       "person": "Seseorang di sini memindahkan email dari pengirim ini ke spam, jadi {{name}} tidak membacanya.",
-      "show": "Tampilkan teks",
-      "not": "Bukan spam, izinkan {{name}} membacanya",
       "notSpam": "Bukan spam",
       "textLabel": "Isi email",
       "noText": "Tidak ada teksnya.",
@@ -4618,7 +4616,6 @@
       "save": "Simpan",
       "for": "Untuk {{where}}",
       "everyComputer": "semua komputer workspace",
-      "saved": "{{proxy}} disimpan untuk {{where}}",
       "adminOnly": "Admin yang menyimpannya"
     },
     "connect_ai": {
@@ -12789,11 +12786,10 @@
     },
     "offer": {
       "title": "Pesan suara",
-      "download": "Unduh {{size}} dan nyalakan",
+      "download": "Unduh {{size}}",
       "choose": "Pilih caranya",
       "askOwner": "Ubah suara menjadi teks di server ini",
-      "askMember": "Minta pesan suara dinyalakan",
-      "on": "Pesan suara sudah menyala: agen membacanya sebagai teks."
+      "askMember": "Minta pesan suara dinyalakan"
     },
     "setup": {
       "memberTitle": "Suara belum menyala di sini",

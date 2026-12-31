@@ -3727,7 +3727,7 @@
     "gone": "더 이상 해당하지 않아요",
     "applyAll_other": "제안 {{count}}개 적용",
     "notNow": "나중에",
-    "dismissed": "지금은 바뀌는 게 없어요. 이번 주에 대해 궁금한 건 여기서 물어보세요.",
+    "dismissed": "지금은 바뀌는 게 없어요.",
     "change": "변경",
     "every": {
       "sun": "매주 일요일 {{time}}",
@@ -4271,8 +4271,6 @@
       "allowlist": "허용된 발신자 목록에 없어서 {{name}}은(는) 읽지 않았어요.",
       "unsafe": "안전하지 않아 보여서 {{name}}은(는) 읽지 않았어요.",
       "person": "여기 누군가가 이 발신자의 이메일을 스팸으로 옮겨서 {{name}}은(는) 읽지 않아요.",
-      "show": "본문 보기",
-      "not": "스팸 아님, {{name}}이(가) 읽게 하기",
       "notSpam": "스팸 아님",
       "textLabel": "이메일 내용",
       "noText": "본문이 없어요.",
@@ -4600,7 +4598,6 @@
       "save": "저장",
       "for": "대상: {{where}}",
       "everyComputer": "워크스페이스의 모든 컴퓨터",
-      "saved": "{{where}}에 {{proxy}}를 저장했어요",
       "adminOnly": "관리자가 저장해요"
     },
     "connect_ai": {
@@ -12731,11 +12728,10 @@
     },
     "offer": {
       "title": "음성 메시지",
-      "download": "{{size}} 다운로드하고 켜기",
+      "download": "{{size}} 다운로드",
       "choose": "방법 고르기",
       "askOwner": "이 서버에서 음성을 텍스트로 바꾸기",
-      "askMember": "음성 메시지를 켜 달라고 요청",
-      "on": "음성 메시지가 켜졌어요. 에이전트는 텍스트로 읽어요."
+      "askMember": "음성 메시지를 켜 달라고 요청"
     },
     "setup": {
       "memberTitle": "아직 여기서는 음성이 켜져 있지 않아요",

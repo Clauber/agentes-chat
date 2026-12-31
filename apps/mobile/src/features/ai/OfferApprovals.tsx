@@ -140,8 +140,8 @@ export function OfferApprovals({ card }: { card: ApprovalsCard }) {
       title={t("rightHand.approvals.title")}
       why={card.why}
       detail={titles}
-      done={approvals.isSuccess && !next ? `${t("rightHand.approvals.done")}: ${titles}` : null}
-      action={next ? t("rightHand.open.open") : null}
+      done={approvals.isSuccess && !next && t("rightHand.approvals.done")}
+      action={t("rightHand.open.open")}
       onAction={open}
       blocked=""
     />

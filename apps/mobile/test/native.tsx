@@ -1827,15 +1827,16 @@ standIn("react-native-svg", () => ({
   ...Object.fromEntries(SVG.map((name) => [name, nothing])),
 }));
 /** `data-picture`: what it loads and how, as no one reads it on the screen. */
-const picture = ({ source, cachePolicy, recyclingKey, transition, ...p }: Props) => (
+const Picture = ({ ref, source, cachePolicy, recyclingKey, transition, ...p }: Props) => (
   <div
+    ref={useNative(ref, p)}
     {...aria(p)}
     role={p.accessibilityLabel ? "img" : undefined}
     data-picture={JSON.stringify({ source, cachePolicy, recyclingKey, transition })}
   />
 );
 standIn("expo-image", () => ({
-  Image: Object.assign(picture, {
+  Image: Object.assign(Picture, {
     prefetch: async () => true,
     clearMemoryCache: noop,
     getCachePathAsync: async () => null,

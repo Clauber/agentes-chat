@@ -3885,7 +3885,7 @@
     "applyAll_one": "Suggestie toepassen",
     "applyAll_other": "{{count}} suggesties toepassen",
     "notNow": "Nu niet",
-    "dismissed": "Voorlopig verandert er niets. Vraag hier alles over de week.",
+    "dismissed": "Voorlopig verandert er niets.",
     "change": "Wijzigen",
     "every": {
       "sun": "Elke zondag om {{time}}",
@@ -4458,8 +4458,6 @@
       "allowlist": "De afzender staat niet op de lijst van toegestane afzenders, dus {{name}} heeft het niet gelezen.",
       "unsafe": "Dit lijkt onveilig, dus {{name}} heeft het niet gelezen.",
       "person": "Iemand hier heeft e-mail van deze afzender naar spam verplaatst, dus {{name}} leest die niet.",
-      "show": "Tekst tonen",
-      "not": "Geen spam, laat {{name}} het lezen",
       "notSpam": "Geen spam",
       "textLabel": "Wat er in de e-mail staat",
       "noText": "Er staat geen tekst in.",
@@ -4797,7 +4795,6 @@
       "save": "Opslaan",
       "for": "Voor {{where}}",
       "everyComputer": "alle computers van de workspace",
-      "saved": "{{proxy}} opgeslagen voor {{where}}",
       "adminOnly": "Een admin slaat het op"
     },
     "connect_ai": {
@@ -13338,11 +13335,10 @@
     },
     "offer": {
       "title": "Spraakberichten",
-      "download": "{{size}} downloaden en aanzetten",
+      "download": "{{size}} downloaden",
       "choose": "Kiezen hoe",
       "askOwner": "Spraak omzetten in tekst op deze server",
-      "askMember": "Vragen om spraakberichten aan te zetten",
-      "on": "Spraakberichten staan aan: agents lezen ze als tekst."
+      "askMember": "Vragen om spraakberichten aan te zetten"
     },
     "setup": {
       "memberTitle": "Spraak staat hier nog niet aan",

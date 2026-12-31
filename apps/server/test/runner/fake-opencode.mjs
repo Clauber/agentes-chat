@@ -11,8 +11,8 @@
 // a permission request (2.x then ends the turn, 1.x goes on); "STEER": a tool running until `_session/steering` (2.x)
 // then a new step; "HOLD": no answer until the file $FAKE_OPENCODE_GO is there; "ENV": the shell printing $OPENCODE_API_KEY; "WORDS": no tool; "SLOW": no more than its first words. Once its input closes it exits, "LINGER" a moment
 // later (logged), "STUCK" never by itself, nor on SIGTERM. $FAKE_OPENCODE_STRICT: it refuses OpenCode 2's settings, as
-// 1.18.15 and older do. $FAKE_OPENCODE_NO_AGENT: it has no agent of the config's. $FAKE_OPENCODE_READY_AT: it answers `initialize` once that file is there.
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+// 1.18.15 and older do. A session of 1.x logs the project settings it reads (`settingsFor`). $FAKE_OPENCODE_NO_AGENT: it has no agent of the config's. $FAKE_OPENCODE_READY_AT: it answers `initialize` once that file is there.
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 const args = process.argv.slice(2);
@@ -23,6 +23,7 @@ const log = (entry) => {
 };
 
 if (args[0] === "--version") {
+  log({ version: true, cwd: process.cwd() });
   process.stdout.write(v2 ? "opencode v2.2.7\n" : "1.19.5\n");
   process.exit(0);
 }
@@ -36,6 +37,13 @@ if (args[0] === "models") {
 if (args[0] !== "acp") {
   process.stderr.write(`unknown command ${args[0]}\n`);
   process.exit(1);
+}
+
+/** The `tsconfig.json` (or `jsconfig.json`) OpenCode's own program follows: the nearest one from where it starts up. */
+function tsconfigFrom(dir) {
+  const own = ["tsconfig.json", "jsconfig.json"].map((name) => path.join(dir, name)).find((file) => existsSync(file));
+  if (own) return readFileSync(own, "utf8");
+  return path.dirname(dir) === dir ? null : tsconfigFrom(path.dirname(dir));
 }
 
 const configDir = env.OPENCODE_CONFIG_DIR ?? "";
@@ -55,7 +63,9 @@ log({
   projectConfig: env.OPENCODE_DISABLE_PROJECT_CONFIG ?? null,
   lspDownload: env.OPENCODE_DISABLE_LSP_DOWNLOAD ?? null,
   claudeCode: env.OPENCODE_DISABLE_CLAUDE_CODE ?? null,
+  externalSkills: env.OPENCODE_DISABLE_EXTERNAL_SKILLS ?? null,
   pwd: env.PWD ?? null,
+  tsconfig: tsconfigFrom(process.cwd()),
   ghConfig: env.GH_CONFIG_DIR ?? null,
 });
 
@@ -70,6 +80,20 @@ if (env.FAKE_OPENCODE_STRICT) {
 }
 const there = async (file) => {
   while (!existsSync(file)) await new Promise((resolve) => setTimeout(resolve, 20));
+};
+
+/**
+ * The project settings a session of 1.x finds from its folder's real path up. None in the global config folder, which
+ * it knows by its name alone (1.19.3, `locationIsGlobal`).
+ */
+const settingsFor = (cwd) => {
+  if (v2) return [];
+  const up = (dir) => [dir, ...(path.dirname(dir) === dir ? [] : up(path.dirname(dir)))];
+  const real = realpathSync(cwd);
+  if (real === path.resolve(configDir)) return [];
+  return up(real).flatMap((dir) =>
+    ["opencode.json", "opencode.jsonc", ".opencode"].map((name) => path.join(dir, name)).filter((at) => existsSync(at)),
+  );
 };
 
 // Each session with its own model, as OpenCode keeps them.
@@ -287,6 +311,7 @@ async function handle(m) {
       const id = `ses_fake${String(Object.keys(sessions()).length + 1).padStart(4, "0")}`;
       const model = config.model ?? "opencode/big-pickle";
       keep(id, model);
+      log({ settings: settingsFor(m.params.cwd) });
       return reply({ sessionId: id, configOptions: configOptions(model) });
     }
     case "session/resume":
@@ -296,6 +321,7 @@ async function handle(m) {
           ? error(-32602, `Invalid params: session not found: ${m.params.sessionId}`, { sessionId: m.params.sessionId })
           : error(-32603, "Internal error: OpenCode service failure", { service: "session" });
       }
+      log({ settings: settingsFor(m.params.cwd) });
       return reply({ configOptions: configOptions(sessions()[m.params.sessionId]) });
     case "session/set_config_option":
       if (m.params.configId === "mode") {

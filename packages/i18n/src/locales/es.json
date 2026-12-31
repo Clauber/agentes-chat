@@ -4040,7 +4040,7 @@
     "applyAll_many": "Aplicar {{count}} sugerencias",
     "applyAll_other": "Aplicar {{count}} sugerencias",
     "notNow": "Ahora no",
-    "dismissed": "Nada cambia por ahora. Pregunta lo que quieras sobre la semana aquí.",
+    "dismissed": "Nada cambia por ahora.",
     "change": "Cambiar",
     "every": {
       "sun": "Todos los domingos a las {{time}}",
@@ -4608,8 +4608,6 @@
       "allowlist": "Quien lo envió no está en la lista de remitentes permitidos, así que {{name}} no lo ha leído.",
       "unsafe": "Esto parece peligroso, así que {{name}} no lo ha leído.",
       "person": "Alguien de aquí movió a spam los correos de este remitente, así que {{name}} no los lee.",
-      "show": "Mostrar texto",
-      "not": "No es spam, dejar que {{name}} lo lea",
       "notSpam": "No es spam",
       "textLabel": "Lo que dice el correo",
       "noText": "No tiene texto.",
@@ -4957,7 +4955,6 @@
       "save": "Guardar",
       "for": "Para {{where}}",
       "everyComputer": "todos los ordenadores del workspace",
-      "saved": "{{proxy}} guardado para {{where}}",
       "adminOnly": "Lo guarda un admin"
     },
     "connect_ai": {
@@ -13703,11 +13700,10 @@
     },
     "offer": {
       "title": "Mensajes de voz",
-      "download": "Descargar {{size}} y activar",
+      "download": "Descargar {{size}}",
       "choose": "Elegir cómo",
       "askOwner": "Convertir la voz en texto en este servidor",
-      "askMember": "Pedir que activen los mensajes de voz",
-      "on": "Los mensajes de voz están activados: los agentes los leen como texto."
+      "askMember": "Pedir que activen los mensajes de voz"
     },
     "setup": {
       "memberTitle": "La voz todavía no está activada aquí",

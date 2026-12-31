@@ -141,6 +141,8 @@ export function useChatData({
   const mission = missionQ.data ?? null;
   const dmAgentId = dm?.with.type === "agent" ? dm.with.id : null;
   const dmAgent = dmAgentId ? dir.agentById.get(dmAgentId) : undefined;
+  /** Archived (or deleted) since: its conversation stays to read. */
+  const dmFormer = dmAgentId && !dmAgent ? dir.anyAgent(dmAgentId) : undefined;
   const rightHandId = useMemo(() => dir.agents.find(isRightHand)?.id, [dir.agents]);
   /** A direct conversation, or a thread of one. */
   const convoDm = Boolean(dm) || thread.data?.channelKind === "dm";
@@ -534,6 +536,7 @@ export function useChatData({
     dm,
     dmAgent,
     dmAgentId,
+    dmFormer,
     fetchOlder,
     focused,
     gap,

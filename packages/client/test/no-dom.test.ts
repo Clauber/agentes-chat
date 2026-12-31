@@ -58,7 +58,7 @@ describe("@agenteschat/client stays platform-neutral", () => {
   });
 
   test.each([
-    ["markdown.ts", ["@agenteschat/i18n/everyone", "@agenteschat/tokens/handle-end"]],
+    ["markdown.ts", ["@agenteschat/i18n/everyone", "@agenteschat/tokens/handle-end", "@agenteschat/tokens/link-end"]],
     ["agent-talk.ts", ["./markdown", "./widgets/spec"]],
     ["widgets/spec.ts", ["./custom", "./custom"]],
     ["widgets/custom.ts", ["../channel-refs"]],
@@ -68,7 +68,7 @@ describe("@agenteschat/client stays platform-neutral", () => {
     ["camera/catalog.ts", []],
     ["chart-block.ts", []],
     ["diff.ts", []],
-    ["meeting-link.ts", []],
+    ["meeting-link.ts", ["@agenteschat/tokens/link-end"]],
     ["plan-state.ts", []],
     ["presence/status-icons.ts", []],
     ["recurrence.ts", []],

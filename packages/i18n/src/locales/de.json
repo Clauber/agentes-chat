@@ -3889,7 +3889,7 @@
     "applyAll_one": "Vorschlag anwenden",
     "applyAll_other": "{{count}} Vorschläge anwenden",
     "notNow": "Jetzt nicht",
-    "dismissed": "Vorerst ändert sich nichts. Frag hier alles zur Woche.",
+    "dismissed": "Vorerst ändert sich nichts.",
     "change": "Ändern",
     "every": {
       "sun": "Jeden Sonntag um {{time}}",
@@ -4460,8 +4460,6 @@
       "allowlist": "Der Absender steht nicht auf der Liste erlaubter Absender, deshalb hat {{name}} sie nicht gelesen.",
       "unsafe": "Diese E-Mail wirkt unsicher, deshalb hat {{name}} sie nicht gelesen.",
       "person": "Jemand hier hat E-Mails dieses Absenders in den Spam verschoben, deshalb liest {{name}} sie nicht.",
-      "show": "Text anzeigen",
-      "not": "Kein Spam, {{name}} darf sie lesen",
       "notSpam": "Kein Spam",
       "textLabel": "Was in der E-Mail steht",
       "noText": "Sie enthält keinen Text.",
@@ -4799,7 +4797,6 @@
       "save": "Speichern",
       "for": "Für {{where}}",
       "everyComputer": "alle Computer des Workspace",
-      "saved": "{{proxy}} für {{where}} gespeichert",
       "adminOnly": "Ein Admin speichert ihn"
     },
     "connect_ai": {
@@ -13273,11 +13270,10 @@
     },
     "offer": {
       "title": "Sprachnachrichten",
-      "download": "{{size}} herunterladen und einschalten",
+      "download": "{{size}} herunterladen",
       "choose": "Auswählen, wie",
       "askOwner": "Sprache auf diesem Server in Text umwandeln",
-      "askMember": "Bitten, Sprachnachrichten einzuschalten",
-      "on": "Sprachnachrichten sind eingeschaltet: Agenten lesen sie als Text."
+      "askMember": "Bitten, Sprachnachrichten einzuschalten"
     },
     "setup": {
       "memberTitle": "Sprache ist hier noch nicht eingeschaltet",

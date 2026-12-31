@@ -17,6 +17,10 @@
   .bad-platein--line::before, .good-platein::before { inset: 0; }
   .fx-hovers { height: 32px; border: 0; border-radius: 10px; background: none; }
   .fx-hovers:hover { background: #ddd; }
+  .fx-shows > button { opacity: 0; }
+  .fx-shows:hover > button { opacity: 1; }
+  .fx-over > button { position: absolute; top: 0; right: 0; }
+  .fx-over:hover > .fx-fades { mask-image: linear-gradient(to left, transparent 32px, #000 64px); }
   .bad-cardbleed, .good-cardbleed { margin-inline: calc(-1 * var(--card-pad)); }
   .fx-ring { outline: none; }
   .fx-ring:focus { box-shadow: 0 0 0 4px rgba(0, 0, 0, 0.2); }
@@ -722,6 +726,29 @@
 <div class="ac-card" style="width: 260px; padding: 4px"><button type="button" class="good-plateeven--menu fx-hovers">Orçamento</button></div>
 <div class="ac-card" style="width: 260px; padding: 40px 8px 8px"><button type="button" class="good-plateeven--row fx-hovers">Orçamento</button></div>
 <div class="ac-card" style="width: 260px; padding: 40px 16px 8px 8px"><button type="button" class="good-plateeven--rest fx-hovers" style="background: #ddd">Salvar</button></div>
+<!-- Words beside a plate the pointer shows: a row of actions reaches out by its plate into the 10 before it and leaves
+     the count 2 from it. A badge is measured from its own edge. A plate shown only while its row is pointed at counts
+     too. A "·" is no word, before the button or after it, a link in its sentence keeps the sentence's
+     spaces, and words cut by their own box, or a tab by its strip, end where they are cut. A chip that is a link is a
+     badge too. A button laid over its row's end counts, but not over words that fade out under it. -->
+<div style="display: flex; align-items: center; gap: 10px; width: 300px; font-size: 13px; line-height: 20px"><span>3 de 5</span><span class="ac-acts"><button type="button" class="bad-platewords ac-btn ac-btn--ghost ac-btn--icon ac-btn--sm" aria-label="Fechar"><svg width="16" height="16"><path d="M0 0h16v16H0z"/></svg></button></span></div>
+<div style="display: flex; align-items: center; gap: 16px; width: 300px; font-size: 13px; line-height: 20px"><span>3 de 5</span><span class="ac-acts"><button type="button" class="good-platewords ac-btn ac-btn--ghost ac-btn--icon ac-btn--sm" aria-label="Fechar"><svg width="16" height="16"><path d="M0 0h16v16H0z"/></svg></button></span></div>
+<div style="display: flex; align-items: center; gap: 4px; width: 300px; font-size: 13px; line-height: 20px"><button type="button" class="bad-platewords--after ac-btn ac-btn--ghost ac-btn--icon ac-btn--sm" aria-label="Voltar"><svg width="16" height="16"><path d="M0 0h16v16H0z"/></svg></button><span>Seu plano</span></div>
+<div style="display: flex; align-items: center; gap: 8px; width: 300px; font-size: 13px; line-height: 20px"><button type="button" class="good-platewords--after ac-btn ac-btn--ghost ac-btn--icon ac-btn--sm" aria-label="Voltar"><svg width="16" height="16"><path d="M0 0h16v16H0z"/></svg></button><span>Seu plano</span></div>
+<div style="display: flex; align-items: center; gap: 4px; width: 300px; font-size: 13px; line-height: 20px"><span style="padding: 0 8px; border-radius: 6px; background: #ddd">Aceito</span><button type="button" class="bad-platewords--badge ac-btn ac-btn--ghost ac-btn--icon ac-btn--sm" aria-label="Mais"><svg width="16" height="16"><path d="M0 0h16v16H0z"/></svg></button></div>
+<div style="display: flex; align-items: center; gap: 8px; width: 300px; font-size: 13px; line-height: 20px"><span style="padding: 0 8px; border-radius: 6px; background: #ddd">Aceito</span><button type="button" class="good-platewords--badge ac-btn ac-btn--ghost ac-btn--icon ac-btn--sm" aria-label="Mais"><svg width="16" height="16"><path d="M0 0h16v16H0z"/></svg></button></div>
+<div class="fx-shows" style="display: flex; align-items: center; gap: 4px; width: 300px"><span>Ana</span><button type="button" class="bad-platewords--hidden ac-btn ac-btn--ghost ac-btn--icon ac-btn--sm" aria-label="Tirar"><svg width="16" height="16"><path d="M0 0h16v16H0z"/></svg></button></div>
+<div class="fx-shows fx-over" style="position: relative; box-sizing: border-box; width: 300px; padding-right: 36px; font-size: 13px; line-height: 32px; text-align: right"><span>12:40</span><button type="button" class="bad-platewords--over ac-btn ac-btn--ghost ac-btn--icon ac-btn--sm" aria-label="Fechar"><svg width="16" height="16"><path d="M0 0h16v16H0z"/></svg></button></div>
+<div class="fx-shows fx-over" style="position: relative; width: 300px; font-size: 13px; line-height: 32px"><span class="fx-fades" style="display: block; padding-right: 36px; text-align: right">Vendas de hoje</span><button type="button" class="good-platewords--over ac-btn ac-btn--ghost ac-btn--icon ac-btn--sm" aria-label="Mais"><svg width="16" height="16"><path d="M0 0h16v16H0z"/></svg></button></div>
+<div style="display: flex; align-items: center; gap: 0; width: 300px; font-size: 13px; line-height: 20px"><button type="button" class="good-platewords--dot fx-hovers">@ana</button><span>·</span></div>
+<div style="display: flex; align-items: center; gap: 2px; width: 300px; font-size: 13px; line-height: 20px"><span>3 respostas ·</span><button type="button" class="good-platewords--dotend fx-hovers">Ver</button></div>
+<p style="width: 300px; margin: 0; font-size: 13px; line-height: 20px">Fale com <span><a href="#ana" class="good-platewords--sentence fx-hovers">Ana Souza</a></span> sobre o relatório.</p>
+<p style="width: 300px; margin: 0; font-size: 13px; line-height: 20px">Está no <button type="button" class="good-platewords--sentencebutton fx-hovers" style="display: inline; padding: 0; border: 0; font: inherit">Guia</button>.</p>
+<p style="width: 300px; margin: 0; font-size: 13px; line-height: 20px">Fale com <a href="#ana" class="good-platewords--mention fx-hovers" style="display: inline-flex">@ana</a> hoje.</p>
+<p style="width: 300px; margin: 0; font-size: 13px; line-height: 20px">Endereço tirado <button type="button" class="bad-platewords--undo ac-btn ac-btn--ghost ac-btn--sm" style="margin: 0">Desfazer</button></p>
+<div style="display: flex; align-items: center; gap: 8px; width: 300px; font-size: 13px; line-height: 20px"><span style="display: flex; flex: none; width: 100px; overflow-x: auto"><button type="button" class="good-platewords--strip fx-hovers" style="flex: none; width: 76px; padding: 0 8px">Tudo</button><button type="button" class="good-platewords--strip fx-hovers" style="flex: none; width: 76px; padding: 0 8px">Arquivos</button></span><span>3 de 5</span></div>
+<div style="display: flex; align-items: center; gap: 4px; width: 300px; font-size: 13px; line-height: 20px"><a href="#pr" class="ac-chip">agentes#12</a><button type="button" class="bad-platewords--chip ac-btn ac-btn--ghost ac-btn--icon ac-btn--sm" aria-label="Tirar"><svg width="16" height="16"><path d="M0 0h16v16H0z"/></svg></button></div>
+<div style="display: flex; align-items: center; gap: 8px; width: 300px; font-size: 13px; line-height: 20px"><span style="width: 60px; overflow: hidden; white-space: nowrap">Relatório da semana inteira</span><button type="button" class="good-platewords--cut ac-btn ac-btn--ghost ac-btn--icon ac-btn--sm" aria-label="Mais"><svg width="16" height="16"><path d="M0 0h16v16H0z"/></svg></button></div>
 <!-- A card in a message has the message cards' corners: a face of its own with other corners is a card off the frame. -->
 <div class="ac-msg"><div class="ac-msg__body" style="--msg-card-r: 18px; width: 320px"><div class="bad-msgcard" style="padding: 12px; border-radius: 10px; background: #fff; box-shadow: 0 0 0 1px #ddd">Criou a rotina</div></div></div>
 <div class="ac-msg"><div class="ac-msg__body" style="--msg-card-r: 18px; width: 320px"><div class="good-msgcard" style="padding: 12px; border-radius: 18px 18px 18px 6px; background: #fff; box-shadow: 0 0 0 1px #ddd">Criou a rotina</div><p class="good-msgcard--line" style="border-radius: 10px">Usou 4 ferramentas</p></div></div>

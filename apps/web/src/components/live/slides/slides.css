@@ -731,6 +731,8 @@ html:not([data-pointer]) .sl-notes__head:focus-visible {
   }
 }
 .sl-present__count {
+  /* With the bar's gap, 8 from the plate of the arrow on each side. */
+  padding-inline: var(--space-1);
   min-width: 5ch;
   text-align: center;
   font-size: var(--text-sm);

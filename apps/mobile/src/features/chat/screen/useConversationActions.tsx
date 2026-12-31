@@ -122,6 +122,7 @@ export function useConversationActions({
     | "coding"
     | "dm"
     | "dmAgent"
+    | "dmFormer"
     | "dmAgentId"
     | "isThread"
     | "keepShown"
@@ -142,6 +143,7 @@ export function useConversationActions({
     channel,
     dm,
     dmAgent,
+    dmFormer,
     dmAgentId,
     isThread,
     keepShown,
@@ -163,6 +165,7 @@ export function useConversationActions({
     !org?.deletion &&
     (!isThread || thread.data?.state !== "archived") &&
     channel?.can?.post !== false &&
+    !dmFormer &&
     (!dmAgent || canTalk(dmAgent));
   // Editing needs the field here, deleting only a place that is open: the server's rules (ADR 0336).
   const takes = useTakesMessageChanges();

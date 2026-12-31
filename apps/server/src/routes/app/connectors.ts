@@ -776,7 +776,7 @@ export function connectorRoutes(deps: AppDeps) {
         body: body(
           z.object({
             state: z.string().min(1).max(200),
-            code: z.string().min(1).max(2000),
+            code: z.string().min(1).max(8000),
             iss: z.string().max(2000).optional(),
           }),
         ),

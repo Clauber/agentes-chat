@@ -33,9 +33,9 @@ import {
   incomingFill,
   isPage,
   MSG_INSET,
+  namedLook,
   PAGE_MINE_LEFT,
   PAGE_X,
-  pillLook,
   quietInset,
   ROW_BODY_INSET,
   refLook,
@@ -291,14 +291,8 @@ export function useRefLook(ink: string | undefined) {
   return refLook(useTheme().colors, ink, useInBubble());
 }
 
-/**
- * A file's or a task's pill where it stands. Its name wraps, and a plate behind wrapped words is a stepped rectangle:
- * in a bubble it is drawn as an address there (`pillLook`), on the page on its plate (`refLook`).
- */
-export function useNamedLook(ink: string | undefined) {
-  const { colors } = useTheme();
-  return useInBubble() || ink ? pillLook(true, colors, ink) : { pill: refLook(colors), words: null };
-}
+/** An address, a file's or a task's name among a message's words (`namedLook`). */
+export const useNamedLook = (ink: string | undefined) => namedLook(useTheme().colors, ink);
 
 /**
  * What a block lying flat on a message's words paints where it must hide what is under it (a chart's open points, a

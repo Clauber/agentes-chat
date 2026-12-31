@@ -4045,7 +4045,7 @@
     "applyAll_many": "Appliquer {{count}} suggestions",
     "applyAll_other": "Appliquer {{count}} suggestions",
     "notNow": "Pas maintenant",
-    "dismissed": "Rien ne change pour l’instant. Posez toutes vos questions sur la semaine ici.",
+    "dismissed": "Rien ne change pour l’instant.",
     "change": "Modifier",
     "every": {
       "sun": "Tous les dimanches à {{time}}",
@@ -4613,8 +4613,6 @@
       "allowlist": "L'expéditeur n'est pas dans la liste des expéditeurs autorisés, donc {{name}} ne l'a pas lu.",
       "unsafe": "Cet e-mail semble dangereux, donc {{name}} ne l'a pas lu.",
       "person": "Quelqu'un d'ici a mis les e-mails de cet expéditeur dans le spam, donc {{name}} ne les lit pas.",
-      "show": "Afficher le texte",
-      "not": "Pas un spam, laisser {{name}} le lire",
       "notSpam": "Pas un spam",
       "textLabel": "Ce que dit l'e-mail",
       "noText": "Il n'a pas de texte.",
@@ -4962,7 +4960,6 @@
       "save": "Enregistrer",
       "for": "Pour {{where}}",
       "everyComputer": "tous les ordinateurs de l’espace",
-      "saved": "{{proxy}} enregistré pour {{where}}",
       "adminOnly": "Un admin l’enregistre"
     },
     "connect_ai": {
@@ -13775,11 +13772,10 @@
     },
     "offer": {
       "title": "Messages vocaux",
-      "download": "Télécharger {{size}} et activer",
+      "download": "Télécharger {{size}}",
       "choose": "Choisir comment",
       "askOwner": "Transformer la voix en texte sur ce serveur",
-      "askMember": "Demander d'activer les messages vocaux",
-      "on": "Les messages vocaux sont activés : les agents les lisent en texte."
+      "askMember": "Demander d'activer les messages vocaux"
     },
     "setup": {
       "memberTitle": "La voix n'est pas encore activée ici",

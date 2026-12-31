@@ -2,6 +2,7 @@ import {
   type AgentQuestion,
   type Approval,
   type FileConversation,
+  type Message,
   type SecretRequest,
   sendHelpers,
   type ThreadInfo,
@@ -15,7 +16,7 @@ import {
   usePrefetchConversation,
   useRoutineZone,
 } from "@agenteschat/client";
-import { questionWaitsOn } from "@agenteschat/client/lib/agent-questions";
+import { questionEmailOf, questionWaitsOn } from "@agenteschat/client/lib/agent-questions";
 import {
   threadWorkState,
   threadWorkTone,
@@ -126,6 +127,7 @@ import { cacheQuestion } from "./live";
 import { approvalAsksMe, parseAfter, parseInline, threadFaces } from "./logic";
 import { useCardWell, useMessageCardCorners, useRhythm } from "./look";
 import { Spans } from "./MessageSpans";
+import { useQuestionEmailSheet } from "./QuestionEmailSheet";
 import { useRowDirectory, useRowMeId, useRowRoles } from "./row-data";
 import { WaitMark } from "./WaitMark";
 
@@ -813,10 +815,19 @@ export function PlanAskButtons({ approval: a, ask }: { approval: Approval; ask: 
  * answer" under them, a line of words, for a free answer; with no choices, just Answer. Once answered, the same card,
  * the question still its words, and the answer where the choices were. Anyone in the conversation may answer, unless
  * it is for one person: then everyone else reads who it waits for, and nothing to press. A location request is a
- * question of its own kind (`LocationCard`). While it waits, the agent's `why` (`meta.why`) stands whole under the
- * question, as the web's: what it found, or what it asks about, may be there alone.
+ * question of its own kind (`LocationCard`). While it waits, the agent's `why` (its message's `meta`) stands whole under
+ * the question, as the web's: what it found, or what it asks about, may be there alone. A question asked for an email has
+ * who wrote it there instead, and its `why` in what a touch on its words opens.
  */
-export function QuestionCard({ question, asker, why }: { question: AgentQuestion; asker?: string; why?: string }) {
+export function QuestionCard({
+  question,
+  asker,
+  meta,
+}: {
+  question: AgentQuestion;
+  asker?: string;
+  meta?: Message["meta"];
+}) {
   const { t, i18n } = useTranslation();
   const failed = useErrorToast();
   const api = useApi();
@@ -827,6 +838,8 @@ export function QuestionCard({ question, asker, why }: { question: AgentQuestion
   const qc = useQueryClient();
   const asks = useAskStore();
   const inDock = useInDock();
+  const email = questionEmailOf(meta);
+  const details = useQuestionEmailSheet(email);
   const [answered, setAnswered] = useState<AgentQuestion | null>(null);
   const [picking, setPicking] = useState<string | null>(null);
   const q = answered ?? question;
@@ -852,6 +865,14 @@ export function QuestionCard({ question, asker, why }: { question: AgentQuestion
     setAnswered(over);
     if (inDock) cacheQuestion(qc, orgId, q.channelId, over);
     return true;
+  };
+
+  // What it asks and about what, the same before and after its answer.
+  const asked = {
+    lead: q.text,
+    about: email?.from,
+    why: !email && typeof meta?.why === "string" ? meta.why : undefined,
+    see: details && { label: t("approval.seeDetails"), onPress: details },
   };
 
   /** Whether the question is over with: answered now, or ended before this answer came. */
@@ -907,8 +928,7 @@ export function QuestionCard({ question, asker, why }: { question: AgentQuestion
         kind="question"
         agentId={q.agentId}
         waitsFor={null}
-        lead={q.text}
-        why={why}
+        {...asked}
         body={
           choices.length > 0 || written !== null ? (
             <AskChoices
@@ -951,8 +971,7 @@ export function QuestionCard({ question, asker, why }: { question: AgentQuestion
         body={options.length > 0 ? <AskChoices options={options} picked={null} readOnly /> : undefined}
         agentId={q.agentId}
         waitsFor={t("ask.waitingFor", { name: person })}
-        lead={q.text}
-        why={why}
+        {...asked}
       />
     );
   }
@@ -963,8 +982,7 @@ export function QuestionCard({ question, asker, why }: { question: AgentQuestion
       agentId={q.agentId}
       asker={asker}
       waitsFor="you"
-      lead={q.text}
-      why={why}
+      {...asked}
       // Its answers, then their last line: "Another answer" (a free answer in a sheet) and Skip at its end.
       body={
         choices.length > 0 ? (

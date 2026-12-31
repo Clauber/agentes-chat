@@ -12,8 +12,11 @@ const ROW_H = 32;
 
 /**
  * Its words: a footnote in semibold on iOS; on Android Material's text button label (Label Large: 14/20, 500).
+ * What keeps the room of an action that went draws its words with it, at the same `CHROME_MAX_SCALE`.
  */
-const WORDS: TextStyle = ANDROID ? systemText("subhead", weights.medium) : systemText("footnote", weights.semibold);
+export const ROW_ACTION_WORDS: TextStyle = ANDROID
+  ? systemText("subhead", weights.medium)
+  : systemText("footnote", weights.semibold);
 
 /**
  * A row's action beside a line (Abrir on a team check, "Deixar Ana falar com ela" under a mention's reach): words
@@ -53,7 +56,10 @@ export function RowAction({
     >
       {/* The press area fills the row; the word alone in it sat at its top. */}
       <View style={styles.face}>
-        <RNText maxFontSizeMultiplier={CHROME_MAX_SCALE} style={[WORDS, { color: strong ? colors.ink : colors.muted }]}>
+        <RNText
+          maxFontSizeMultiplier={CHROME_MAX_SCALE}
+          style={[ROW_ACTION_WORDS, { color: strong ? colors.ink : colors.muted }]}
+        >
           {label}
         </RNText>
       </View>

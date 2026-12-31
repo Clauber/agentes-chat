@@ -12,6 +12,21 @@ import {
   taskLines,
 } from "../src/lib/markdown";
 
+describe("bare links beside Chinese, Japanese and Korean", () => {
+  const link = (text: string) => text.match(INLINE)?.[5];
+
+  test.each([
+    ["请看https://example.com/a，然后告诉我。", "https://example.com/a"],
+    ["说明（https://example.com/a）在这里", "https://example.com/a"],
+    ["資料は「https://example.com/a?b=c」です。", "https://example.com/a?b=c"],
+    ["https://example.com/文档。谢谢！", "https://example.com/文档"],
+    ["https://example.com/a%EF%BC%8Cb、次へ", "https://example.com/a%EF%BC%8Cb"],
+    ["문서는 https://example.com/문서, 확인해 주세요.", "https://example.com/문서"],
+  ])("%s", (text, address) => {
+    expect(link(text)).toBe(address);
+  });
+});
+
 describe("mentions", () => {
   test("the first agent a text @mentions, as the backend reads it: any case, never an email", () => {
     const team = [{ handle: "theo" }, { handle: "Lia" }];

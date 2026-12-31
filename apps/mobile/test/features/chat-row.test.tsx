@@ -204,27 +204,35 @@ describe("the mark of who read a message", () => {
   });
 });
 
+/** What words stand on, and the line under them. */
+const look = (el: Element) => [
+  [...above(el)].map((at) => styleOf(at).backgroundColor).find(Boolean),
+  styleOf(el).textDecorationLine,
+];
+/** A link among words like these: on what they stand on, no block of its own behind it, and underlined. */
+const linkOn = (plain: Element) => [look(plain)[0], "underline"];
+
 test.each(["comfortable", "bubbles"] as const)(
-  "in %s, an address in my bubble is underlined with no plate behind its words, in a message I pass on too",
+  "in %s, an address is underlined with no block behind its words: mine, someone else's, and one I pass on",
   async (channelStyle) => {
     const state = withChatPrefs(seedState(), { channelStyle });
+    const author = mine(state);
     state.messages = [
+      message({ body: "plain theirs" }),
       message({ body: "https://example.com/theirs" }),
-      message({ body: "https://example.com/mine https://github.com/acme/trips", author: mine(state) }),
-      message({ body: "", author: mine(state), meta: { forwarded: { body: "https://example.com/passed" } } }),
+      message({ body: "plain mine", author }),
+      message({ body: "https://example.com/mine https://github.com/acme/trips", author }),
+      message({ body: "", author, meta: { forwarded: { body: "plain passed" } } }),
+      message({ body: "", author, meta: { forwarded: { body: "https://example.com/passed" } } }),
     ];
     await openChat({ state });
-    const pill = (text: string) => {
-      const words = said(text);
-      const plate = [...above(words)].map((at) => styleOf(at).backgroundColor).find(Boolean);
-      return [plate, styleOf(words).textDecorationLine];
-    };
-    for (const text of ["example.com/mine", "acme/trips", "example.com/passed"])
-      expect(pill(text)).toEqual(["transparent", "underline"]);
-    // Someone else's words stand on the page there, and an address in them on its plate.
-    expect(pill("example.com/theirs")).toEqual(
-      channelStyle === "bubbles" ? ["transparent", "underline"] : [appColors("light").sunken, undefined],
-    );
+    for (const [text, plain] of [
+      ["example.com/theirs", "plain theirs"],
+      ["example.com/mine", "plain mine"],
+      ["acme/trips", "plain mine"],
+      ["example.com/passed", "plain passed"],
+    ] as const)
+      expect(look(said(text))).toEqual(linkOn(said(plain)));
   },
 );
 
@@ -234,7 +242,7 @@ test.each([
   ["someone else's bubble", "bubbles", false],
   ["someone else's words on the page", "comfortable", false],
 ] as const)(
-  "in %s, a file's and a task's name and a message's chip: in a bubble the names are underlined as an address",
+  "in %s, a file's and a task's name are underlined as an address, and a message's chip keeps its plate",
   async (_where, channelStyle, own) => {
     const state = withChatPrefs(seedState(), { channelStyle, channelTone: "light" });
     const id = (n: number) => `0193c2f0-0000-7000-8000-00000000000${n}`;
@@ -259,19 +267,16 @@ test.each([
       [id(2)]: { kind: "task", id: id(2), number: 42, title: "Book the train" },
       [id(3)]: { kind: "message", message: chip },
     };
-    const names = message({ body: `${id(1)}, ${id(2)} and ${id(3)}`, ...(own ? { author: mine(state) } : {}) });
-    state.messages = [first, names];
+    const by = own ? { author: mine(state) } : {};
+    const names = message({ body: `${id(1)}, ${id(2)} and ${id(3)}`, ...by });
+    state.messages = [first, message({ body: "plain words", ...by }), names];
     await openChat({ state });
     await until(() => ["Trip plan", /^#eng\s›/].every((name) => on().queryAllByText(name).length === 1));
-    const look = (el: Element) => [
-      [...above(el)].map((at) => styleOf(at).backgroundColor).find(Boolean),
-      styleOf(el).textDecorationLine,
-    ];
+    for (const name of ["Trip plan", "#42 Book the train"])
+      expect(look(said(name))).toEqual(linkOn(said("plain words")));
+    // A chip is one line with round corners: it keeps a plate, code's own in a bubble.
     const { plate, sunken } = appColors("light");
     const bubble = own || channelStyle === "bubbles";
-    for (const name of ["Trip plan", "#42 Book the train"])
-      expect(look(said(name))).toEqual(bubble ? ["transparent", "underline"] : [sunken, undefined]);
-    // A chip is one line with round corners: it keeps a plate, code's own in a bubble.
     expect(look(on().getByText(/^#eng\s›/))).toEqual([bubble ? plate : sunken, undefined]);
   },
 );

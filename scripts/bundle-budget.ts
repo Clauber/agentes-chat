@@ -27,9 +27,11 @@ export const BUDGET = {
    * fields' soft rim, its top highlight and short shadow, shared by every field, search, filter and the composer; 121:
    * the dark theme's three tones, ADR 0339: the grounds of the other two and what each adds to a fill that is a share
    * of the ink, a quarter of a KiB on styles that already filled 120, and a list of who has access told in sections, a
-   * text with its changes marked in place, and a settings row whose control goes under its words from their edge).
+   * text with its changes marked in place, and a settings row whose control goes under its words from their edge; 122:
+   * an offer taken keeps its card as one line, ADR 0061, about 200 bytes, and words 8 from the plate of the button
+   * beside them, about ten short rules, on styles that already filled 121).
    */
-  startCss: 121,
+  startCss: 122,
   /**
    * Any one script of the app, a page's or a library's (not the diagram frame's own files). The biggest is what the
    * app's pages share (238: the notifications of agents' own email, and its addresses shown with no unseen character,

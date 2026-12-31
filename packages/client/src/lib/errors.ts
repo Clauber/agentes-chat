@@ -65,6 +65,7 @@ const KNOWN = {
   "plan_move.target_deleting": "errors.planMove.targetDeleting",
   "ai.sharing": "errors.aiSharing",
   "dm.unavailable": "errors.dmUnavailable",
+  "dm.agent_archived": "dashboards.errors.agentArchived",
   // Calls with agents (ADR 0298).
   "call.ended": "errors.call.ended",
   "call.unavailable": "errors.call.unavailable",

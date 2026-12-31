@@ -450,6 +450,8 @@ html:not([data-pointer]) .ac-rings-inside :is(.ac-btn, .ac-select__trigger):focu
  * hovered, so its plate reaches half into the gap on each side: its icon or words stand as far from the next shape
  * as two boxes do, and at either end of the row they sit on its edge. The gap is a column gap, so a row that wraps
  * starts each line on the same edge. A nested `.ac-acts` (a slot another component fills) joins the row.
+ * A ghost that leads the row reaches out by its plate into the gap before the row too: words before it on one line stand
+ * `--space-4` from the row, so the plate stands 8 from them. [geometry `platewords`]
  */
 .ac-acts {
   display: flex;
@@ -2243,7 +2245,7 @@ html:not([data-pointer]) .ac-msg__time--details:focus-visible {
 .ac-msg__error-row {
   display: grid;
   grid-template-columns: minmax(0, max-content) max-content;
-  column-gap: 6px;
+  column-gap: var(--space-2);
   align-items: start;
 }
 .ac-msg__error-row > .ac-msg__error-line > .ac-msg__error {
@@ -2710,6 +2712,10 @@ html:not([data-pointer]) .ac-msg__time--details:focus-visible {
   line-height: var(--pill-line);
   color: var(--ink2);
 }
+/* Before a ghost, whose plate reaches out of its row (`.ac-acts`): the plate 8 from the words. */
+.ac-eventpill__frame:has(> .ac-eventpill__actions .ac-btn--ghost:first-child) {
+  column-gap: var(--space-4);
+}
 /* The mark on the sentence's first line's capitals, however the sentence wraps. */
 .ac-eventpill__main {
   display: inline-flex;
@@ -2773,7 +2779,37 @@ html:not([data-pointer]) .ac-msg__time--details:focus-visible {
 .ac-eventpill__action.ac-link--action::after {
   inset-block: calc((100% - var(--touch-target)) / 2);
 }
-/* A request waiting for someone: its words in ink, what it asks for the kit's small button. */
+/* Done, or on its way: a check or the spinner past the last word, drawn over the room after it. The check's box has air
+   of its own around its ink, the spinner's none. */
+.ac-eventpill__done {
+  display: inline-block;
+  width: 0;
+}
+/* Done, a tab in Bolhas is a plain line: its box goes and its room stays, the line nearer what stands under it. */
+.ac-eventpill--done {
+  --pill-ground: transparent;
+  --pill-drop: var(--action-clear);
+}
+.ac-eventpill__done > .ac-icon {
+  margin-inline-start: var(--space-1);
+}
+.ac-eventpill__done > .ac-pixspin {
+  margin-inline-start: var(--space-2);
+}
+.ac-eventpill__result {
+  gap: var(--space-1);
+  color: var(--muted);
+}
+/* The check's ink on the edge its words' line starts from: it stands 3 in from its box. */
+.ac-eventpill__result > .ac-icon {
+  position: relative;
+  inset-inline-start: -3px;
+}
+/* A request waiting for someone: its words in ink, what it asks for the kit's small button. Its words start on one
+   edge whichever mark it has (the waiting square is 12, an icon 14). */
+.ac-eventpill--waiting .ac-eventpill__mark {
+  min-width: 14px;
+}
 .ac-eventpill--waiting .ac-eventpill__text {
   color: var(--ink);
 }
@@ -2785,11 +2821,21 @@ html:not([data-pointer]) .ac-msg__time--details:focus-visible {
   min-width: 0;
   max-width: max-content;
 }
-.ac-msg[data-look="bubbles"] .ac-eventpill--waiting:has(.ac-eventpill__actions > :only-child) .ac-eventpill__main {
-  flex-basis: 22ch;
+/* A request's in every look: once taken it keeps its action's room, which on a row of its own would stay empty between
+   its words and its reason. */
+.ac-msg .ac-eventpill.ac-eventpill--waiting:has(.ac-eventpill__actions > :only-child) .ac-eventpill__main {
+  flex: 1 1 22ch;
+  max-width: max-content;
+}
+/* Compact runs a line's words and its actions on as text, where that room would be a line of its own. */
+.ac-msg[data-look="compact"] .ac-eventpill--waiting:has(.ac-eventpill__actions > :only-child) > .ac-eventpill__frame {
+  display: flex;
+  align-items: baseline;
+  gap: 0;
 }
 /* "anywhere" would count a word cut at any letter as fitting. */
-.ac-msg[data-look="bubbles"] .ac-eventpill:has(.ac-eventpill__actions > :only-child) .ac-eventpill__text {
+.ac-msg[data-look="bubbles"] .ac-eventpill:has(.ac-eventpill__actions > :only-child) .ac-eventpill__text,
+.ac-msg .ac-eventpill--waiting:has(.ac-eventpill__actions > :only-child) .ac-eventpill__text {
   overflow-wrap: break-word;
 }
 .ac-msg[data-look="bubbles"] .ac-eventpill .ac-eventpill__actions:has(> :only-child) {
@@ -4129,9 +4175,13 @@ html:not([data-pointer]) .ac-tab:focus-visible {
 .ac-dialog__lead > .ac-btn--icon:only-child {
   margin-inline-start: calc((16px - var(--control-h-sm)) / 2);
 }
-.ac-dialog__acts,
+.ac-dialog__acts {
+  flex: none;
+}
+/* A title as long as its column ends 8 from the close's plate, which reaches out into the head's gap. */
 .ac-dialog__close {
   flex: none;
+  margin-inline-start: var(--space-2);
 }
 /* Under the title on a narrow head, its actions wrap rather than run past the edge. */
 .ac-dialog__acts {
@@ -4154,8 +4204,7 @@ html:not([data-pointer]) .ac-tab:focus-visible {
 /*
  * The close (`CloseButton`) of a dialog: its × spans 9.6 of its icon's 20 units, so there it reaches out by the 5.2
  * units of air on each side too (`.ac-btn--glyph`): its ink ends on the head's padding line, as far from the edge as
- * the face starts, and stands as far from the title as the head's gap. Not in a card, whose 16 of padding would leave
- * its plate 3 from the side.
+ * the face starts. Not in a card, whose 16 of padding would leave its plate 3 from the side.
  */
 :is(.ac-dialog__close, .ac-details__close) > .ac-close {
   --glyph-air: calc(var(--control-icon-sm) * 5.2 / 20);
@@ -5053,6 +5102,11 @@ html:not([data-pointer]) .ac-dialog__navitem:focus-visible {
 .ac-list__row .ac-mediarow__end > .ac-btn--ghost:last-child:not(.ac-btn--icon) {
   padding-inline: var(--ghost-plate);
 }
+/* Before a row of actions a ghost leads (`.ac-acts`), its plate 8 from words as long as their column. On the words' end:
+   actions that wrap under them keep the row's edge. A media row's end keeps its own (`.ac-mediarow__end`). */
+.ac-list__row:not(.ac-mediarow) > :has(+ .ac-acts > .ac-btn--ghost:first-child) {
+  margin-inline-end: var(--space-1);
+}
 /* The soft plate, as a message row's hover: the page's color was no change on a list on the page in light, and a
    near-black hole on a list in a dialog in dark (outside the work area `--surface` is the darkest ground). */
 a.ac-list__row:hover {
@@ -5728,6 +5782,8 @@ html:not([data-pointer]) .ac-back:focus-visible {
 .ac-details__close {
   flex: none;
   height: 28px;
+  /* Its plate 8 from a title as long as its column. */
+  margin-inline-start: var(--space-1);
 }
 /* After the head's own actions the close is one more of them, 8 from the plate before it, as in a dialog's head. */
 .ac-details__lead:has(> .ac-details__actions:not(:empty)) + .ac-details__close {
@@ -5959,7 +6015,7 @@ html:not([data-pointer]) .ac-msg:focus-within .ac-msg__actions,
 .ac-msg__bar-time {
   display: inline-flex;
   align-items: center;
-  padding-inline: var(--space-2) var(--space-1);
+  padding-inline: var(--space-2);
   font-size: var(--text-xs);
   color: var(--muted);
   font-variant-numeric: tabular-nums;
@@ -6694,8 +6750,8 @@ html:not([data-pointer]) .ac-date__day:focus-visible {
 }
 .ac-token__remove {
   flex: none;
-  /* Leave the same clear gap before the button in both token sizes. */
-  margin-inline: calc(var(--space-1) - var(--token-gap)) calc(-1 * var(--token-x-spare));
+  /* The label ends 8 from the button's plate in both token sizes. */
+  margin-inline: calc(var(--space-2) - var(--token-gap)) calc(-1 * var(--token-x-spare));
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -6788,13 +6844,12 @@ html:not([data-pointer]) .ac-token__remove:focus-visible {
 /*
  * A choice of its own (an address's role): the select's words and chevron on the token's line, with no box of its own,
  * since a bordered control inside a token reads as a card in a card. The ✕'s plate shows under the pointer and while
- * its list is open, the focus ring from the keys. Its chevron and the ✕ keep the kit's smallest gap (`--space-1`) from
- * what is beside them, the ✕ pulled in by its spare.
+ * its list is open, the focus ring from the keys. Its plate stands 8 from the label, and the ✕'s 8 from it.
  */
 .ac-token__choice {
   flex: none;
   display: inline-flex;
-  margin-inline-end: 2px;
+  margin-inline-start: calc(var(--space-2) - var(--token-gap));
 }
 .ac-token__choice .ac-select__trigger {
   width: auto;
@@ -9265,6 +9320,10 @@ html:not([data-pointer]) .ac-msg:focus-within .ac-msg__actions,
   width: auto;
   padding-inline: calc((var(--bar-btn) - var(--bar-icon)) / 2);
 }
+/* The count 8 from the next button's plate, the end of its own being part of them. */
+.ac-msg__actions .ac-btn--sm:not(.ac-btn--icon, :last-child) {
+  margin-inline-end: calc(var(--space-2) - (var(--bar-btn) - var(--bar-icon)) / 2);
+}
 .ac-msg__actions .ac-btn--sm .ac-icon {
   width: var(--bar-icon);
   height: var(--bar-icon);
@@ -11101,7 +11160,7 @@ button.ac-voice__play:active {
 .ac-voice__said {
   display: flex;
   align-items: flex-end;
-  gap: var(--space-1);
+  gap: var(--space-2);
 }
 .ac-voice__words {
   flex: 1;
@@ -11991,9 +12050,9 @@ html:not([data-pointer]) .ac-formatbar__btn:focus-visible {
   border-radius: inherit;
   background: var(--ink);
 }
-/* The ×'s plate stands 8 from the card's edge; its glyph's air is most of the gap to the words. */
+/* The ×'s plate stands 8 from the card's edge and from the words. */
 .ac-composer__file-remove {
-  margin-inline-start: calc(-1 * var(--space-2));
+  margin-inline-start: calc(-1 * var(--space-1));
 }
 @media (prefers-reduced-motion: no-preference) {
   .ac-composer__file-still {
@@ -13649,7 +13708,7 @@ html:not([data-pointer]) .ac-recur__day:focus-visible {
   flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: 0 var(--space-3);
+  gap: 0 var(--space-4);
   min-width: 0;
   margin-top: calc(-1 * var(--space-6));
 }
@@ -14421,8 +14480,9 @@ html:not([data-pointer]) .ac-filtertoggle:focus-visible {
 .ac-filter__trigger > .ac-filter__text {
   min-width: calc-size(max-content, min(size, 4em));
 }
+/* Its words end 8 from the ×'s plate. */
 .ac-filter--active .ac-filter__trigger {
-  padding-right: 4px;
+  padding-right: var(--space-2);
 }
 html:not([data-pointer]) .ac-filter__trigger:focus-visible,
 html:not([data-pointer]) .ac-filter__clear:focus-visible {
@@ -17789,6 +17849,10 @@ html:not([data-pointer]) .ac-carousel__arrow:focus-visible {
 .ac-mediarow__end.ac-acts {
   column-gap: calc(2 * var(--ghost-plate));
 }
+/* A leading ghost's plate 8 from a name as long as its column. */
+.ac-mediarow__end.ac-acts:where(:has(> .ac-btn--ghost:first-child)) {
+  margin-inline-start: var(--space-1);
+}
 .ac-mediarow__body {
   grid-column: 1 / -1;
   min-width: 0;
@@ -17918,6 +17982,9 @@ html:not([data-pointer]) .ac-mediarow--button:focus-visible {
     row-gap: var(--space-2);
     max-width: 100%;
     height: auto;
+  }
+  .ac-mediarow__end--wrap.ac-acts {
+    margin-inline-start: 0;
   }
   /* Its control left the name's line: the face's middle is that line's axis again. */
   .ac-mediarow:has(> .ac-mediarow__end--wrap) > :is(.ac-mediarow__face, .ac-mediarow__head) {

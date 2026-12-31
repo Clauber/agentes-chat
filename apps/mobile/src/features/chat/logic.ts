@@ -64,6 +64,7 @@ import { sameByline } from "@agenteschat/client/lib/via";
 import { voiceOf } from "@agenteschat/client/lib/voice";
 import { type ConversationWait, waitingBarOf } from "@agenteschat/client/lib/waiting";
 import { space } from "@agenteschat/tokens";
+import { LINK_END } from "@agenteschat/tokens/link-end";
 import { type AgentColorName, gradientOf, mentionTone, mixHex } from "@agenteschat/ui/agent/engine";
 import { WALLPAPER_LIFT } from "@agenteschat/ui/sky/wallpaper";
 import type { TFunction } from "i18next";
@@ -1247,24 +1248,24 @@ export const bubbleInk = (tone: ChatTone, colors: Pick<AppColors, "onAction">) =
   tone === "ink" ? colors.onAction : tone === "strong" ? "#ffffff" : undefined;
 
 /**
- * An address's pill in a message's words (a known service's, any other site's: `LinkPillText`). Off a bubble, on the
- * sunken plate. On a bubble no plate, where its gray made a third gray on the bubble's (ADR 0259): its words take a
- * link's underline in its place, so it still reads as a link. Over a solid bubble of mine (`ink`, the bubble's words'
- * color) its words and icons take that color, as a mention's and code's do, and its underline that color at half, as
- * the web's: the page's ink vanished there.
+ * An address, a file's or a task's name among a message's words (`LinkPillText`, `FilePillText`, `IdRefText`): with a
+ * link's underline and no plate, for behind words that wrap a plate is a rectangle in steps (ADR 0259). Over a solid
+ * bubble of mine (`ink`, the bubble's words' color) its words and icons take that color, as a mention's and code's do,
+ * and its underline that color at half, as the web's: the page's ink vanished there.
  */
-export function pillLook(bubble: boolean, colors: Pick<AppColors, "ink" | "muted" | "faint" | "sunken">, ink?: string) {
+export function namedLook(colors: Pick<AppColors, "ink" | "muted" | "faint">, ink?: string) {
+  const color = ink ?? colors.ink;
   const line = ink ? `${ink}80` : colors.faint;
   return {
-    pill: { backgroundColor: bubble ? "transparent" : colors.sunken, color: ink ?? colors.ink },
-    words: bubble ? { textDecorationLine: "underline" as const, textDecorationColor: line } : null,
+    color,
+    words: { color, textDecorationLine: "underline" as const, textDecorationColor: line },
     icon: ink ?? colors.muted,
   };
 }
 
 /**
- * A message's, a file's or an id's pill in a message's words: the page's ink on the sunken plate, and over a solid
- * bubble of mine (`ink`) the bubble's words' color on a plate of it, as a mention's (the web's `.channel-ref` there).
+ * A message's or a session's chip in a message's words: the page's ink on the sunken plate, and over a solid bubble of
+ * mine (`ink`) the bubble's words' color on a plate of it, as a mention's (the web's `.channel-ref` there).
  * In any other bubble (`bubble`) the plate is code's: the sunken one is the page's, near black over a bubble in the dark
  * theme and the gray bubble's own color in the light one.
  */
@@ -1815,8 +1816,14 @@ const HAS_DIGIT = /\d/;
 const TRIM_URL_PUNCT = /[.,;:!?'"]/;
 // `*` and `_` open italic where they do on the web (`INLINE` in @agenteschat/ui/markdown): `2*3*4` stays as typed.
 // A link's words are bounded so that a run of "[" nothing closes doesn't read the rest of the text from each one.
-const INLINE_RE =
-  /(`[^`\n]+`)|(!?\[([^\]]{0,1000})\]\(([^)\s]*)\))|(\bhttps?:\/\/[^\s<>`]+)|(\*\*[^*\n]+\*\*)|((?<![\w*])\*(?!\s)[^*\n]+\*(?![\w*]))|(\b_(?!\s)[^_\n]+_\b)/g;
+const INLINE_RE = new RegExp(
+  [
+    /(`[^`\n]+`)|(!?\[([^\]]{0,1000})\]\(([^)\s]*)\))/.source,
+    `(\\bhttps?:\\/\\/[^\\s<>\`${LINK_END}]+)`,
+    /(\*\*[^*\n]+\*\*)|((?<![\w*])\*(?!\s)[^*\n]+\*(?![\w*]))|(\b_(?!\s)[^_\n]+_\b)/.source,
+  ].join("|"),
+  "g",
+);
 /** A link's words that carry a mark of their own. */
 const LABEL_TRIGGER = /[`*_]/;
 const INLINE_TRIGGER = /[`[*_]|https?:\/\//;
