@@ -711,10 +711,27 @@ describe("turning on voice messages", () => {
     await go(state);
     const card = screen().getByRole("group", { name: "Mensagens de voz" });
     expect(card.textContent).toContain("Para ouvir seus áudios.");
-    await click(within(card).getByRole("button", { name: "Baixar 738 MB e ligar" }));
+    await click(within(card).getByRole("button", { name: "Baixar 738 MB" }));
     await settle(4);
     expect(state.calls.some((c) => c.method === "system.installSpeechLocal")).toBe(true);
-    expect(screen().getByText("As mensagens de voz estão ligadas: os agentes leem como texto.")).toBeTruthy();
+    // Its reason stays, and only the button gave way.
+    expect(card.textContent).toContain("Para ouvir seus áudios.");
+    expect(within(card).getByRole("img", { name: "Ligado" })).toBeTruthy();
+  });
+
+  test("while the model is on its way a spinner stands in the check's place, and the button keeps its room", async () => {
+    const state = withLodiCard(
+      seedState({
+        media: { speechState: "installing", speechOwner: { userId: "u-walter", name: "Walter" } },
+        speechKey: { provider: null, hint: null, state: "off", envProviders: [] },
+        speechLocal: { ...local, status: { state: "downloading", doneBytes: 1e8, totalBytes: 7.7e8 } },
+      }),
+      voiceCard,
+    );
+    await go(state);
+    const card = screen().getByRole("group", { name: "Mensagens de voz" });
+    expect(within(card).getByRole("img", { name: "Baixando o modelo de voz" })).toBeTruthy();
+    expect(within(card).getByText("Baixar 738 MB").closest(".offer__held[inert]")).toBeTruthy();
   });
 
   test("anyone else asks the owner from it", async () => {

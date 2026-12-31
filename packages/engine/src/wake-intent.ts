@@ -1,4 +1,5 @@
 import { and, eq, inArray, isNotNull, isNull, or, schema, sql } from "@agenteschat/db";
+import { runBrainOf } from "./brains/select";
 import type { EngineDeps } from "./executor";
 import { isRightHand, RIGHT_HAND, thinkingAgent } from "./right-hand";
 
@@ -67,8 +68,10 @@ async function openWeight(deps: Pick<EngineDeps, "db">, where: IntentWhere) {
 }
 
 /**
- * The workspace's own computers in standby that its agents in the conversation (and the agent named) work on: agents
- * not archived nor held by the operator. The right hand's is where the plan that thinks for this person is signed in.
+ * The workspace's own computers in standby that its agents thinking on a computer in the conversation (and the agent
+ * named) work on: agents not archived nor held by the operator, and never API-brain agents (their runs never wait on
+ * the computer). The right hand's is where the plan that thinks for this person is signed in, when that plan serves
+ * them.
  */
 async function standbyComputers(deps: Pick<EngineDeps, "db">, where: IntentWhere & { channelId: string }) {
   const member = sql`exists (select 1 from ${channelMembers} where ${channelMembers.orgId} = ${where.orgId}
@@ -84,6 +87,7 @@ async function standbyComputers(deps: Pick<EngineDeps, "db">, where: IntentWhere
       brainEffort: agents.brainEffort,
       brainAccountId: agents.brainAccountId,
       brainAccountLentBy: agents.brainAccountLentBy,
+      planForOthers: agents.planForOthers,
       credentialId: agents.credentialId,
     })
     .from(agents)
@@ -97,7 +101,16 @@ async function standbyComputers(deps: Pick<EngineDeps, "db">, where: IntentWhere
       ),
     );
   const on = await Promise.all(
-    here.map(async (a) => (isRightHand(a) ? (await thinkingAgent(deps.db, a, where.userId)).machineId : a.machineId)),
+    here.map(async (a) => {
+      if (isRightHand(a)) {
+        const thinker = await thinkingAgent(deps.db, a, where.userId);
+        // Same rule as `wakeForRuns`: skip API brains and plans that do not serve this person.
+        return thinker.machineId && thinker.planForOthers && runBrainOf({}, thinker) !== "model"
+          ? thinker.machineId
+          : null;
+      }
+      return a.machineId && runBrainOf({}, a) !== "model" ? a.machineId : null;
+    }),
   );
   const ids = [...new Set(on.filter((id) => id !== null))];
   if (ids.length === 0) return [];

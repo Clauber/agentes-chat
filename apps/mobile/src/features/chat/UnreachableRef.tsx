@@ -1,5 +1,5 @@
 import { Text as RNText } from "react-native";
-import { type ChipLine, Icon, InlineMark, type TextVariant } from "@/ui";
+import { type ChipLine, Icon, InlineMark, MARK_GAP, type TextVariant } from "@/ui";
 import { useColors } from "../shared/hooks";
 import { useChipLine } from "./look";
 
@@ -23,7 +23,9 @@ export function UnreachableRef({
   const color = ink ?? c.muted;
   return (
     <RNText accessibilityLabel={label} style={{ color }}>
-      <InlineMark line={at}>{(size) => <Icon name="lock" size={size} color={color} />}</InlineMark> {label}
+      <InlineMark line={at}>{(size) => <Icon name="lock" size={size} color={color} />}</InlineMark>
+      {MARK_GAP}
+      {label}
     </RNText>
   );
 }

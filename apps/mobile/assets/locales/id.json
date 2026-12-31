@@ -6,10 +6,13 @@
     "NSMicrophoneUsageDescription": "Untuk merekam pesan suara dan berbicara saat panggilan.",
     "NSLocationWhenInUseUsageDescription": "Untuk membagikan lokasi Anda dengan agen, hanya saat Anda mengetuk Bagikan pada permintaannya.",
     "Localizable.strings": {
-      "Dashboard widget": "Widget dasbor",
+      "Content": "Konten",
+      "Automatic": "Otomatis",
       "Choose a widget": "Pilih widget",
-      "See the latest data from a dashboard.": "Lihat data terbaru dari dasbor.",
-      "Open a widget in agentes and add it to your Home Screen.": "Buka widget di agentes dan tambahkan ke layar utama."
+      "Your team and dashboards": "Tim dan dasbormu",
+      "Your agents at work, or the latest data from a dashboard.": "Agenmu yang sedang bekerja atau data terbaru dari dasbor.",
+      "Your team": "Timmu",
+      "Open the app to see your agents": "Buka aplikasi untuk melihat agenmu"
     }
   }
 }

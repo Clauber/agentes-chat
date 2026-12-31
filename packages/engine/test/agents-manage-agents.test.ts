@@ -4,6 +4,7 @@ import { eq, schema } from "@agenteschat/db";
 import {
   addChannelMember,
   addRunStep,
+  changeSkillAccess,
   createAgent,
   getAgent,
   getSkill,
@@ -230,7 +231,7 @@ describe("an agent manages other agents for a person who may (instructions and s
     expect(pending).toMatchObject({ status: "rejected", decidedByUserId: null });
   });
 
-  test("a skill on for another agent is read and changed for someone who manages agents, never for a member", async () => {
+  test("a skill on for another agent is read and changed for whoever answers for it, never for a member who only uses it", async () => {
     f = await setup({ skillTools: true });
     const agent = await ops();
     const skill = await opsSkill(agent.id);
@@ -244,6 +245,7 @@ describe("an agent manages other agents for a person who may (instructions and s
     const now = await getSkill(f.db, f.owner.id, f.org.id, skill.id);
     expect([now.body, now.useCount]).toEqual(["# deploy\n1. Build.\n2. Smoke test.", 0]);
 
+    await changeSkillAccess(f.db, f.owner.id, f.org.id, skill.id, { everyone: "use" });
     const member = await addMember(f.db, f.org.id, "member", "walter");
     const theirs = await runFor(member.id);
     const refused = await call(theirs, "load_skill", { name: "deploy" });

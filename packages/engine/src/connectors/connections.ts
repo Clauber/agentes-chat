@@ -30,6 +30,7 @@ import { can, requireChangePermission, requirePermission } from "../organization
 import { enqueue } from "../outbox";
 import { firstIn, productEvent } from "../product-events";
 import { ALL_TOOLS, BUILTIN_SCOPES, CONNECTOR_ALL, grantScopes, NOT_IN_ALL } from "../tools/scopes";
+import { type ConnectionAudience, connectionAudience, setAudience } from "./audience";
 import { CONNECTOR_CATALOG, type ConnectorDefinition } from "./catalog";
 import {
   abandonComposioOAuth,
@@ -59,6 +60,7 @@ import {
   othersPersonal,
   requireConnect,
   seenBy,
+  teamOrOwn,
 } from "./personal";
 import { presetForServer } from "./presets";
 import { isHeaderValue } from "./request-headers";
@@ -124,7 +126,7 @@ async function labelsTaken(tx: Executor, orgId: string, owner: string | null, ex
   const rows = await tx
     .select({ id: connectorConnections.id, label: connectorConnections.label })
     .from(connectorConnections)
-    .where(and(activeService(orgId), owner ? seenBy(owner) : connectionsOf(null)));
+    .where(and(activeService(orgId), owner ? teamOrOwn(owner) : connectionsOf(null)));
   return new Set(rows.filter((r) => r.id !== exceptId).map((r) => r.label.toLowerCase()));
 }
 
@@ -392,6 +394,7 @@ export function missingOAuthScopes(c: Pick<ConnectorConnection, "connector" | "a
 export const connectionView = (c: ConnectorConnection) => ({
   id: c.id,
   ownerUserId: c.ownerUserId,
+  audience: connectionAudience(c),
   connector: c.connector,
   label: c.label,
   serverUrl: c.serverUrl,
@@ -828,6 +831,36 @@ export async function renameConnection(db: Database, actorId: string, orgId: str
   });
   caches.connections.delete(`${orgId}:active`);
   return row;
+}
+
+/** Who a team connection is for (ADR 0350), any kind, by who manages connectors. */
+export async function setConnectionAudience(
+  db: Database,
+  actorId: string,
+  orgId: string,
+  id: string,
+  audience: ConnectionAudience,
+) {
+  return setAudience(db, actorId, await connectionFor(db, actorId, orgId, id, "change"), audience);
+}
+
+/** The team's connections, every kind, with who each is for: the list who manages connectors sets that on. */
+export async function teamAppAudiences(db: Database, actorId: string, orgId: string) {
+  await requirePermission(db, actorId, orgId, "manage_connectors");
+  const rows = await db
+    .select()
+    .from(connectorConnections)
+    .where(and(activeService(orgId), isNull(connectorConnections.ownerUserId)))
+    .orderBy(asc(connectorConnections.label), asc(connectorConnections.createdAt));
+  return rows.map((c) => ({
+    id: c.id,
+    connector: c.connector,
+    label: c.label,
+    accountLabel: c.accountLabel,
+    serverUrl: c.serverUrl,
+    icon: c.icon,
+    audience: connectionAudience(c),
+  }));
 }
 
 /**
@@ -1769,22 +1802,27 @@ export const connectorGrantValidator = async (
 ): Promise<string | null> => {
   if (!grant.connectionId) return null;
   const [c] = await db
-    .select()
+    .select({ id: connectorConnections.id, connector: connectorConnections.connector })
     .from(connectorConnections)
     .where(and(eq(connectorConnections.id, grant.connectionId), activeService(orgId)));
+  return connectorGrantProblem(c, grant.scope);
+};
+
+/** Why a scope can't be granted on a connection (none: not an active one of the workspace); null when it can. */
+export function connectorGrantProblem(c: { id: string; connector: string } | undefined, scope: string): string | null {
   if (!c) return "connectionId is not an active connection of this organization";
   if (c.connector.startsWith("custom:")) {
-    return grant.scope === `custom:${c.id}:read` || grant.scope === `custom:${c.id}:write`
+    return scope === `custom:${c.id}:read` || scope === `custom:${c.id}:write`
       ? null
-      : `Unknown scope ${grant.scope} for this server`;
+      : `Unknown scope ${scope} for this server`;
   }
   const def = CONNECTOR_CATALOG[c.connector];
-  const [prefix, scope] = grant.scope.split(":");
-  if (!def || prefix !== c.connector || !scope || !Object.hasOwn(def.scopes, scope)) {
-    return `Unknown scope ${grant.scope} for ${c.connector}`;
+  const [prefix, name] = scope.split(":");
+  if (!def || prefix !== c.connector || !name || !Object.hasOwn(def.scopes, name)) {
+    return `Unknown scope ${scope} for ${c.connector}`;
   }
   return null;
-};
+}
 
 /** The PKCE verifier an authorization was started with (a Composio sign-in has none). */
 async function stateVerifier(deps: ConnectorDeps, row: typeof oauthStates.$inferSelect) {

@@ -96,9 +96,7 @@ export function WhichAgent({
   }, [nobodyToAsk, total]);
   const choices = levelChoices(levels);
   const menu = (label: string, value: Level | null, onChange: (level: Level) => void) =>
-    choices.length > 0 ? (
-      <LevelMenu label={label} value={value} choices={choices} busy={saving.isPending} onChange={onChange} />
-    ) : null;
+    choices.length > 0 ? <LevelMenu label={label} value={value} choices={choices} onChange={onChange} /> : null;
   const who: WhoShown = {
     list,
     loaded,

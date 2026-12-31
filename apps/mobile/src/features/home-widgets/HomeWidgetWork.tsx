@@ -1,6 +1,6 @@
-import { keys, useApi, useMe } from "@agenteschat/client";
+import { keys, noRoute, useApi, useMe } from "@agenteschat/client";
 import { hashKey, useQueries, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useLayoutEffect, useMemo, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { usePlace } from "@/lib/server";
 import { INACTIVE_GRACE_MS, useAppActive } from "@/lib/useAppActive";
@@ -65,6 +65,11 @@ function ActiveWidgets({ store }: { store: HomeStore }) {
   }, [scope, shown]);
   return (
     <>
+      {session.signedIn ? (
+        <AfterLaunch>
+          <Team key={session.user?.id} store={store} place={place} />
+        </AfterLaunch>
+      ) : null}
       {scope && selected.length > 0 ? <Follow store={store} scope={scope} selected={selected} /> : null}
       {choices.length > selected.length ? (
         <AfterLaunch>
@@ -73,6 +78,32 @@ function ActiveWidgets({ store }: { store: HomeStore }) {
       ) : null}
     </>
   );
+}
+
+/**
+ * Hands the widget its key to the person's agents. Asked for once with the app in front, and again as it comes back
+ * after no answer: what the widget has keeps working until then.
+ */
+function Team({ store, place }: { store: HomeStore; place: string }) {
+  const api = useApi();
+  const { language } = useTranslation().i18n;
+  const active = useAppActive(INACTIVE_GRACE_MS);
+  const [key, setKey] = useState<string | null>(null);
+  useEffect(() => {
+    if (!active || key) return;
+    let here = true;
+    api.push.homeWidgetKey().then(
+      (given) => here && setKey(given),
+      (error) => here && noRoute(error) && store.showTeam(place, null),
+    );
+    return () => {
+      here = false;
+    };
+  }, [api, active, key, store, place]);
+  useEffect(() => {
+    if (key) store.showTeam(place, { key, language });
+  }, [store, place, key, language]);
+  return null;
 }
 
 /** Other workspaces, accounts and servers have no screen reading their widgets: read each time the app comes back. */

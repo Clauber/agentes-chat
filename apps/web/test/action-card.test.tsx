@@ -39,6 +39,21 @@ const click = async (el: HTMLElement, rounds = 6) => {
   await act(async () => fireEvent.click(el));
   await settle(rounds);
 };
+/** An offer taken: nothing waits, a check that says how it ended follows its words on the same line, and what it said is
+ * all still there. */
+const taken = (row: HTMLElement, result: string, ...kept: string[]) => {
+  saysDone(row, result);
+  // What asked for it keeps its room, out of sight and reach, so nothing under the card moves.
+  expect(row.querySelector(".offer__held")?.textContent).toBeTruthy();
+  for (const button of row.querySelectorAll(".rq-open button"))
+    expect(button.closest(".offer__held[inert]")).toBeTruthy();
+  for (const words of kept) expect(row.textContent).toContain(words);
+};
+const saysDone = (row: HTMLElement, result: string) => {
+  expect(row.querySelector(".rq-wait")).toBeNull();
+  const line = row.querySelector(".ac-eventpill__text") as HTMLElement;
+  expect(within(line).getByRole("img", { name: result })).toBeTruthy();
+};
 /** The message with this card: a waiting pill while it can be acted on, a decided one once done. */
 const cardRow = (title: string) =>
   screen()
@@ -112,10 +127,7 @@ describe("an agent's Connect card", () => {
     await open(state);
     const claude = cardRow("Conectar o plano do Claude para Ada");
     expect(within(claude).queryByRole("button", { name: "Conectar" })).toBeNull();
-    expect(claude.textContent).toContain("Conectado");
-    // A decided pill, no longer waiting.
-    expect(claude.querySelector(".rq-open")).toBeNull();
-    expect(claude.querySelector(".rq-done__mark[data-done]")).not.toBeNull();
+    taken(claude, "Conectado", "Plano do Claude.");
     // Ada thinks, but not with a ChatGPT plan; Atlas has no AI yet.
     for (const title of ["Conectar o plano do ChatGPT para Ada", "Conectar uma IA para Atlas"]) {
       const row = cardRow(title);
@@ -137,7 +149,7 @@ describe("an agent's card to connect an app or an MCP server, and to invite peop
     await settle(2);
   };
 
-  test("an MCP server's address: Conectar opens connecting by address with it filled in; once connected, one line", async () => {
+  test("an MCP server's address: Conectar opens connecting by address with it filled in; once connected, the card stays and only its button gives way", async () => {
     const state = seedState();
     state.messages.push(
       offer("c-mcp", "connect_app", {
@@ -161,11 +173,28 @@ describe("an agent's card to connect an app or an MCP server, and to invite peop
     await click(within(flow).getByText("Configurações avançadas"), 2);
     await type(within(flow).getByLabelText("Nome"), "Acme");
     await click(within(flow).getByRole("button", { name: "Conectar" }), 8);
-    // Done: the server by the name it was connected under, and who uses it (the dialog's own sentence).
-    const done = cardRow("Conectado: Acme");
-    expect(done.querySelector(".rq-open")).toBeNull();
-    // The judge's guess comes in asking too (ADR 0016 addendum of 2026-12-09).
-    expect(done.textContent).toContain("2 ações pedem aprovação no chat.");
+    const done = cardRow("Conectar oauth.acme.example.com");
+    taken(done, "Conectado", "Você pediu o MCP da Acme.", "Entra com uma conta · Pede: read, write");
+  });
+
+  test("settled on the server: the same check for who connected it and for who may not, with the service's own logo", async () => {
+    const settled = (member: boolean) => {
+      const state = seedState();
+      if (member) meWithRole(state, []);
+      const made = offer("c-gh", "connect_app", { connector: "github", why: "Para abrir os PRs." });
+      Object.assign(made.meta?.actionCard as object, { connectionId: "x", connectedAt: NOW.toISOString() });
+      state.messages.push(made);
+      return state;
+    };
+    for (const member of [false, true]) {
+      await open(settled(member));
+      const row = cardRow("Conectar GitHub");
+      taken(row, "Conectado", "Para abrir os PRs.");
+      expect(row.querySelector(".ac-eventpill__text")?.textContent).toBe("Conectar GitHub");
+      expect(row.querySelector(".ac-eventpill__mark .connector-icon__mark")).not.toBeNull();
+      expect(within(row).queryByRole("button", { name: "Pedir a um admin" })).toBeNull();
+      cleanup();
+    }
   });
 
   test("a catalog service connects straight away, asking only what its server wants; with no address, connecting by address asks for it", async () => {
@@ -233,8 +262,7 @@ describe("an agent's card to connect an app or an MCP server, and to invite peop
     });
     await open(sent);
     const done = cardRow("ana@example.com");
-    expect(done.querySelector(".rq-open")).toBeNull();
-    expect(done.textContent).toContain("Convite enviado: ana@example.com");
+    taken(done, "Convite enviado", "Convidar 1 pessoa", "Design.");
   });
 });
 
@@ -878,7 +906,7 @@ describe("an agent's card to install or update a skill", () => {
     ]);
     // Done once the library has every skill its .zip names.
     await settle(8);
-    expect(cardRow("Instalada")?.textContent).toContain("Instalada: kit-main.zip");
+    taken(cardRow("Instalar uma skill"), "Instalada", "kit-main.zip");
   });
 
   test("unchecked, or on a link typed over the card's, what installs goes on for nobody; a same name says it replaces", async () => {
@@ -1060,9 +1088,8 @@ describe("an agent's card to install or update a skill", () => {
     const link = "https://github.com/acme/skills/tree/main/pr-review";
     state.messages.push(offer("c-have", "install_skill", { url: link, why: "Revisa PRs." }));
     await open(state);
-    const row = cardRow("Instalada");
-    expect(row.querySelector(".rq-done")).not.toBeNull();
-    expect(row.textContent).toContain(`Instalada: ${link}`);
+    const row = cardRow("Instalar uma skill");
+    taken(row, "Instalada", "Revisa PRs.", link);
     expect(within(row).queryByRole("button", { name: "Instalar" })).toBeNull();
   });
 
@@ -1082,6 +1109,34 @@ describe("an agent's card to install or update a skill", () => {
     expect(page.textContent).toContain("A atualização do link muda arquivos que rodam: scripts/lint.sh");
     await click(within(page).getByRole("button", { name: "Aplicar atualização" }), 8);
     expect(state.calls.some((c) => c.method === "skills.approveUpdate")).toBe(true);
+  });
+
+  test("once updated, everyone sees the same check, and the words that said who updates them keep their room", async () => {
+    const state = seedState();
+    meWithRole(state, []);
+    const api = createFakeApi(state);
+    const [skill] = await api.skills.list(ORG_ID);
+    if (!skill) throw new Error("no skill");
+    state.messages.push(offer("c-up", "update_skills", { skillIds: [skill.id], why: "Script novo." }));
+    await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
+    await settle(5);
+    const who = ptBR.actionCard.update_skills.adminOnly;
+    expect(cardRow("Atualizar uma skill").textContent).toContain(who);
+    cleanup();
+
+    await api.skills.update(ORG_ID, skill.id, { checkedAt: new Date().toISOString() } as never);
+    await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
+    await settle(5);
+    const row = cardRow("Atualizar uma skill");
+    taken(row, "Em dia", "Script novo.");
+    expect(within(row).getByText(who).closest("[inert]")).toBeTruthy();
+    cleanup();
+
+    // Who updates them, on each skill's own row, sees the check too.
+    meWithRole(state, ["manage_agents"]);
+    await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
+    await settle(5);
+    saysDone(cardRow("Atualizar uma skill"), "Em dia");
   });
 });
 
@@ -1142,7 +1197,12 @@ describe("an agent's event proposal", () => {
     ]);
     await click(within(row).getByRole("button", { name: "Confirmar e convidar" }));
     expect(confirmed).toEqual(["p-cal"]);
-    expect(cardRow("Revisão do PR").textContent).toContain("Evento criado");
+    // The same card, when and who still on it, how it ended on the row its buttons stood on.
+    const after = cardRow("Revisão do PR").querySelector('.rq[data-ask-kind="event"]') as HTMLElement;
+    expect(after.querySelector(".rq__where")?.textContent).toContain("João");
+    expect(after.querySelector(".rq__foot .ac-eventpill__result")?.textContent).toBe(
+      "Evento criado e convites enviados.",
+    );
     expect(within(cardRow("Revisão do PR")).queryByRole("button", { name: "Confirmar e convidar" })).toBeNull();
   });
 

@@ -603,7 +603,7 @@ export async function storeCustomConnection(
     orgId: string;
     actorId: string;
     serverUrl: string;
-    /** The service's name ("Stripe", what the person typed): its first account's name, the others' base. */
+    /** The service's name ("Stripe", what the person typed): its first account's name, the base of the later ones. */
     label: string;
     authType: "oauth" | "api_key" | "none";
     secret: ConnectionSecret | null;
@@ -726,8 +726,12 @@ export async function storeCustomConnection(
             : null;
         if (twin) return { twin, row: null };
         // The service's name, not the account's: `stripe`, then `stripe_2`; a later account goes by the server's
-        // oldest one, whatever it is called now.
-        const base = live[0] ? prefixService(toolPrefixOfConnection(live[0])) : toolPrefixOf(service);
+        // oldest one, whatever it is called now. A server by address may be connected once for each of a company's
+        // areas, each named by who connects it: `gbrain_finance` beside `gbrain_marketing`, never `gbrain_marketing_2`.
+        const unnamed = preset || service === new URL(input.serverUrl).hostname;
+        const like =
+          live.find((c) => c.label.toLowerCase() === service.toLowerCase()) ?? (unnamed ? live[0] : undefined);
+        const base = like ? prefixService(toolPrefixOfConnection(like)) : toolPrefixOf(service);
         const label = await freeLabel(tx, input.orgId, named ? accountName(service, named) : service, owner);
         const toolPrefix = await freeToolPrefix(tx, input.orgId, base, deps);
         const [row] = await tx

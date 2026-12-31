@@ -1,4 +1,5 @@
 import type { MailAddress } from "@agenteschat/adapters";
+import { LINK_END } from "@agenteschat/tokens/link-end";
 import { cutText } from "../format";
 import { neutralizeUntrusted } from "../untrusted";
 
@@ -28,10 +29,11 @@ export const oneLine = (s: string, max = 200) => {
   return flat.length > max ? `${cutText(flat, max - 1)}…` : flat;
 };
 
+const LINK_EDGE = new RegExp(`[\\s<>"'\`${LINK_END}]`);
 /** Where a link that runs to the end of `text` begins; its length when none does. */
 function linkAtEnd(text: string): number {
   let word = text.length;
-  while (word > 0 && !/[\s<>"'`]/.test(text[word - 1] as string)) word--;
+  while (word > 0 && !LINK_EDGE.test(text[word - 1] as string)) word--;
   const link = text.slice(word).search(/https?:\/\//i);
   return link < 0 ? text.length : word + link;
 }
@@ -57,6 +59,14 @@ export function withoutHalfLink(snippet: string): string {
 
 export const formatAddress = (a: MailAddress | null | undefined) =>
   !a ? "(unknown)" : a.name ? `${oneLine(a.name, 80)} <${a.address}>` : a.address;
+
+const SENDER = /^(?:(.*) )?<((?:"(?:[^"\\]|\\.)*"|[^\s<>"]+)@[^\s<>@]+)>$/s;
+
+/** The two parts of a sender written by `formatAddress`. A name may hold any address: the real one is what ends it. */
+export function senderParts(sender: string): { name: string; address: string } {
+  const [, name = "", address] = SENDER.exec(sender) ?? [];
+  return address ? { name, address } : { name: "", address: sender };
+}
 
 export const normalizeAddress = (s: string) => s.trim().toLowerCase();
 

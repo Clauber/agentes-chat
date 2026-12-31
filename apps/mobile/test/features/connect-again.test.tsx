@@ -7,7 +7,7 @@ const { ConnectFormScreen } = await import("../../src/features/connectors/Connec
 const { ConnectionScreen } = await import("../../src/features/connectors/ConnectionScreen");
 const { EventWebhookSetup } = await import("../../src/features/routines/EventWebhookSetup");
 const { MergeReposScreen } = await import("../../src/features/agents/MergeReposSection");
-const { WikiGitSyncScreen } = await import("../../src/features/wiki/WikiGitSyncScreen");
+const { WikiGitConnectScreen } = await import("../../src/features/wiki/git/WikiGitConnect");
 
 /** The workspace with its GitHub connected this way. */
 const github = (over: Partial<ReturnType<typeof seedState>["connections"][number]>) => {
@@ -58,7 +58,7 @@ describe("why some repositories are missing", () => {
   });
 
   test("the wiki's sync says it where a repository is picked, and not for another host's", async () => {
-    await show(<WikiGitSyncScreen />, { state: github(APP) });
+    await show(<WikiGitConnectScreen />, { state: github(APP) });
     await until(() => expect(words()).toContain("only repositories where the agentes.chat app is installed show here"));
     expect(controls()).toContain("Connect a GitHub account");
     const state = github(APP);
@@ -69,7 +69,7 @@ describe("why some repositories are missing", () => {
       label: "GitLab",
       authType: "oauth2",
     });
-    await show(<WikiGitSyncScreen />, { state });
+    await show(<WikiGitConnectScreen />, { state });
     await press(/^Git account/);
     await press("GitLab");
     expect(words()).not.toContain("only repositories where");

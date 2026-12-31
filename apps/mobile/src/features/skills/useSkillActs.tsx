@@ -15,7 +15,11 @@ import { SkillTextTray } from "./SkillTextTray";
 /** As many letters as a skill's name for people takes (the server's own limit). */
 const TITLE_MAX = 60;
 
-export const skillHref = (id: string) => `/settings/skills/${id}`;
+/** A skill's page, on one of the changes that wait, or one of its versions over it. */
+export const skillHref = (id: string, at: { change?: string; version?: string } = {}) => {
+  const query = new URLSearchParams(at as Record<string, string>).toString();
+  return `/settings/skills/${id}${query ? `?${query}` : ""}`;
+};
 
 /**
  * What is done to a skill, the same from its row and from its page: who knows it, the name people see, its text, and
@@ -85,14 +89,14 @@ export function useSkillActs() {
       teach: {
         icon: "agent",
         sf: "person.crop.circle.badge.plus",
-        label: t("skills.one.teachOther"),
+        label: t("skills.one.agents"),
         onPress: () => teach(s),
       },
       rename: { icon: "pen", sf: "pencil", label: t("skills.one.rename"), onPress: () => rename(s) },
       edit: {
         icon: "doc",
         sf: "doc.text",
-        label: t("skills.one.editText"),
+        label: t("skills.edit"),
         onPress: () => edit(s),
       },
       remove: {

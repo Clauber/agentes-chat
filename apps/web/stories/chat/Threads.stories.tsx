@@ -41,6 +41,35 @@ const replied = (s: FakeState) => {
 /** The threads page of a workspace with none. */
 export const ListEmpty: StoryObj = screen(`/org/${ORG_ID}/threads`);
 
+/**
+ * The threads I follow or was mentioned in, one waiting on me. A mission still open there is a thread like the others
+ * (ADR 0029).
+ */
+export const List: StoryObj = screen(`/org/${ORG_ID}/threads`, {
+  prepare: async (api) => {
+    const ada = { type: "agent", id: ADA_ID } as const;
+    const range = { firstMessageId: "m-1", lastMessageId: "m-1", channelId: ENG_ID };
+    const mission = { id: "ms-1", agentId: ADA_ID, status: "active", planDone: 2, planTotal: 5, waitingYou: 1 };
+    const lines = {
+      "Which weekday do we deploy on?": "Thursday, after the backup.",
+      "Fix the login refresh": "The refresh works on the test server. Should it reach everyone today?",
+      "Weekly report": "Sent to the team this morning.",
+    };
+    for (const title of Object.keys(lines)) await api.threads.create(ORG_ID, { ...range, title });
+    const list = api.threads.list;
+    api.threads.list = async (orgId, filters) => {
+      const page = await list(orgId, filters);
+      const threads = page.threads.map((thread) => {
+        const excerpt = lines[thread.title as keyof typeof lines];
+        const lastMessage = { author: ada, excerpt, meta: null, createdAt: thread.lastActivityAt };
+        const row = { ...thread, following: true, replyCount: 2, lastMessage };
+        return thread.title === "Fix the login refresh" ? { ...row, needsYou: true, mission } : row;
+      });
+      return { ...page, threads: threads as typeof page.threads };
+    };
+  },
+});
+
 /** Ada works in #eng, outside the three threads she started. Atlas will return here, so its DM keeps its last message. */
 export const WorkingInChannel: StoryObj = {
   ...screen(`/org/${ORG_ID}/c/${ENG_ID}`, {
@@ -205,23 +234,6 @@ export const MissionThread: StoryObj = {
   }),
   parameters: threadLink,
 };
-
-/** The ended missions couldn't be read: the active one stays, what happened and Try again under it. */
-export const MissionsEndedFailed: StoryObj = screen(`/org/${ORG_ID}/threads?tab=missions`, {
-  prepare: async (api) => {
-    await api.missions.create(ORG_ID, {
-      agentId: ADA_ID,
-      title: "Fix the login refresh",
-      goal: "Find why login answers 401 after the deploy and fix the token refresh.",
-      channelId: ENG_ID,
-    });
-    const list = api.missions.list;
-    api.missions.list = async (orgId, query) => {
-      if (query?.status === "closed") throw new Error("offline");
-      return list(orgId, query);
-    };
-  },
-});
 
 /** A link to a thread that is gone, or not this person's to read. */
 export const ThreadGone: StoryObj = {

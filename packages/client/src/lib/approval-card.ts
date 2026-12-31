@@ -1,6 +1,6 @@
 import type { Approval } from "../api/types";
 import { aheadPhase, approvalEndedAt, approveAlwaysOffered } from "./approval-kind";
-import { approvalWords } from "./approval-origin";
+import { approvalWords, writtenWhy } from "./approval-origin";
 
 /** The longest reason a person gives with a decision. Mirror: `APPROVAL_REASON_MAX` in packages/engine approvals.ts. */
 export const APPROVAL_REASON_MAX = 1000;
@@ -263,6 +263,8 @@ export interface DigestRow {
   agentId: string;
   /** Keep different reasons separate even when two actions have the same title. */
   why: string | null;
+  /** The start of `why` drawn as written (`writtenWhy`). */
+  written: string;
   /** How many requests it stands for ("Criar página × 10"). */
   count: number;
   /** What its requests hold, each once, while they are few enough to say whole. Else nothing. */
@@ -289,6 +291,7 @@ export function digestRows(
       id: a.id,
       title,
       why,
+      written: writtenWhy(a),
       agentId: a.agentId,
       count: 0,
       detail: "",

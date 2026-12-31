@@ -3,6 +3,7 @@ import "@/lib/pictures";
 import { keys, type Me, meQuery, useApi, useAuthConfig } from "@agenteschat/client";
 import { ErrorBoundary } from "@agenteschat/client/lib/error-boundary";
 import { joinInstead } from "@agenteschat/client/lib/guards";
+import { mustSetUpTwoStep } from "@agenteschat/client/lib/two-step";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   type Href,
@@ -55,6 +56,7 @@ import { useOrgGate } from "@/providers/org";
 import { useSession } from "@/providers/session";
 import { DeletingAccount } from "@/ui/auth/DeletingAccount";
 import { SuspendedWorkspace } from "@/ui/auth/SuspendedWorkspace";
+import { TwoStepWorkspace } from "@/ui/auth/TwoStepWorkspace";
 import { coverBarOptions, router, useNavigationTheme, usePushedOptions, useSideInsets } from "@/ui/navigation";
 import { useTheme } from "@/ui/theme";
 
@@ -98,6 +100,7 @@ const gateMeOf = (me: Me | null) => ({
   userId: me?.user.id,
   deletion: me?.user.deletion,
   join: me ? joinInstead(me) : null,
+  asksTwoStep: me ? me.organizations.filter((o) => mustSetUpTwoStep(me, o)).map((o) => o.id) : null,
 });
 
 /**
@@ -139,6 +142,13 @@ function Gate() {
   // Apagar conta opened from that screen goes over it: the screen steps aside while it is open.
   const pathname = usePathname();
   const deletingAccount = pathname === "/account-delete";
+  // A workspace that asks everybody for two-step sign-in, to somebody with none (ADR 0352): asked as it opens, never over
+  // the work of who was in it when its owner started asking. Its page goes over that screen as the deletion's does.
+  const asked = useRef({ orgId: "", must: false });
+  const lacksTwoStep = Boolean(orgId && me.data?.asksTwoStep?.includes(orgId));
+  if (orgId && me.data && asked.current.orgId !== orgId) asked.current = { orgId, must: lacksTwoStep };
+  const asksTwoStep =
+    ready && signedIn && asked.current.must && lacksTwoStep && !accountDeletion && pathname !== "/me/two-step";
   // "Criar um workspace novo" from Adicionar workspace (ADR 0154): the first run on that server once signed in there,
   // until the new workspace is chosen or they go back.
   const server = useServer();
@@ -300,7 +310,7 @@ function Gate() {
   );
   const outside = useSegments()[0] !== "(app)";
   const suspendedShown = suspended !== null && !deletingAccount;
-  const covered = suspendedShown || down !== null || !!accountDeletion;
+  const covered = suspendedShown || asksTwoStep || down !== null || !!accountDeletion;
   // Conversas is what the splash uncovers: its sky folds into that one's.
   const onHome = pathname === "/" && signedIn && !covered && !entering && !firstRun && !joinFirst;
 
@@ -321,6 +331,7 @@ function Gate() {
         {org.state && suspended && suspendedShown ? (
           <SuspendedWorkspace state={org.state} suspended={suspended} />
         ) : null}
+        {org.state && asksTwoStep && !suspendedShown ? <TwoStepWorkspace state={org.state} /> : null}
         {accountDeletion ? <DeletingAccount dueAt={accountDeletion.dueAt} /> : null}
       </CallTop>
       {entering ? <Entering org={org.state?.org?.name ?? null} /> : null}

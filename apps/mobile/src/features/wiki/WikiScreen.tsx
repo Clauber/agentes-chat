@@ -2,14 +2,24 @@ import { useWikiGraph, useWikiTree, type WikiPageSummary } from "@agenteschat/cl
 import { mayAsk } from "@agenteschat/client/lib/audience";
 import { can } from "@agenteschat/client/lib/permissions";
 import { rightHandOf } from "@agenteschat/client/lib/right-hand";
+import { mostUrgentSync, syncState, syncsSaid } from "@agenteschat/client/lib/wiki-git-sync";
 import { useFocusEffect } from "expo-router/react-navigation";
 import { useCallback, useDeferredValue, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import type { KeyboardAwareScrollViewRef } from "react-native-keyboard-controller";
 import { useOrg } from "@/providers/org";
-import { DOCK, Dock, type HeaderAction, type HeaderMenuItem, IconButton, SectionHeader, SkeletonList } from "@/ui";
-import { router } from "@/ui/navigation";
+import {
+  DOCK,
+  Dock,
+  type HeaderAction,
+  type HeaderMenuItem,
+  Icon,
+  IconButton,
+  PageChip,
+  SectionHeader,
+  SkeletonList,
+} from "@/ui";
 import { RoomyPage } from "@/ui/RoomyPage";
 import { moreAction } from "../settings/parts";
 import { useAskGlass } from "../shared/AskGlass";
@@ -23,8 +33,18 @@ import { useSearchDock } from "../shared/SearchDock";
 import { SeeMore } from "../shared/SeeMore";
 import { SheetHostProvider, useSheet } from "../shared/SheetHost";
 import { useSayToAgent } from "../shared/useSayToAgent";
+import { SYNC_LOOK } from "./git/parts";
+import { useWikiGitHere } from "./git/useWikiGitHere";
 import { FOLDER_SHOWS, folderName, inFolder, pathSaid, type WikiGroup, wikiList } from "./logic";
-import { newWikiPage, openWikiFolder, openWikiMap, openWikiPage, openWikiTrash } from "./open";
+import {
+  newWikiPage,
+  openWikiFolder,
+  openWikiGitConnect,
+  openWikiGitSync,
+  openWikiMap,
+  openWikiPage,
+  openWikiTrash,
+} from "./open";
 import { lastRead } from "./recents";
 import { useWikiActs, useWikiBulkDelete } from "./useWikiActs";
 import { WikiAccessTray } from "./WikiAccessTray";
@@ -66,6 +86,7 @@ function Pages({ folder }: { folder: string }) {
   const setsAccess = writes && can(org, "manage_roles");
   const tree = useWikiTree(orgId);
   const pages = tree.data;
+  const git = useWikiGitHere();
   // Only whether anything links to anything: a sky of lone stars says nothing.
   const graph = useWikiGraph(orgId, folder === "");
   const pull = usePullRefresh(() => Promise.allSettled([tree.refetch(), ...(folder ? [] : [graph.refetch()])]));
@@ -120,6 +141,10 @@ function Pages({ folder }: { folder: string }) {
   );
 
   const some = (pages ?? []).length > 0;
+  // A folder's own repository, or the wiki's syncs, which one page shows.
+  const syncs = git.syncs.data ?? [];
+  const sync = folder ? syncs.find((one) => one.folder === folder) : mostUrgentSync(syncs);
+  const stuck = !folder && sync && SYNC_LOOK[syncState(sync)].warn ? syncsSaid(t, syncs, sync) : "";
   const title = folder ? folderName(folder) : t("wiki.title");
   const items: HeaderMenuItem[] = [
     ...(writes && some
@@ -146,14 +171,14 @@ function Pages({ folder }: { folder: string }) {
           } satisfies HeaderMenuItem,
         ]
       : []),
-    ...(!folder && writes && can(org, "manage_connectors")
+    ...(git.syncs.data
       ? [
           {
-            icon: "link",
-            sf: "link",
-            label: t("wiki.gitSync.open"),
+            icon: "gitPull",
+            sf: "arrow.triangle.pull",
+            label: t(sync ? "wiki.gitSync.see" : "wiki.gitSync.connectGit"),
             section: "wiki",
-            onPress: () => router.push("/wiki-git-sync"),
+            onPress: () => (sync ? openWikiGitSync(folder && sync.id) : openWikiGitConnect(folder)),
           } satisfies HeaderMenuItem,
         ]
       : []),
@@ -289,6 +314,16 @@ function Pages({ folder }: { folder: string }) {
       title={title}
       {...(above ? { subtitle: pathSaid(above) } : {})}
       {...(actions.length > 0 ? { actions } : {})}
+      chips={
+        sync && stuck ? (
+          <PageChip
+            label={stuck}
+            said={`${t("wiki.gitSync.page")}, ${stuck}`}
+            leading={(color) => <Icon name={SYNC_LOOK[syncState(sync)].icon} size={18} color={color} />}
+            onPress={() => openWikiGitSync()}
+          />
+        ) : undefined
+      }
       pull={pull}
       scroll={page}
       {...(held > rows ? { grows: { of: `${q}|${rows}`, more } } : {})}

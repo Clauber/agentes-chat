@@ -63,6 +63,8 @@ test("the meetings a text holds, however it is written, but not the ones it quot
     "at 3: meet.google.com/abc-defg-hij, ok?",
     "[the call](https://meet.google.com/abc-defg-hij?authuser=1)",
     "<https://meet.google.com/abc-defg-hij>",
+    "会议链接：https://meet.google.com/abc-defg-hij，请准时参加",
+    "会議は「https://meet.google.com/abc-defg-hij」です。",
   ])
     expect([text, held(text)]).toEqual([text, [key]]);
   expect(held("> https://meet.google.com/abc-defg-hij\nwhat is this?")).toEqual([]);

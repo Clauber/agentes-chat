@@ -7,6 +7,7 @@ import {
   useThreadMutation,
 } from "@agenteschat/client";
 import { errorText } from "@agenteschat/client/lib/errors";
+import { MISSIONS_RETIRED } from "@agenteschat/client/lib/missions-retired";
 import { rightHandOf } from "@agenteschat/client/lib/right-hand";
 import { stopThreadWork } from "@agenteschat/client/lib/threads";
 import { Fragment, useCallback, useMemo, useState } from "react";
@@ -38,13 +39,13 @@ const LIVE_ROWS = 8;
 const NO_WORK: never[] = [];
 
 /**
- * Threads: threads and missions, a page pushed (`/conversations/threads`) from the menu or a link to them, in a team's
- * workspace and a personal one alike (ADR 0339). The sections Missões and Threads (collapsible, remembered) in
- * Conversas' rows, each with its faint line ("Missão · #produto") over the name and what waits on you there or its state
- * in words, as Conversas says it; what is closed sits at the end of its section. What waits on you is in Caixa, not
- * repeated here. Loading: rows of its own shape. Empty: the sky with the team, and the way to the conversations. One
- * pane on every screen: a row pushes its thread or mission, on a large screen too (ADR 0212), where the list keeps to
- * the readable column. With replies unread, the bar's "Marcar tudo como lido" reads every thread the count counts and
+ * Threads: the threads I follow, that mention me or that wait on me, a page pushed (`/conversations/threads`) from the
+ * menu or a link to them, in a team's workspace and a personal one alike (ADR 0339). Conversas' rows, each with its
+ * faint line ("Thread · #produto") over the name and what waits on you there or its state in words, as Conversas says
+ * it; what is closed sits at the end. A mission still open is one of them since missions were retired (ADR 0029; the
+ * section Missões stays off). What waits on you is in Caixa, not repeated here. Loading: rows of its own shape. Empty:
+ * the sky with the team, and the way to the conversations. One pane on every screen: a row pushes its thread, on a large
+ * screen too (ADR 0212), where the list keeps to the readable column. With replies unread, the bar's "Marcar tudo como lido" reads every thread the count counts and
  * the tasks' conversations.
  *
  * Its glass asks the right hand what was left open, without leaving the page. "Selecionar" lists the open threads I may
@@ -168,7 +169,10 @@ function Threads() {
       dock={<Dock shape={glass} />}
       dockHeight={glass ? DOCK.height : 0}
     >
-      {list.loading ? (
+      {list.loading && MISSIONS_RETIRED ? (
+        // Threads alone, with no heading, as the rows will stand (missions are retired, ADR 0029).
+        <SkeletonList rows={5} />
+      ) : list.loading ? (
         // The sections as they will stand (closed if closed, no count until known): nothing moves when rows land.
         <>
           <CollapsibleSection

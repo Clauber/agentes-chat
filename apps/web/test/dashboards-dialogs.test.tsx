@@ -195,7 +195,9 @@ describe("Share (ADR 0135 §8, §12)", () => {
     const add = () => within(dialog).getByRole("combobox", { name: "Adicionar um cargo" });
     await pick(level(EVERYONE), "Ver");
     await pick(add(), /Vendas/);
-    expect(level("Vendas").textContent).toBe("Editar");
+    // Everyone sees it already: to edit is all a role may be given, in words.
+    expect(within(dialog).queryByRole("combobox", { name: "O que Vendas pode fazer" })).toBeNull();
+    expect([...dialog.querySelectorAll(".ac-access__row")].at(-1)?.textContent).toMatch(/^Vendas.*Editar$/);
     await pick(level(EVERYONE), "Sem acesso");
     await pick(add(), /Admin/);
     await pick(level("Admin"), "Editar");

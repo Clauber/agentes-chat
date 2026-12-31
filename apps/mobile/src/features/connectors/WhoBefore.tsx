@@ -70,7 +70,7 @@ function WhoBeforeSheet({
         title={t("connectors.who")}
         subtitle={name}
       />
-      <AgentChecks who={{ list: agents, level: (id) => (off.includes(id) ? "none" : "write"), set, busy: false }} />
+      <AgentChecks who={{ list: agents, level: (id) => (off.includes(id) ? "none" : "write"), set }} />
     </>
   );
 }

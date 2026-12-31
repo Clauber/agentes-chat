@@ -9,6 +9,7 @@ import {
   createAgent,
   createRole,
   currentAddress,
+  drainOutbox,
   EMAIL_SEARCH_TEXTS,
   EMAIL_THREADS_PAGE,
   getAgentEmail,
@@ -20,6 +21,7 @@ import {
   RIGHT_HAND,
   readAgentEmailThread,
   setAccountServes,
+  setAddressEnabled,
   setAgentEditors,
   setAgentMailServer,
   setMemberRoles,
@@ -44,8 +46,10 @@ type Item = Partial<typeof agentMailItems.$inferInsert> & Pick<typeof agentMailI
 
 async function world(options?: Parameters<typeof setup>[0]) {
   f = await setup(options);
-  setAgentMailServer(createFakeMillionSend({ domain: "agents.example.com" }).mail);
+  const ms = createFakeMillionSend({ domain: "agents.example.com" });
+  setAgentMailServer(ms.mail);
   await addressForNewAgent(f.db, f.agent);
+  return ms;
 }
 const make = (name: string, more: { ownerUserId?: string; email?: boolean } = {}) =>
   createAgent(
@@ -706,6 +710,32 @@ describe("its settings", () => {
       .from(agentAddresses)
       .where(gt(agentAddresses.updatedAt, new Date(start + 11 * 60_000)));
     expect(waiting).toHaveLength(late.length);
+  });
+
+  test("many switched at once change their inboxes a hundred a minute, one switched back in between too", async () => {
+    const ms = await world();
+    const base = await make("Ada");
+    await f.db.execute(sql`insert into agents (id, org_id, name, handle, model)
+      select gen_random_uuid(), ${f.org.id}, 'Agent ' || n, 'agent' || n, ${base.model} from generate_series(1, 250) n`);
+    await f.db.execute(sql`insert into agent_addresses (id, org_id, agent_id, address)
+      select gen_random_uuid(), org_id, id, handle || '@acme.agents.example.com' from agents where handle like 'agent%'`);
+    const rows = await f.db.select().from(agentAddresses);
+    for (const { id, address } of rows) {
+      const { inboxId } = await ms.mail.createInbox({ address, fromNames: ["Ada"] });
+      await f.db.update(agentAddresses).set({ state: "ready", inboxId }).where(eq(agentAddresses.id, id));
+    }
+    await f.db.delete(outbox);
+    const start = Date.now();
+    await updateWorkspaceEmail(f.db, f.owner.id, f.org.id, { agentIds: "all", enabled: false });
+    const jobs = await f.db.select().from(outbox).where(eq(outbox.kind, "agent_mail.receiving"));
+    expect(jobs).toHaveLength(rows.length);
+    const minutes = jobs.map((job) => Math.floor((job.nextAttemptAt.getTime() - start) / 60_000));
+    expect([0, 1, 2].map((m) => minutes.filter((n) => n === m).length)).toEqual([100, 100, rows.length - 200]);
+    await setAddressEnabled(f.db, base, true);
+    await drainOutbox(f.db, f.handlers, { now: new Date(start + 5 * 60_000) });
+    const own = await currentAddress(f.db, base.id);
+    const taking = [...ms.inboxes.values()].filter((i) => i.receiving === "enabled");
+    expect(taking.map((i) => i.id)).toEqual([own?.inboxId ?? ""]);
   });
 
   test("turned on together, an inbox that was never made or failed is asked for again", async () => {

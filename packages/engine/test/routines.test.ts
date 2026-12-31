@@ -559,7 +559,7 @@ describe("routines", () => {
     expect(routineRun).toMatchObject({ status: "reported", summary: "Checado: 3 avaliações novas, reportadas." });
     const heard = await f.db.select().from(schema.notifications);
     expect(heard.map((n) => [n.userId, n.kind, n.count, n.latest])).toEqual([
-      [f.owner.id, "dm", 1, { text: "Chegaram 3 avaliações novas; 2 negativas sobre o PDF." }],
+      [f.owner.id, "dm", 1, { text: "Chegaram 3 avaliações novas; 2 negativas sobre o PDF.", routine: true }],
     ]);
   });
 

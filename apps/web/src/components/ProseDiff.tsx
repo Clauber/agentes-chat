@@ -1,4 +1,5 @@
-import { Diff, type DiffLine } from "@agenteschat/ui";
+import { Diff, type DiffLine, diffProse } from "@agenteschat/ui";
+import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Markdown } from "@/lib/markdown";
 
@@ -19,6 +20,21 @@ export function ProseDiff({ lines, label }: { lines: DiffLine[]; label: string }
         render: (text) => <Markdown source={text} variant="message" />,
         folded: (count) => t("proposals.sameLines", { count }),
       }}
+    />
+  );
+}
+
+/** The whole text as it reads, with what a change takes out and puts in marked where it happens. */
+export function MarkedProse({ before, after, label }: { before: string; after: string; label: string }) {
+  const { t } = useTranslation();
+  const lines = useMemo(() => diffProse(before, after), [before, after]);
+  return (
+    <Diff
+      aria-label={label}
+      addedLabel={t("skills.change.marksAdded")}
+      removedLabel={t("skills.change.marksRemoved")}
+      lines={lines}
+      prose={{ render: (text) => <Markdown source={text} /> }}
     />
   );
 }

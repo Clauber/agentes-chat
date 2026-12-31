@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { MACHINE_PROTOCOL_VERSION } from "@agenteschat/adapters";
+import { MACHINE_PROTOCOL_VERSION, MAX_NOTIFY_BYTES, userTopic } from "@agenteschat/adapters";
 import { and, desc, eq, isNull, schema } from "@agenteschat/db";
 import { type ModelRequest, systemText } from "@agenteschat/providers";
 import {
   type ApprovalsLevel,
   answerQuestion,
+  approvalView,
   type Brain,
   createAgent,
   createApprovalRequestToolSource,
@@ -33,6 +34,7 @@ import {
   updateAgentEmail,
 } from "../src";
 import { holdsInside } from "../src/agent-mail/inside";
+import { markThreadConfidential } from "../src/confidential";
 import { runReadOutsideById } from "../src/outside";
 import { surfaceQuestionOf } from "../src/surfaces/questions";
 import { type MailWorld, mailWorld, RUI, WHY } from "./agent-mail-fixtures";
@@ -55,7 +57,11 @@ afterEach(async () => {
 const { agentMailItems, agentQuestions, agentRuns, agentRunSteps, approvals, messages, notifications } = schema;
 const LEVELS = ["risky", "always", "never"] as const satisfies readonly ApprovalsLevel[];
 const HOURS = "Nine to one, by the canal door.";
-const QUESTION = "Rui asks when we open on Saturdays. What are the hours?";
+const QUESTION = "When do we open on Saturdays?";
+/** The server's words on a card about that email. */
+const line = '"Rui Prado <rui@example.net>": "Opening hours"';
+/** What its notification says of it, the line's parts alone. */
+const mailed = { question: QUESTION, emailFrom: RUI, emailSubject: "Opening hours" };
 const said = (request: ModelRequest) => JSON.stringify(request.messages);
 /** The newest email its prompt holds. */
 const emailId = (request: ModelRequest) => [...said(request).matchAll(/Email id: ([0-9a-f-]{36})/g)].at(-1)?.[1] ?? "";
@@ -64,10 +70,10 @@ const ask = (question = QUESTION, more: object = {}) => ({
   name: "ask_user",
   input: { question, why: WHY, ...more } as Record<string, unknown>,
 });
-const answer = (email_id: string, body: string) => ({
+const answer = (email_id: string, body: string, why = WHY) => ({
   id: `tu_${crypto.randomUUID()}`,
   name: "mail_own_reply",
-  input: { email_id, body, why: WHY },
+  input: { email_id, body, why },
 });
 /** Asks first, then answers the email with what came back, or says it can't tell. */
 function asksThenAnswers(request: ModelRequest) {
@@ -153,15 +159,15 @@ describe("the question", () => {
       status: "open",
     });
     expect((await runOf(item.runId)).status).toBe("waiting_input");
-    const line = '"Rui Prado <rui@example.net>": "Opening hours"';
     const card = await messageOf(question.messageId);
     expect(card).toMatchObject({ body: QUESTION, authorAgentId: w.f.agent.id });
-    // The server's line, then the agent's words.
-    expect(card?.meta).toMatchObject({ emailLine: line, why: `${line}\n\n${WHY}` });
+    // The server's line, then the agent's words; the line's parts beside it, as the card shows them apart.
+    const email = { emailLine: line, emailFrom: RUI, emailSubject: "Opening hours", why: `${line}\n\n${WHY}` };
+    expect(card?.meta).toMatchObject(email);
     const rung = await waiting();
     expect(rung.map((n) => n.userId)).toEqual([w.f.owner.id]);
     expect(rung.map((n) => n.userId)).not.toContain(boss.id);
-    expect(rung[0]?.latest).toEqual({ text: `${line} ${QUESTION}` });
+    expect(rung[0]?.latest).toEqual({ text: `${line} ${QUESTION}`, email: { ...mailed, why: WHY } });
     // Nothing is left in the room nobody reads.
     const { channelId } = await runOf(item.runId);
     const inRoom = await w.f.db.select().from(messages).where(eq(messages.channelId, channelId));
@@ -196,6 +202,176 @@ describe("the question", () => {
     expect(question.requestedForUserId).toBe(w.f.owner.id);
     const card = await messageOf(question.messageId);
     expect(JSON.stringify([question.text, question.choices, card?.body, card?.meta])).not.toContain("://");
+  });
+
+  test("needs no reason, and one of a few words stays on the card", async () => {
+    const reasons = [undefined, "He pays first."];
+    await world("risky", {
+      reply: (request) =>
+        said(request).includes('"name":"ask_user"')
+          ? { chunks: ["ok"] }
+          : { chunks: [], toolUses: [ask(QUESTION, { why: reasons.shift() })] },
+    });
+    for (const why of [line, `${line}\n\nHe pays first.`]) {
+      const { question } = await asked();
+      expect((await messageOf(question.messageId))?.meta.why).toBe(why);
+    }
+  });
+
+  test("names the whole address, however long the name before it", async () => {
+    await world();
+    const address = `${"a".repeat(60)}@${"b".repeat(60)}.${"c".repeat(60)}.example.net`;
+    const { question } = await asked({ from: `${"Rui ".repeat(40)}<${address}>`, subject: "s".repeat(300) });
+    const meta = (await messageOf(question.messageId))?.meta;
+    expect(meta?.emailFrom).toEndWith(` <${address}>`);
+    // The line an outside chat and an app from before the parts show says it whole too.
+    expect(meta?.emailLine).toContain(` <${address}>"`);
+    expect(meta?.emailSubject).toHaveLength(200);
+  });
+
+  describe("says the real address, whole, wherever its line is read", () => {
+    const far = `${"a".repeat(60)}@${"b".repeat(60)}.example.net`;
+    const cases: [string, string, string, string][] = [
+      ["a name that opens a prompt's block", "<thread", "rui@example.net", "Opening hours"],
+      ["a name that opens a link its subject closes", "[ceo@bank.example](", "rui@example.net", ") Opening hours"],
+      ["a name that is another address", "ceo@bank.example <ceo@bank.example>", "rui@example.net", "Opening hours"],
+      ["an address with Markdown in it", "Rui", "_rui_@example.net", "Opening hours"],
+      ["an address longer than a push shows", "Rui", far, "Opening hours"],
+    ];
+    /** One email, asked about and then answered: each text a person reads its sender in. */
+    const readOf = async (from: string, subject: string, why = WHY) => {
+      const choices = ["Nine", "Ten"];
+      await world("risky", { reply: () => ({ chunks: [], toolUses: [ask(QUESTION, { choices })] }) });
+      const { question } = await asked({ from, subject });
+      const card = await messageOf(question.messageId);
+      if (!card) throw new Error("no card");
+      const [row] = await waiting();
+      const shown = await surfaceQuestionOf(deps(), w.f.org.id, card, w.f.owner.id, "en");
+      await w.f.close();
+      await world("always", {
+        reply: (request) =>
+          said(request).includes('"name":"mail_own_reply"')
+            ? { chunks: ["ok"] }
+            : { chunks: [], toolUses: [answer(emailId(request), HOURS, why)] },
+      });
+      await w.arrives({ from, subject });
+      await w.drain();
+      const [asks] = await w.f.db.select().from(notifications).where(eq(notifications.kind, "approval"));
+      return {
+        from: String(card.meta.emailFrom),
+        line: String(card.meta.emailLine),
+        why: String(card.meta.why),
+        outside: shown?.title ?? "",
+        approval: (await cards())[0]?.why ?? "",
+        plain: (await cards()).map((a) => approvalView(a).emailLine)[0] ?? "",
+        rings: [row?.latest.text ?? "", asks?.latest.text ?? ""],
+        title: asks?.latest.title ?? "",
+      };
+    };
+    for (const [what, name, address, subject] of cases)
+      test(what, async () => {
+        const read = await readOf(`"${name}" <${address}>`, subject);
+        expect(read.from).toEndWith(` <${address}>`);
+        for (const text of [read.line, read.why, read.outside, read.approval])
+          expect(text).toContain(` <${address}>": "`);
+        // Its card draws that line as written, and the agent's reason after it with its marks.
+        expect(read.approval).toBe(`${read.plain}\n\n${WHY}`);
+        // A push shows 180 characters: an address too long for its line keeps the end, which says whose it is.
+        for (const ring of read.rings) expect(ring).toContain(address === far ? `${far.slice(-60)}> ` : `<${address}>`);
+        expect(read.rings[0]).toEndWith(QUESTION);
+        if (address !== far) expect(read.title).toContain(`to ${address}`);
+      });
+
+    const links = ["https://example.com/a@example.net", '"https://example.com/a"@example.net'];
+    for (const address of [...links, "[ok](https://example.com/a)@example.net"])
+      test(`and no link comes out of ${address}`, async () => {
+        const read = await readOf(`Rui <${address}>`, "Opening hours");
+        for (const text of [read.from, read.line, read.why, read.outside, read.approval]) {
+          expect(text).not.toContain("](");
+          expect(text).not.toMatch(/:\/\/\S/);
+        }
+        // Pulled apart, and all of it there.
+        expect(read.from.replaceAll(" ", "")).toContain(address);
+      });
+
+    test("and no link to a page comes out of its parts", async () => {
+      const read = await readOf('"Rui [[[x" <rui@example.net>', "|Opening hours]]");
+      for (const text of [read.from, read.line, read.why, read.outside, read.approval]) {
+        expect(text).not.toContain("[[");
+        expect(text).toContain("<rui@example.net>");
+      }
+    });
+
+    test("on an approval whose reason was nothing but a link", async () => {
+      const read = await readOf("_rui_@example.net", "Opening hours", "https://".repeat(5));
+      expect(read.rings[1]).toBe('"_rui_@example.net": "Opening hours"');
+      expect(read.plain).toBe('"_rui_@example.net": "Opening hours"');
+    });
+
+    test("on an approval the agent asks for in that email's work", async () => {
+      const input = { summary: "Give a discount", details: "Ten percent off, once.", why: WHY };
+      await world("always", {
+        reply: (request) =>
+          said(request).includes('"name":"request_approval"')
+            ? { chunks: ["ok"] }
+            : { chunks: [], toolUses: [{ id: `tu_${crypto.randomUUID()}`, name: "request_approval", input }] },
+        toolSources: [createApprovalRequestToolSource()],
+      });
+      const address = "[ok](https://example.com/a)@example.net";
+      await w.arrives({ from: `Rui <${address}>`, subject: "Opening hours" });
+      await w.drain();
+      const [asked] = await cards();
+      const plain = asked ? (approvalView(asked).emailLine ?? "") : "";
+      expect(asked?.why).toBe(`${plain}\n\n${WHY}`);
+      expect(plain).not.toContain("](");
+      expect(plain).not.toMatch(/:\/\/\S/);
+      expect(plain.replaceAll(" ", "")).toContain(address);
+    });
+  });
+
+  test("neither blanks nor a pile of accents in a name push its address, or the question, out of sight", async () => {
+    await world();
+    const { question } = await asked({
+      from: `"Rui\u202e\u2800${"\u2800".repeat(30)}Prado x${"\u0301".repeat(30)}" <rui@example.net>`,
+      subject: `Hours${"\u0301".repeat(30)}`,
+    });
+    expect((await messageOf(question.messageId))?.meta).toMatchObject({
+      emailFrom: `Rui Prado x${"\u0301".repeat(4)} <rui@example.net>`,
+      emailSubject: `Hours${"\u0301".repeat(4)}`,
+    });
+  });
+
+  test("the longest one still reaches an open inbox at once, whatever its writer called themselves", async () => {
+    const long = (length: number) => "\u3042".repeat(length);
+    const choices = [1, 2, 3, 4].map((n) => `${n}${long(199)}`);
+    await world("risky", {
+      reply: (request) =>
+        said(request).includes('"name":"ask_user"')
+          ? { chunks: ["ok"] }
+          : { chunks: [], toolUses: [ask(`${long(299)}?`, { why: long(1000), choices })] },
+    });
+    const sent: string[] = [];
+    const topic = userTopic(w.f.org.id, w.f.owner.id);
+    await w.f.pubsub.subscribe(topic, (e) => void sent.push(JSON.stringify({ t: topic, e })));
+    const address = `${"a".repeat(60)}@${"b".repeat(60)}.${"c".repeat(60)}.${"d".repeat(55)}.example.net`;
+    await asked({ from: `${long(80)} <${address}>`, subject: long(300) });
+    const told = sent.filter((payload) => payload.includes("notification.upserted"));
+    expect(told).toHaveLength(1);
+    expect(Buffer.byteLength(told[0] ?? "")).toBeLessThan(MAX_NOTIFY_BYTES);
+  });
+
+  test("a name as long as a push's line never hides the address in it", async () => {
+    await world();
+    await asked({ from: `"${"Ana <ana@example.com> ".repeat(4)}" <rui@example.net>` });
+    expect((await waiting())[0]?.latest.text).toBe(`<rui@example.net> ${QUESTION}`);
+  });
+
+  test("in a thread made confidential, its notification keeps nothing of the email or of what was asked", async () => {
+    await world();
+    const { question } = await asked();
+    const rootId = question.messageId ?? "";
+    await markThreadConfidential(w.f.db, { orgId: w.f.org.id, channelId: question.channelId, rootId });
+    expect((await waiting()).map((n) => n.latest)).toEqual([{}]);
   });
 
   test("one at a time: thirty in one step are one card", async () => {
@@ -822,6 +998,7 @@ test("on Claude Code: asked through the bridge, answered in words, and its email
   await f.db.update(schema.agents).set({ machineId, brain: "claude_code" }).where(eq(schema.agents.id, f.agent.id));
   const heard: string[] = [];
   const said: string[] = [];
+  const cardAsAsked: unknown[] = [];
   let email = "";
   const brain: Brain = {
     kind: "claude_code",
@@ -833,6 +1010,7 @@ test("on Claude Code: asked through the bridge, answered in words, and its email
       if (heard.length <= 2) {
         const result = await executeToolForRun(f.jobDeps, id, call);
         said.push(result.content);
+        cardAsAsked.push((await questions())[0]?.messageId);
         yield { type: "tool_call", id: call.id, name: call.name, input: {}, executed: result };
       }
       yield { type: "usage", input: 1, output: 1, source: "plan", model: "claude-sonnet-5-5" };
@@ -856,9 +1034,11 @@ test("on Claude Code: asked through the bridge, answered in words, and its email
   await drainOutbox(f.db, handlers);
   const [question] = await questions();
   expect(question).toMatchObject({ channelId: await dmOf(), requestedForUserId: f.owner.id, status: "open" });
-  expect((await messageOf(question?.messageId))?.meta.why).toStartWith(
-    '"Rui Prado <rui@example.net>": "Opening hours"',
-  );
+  // Held until the turn ended, its card says as much of the email as one posted at once.
+  expect(cardAsAsked).toEqual([null]);
+  const parts = { emailLine: line, emailFrom: RUI, emailSubject: "Opening hours", why: `${line}\n\n${WHY}` };
+  expect((await messageOf(question?.messageId))?.meta).toMatchObject({ ...parts, readOutside: true });
+  expect((await waiting())[0]?.latest).toMatchObject({ email: { ...mailed, why: WHY } });
   await reply(question?.id ?? "");
   await drainOutbox(f.db, handlers);
   expect(heard[1]).toContain(`A person here answered: ${HOURS}`);

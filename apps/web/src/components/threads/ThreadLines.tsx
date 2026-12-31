@@ -477,7 +477,6 @@ export function ChannelThreadsButton({
           </button>
         ))}
       </div>
-      {/* TODO(missions): "Nova missão aqui" goes in this footer when missions land (ADR 0029 §3). */}
       <div className="thread-pop__foot">
         <Button size="sm" asChild>
           <Link

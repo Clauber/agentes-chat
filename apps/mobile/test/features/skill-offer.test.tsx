@@ -45,6 +45,31 @@ test.each([
   ["its .zip", zip, { name: "release-notes" }],
 ])("already in the workspace by %s: a member reads that, with nothing to install", async (_, params, skill) => {
   await show(<OfferCard message={offer(params)} />, member(skill));
-  expect(words()).toContain("Installed");
+  // The offer as it was, its reason with it: only the button gave way.
+  for (const kept of ["Install a skill", "It writes release notes"]) expect(words()).toContain(kept);
+  expect(document.querySelector('[aria-label="Installed"]')).toBeTruthy();
   expect(pressable("Install")).toBeNull();
+});
+
+/** GitHub connects for the team alone, so a member may only ask. */
+const github = message({
+  id: "m2",
+  author: { type: "agent", id: ADA_ID },
+  meta: { actionCard: { v: 1, kind: "connect_app", params: { connector: "github", why: "To open the pull request" } } },
+});
+
+test("connected by someone else, a member's card is the title and its check on one line: who may connect it and Ask are gone", async () => {
+  const waiting = member();
+  waiting.state.connections = [];
+  await show(<OfferCard message={github} />, waiting);
+  expect(pressable("Ask an admin")).toBeTruthy();
+  expect(document.querySelector('[aria-label="Connect GitHub, Connected"]')).toBeNull();
+
+  await show(<OfferCard message={github} />, member());
+  expect(document.querySelector('[aria-label="Connect GitHub, Connected"]')).toBeTruthy();
+  expect(document.querySelector('[aria-label="Connected"]')).toBeNull();
+  // Out of sight and reach, its room stays.
+  expect(pressable("Ask an admin")).toBeNull();
+  expect(document.querySelector('[aria-hidden="true"]')?.textContent).toContain("Ask an admin");
+  expect(words()).toContain("To open the pull request");
 });

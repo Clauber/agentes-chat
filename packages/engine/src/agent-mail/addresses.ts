@@ -14,13 +14,18 @@ export const AGENT_MAIL_PROVISION_JOB = "agent_mail.provision";
 export const AGENT_MAIL_RELEASE_JOB = "agent_mail.release";
 /** Puts the agent's and the workspace's names as they are now on an inbox. */
 export const AGENT_MAIL_RENAME_JOB = "agent_mail.rename";
+/**
+ * The same, and has the inbox take email or refuse it as its address is on or off. A kind of its own: during a rolling
+ * deploy an older process would take a rename and leave that out.
+ */
+export const AGENT_MAIL_RECEIVING_JOB = "agent_mail.receiving";
 
 /** Before every id, where a walk by id starts. */
 export const FIRST_ID = "00000000-0000-0000-0000-000000000000";
 /** Its attempts end within the sweep's `STUCK_MS`, which then queues another job. */
 const PROVISION_ATTEMPTS = 5;
-/** About three days: once its row is gone, nothing but this job knows of the inbox. */
-const RELEASE_ATTEMPTS = 30;
+/** About three days: only the job knows of an inbox whose row is gone, or that takes or refuses email against its row. */
+const UNWATCHED_ATTEMPTS = 30;
 /** Longer than making an inbox takes: one asked for before its address went is there by then, its answer lost or not. */
 const INBOX_LANDS_MS = 3 * 60_000;
 
@@ -100,7 +105,7 @@ const releaseJob = ({ id, address, inboxId }: Released): EnqueueInput => ({
   payload: { address, inboxId },
   // By the row, not the address: on a workspace's own domain an address is given again, and has to go again.
   dedupeKey: `${AGENT_MAIL_RELEASE_JOB}:${id}`,
-  maxAttempts: RELEASE_ATTEMPTS,
+  maxAttempts: UNWATCHED_ATTEMPTS,
 });
 
 /** For a provision that finds its address gone: that one's release may have run before the inbox was made. */
@@ -338,9 +343,10 @@ export async function provisionAgain(
 
 /**
  * Turns an agent's email on or off, on every address it has; the caller checked who asks. Off keeps the addresses and
- * their inboxes: deleting one would delete its email there and answer senders that the address doesn't exist. On again,
- * email from before now stays out; on for one that failed, it is tried again. Returns the address it writes from, null
- * when there is no such agent, or no agents' email here. `at`: when an inbox it needs is made.
+ * their inboxes, which refuse email from then on (`receivingJob`), so its sender's own server tells them: deleting one
+ * would delete its email there and answer senders that the address doesn't exist. On again, email from before now stays
+ * out; on for one that failed, it is tried again. Returns the address it writes from, null when there is no such agent,
+ * or no agents' email here. `at`: when an inbox it needs is made.
  */
 export async function setAddressEnabled(
   db: Database,
@@ -363,6 +369,7 @@ export async function setAddressEnabled(
           .where(eq(agentAddresses.id, had.id))
           .returning();
         row = changed ?? had;
+        if (row.inboxId || !enabled) await enqueue(tx, receivingJob(row));
       }
       const make = enabled && !row.inboxId && (!had.enabled || row.state === "failed");
       if (make) row = (await provisionAgain(tx, row.id, "creating", at)) ?? row;
@@ -392,6 +399,26 @@ export async function setAddressSettings(
     return rows.find((row) => row.isCurrent) ?? null;
   });
 }
+
+/** Inboxes one workspace changes together, a minute: at two calls each, a third of what the provider takes from a key. */
+const CHANGES_A_MINUTE = 100;
+
+/** When the inbox after `asked` others of the same workspace is changed. */
+export const changeAt = (now: Date, asked: number) =>
+  new Date(now.getTime() + Math.floor(asked / CHANGES_A_MINUTE) * 60_000);
+
+/**
+ * After an address was turned on or off, in the transaction that does it. It reads the address when it runs and once
+ * more after, so however many cross, the last one holds. For one turned off with no inbox known it waits until one
+ * asked for before is there.
+ */
+export const receivingJob = ({ id, inboxId }: Pick<AgentAddress, "id" | "inboxId">, at = new Date()): EnqueueInput => ({
+  orgId: null,
+  kind: AGENT_MAIL_RECEIVING_JOB,
+  payload: { addressId: id },
+  runAt: inboxId ? at : new Date(at.getTime() + INBOX_LANDS_MS),
+  maxAttempts: UNWATCHED_ATTEMPTS,
+});
 
 /** No dedupe key: one is remembered for months, and a name may come back to what it was within them. */
 export const renameJob = (addressId: string): EnqueueInput => ({

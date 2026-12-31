@@ -3,6 +3,7 @@ import { messageRoot, samePrincipal, UUID } from "./authority";
 import { CONFIDENTIAL_STUB, confidentialThreadSql } from "./confidential";
 import { ago, cutText, fromNow } from "./format";
 import { messageLink } from "./message-links";
+import { inTheApp } from "./own-reach";
 import { type AgentRun, replyThreadOf } from "./runs";
 import { channelReaderSql, everyReaderSql } from "./task-access";
 import type { ToolContext } from "./tools/types";
@@ -332,7 +333,7 @@ export async function openApprovalsOf(
           or (${channels.kind} = 'channel' and ${channels.visibility} = 'public')
           or (exists (select 1 from ${everyReaderSql(sql`${orgId}::uuid`, sql`${channelId}::uuid`)} h)
             and not exists (select 1 from ${everyReaderSql(sql`${orgId}::uuid`, sql`${channelId}::uuid`)} h
-              where not ${channelReaderSql(sql`${approvals.channelId}`, sql`h.user_id`)}))))`,
+              where not ${inTheApp(() => channelReaderSql(sql`${approvals.channelId}`, sql`h.user_id`))}))))`,
       here: caller
         ? sql<boolean>`(${approvals.channelId} = ${channelId}::uuid
             and ${requestHere(caller, sql`${approvals.runId}`, sql`${messages.threadId}`)})`

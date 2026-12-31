@@ -246,10 +246,40 @@ label.tw__mark {
   height: var(--tw-title-line);
   color: var(--ok);
 }
-.tw__dismissed {
-  margin: var(--space-4) 0 0;
+/* The head's count once they are put away: still said, no longer waiting. */
+.rq__state.tw__away {
+  color: var(--muted);
+}
+.tw__put {
+  display: grid;
+}
+.tw__put > * {
+  grid-area: 1 / 1;
+}
+.tw__held {
+  visibility: hidden;
+}
+/* Beside the row's words it ends on the card's edge, as the actions do; on a line of its own it starts on theirs. */
+@container (min-width: 380px) {
+  .tw__item > .tw__put > .tw__line {
+    text-align: end;
+  }
+}
+/* "Not now" was pressed: its words lead the buttons' row and the day and hour end it, both on the card's edges. */
+.rq__foot--told > .tw__dismissed {
+  margin: 0;
   color: var(--muted);
   font-size: var(--text-sm);
+}
+.rq__foot--told > .tw__dismissed + .tw__when {
+  padding-inline-end: calc(var(--rq-x) - var(--space-2));
+}
+@media (max-width: 640px) {
+  /* The buttons had a row of their own there, over the day and hour. Doubled: over the row's own first child. */
+  .rq__foot--told > .tw__dismissed.tw__dismissed {
+    flex-basis: 100%;
+    line-height: var(--control-h-sm);
+  }
 }
 /* Doubled: over a request card's end (`.rq__end`, request-card.css), a sheet in another chunk. */
 .tw__when.tw__when {

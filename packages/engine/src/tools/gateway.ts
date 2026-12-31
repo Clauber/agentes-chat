@@ -77,18 +77,20 @@ import { plainLines, stripInvisible } from "../email/inert";
 import { errorNumber, failureWords, isForeignKeyViolation, isUnexpectedError, ToolOffError } from "../errors";
 import { fitModelPictures } from "../file-reader";
 import { CANCEL_FOLLOW_UP_TOOL, FOLLOW_UP_TOOL } from "../follow-through";
-import { cutMarked, cutText, inertJson, inertLinks, pgSafeJson, pgSafeText } from "../format";
+import { apartLinks, cutMarked, cutText, inertJson, inertLinks, pgSafeJson, pgSafeText } from "../format";
 import { gitVerbOf } from "../git/hosts/refs";
 import { mergeReposOfCall, recordMergeDone, reposOfGithubCall } from "../git/repos";
 import { appAuthorOf } from "../integrations/author";
 import { MAIL_SCOPES } from "../mail/accounts";
 import { fileIdsOf } from "../mail/files";
+import { senderParts } from "../mail/text";
 import { ownTyped } from "../message-origin";
 import { missionOfRun } from "../mission-context";
 import { WITHDRAW_REQUEST_TOOL } from "../open-requests";
 import { readsIdOf, recordRead } from "../outbound";
 import { askedFromOutside } from "../outsider";
-import { ownerOnlyPerson, personalLostNote } from "../personal-use";
+import { withOwnReach } from "../own-reach";
+import { closedAppNote, closedToRun, ownerOnlyPerson, personalLostNote } from "../personal-use";
 import { localizePlaces, namesPlace, place } from "../places";
 import { connectorToolUsed, productEventsOn } from "../product-events";
 import { lineLocale, relayedRefusal, routineCreatorOf } from "../requester";
@@ -122,7 +124,7 @@ import {
   toolCommand,
   toolDetail,
 } from "../tool-detail";
-import { quotedUntrusted, untrustedBlock, withoutNewMessage } from "../untrusted";
+import { untrustedBlock, withoutNewMessage } from "../untrusted";
 import { certificatesAsked } from "../vault";
 import { isPersonalWorkspace } from "../workspace-mode";
 import { checkToolCall } from "./checks";
@@ -720,18 +722,36 @@ const heldForPerson = (output: ToolOutput) =>
   output.data?.code === "command.approval_needed" && heldMessage(output.content);
 
 /**
- * Who wrote the email behind a run, and its subject, in one line of a card: outside words, quoted. "" for any other.
+ * Who wrote the email behind a run (their name and address) and its subject, for a card: outside words, one line each
+ * with nothing hidden and no link. `line`: both in one, quoted. People are told to trust the address, and whoever wrote
+ * picked everything around it, so nothing that rewrites text runs over the parts joined. A prompt cleans it for itself.
+ * Null for any other run.
  */
-export async function emailLine(db: ToolContext["db"], orgId: string, authority: RunAuthority | null): Promise<string> {
-  if (!mailFed(authority) || !authority.mail) return "";
+export async function emailOnCard(
+  db: ToolContext["db"],
+  orgId: string,
+  authority: RunAuthority | null,
+): Promise<{ from: string; subject: string; line: string } | null> {
+  if (!mailFed(authority) || !authority.mail) return null;
   const [row] = await db
     .select({ meta: messages.meta })
     .from(messages)
     .where(and(eq(messages.orgId, orgId), eq(messages.id, authority.mail.messageId)));
   const subject = (row?.meta.mail as { subject?: unknown } | undefined)?.subject;
-  return [appAuthorOf(row?.meta)?.sender, subject]
-    .flatMap((part) => (typeof part === "string" && part ? [quotedUntrusted(stripInvisible(part), 200)] : []))
-    .join(": ");
+  // `plainLines` after it: no gap of blank characters before the address, no pile of accents over the question.
+  const plain = (text: string) => plainLines(stripInvisible(text)).trim();
+  const { name, address } = senderParts(appAuthorOf(row?.meta)?.sender ?? "");
+  // Last on each part: "[[" starts a link to a page on the web.
+  const apart = (text: string) => text.replace(/\[(?=\[)/g, "[ ");
+  // The address stays whole: a link in it is pulled apart, never cut out.
+  const [called, writes] = [apart(inertLinks(plain(name))), apart(apartLinks(plain(address)))];
+  const from = called ? `${called} <${writes}>` : writes;
+  const about = cutMarked(typeof subject === "string" ? apart(inertLinks(plain(subject))) : "", 200);
+  return {
+    from,
+    subject: about,
+    line: [from, about].flatMap((part) => (part ? [JSON.stringify(part)] : [])).join(": "),
+  };
 }
 
 /** Whether every text of a call's input is as a person sees it on a card (`plainLines`): nothing hidden in one. */
@@ -959,7 +979,7 @@ export type InvokeResult =
  * 3. the input is validated against the tool's JSON Schema;
  * 4. the run's policy (`run-policy.ts`: who is behind the run) refuses it,
  *    lets it run, or makes it ask a person;
- * 5. a call that asks a person (an approval, `ask_user`) must say why: the
+ * 5. a call that asks a person (an approval, `ask_user` but in an email's run) must say why: the
  *    `why` is taken out of the input and kept on the approval or question;
  * 6. sensitive tools (and a `whyAsks` tool's command the computer held) create an
  *    `approvals` row bound to the action hash and stop there, unless a rule
@@ -1080,15 +1100,19 @@ export function createToolGateway(deps: {
         if (ms > SLOW_TOOL_SOURCE_MS) ctx.slowSource?.(source.name, ms);
       }
     };
-    const [agent, lists, outsider] = await Promise.all([
+    const [agent, closed, lists, outsider] = await Promise.all([
       getAgentCached(ctx.db, ctx.orgId, ctx.agentId),
+      closedToRun(ctx),
       Promise.all(sources.map(timed)),
       // A picture job's calls have no conversation.
       ctx.channelId ? askedFromOutside(ctx.db, ctx) : false,
     ]);
     const rightHand = isRightHand(agent);
+    for (const id of closed.keys()) ctx.unlistedConnection?.(id, "audience");
     for (const list of lists) {
       for (const tool of list) {
+        // An app of the team for some people only, in a run that works for others (ADR 0350): whatever source lists it.
+        if (tool.connectionId && closed.has(tool.connectionId)) continue;
         if (!TOOL_NAME.test(tool.name)) continue;
         if (rightHand && RIGHT_HAND_NOT_OFFERED.has(tool.name)) continue;
         // A code session's conversation (ADR 0215) has no place for these, whatever thinks for the run: neither
@@ -1286,7 +1310,7 @@ export function createToolGateway(deps: {
     const done = startInFlight(`tool ${tool.name}`, ctx.runId);
     try {
       deps.beforeTool?.(tool, ctx, input);
-      const output = await tool.execute(input, ctx);
+      const output = await withOwnReach(() => tool.execute(input, ctx));
       if (!output.isError) deps.afterTool?.(tool, ctx, output);
       if (output.outcome) {
         await recordOutcome(ctx.db, {
@@ -1917,7 +1941,7 @@ export function createToolGateway(deps: {
     const refusal = async (): Promise<string | null> => {
       if (expected !== approval.actionHash) return "Approval does not match the action";
       if (!tool) {
-        const lost = await personalLostNote(ctx, approval.tool);
+        const lost = (await personalLostNote(ctx, approval.tool)) ?? (await closedAppNote(ctx, approval.tool));
         if (lost) return lost;
       }
       if (!tool || tool.scope !== approval.scope || (tool.connectionId ?? null) !== approval.connectionId)
@@ -2328,6 +2352,8 @@ export function createToolGateway(deps: {
       if (unknownInDirectory || !tool || (tool.ownerUserId && tool.ownerUserId !== (await ownerOnlyPerson(ctx)))) {
         const lost = await personalLostNote(ctx, call.name);
         if (lost) return finish({ content: lost, isError: true, data: { code: "tool.personal_lost" } });
+        const closed = await closedAppNote(ctx, call.name);
+        if (closed) return finish({ content: closed, isError: true, data: { code: "tool.not_for_person" } });
         return finish({ content: unknownInDirectory ?? `Unknown tool ${call.name}`, isError: true, data: unknown });
       }
       // A tool that runs other actions (Composio's executor): a call whose actions all only read is the
@@ -2482,8 +2508,11 @@ export function createToolGateway(deps: {
       // `askedNobody`: listed as a tool that asks, it came with the reason its schema required.
       if (asksPerson(tool, decision) || saysWhy(tool, call.input) || askedNobody) {
         const taken = takeWhy(tool.inputSchema, call.input);
-        why = onCard(taken.why ?? "");
-        whyMissing = !taken.why && !unasked && asksPerson(tool, decision);
+        // An email's question may stand without one, or with a few words: its card says who wrote and about what.
+        const optional = tool.name === ASK_USER && isBuiltIn(tool) && mailFed(authority);
+        const given = optional && typeof call.input.why === "string" ? call.input.why.trim() : "";
+        why = onCard(taken.why ?? given);
+        whyMissing = !taken.why && !unasked && !optional && asksPerson(tool, decision);
         call = { ...call, input: taken.input };
       }
       // Team actions (ADR 0064): an outside call repeated after the agent was told the team already did it
@@ -2879,7 +2908,9 @@ export function createToolGateway(deps: {
           return finish({ content, data: { code: "approval.already_pending", approvalId: twin.id } }, "refused");
         }
         // The email itself stays in a room nobody opens: its card says whose it is.
-        const said = onCard([await emailLine(ctx.db, ctx.orgId, authority), why].filter(Boolean).join("\n\n"));
+        const email = await emailOnCard(ctx.db, ctx.orgId, authority);
+        // The line keeps its blank line when the reason is nothing but a link: its notification finds it by that.
+        const said = email?.line ? `${email.line}\n\n${onCard(why)}` : onCard(why);
         const ask = (db: Executor) =>
           db
             .insert(approvals)

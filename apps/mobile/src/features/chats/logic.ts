@@ -14,6 +14,7 @@ import { hiddenAgentIds, hiddenDm, opensDm } from "@agenteschat/client/lib/audie
 import type { ChatAgentList } from "@agenteschat/client/lib/chat-look";
 import { latestFirst } from "@agenteschat/client/lib/format";
 import { type GroupFaceMembers, groupFaceOf } from "@agenteschat/client/lib/group-conversations";
+import { MISSIONS_RETIRED } from "@agenteschat/client/lib/missions-retired";
 import { dmActivityAt } from "@agenteschat/client/lib/recent";
 import type { ServerCheck, ServerProblem } from "@agenteschat/client/lib/server";
 import { toggleFavorite } from "@agenteschat/client/lib/sidebar-view";
@@ -109,11 +110,14 @@ export type ConversationRow =
 /**
  * Every message with replies is a thread on the server (an agent's answer
  * too). The list shows the ones that are conversations of their own: a
- * mission, a titled or range thread, or one where two people talk.
+ * mission, a titled or range thread, or one where two people talk. And whatever waits on me, or mentions me in a
+ * thread I don't follow: the server sends that one for the mention alone.
  */
-export function isListedThread(t: Pick<ThreadInfo, "mission" | "title" | "context" | "participants" | "state">) {
+export function isListedThread(
+  t: Pick<ThreadInfo, "mission" | "title" | "context" | "participants" | "state" | "needsYou" | "following">,
+) {
   if (t.state === "archived") return false;
-  if (t.mission) return true;
+  if (t.mission || t.needsYou || t.following === false) return true;
   if (t.title?.trim() || t.context) return true;
   return t.participants.filter((p) => p.type === "person" && p.id).length >= 2;
 }
@@ -143,7 +147,8 @@ export function buildConversations(input: {
   const dmWith = new Map(input.dms.map((d) => [d.channelId, d.with]));
   for (const t of input.threads) {
     if (!isListedThread(t)) continue;
-    const m = t.mission ?? null;
+    // Missions are retired (ADR 0029): an open one is a thread like any other in the lists.
+    const m = MISSIONS_RETIRED ? null : (t.mission ?? null);
     rows.push({
       kind: m ? "mission" : "thread",
       key: `t:${t.id}`,

@@ -17,6 +17,7 @@ import { AUTONOMY_DEFAULTS, chosenAutonomy } from "./autonomy-settings";
 import { isComputerBrain } from "./brains/types";
 import { caches } from "./cache";
 import { refusalOf } from "./calls/meeting-invites";
+import { isForSql } from "./connectors/audience";
 import { activeConnection } from "./connectors/transport";
 import { getAgentDatabases, setAgentDatabase } from "./databases/policies";
 import { ForbiddenError, NotFoundError } from "./errors";
@@ -25,6 +26,8 @@ import { getAgentMail, setAgentMail } from "./mail/policies";
 import { requirePermission } from "./organizations";
 import { setReportsTo } from "./reporting";
 import { isRightHand, rightHandPermanent } from "./right-hand";
+import { SKILL_ACCESS_COLUMNS } from "./skill-access";
+import { seenByPerson } from "./skills";
 import { standingRefusal } from "./standing";
 import { APPROVALS_LEVELS } from "./tools/run-policy";
 import { ALL_TOOLS, grantScopes, toolDenyScope } from "./tools/scopes";
@@ -174,6 +177,7 @@ export async function duplicateAgent(
           eq(connectorConnections.id, agentScopes.connectionId),
           activeConnection(orgId),
           or(isNull(connectorConnections.ownerUserId), inArray(connectorConnections.ownerUserId, people)),
+          isForSql(actorId),
         ),
       )
       .where(
@@ -196,19 +200,16 @@ export async function duplicateAgent(
     await grantScopes(db, orgId, copy.id, grants, actorId);
 
     const on = await db
-      .select({ skillId: agentSkills.skillId, enabled: agentSkills.enabled })
+      .select({ skillId: agentSkills.skillId, enabled: agentSkills.enabled, ...SKILL_ACCESS_COLUMNS })
       .from(agentSkills)
       .innerJoin(skills, eq(skills.id, agentSkills.skillId))
-      .where(
-        and(
-          eq(agentSkills.orgId, orgId),
-          eq(agentSkills.agentId, source.id),
-          isNull(skills.deletedAt),
-          or(isNull(skills.ownerUserId), eq(skills.ownerUserId, actorId)),
-        ),
-      );
+      .where(and(eq(agentSkills.orgId, orgId), eq(agentSkills.agentId, source.id), isNull(skills.deletedAt)));
+    const theirs = await seenByPerson(db, orgId, actorId, on);
     await db.delete(agentSkills).where(and(eq(agentSkills.orgId, orgId), eq(agentSkills.agentId, copy.id)));
-    if (on.length > 0) await db.insert(agentSkills).values(on.map((s) => ({ orgId, agentId: copy.id, ...s })));
+    if (theirs.length > 0)
+      await db
+        .insert(agentSkills)
+        .values(theirs.map(({ skillId, enabled }) => ({ orgId, agentId: copy.id, skillId, enabled })));
 
     // Without these rows it would reach every repository.
     const repos = await db

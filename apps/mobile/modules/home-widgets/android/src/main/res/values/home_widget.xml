@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-  <string name="home_widget_name">Dashboard widget</string>
+  <string name="home_widget_name">Your team and dashboards</string>
   <string name="home_widget_choose">Choose a widget</string>
-  <string name="home_widget_description">See the latest data from a dashboard.</string>
-  <string name="home_widget_empty">Open a widget in agentes and add it to your Home Screen.</string>
-  <string name="home_widget_brand" translatable="false">agentes.chat</string>
+  <string name="home_widget_description">Your agents at work, or the latest data from a dashboard.</string>
+  <string name="home_team_name">Your team</string>
+  <string name="home_team_line">Open the app to see your agents</string>
   <color name="home_widget_surface">#FFFFFF</color>
   <color name="home_widget_ink">#101010</color>
   <color name="home_widget_muted">#48484D</color>
@@ -14,6 +14,10 @@
   <dimen name="home_widget_stat_text">15sp</dimen>
   <dimen name="home_widget_stat_inset">4dp</dimen>
   <style name="HomeWidgetChooser" parent="@android:style/Theme.DeviceDefault.Light.Dialog.NoActionBar" />
+  <!-- Its picture is as large as the launcher says, its corners cut (HomeTeam.kt). -->
+  <style name="HomeTeamSky">
+    <item name="android:scaleType">centerCrop</item>
+  </style>
   <style name="HomeWidgetLightChart">
     <item name="android:visibility">visible</item>
   </style>

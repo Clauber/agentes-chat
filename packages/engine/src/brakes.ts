@@ -3,6 +3,7 @@ import type { PubSub } from "@agenteschat/adapters";
 import { PERMISSION_TOOL } from "@agenteschat/adapters";
 import { and, type Database, desc, type Executor, eq, gt, inArray, isNull, or, schema, sql } from "@agenteschat/db";
 import { serverText } from "@agenteschat/i18n";
+import { BARE_LINK, LINK_END } from "@agenteschat/tokens/link-end";
 import { managesAgent, ownsAgent, REACH_COLUMNS } from "./audience";
 import { accountablePerson, messagePrincipal, messageRoot, type RunAuthority, runPrincipal } from "./authority";
 import {
@@ -459,13 +460,13 @@ const ITEM_PATH = /\/[^/]*\d[^/]*(?:\/|$)/;
  */
 export function signatureOf(body: string): { key: string; title: string; alert: boolean } | null {
   const text = body.replace(/```[\s\S]*?```/g, " ");
-  const url = /https?:\/\/[^\s)>\]]+/i.exec(text)?.[0];
+  const url = new RegExp(`https?:\\/\\/[^\\s)>\\]${LINK_END}]+`, "i").exec(text)?.[0];
   const first =
     text
       .split("\n")
       .map((l) =>
         l
-          .replace(/https?:\/\/\S+/g, "")
+          .replace(new RegExp(`${BARE_LINK}[${LINK_END}]*`, "g"), "")
           .replace(/@[\w-]+/g, "")
           .replace(/[*_`#>]/g, "")
           .trim(),

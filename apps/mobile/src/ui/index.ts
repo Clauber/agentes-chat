@@ -48,6 +48,7 @@ export {
   EventPillAction,
   type EventPillActionProps,
   type EventPillProps,
+  EventPillResult,
   EventPillStart,
   EventPillText,
   EventPillUnderName,
@@ -105,7 +106,7 @@ export { ICON_BUTTON_SIZE, IconButton, type IconButtonProps, SOFT_BUTTON } from 
 export { IconTile, ROW_TILE } from "./IconTile";
 export { InfoHint, type InfoHintOptions, useInfoHint } from "./InfoHint";
 export { type ChipLine, InlineChip } from "./InlineChip";
-export { InlineIcon, InlineMark } from "./InlineIcon";
+export { InlineIcon, InlineMark, MARK_GAP } from "./InlineIcon";
 export { ItemRows } from "./ItemRows";
 export { ICON_NAMES } from "./icons.data";
 export { SF_SYMBOLS, sfSymbolOf, TILE_TINTS, type TileTint } from "./icons.sf";
@@ -179,7 +180,7 @@ export { RefreshControl } from "./RefreshControl";
 export { ROLE_MARK, RoleMark } from "./RoleMark";
 export { RoomyPage, useRowSize } from "./RoomyPage";
 export { Row, type RowProps } from "./Row";
-export { ROW_CARD_INSET, RowAction } from "./RowAction";
+export { ROW_ACTION_WORDS, ROW_CARD_INSET, RowAction } from "./RowAction";
 export { CheckMark, Disclosure, MenuMark, ROW_MARK } from "./RowMarks";
 export { RowMenu, type RowMenuItem, type RowMenuProps } from "./RowMenu";
 export { ROW_OUT_MS, RowPressable, type RowPressableProps } from "./RowPressable";

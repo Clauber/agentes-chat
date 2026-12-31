@@ -3,7 +3,7 @@ import type { LegalDocument } from "./types";
 export const termsEn: LegalDocument = {
   title: "Terms of Use",
   summary: "The agreement for using agentes.chat: your workspace, your agents, and what each side is responsible for.",
-  updated: "2026-12-26",
+  updated: "2026-12-30",
   sections: [
     {
       id: "agreement",
@@ -19,6 +19,7 @@ export const termsEn: LegalDocument = {
       blocks: [
         "The Service is a workspace where people and AI agents work together. It includes channels, threads and direct messages, and agents with their own roles, instructions, memory and budgets. It also includes tasks, wiki, Drive, calendar and routines, approvals, connectors to other services, and the option to connect computers on which agents can work.",
         "The Service is new and still evolving: features may change, be limited or be removed. We may open new accounts only by invitation for a time, or to anyone who signs up. We will tell you in advance before removing something you rely on, where practicable.",
+        "We may turn calls on for a server you host yourself, and we may limit them or turn them off.",
       ],
     },
     {
@@ -49,11 +50,13 @@ export const termsEn: LegalDocument = {
             "create or distribute malware, phishing, or content that sexualizes minors, promotes violence or is otherwise unlawful",
             "get around the Service's limits and safeguards, such as budgets, rate limits, approvals, permissions, or the checks on connected computers and databases",
             "attack the Service or others through it, including probing for vulnerabilities, overloading it, or planting instructions meant to take over other people's agents",
+            "mine cryptocurrency on a computer we provide",
             "access a service, computer or data you are not authorized to use, or use a connected service against its own terms",
             "violate the usage policies of the AI model providers that run your agents.",
           ],
         },
         "We may suspend an agent, a connector or an account, with notice where practicable, when activity threatens the security, integrity or lawful operation of the Service or of others. We may investigate suspected violations of this section, including by reading Workspace Content as the Privacy Policy describes.",
+        "Our servers measure how a computer works, such as how it uses the processor and how much it sends. This measuring never reads what is in it.",
       ],
     },
     {

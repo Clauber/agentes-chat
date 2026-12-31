@@ -1,3 +1,4 @@
+import { LINK_END } from "@agenteschat/tokens/link-end";
 import { matchesWords } from "@agenteschat/ui/search";
 import type { TFunction } from "i18next";
 import { ApiError } from "../api/http";
@@ -73,10 +74,14 @@ export const pickableCount = (choices: readonly { name: string }[]) => new Set(c
 export const githubRepoLink = (fullName: string) => `https://github.com/${fullName}`;
 
 /** A whole link to a repository on GitHub, or to what is in one (a file's as its "Raw" button gives it, too). */
-const GITHUB_LINK = /^https:\/\/(?:github|raw\.githubusercontent)\.com\/[^/\s]+\/[^/\s]\S*$/;
+const GITHUB_LINK = new RegExp(
+  `^https:\\/\\/(?:github|raw\\.githubusercontent)\\.com\\/[^/\\s]+\\/[^/\\s][^\\s${LINK_END}]*$`,
+);
 /** An address there among other words, down to where it ends: a space, a quote, a bracket or its query. */
-const GITHUB_ADDRESS =
-  /(?:^|[^\w.-])(?:www\.)?(github\.com|raw\.githubusercontent\.com)\/([\w-]+\/[\w.-]+(?:\/[^\s"'<>()[\]?#]*)?)/i;
+const GITHUB_ADDRESS = new RegExp(
+  `(?:^|[^\\w.-])(?:www\\.)?(github\\.com|raw\\.githubusercontent\\.com)\\/([\\w-]+\\/[\\w.-]+(?:\\/[^\\s"'<>()[\\]?#${LINK_END}]*)?)`,
+  "i",
+);
 
 /**
  * The GitHub link in what was typed or pasted: with its `https://` or without, alone or in a sentence, or only a
@@ -184,7 +189,10 @@ export function skillUpdateErrorText(t: TFunction, code: string) {
 
 /** A daily update refused for its starter's rights: "Ligar de novo" turns it on again with the presser's. */
 export const relightsSkillUpdate = (code: string | null | undefined) =>
-  code === "skill.auto_update_owner_gone" || code === "auto_update_owner_gone" || code === "forbidden";
+  code === "skill.auto_update_owner_gone" ||
+  code === "auto_update_owner_gone" ||
+  code === "forbidden" ||
+  code === "connector.not_for_you";
 
 /** The update from its link that waits for a person (not kept out), or null. */
 export const waitingUpdate = (s: Pick<Skill, "pendingUpdate">) =>
@@ -269,7 +277,9 @@ export function skillUpdateWords(t: TFunction, lang: string, s: SkillDetail) {
       ? {
           title: pending.edited
             ? t("skills.pending.edited")
-            : t("skills.pending.title", { files: pending.scripts.join(", ") }),
+            : pending.scripts.length > 0
+              ? t("skills.pending.title", { files: pending.scripts.join(", ") })
+              : t("skills.pending.titleText"),
           since: t("skills.pending.linkSince", { when: when(pending.at) }),
           lead: [
             ...(pending.edited ? [t("skills.pending.editedLead")] : []),

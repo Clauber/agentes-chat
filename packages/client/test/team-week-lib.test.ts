@@ -106,6 +106,9 @@ test("each row's state comes from live data: proposals, approvals, or what was a
   expect(teamWeekRowState(card, card.rows[0] as never, kept)).toBe("done");
   const refused = { ...live, proposals: [proposal("p2", "refused")] };
   expect(teamWeekRowState(card, card.rows[2] as never, refused)).toBe("gone");
+  // "Not now" puts away what was still open: not what was done, nor a fix the agents still weigh.
+  const away = { ...card, dismissedAt: "2026-11-06T22:00:00Z" };
+  expect(card.rows.map((r) => teamWeekRowState(away, r, live))).toEqual(["skipped", "done", "open", "done", "skipped"]);
   // Approvals are read and decided one by one, never in "Aplicar N sugestões".
   expect(card.rows.filter(appliesInBulk).map((r) => r.kind)).toEqual(["budget", "channel", "unanswered", "stalled"]);
 });

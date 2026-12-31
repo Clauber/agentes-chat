@@ -510,11 +510,25 @@ export async function runChain(
  * `forUserId`, or an agent whose message isn't theirs. Their words reached the run outside the request it roots in.
  */
 export async function steeredByOthers(db: Executor, orgId: string, forUserId: string, runIds: string[]) {
+  return (await whoSteered(db, orgId, forUserId, runIds, true)).length > 0;
+}
+
+/**
+ * The people other than `forUserId` whose words reached a run of the chain that way, `null` among them for words no
+ * person is behind. `any`: the first is enough.
+ */
+export async function whoSteered(
+  db: Executor,
+  orgId: string,
+  forUserId: string,
+  runIds: string[],
+  any = false,
+): Promise<(string | null)[]> {
   const runs = await db
     .select({ channelId: agentRuns.channelId, createdAt: agentRuns.createdAt, triggerId: agentRuns.triggerMessageId })
     .from(agentRuns)
     .where(and(eq(agentRuns.orgId, orgId), inArray(agentRuns.id, runIds)));
-  if (runs.length === 0) return false;
+  if (runs.length === 0) return [];
   const since = new Date(Math.min(...runs.map((r) => r.createdAt.getTime())));
   // Where they were asked too: a run sent on elsewhere (`moveRun`) keeps what reached it there.
   const asked = await db
@@ -540,15 +554,14 @@ export async function steeredByOthers(db: Executor, orgId: string, forUserId: st
         sql`${messages.meta} -> 'steeredRunIds' ?| ${`{${runIds.join(",")}}`}::text[]`,
       ),
     );
+  const others = new Set<string | null>();
   for (const m of written) {
-    if (m.authorType === "person") {
-      if (m.authorUserId !== forUserId) return true;
-      continue;
-    }
-    const root = await messageRoot(db, orgId, m.id);
-    if (root.kind !== "person" || root.personId !== forUserId) return true;
+    if (any && others.size > 0) break;
+    const root = m.authorType === "person" ? null : await messageRoot(db, orgId, m.id);
+    const who = root ? (root.kind === "person" ? root.personId : null) : m.authorUserId;
+    if (who !== forUserId) others.add(who);
   }
-  return false;
+  return [...others];
 }
 
 /** The person behind a message (see `messageRoot`), or null. */

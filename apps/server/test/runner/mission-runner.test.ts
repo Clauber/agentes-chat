@@ -186,6 +186,8 @@ function listed() {
   const pc = {
     now: 0,
     looks: 0,
+    /** How long a look takes, on `now`'s clock. */
+    takes: 0,
     answer: undefined as ReturnType<ExecutorRun> | undefined,
     told: [] as string[],
     log: [] as string[],
@@ -195,6 +197,7 @@ function listed() {
     if (args[0] !== "--version") return { status: 1, stdout: "" };
     if (command !== "opencode") return { status: 0, stdout: `${versions[command]}\n` };
     pc.looks++;
+    pc.now += pc.takes;
     return pc.answer ?? { status: 0, stdout: `${versions[command]}\n` };
   };
   const cached = cachedExecutors({
@@ -268,6 +271,22 @@ test("detection: only looks apart, one after the other, take a listed CLI away",
   expect(await look(EXECUTORS_GONE_MS, { ...NOT_FOUND })).toBe(ALL);
   expect(pc.told).toEqual([ALL]);
   expect(await look(EXECUTORS_GONE_MS, { ...NOT_FOUND })).toBe(ALL.replace("opencode ", ""));
+});
+
+test("detection: a slow look that starts right after the one that missed a CLI doesn't take it away", async () => {
+  const { pc, cached } = listed();
+  await cached.ready();
+  pc.now += EXECUTORS_TTL_MS;
+  pc.answer = { ...NOT_FOUND };
+  // A busy computer: each look alone takes longer than the time the two must be apart.
+  pc.takes = EXECUTORS_GONE_MS * 2;
+  const forced = async () => Object.keys(await cached.fresh()).join(" ");
+  expect(await forced()).toBe(ALL);
+  expect(await forced()).toBe(ALL);
+  expect(pc.told).toEqual([ALL]);
+  // One that starts late enough settles it, counted from the end of the first.
+  expect(await forced()).toBe(ALL.replace("opencode ", ""));
+  expect(pc.log.map((line) => line.includes("stays until a later look"))).toEqual([true, true, false]);
 });
 
 test("detection: a CLI never listed stays out at once, with no early retry", async () => {

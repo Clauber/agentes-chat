@@ -305,7 +305,7 @@ export function resetPhone() {
     params: {},
     clock: null,
   });
-  Object.assign(session, { asked: [], answer: null });
+  Object.assign(session, { asked: [], answer: null, says: null });
   Object.assign(audio, {
     log: [],
     asks: 0,
@@ -1827,15 +1827,16 @@ standIn("react-native-svg", () => ({
   ...Object.fromEntries(SVG.map((name) => [name, nothing])),
 }));
 /** `data-picture`: what it loads and how, as no one reads it on the screen. */
-const picture = ({ source, cachePolicy, recyclingKey, transition, ...p }: Props) => (
+const Picture = ({ ref, source, cachePolicy, recyclingKey, transition, ...p }: Props) => (
   <div
+    ref={useNative(ref, p)}
     {...aria(p)}
     role={p.accessibilityLabel ? "img" : undefined}
     data-picture={JSON.stringify({ source, cachePolicy, recyclingKey, transition })}
   />
 );
 standIn("expo-image", () => ({
-  Image: Object.assign(picture, {
+  Image: Object.assign(Picture, {
     prefetch: async () => true,
     clearMemoryCache: noop,
     getCachePathAsync: async () => null,
@@ -2020,12 +2021,14 @@ export const session = {
   cookies: {} as Record<string, string | Promise<string>>,
   asked: [] as [what: string, input: unknown][],
   answer: null as ((what: string) => Refusal | Promise<Refusal>) | null,
+  /** What a request that went through brings back; null: nothing. */
+  says: null as ((what: string, input: unknown) => unknown) | null,
   read: async () => {},
 };
 const signInRequest = (what: string) => async (input: unknown) => {
   session.asked.push([what, input]);
   const error = (await session.answer?.(what)) ?? null;
-  return { data: error ? null : {}, error };
+  return { data: error ? null : (session.says?.(what, input) ?? {}), error };
 };
 standIn("expo-apple-authentication", () => ({ isAvailableAsync: async () => false }));
 standIn("@better-auth/expo/client", () => ({ expoClient: nothing }));
@@ -2050,6 +2053,7 @@ standIn("better-auth/react", () => ({
       signUp: only("authClient.signUp", { email: signInRequest("signUp") }),
       requestPasswordReset: signInRequest("requestPasswordReset"),
       resetPassword: signInRequest("resetPassword"),
+      sendVerificationEmail: signInRequest("sendVerificationEmail"),
     }),
 }));
 

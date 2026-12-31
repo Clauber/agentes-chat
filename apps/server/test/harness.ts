@@ -42,6 +42,7 @@ import {
   type McpConnect,
   type ResolveHost,
   type ToolSource,
+  type WikiGitSyncDeps,
 } from "@agenteschat/engine";
 import { PROVIDER_IDS } from "@agenteschat/providers";
 import { createFakeEmbeddings, createFakeProvider } from "@agenteschat/providers/testing";
@@ -93,6 +94,9 @@ export async function createTestServer(
     /** Fake S3 server and DNS for org buckets. */
     s3Fetch?: S3Fetch;
     resolveHost?: ResolveHost;
+    /** A fake Git host for the wiki's sync settings. */
+    wikiGitRemote?: WikiGitSyncDeps["remote"];
+    wikiGitRepository?: WikiGitSyncDeps["withRepository"];
     /** Fake GitHub (git smart HTTP and REST) for the git proxy. */
     github?: { gitUrl: string; apiUrl: string; fetch: typeof fetch };
     /** The working line's first words at a run's start (`intent-line.ts`). Default: none. */
@@ -275,6 +279,8 @@ export async function createTestServer(
       http: options.http,
       mcpConnect: options.mcpConnect ?? openMcp,
       resolveHost: options.resolveHost,
+      wikiGitRemote: options.wikiGitRemote,
+      wikiGitRepository: options.wikiGitRepository,
       embed: engine.gateway.embed,
       storage: engine.storage,
       artifacts: engine.artifacts,
@@ -554,13 +560,14 @@ export const GOOGLE_BACK = {
 /**
  * A Google sign-in as `email`, started the way `app` starts it, back through its callback: where the browser lands, and
  * that browser. The web and the Mac app's browser page (apps/web better-auth.ts) name `/login` for a refusal; the phone
- * goes through the Expo plugin, then its system browser. `earlyAccess` rides in the state as every app sends it.
+ * goes through the Expo plugin, then its system browser. `linkFrom`: signed in there, it links Google to the account
+ * instead. `earlyAccess` rides in the state as every app sends it.
  */
 export async function googleSignIn(
   t: TestServer,
   app: keyof typeof GOOGLE_BACK,
   email: string,
-  options: { earlyAccess?: string; verified?: boolean } = {},
+  options: { earlyAccess?: string; verified?: boolean; linkFrom?: Browser } = {},
 ) {
   const body = {
     provider: "google",
@@ -568,9 +575,12 @@ export async function googleSignIn(
     ...(app === "phone" ? {} : { errorCallbackURL: "/login" }),
     ...(options.earlyAccess ? { additionalData: { earlyAccess: options.earlyAccess } } : {}),
   };
-  const starter = browser(t);
+  const starter = options.linkFrom ?? browser(t);
   const phone = { origin: null, headers: { "expo-origin": "agenteschat://", "x-agentes-client": "mobile" } };
-  const start = await starter("/api/auth/sign-in/social", { json: body, ...(app === "phone" ? phone : {}) });
+  const start = await starter(options.linkFrom ? "/api/auth/link-social" : "/api/auth/sign-in/social", {
+    json: body,
+    ...(app === "phone" ? phone : {}),
+  });
   if (start.status !== 200) throw new Error(`sign-in start: ${start.status} ${await start.text()}`);
   const authorizationURL = ((await start.json()) as { url: string }).url;
   const at = app === "phone" ? browser(t) : starter;

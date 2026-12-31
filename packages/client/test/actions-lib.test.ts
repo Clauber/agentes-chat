@@ -437,6 +437,22 @@ describe("receipts in rows, one line each", () => {
     expect(said(calls("off", "tasks"))).toBe("Turned off your notifications for [Tasks]");
   });
 
+  test("a widget taken off the Home names its screen in the reader's language, a board by its title", () => {
+    const off = (params: Record<string, string>) =>
+      action({
+        kind: "workspace.changed",
+        target: { type: "workspace", id: "d1", title: "Home" },
+        params: { action: "dashboard", variant: "remove_widget", ...params },
+      });
+    const said = (a: AgentAction, t: TFunction) => words(receiptRows([a], t)[0], t);
+    expect(said(off({ name: "Home", board: "home" }), pt)).toBe("Tirei um widget do painel [Início]");
+    expect(said(off({ name: "Home", board: "home" }), en)).toBe("Took a widget off the dashboard [Home]");
+    // Applied before servers kept its name.
+    expect(said(off({ name: "" }), pt)).toBe("Tirei um widget do painel [Início]");
+    // A board someone called Home is that board.
+    expect(said(off({ name: "Home" }), pt)).toBe("Tirei um widget do painel [Home]");
+  });
+
   test("a workspace change stays a row of its own", () => {
     const archived = (id: string) =>
       action({

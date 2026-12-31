@@ -350,13 +350,13 @@
     "to": "Aan wie",
     "line": "Schrijf er iets bij, als je wilt",
     "send": "Versturen naar {{name}}",
-    "pick": "Kies een agent",
+    "pick": "Kies een bestemming",
     "more": "+{{count}}",
     "firstTen": "De eerste {{count}} gaan mee in dit bericht.",
     "waiting": "Ontvangen…",
     "nothing": "Niets om te delen",
     "nothingHint": "Open wat je wilt versturen en tik op Delen.",
-    "noneTakes": "Geen agent hier ontvangt berichten van je",
+    "noneTakes": "Niemand hier ontvangt berichten van je",
     "noAgents": "Nog geen agents",
     "noAgentsHint": "Maak er een aan en hij verschijnt hier, klaar om te ontvangen.",
     "createAgent": "Agent aanmaken"
@@ -1264,6 +1264,10 @@
     "accountNoWorkspace": "Nog geen werkruimte",
     "teamServerLeadShort": "Hetzelfde dat je in de browser opent.",
     "teamServerQuestion": "Wat is het adres van de server?",
+    "twoStep": {
+      "noApp": "Geen authenticator-app gevonden. Kopieer de sleutel naar die van jou.",
+      "share": "Ergens anders bewaren"
+    },
     "computerSignIn": {
       "title": "Inloggen op een computer",
       "stepOpen": "Open op de computer {{server}}.",
@@ -2872,7 +2876,7 @@
       "screenIos": "Houd een lege plek op het beginscherm ingedrukt. Tik op Wijzig en dan op Voeg widget toe, of tik op +. Zoek naar agentes en voeg de widget toe.",
       "screenChoose": "Houd de widget ingedrukt en tik op Wijzig widget om te kiezen wat je ziet.",
       "screenLatest": "Deze iPhone toont de widget die je het laatst hebt toegestaan.",
-      "screenAndroid": "Houd een lege plek op het beginscherm ingedrukt. Tik op Widgets, zoek naar agentes en kies je widget."
+      "screenAndroid": "Houd een lege plek op het beginscherm ingedrukt. Tik op Widgets, zoek naar agentes en voeg de widget toe. Houd de widget ingedrukt en open de instellingen om te kiezen wat je ziet."
     },
     "example": {
       "stats1": "Bezoekers",
@@ -2983,7 +2987,7 @@
     },
     "threads": {
       "title": "Elk onderwerp in een eigen gesprek",
-      "text": "Houd een bericht ingedrukt om in een thread te antwoorden of er een missie van te maken.",
+      "text": "Volg een thread of word erin genoemd, dan verschijnt die hier.",
       "action": "Naar gesprekken"
     },
     "chats": {
@@ -3304,7 +3308,7 @@
     "orderSub": "Bij een limiet gaan de agents verder met het volgende account.",
     "orderGroup": "{{plan}} · {{computer}}",
     "keyFallback": "Doorgaan met de API-sleutel als alle abonnementen hun limiet bereiken",
-    "keyFallbackHint": "Na het laatste account gaan de agents verder met de API-sleutel van de workspace, die per gebruik betaald wordt. Missies stappen nooit over op de sleutel.",
+    "keyFallbackHint": "Na het laatste account gaan de agents verder met de API-sleutel van de workspace, die per gebruik betaald wordt.",
     "keyFallbackLocked": "Alleen een admin wijzigt dit.",
     "limits": "Limieten",
     "usage": "Gebruik per agent",

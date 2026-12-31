@@ -6,7 +6,7 @@ import type { ConversationRow } from "./logic";
 export type RowKey = "mute" | "unmute" | "favorite" | "unfavorite" | "read" | "unread";
 
 /**
- * Each key: the long press's action it does, said whole as that menu says it, the one word its plate has under it and
+ * Each key: the long press's action it does, said whole as that menu says it, the one word it has under its icon and
  * its drawing. A favorite's star is filled, and the same word stands for putting it there and taking it off.
  */
 export const ROW_KEYS = {

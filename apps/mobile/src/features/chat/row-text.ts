@@ -84,8 +84,8 @@ export function rowWideOf(m: Message, t: TFunction, language: string, names: boo
 }
 
 /**
- * A long message from one agent to another (ADR 0034) folded to its first paragraph (`foldTalk`), or null: worked out
- * once per directory. `folds`: whether this row folds at all (an agent's message, not on its thread's screen, not read
+ * A long message from one agent to another (ADR 0034) folded to how it starts (`foldTalk`), or null: worked out once
+ * per directory. `folds`: whether this row folds at all (an agent's message, not on its thread's screen, not read
  * only, not on its way).
  */
 export function rowTalkOf<A extends { id: string; handle: string; previousHandles?: string[] }>(

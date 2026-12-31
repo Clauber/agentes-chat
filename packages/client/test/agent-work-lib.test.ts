@@ -346,8 +346,8 @@ describe("the bar's hand-off (ADR 0095 addendum)", () => {
 
   test("the other agent's step, its wait, or what waits on you, with the lists' clock", () => {
     expect(sentence({ step: "lendo o Drive" })).toBe("Atlas lendo o Drive…");
-    // At work and nothing more said: in the words of the reply that comes after it.
-    expect(sentence({})).toBe("Atlas trabalha a pedido da Ada…");
+    // At work and nothing more said: whom it is for.
+    expect(sentence({})).toBe("Atlas para Ada…");
     expect(sentence({ yours: "approval" })).toBe("Atlas espera sua aprovação…");
     expect(sentence({ wait: "approval" })).toBe("O Atlas espera uma aprovação…");
     expect(sentence({ wait: "queued" })).toBe("Atlas está na fila…");

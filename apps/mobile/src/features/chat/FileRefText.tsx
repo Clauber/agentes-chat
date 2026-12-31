@@ -4,7 +4,7 @@ import type { Href } from "expo-router";
 import { Text as RNText, StyleSheet } from "react-native";
 import { serverUrl } from "@/lib/server";
 import { useOrg } from "@/providers/org";
-import { type ChipLine, Icon, InlineMark, type TextVariant } from "@/ui";
+import { type ChipLine, Icon, InlineMark, MARK_GAP, type TextVariant } from "@/ui";
 import { router } from "@/ui/navigation";
 import { os } from "@/ui/Text";
 import { weightOn, weights } from "@/ui/type-scale";
@@ -49,8 +49,9 @@ export function FilePillText({
     if (other && "href" in other) router.push(other.href as Href);
   };
   return (
-    <LinkWords accessibilityLabel={t("share.fileRef", { title })} onPress={open} style={[styles.ref, look.pill]}>
-      <InlineMark line={at}>{(size) => <Icon name="file" size={size} color={look.pill.color} />}</InlineMark>{" "}
+    <LinkWords accessibilityLabel={t("share.fileRef", { title })} onPress={open} style={styles.ref}>
+      <InlineMark line={at}>{(size) => <Icon name="file" size={size} color={look.color} />}</InlineMark>
+      {MARK_GAP}
       <RNText style={look.words}>{title}</RNText>
     </LinkWords>
   );
@@ -76,11 +77,8 @@ export function FileRefText({
   const look = useNamedLook(ink);
   if (query.isPending) {
     return (
-      <RNText
-        accessibilityLabel={t("share.fileRefNone")}
-        style={[styles.ref, { backgroundColor: look.pill.backgroundColor }]}
-      >
-        <InlineMark line={at}>{(size) => <Icon name="file" size={size} color={look.pill.color} />}</InlineMark>
+      <RNText accessibilityLabel={t("share.fileRefNone")} style={styles.ref}>
+        <InlineMark line={at}>{(size) => <Icon name="file" size={size} color={look.color} />}</InlineMark>
       </RNText>
     );
   }
@@ -92,5 +90,5 @@ export function FileRefText({
 const styles = StyleSheet.create({
   // Raw text in the message's paragraph, which the kit's `Text` doesn't reach: semibold on iOS, Material's medium on
   // Android.
-  ref: { fontWeight: weightOn(os, weights.semibold), borderRadius: 4 },
+  ref: { fontWeight: weightOn(os, weights.semibold) },
 });

@@ -3,7 +3,7 @@ import type { LegalDocument } from "./types";
 export const termsPtBR: LegalDocument = {
   title: "Termos de uso",
   summary: "O acordo para usar o agentes.chat: o seu workspace, os seus agentes e pelo que cada lado responde.",
-  updated: "2026-12-26",
+  updated: "2026-12-30",
   sections: [
     {
       id: "agreement",
@@ -19,6 +19,7 @@ export const termsPtBR: LegalDocument = {
       blocks: [
         "O Serviço é um workspace onde pessoas e agentes de IA trabalham juntos. Ele inclui canais, threads e mensagens diretas, e agentes com função, instruções, memória e orçamento próprios. Inclui também tarefas, wiki, Drive, calendário e rotinas, aprovações, conectores com outros serviços e a opção de conectar computadores em que os agentes podem trabalhar.",
         "O Serviço é novo e continua evoluindo: os recursos podem mudar, ser limitados ou removidos. Podemos abrir contas novas só por convite durante um tempo, ou para qualquer pessoa que se cadastrar. Quando possível, avisaremos antes de remover algo de que você dependa.",
+        "Podemos ligar as chamadas de um servidor que você mesmo hospeda, e podemos limitá-las ou desligá-las.",
       ],
     },
     {
@@ -49,11 +50,13 @@ export const termsPtBR: LegalDocument = {
             "criar ou distribuir malware, phishing, conteúdo que sexualize menores, que promova violência ou que seja ilegal de outra forma",
             "contornar os limites e as proteções do Serviço, como orçamentos, limites de uso, aprovações, permissões ou as verificações em computadores conectados e bancos de dados",
             "atacar o Serviço ou terceiros por meio dele, incluindo procurar vulnerabilidades, sobrecarregá-lo ou plantar instruções para tomar o controle dos agentes de outras pessoas",
+            "minerar criptomoedas em um computador fornecido por nós",
             "acessar um serviço, computador ou dado que você não está autorizado a usar, ou usar um serviço conectado contra os termos dele",
             "violar as políticas de uso dos provedores de modelos de IA que rodam os seus agentes.",
           ],
         },
         "Podemos suspender um agente, um conector ou uma conta, com aviso quando possível, quando uma atividade ameaçar a segurança, a integridade ou o funcionamento lícito do Serviço ou de terceiros. Podemos investigar suspeitas de violação desta seção, inclusive lendo o Conteúdo do Workspace, como a Política de privacidade descreve.",
+        "Os nossos servidores medem como um computador funciona, por exemplo como ele usa o processador e quanto ele envia. Essa medição nunca lê o que há nele.",
       ],
     },
     {

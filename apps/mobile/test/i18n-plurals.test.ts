@@ -3,7 +3,7 @@ import { LOCALES } from "@agenteschat/i18n/locale";
 import { fillPluralGaps, type LocaleStrings } from "@agenteschat/i18n/plurals";
 import { FEATURES } from "../src/features/i18n/locales";
 import { MOBILE } from "../src/i18n/merge";
-import { withPluralGaps } from "../src/i18n/plurals";
+import { pluralForm, withPluralGaps } from "../src/i18n/plurals";
 
 const shared = async (code: string): Promise<LocaleStrings> =>
   code === "en"
@@ -40,4 +40,23 @@ test("only the branches that get a form are new: the rest are the strings given"
   expect(Object.keys(strings.people)).toEqual(["count_one", "count_other"]);
   // A language that fills nothing gets its strings back as they are.
   expect(withPluralGaps("de", strings)).toBe(strings);
+});
+
+test("without Intl.PluralRules, every language's form is the one Intl.PluralRules names", () => {
+  const counts = [
+    ...Array.from({ length: 130 }, (_, n) => n),
+    1284,
+    1_000_000,
+    1_000_001,
+    3_000_000,
+    -1,
+    -3,
+    0.5,
+    1.5,
+    2.5,
+  ];
+  for (const { code } of LOCALES) {
+    const native = new Intl.PluralRules(code);
+    expect([code, counts.map((n) => pluralForm(code, n))]).toEqual([code, counts.map((n) => native.select(n))]);
+  }
 });

@@ -3,6 +3,7 @@ import {
   brainTopic,
   parseBrainEvent,
   VOICE_BRAIN_PROTOCOL,
+  VOICE_CODEX_PROTOCOL,
   VOICE_YIELDS_PROTOCOL,
   type VoiceTurn,
   type WireBrainEvent,
@@ -258,8 +259,9 @@ export function voiceAi(
   return ai;
 }
 
-/** The one CLI whose process stays open between answers (`brain-voice.ts`); any other starts anew for each. */
-const staysOpen = (plan: ComputerPlan) => plan.kind === "claude_code";
+/** The CLIs whose process stays open between answers there (`brain-voice.ts`); any other starts anew for each. */
+const staysOpen = ({ plan, protocol }: Pick<OnComputer, "plan" | "protocol">) =>
+  plan.kind === "claude_code" || (plan.kind === "codex" && protocol >= VOICE_CODEX_PROTOCOL);
 
 const cannot = (c: Cannot): VoiceAi => ({ on: null, cannot: c });
 const NO_KEY: Cannot = { code: "no_ai", reason: "no_key", line: { key: "chat.body.no_ai" } };
@@ -370,9 +372,19 @@ function spokenModel(given: BrainPlan): BrainPlan {
     else delete plan.model;
   }
   const { model: _, ...rest } = plan;
-  const { model } = skipRefusedModel(plan.kind, plan as Pick<BrainTurn, "model" | "session" | "account">);
+  const kept = (model: string | undefined) =>
+    skipRefusedModel(plan.kind, { ...plan, model } as Pick<BrainTurn, "model" | "session" | "account">).model;
+  // Which models a ChatGPT plan runs depends on the plan, and Codex's own default may be a slow one: the free plan has
+  // its small one too.
+  const model = kept(plan.model) ?? (plan.kind === "codex" ? kept(brainModelForTier(plan.kind, "small")) : undefined);
   return { ...rest, ...(model ? { model } : {}), effort: "low" };
 }
+
+/** The computer on the model that decides who answers: its plan's everyday one, whatever the agent speaks with. */
+const onEveryday = (ai: OnComputer): OnComputer => ({
+  ...ai,
+  plan: spokenModel({ ...ai.plan, model: AUTO_MODEL }) as ComputerPlan,
+});
 
 /** The model of that size on the line of the key an agent uses; null: it has none now. */
 async function lineModel(db: VoiceAiDeps["db"], agent: Agent, tier: ModelTier) {
@@ -621,7 +633,7 @@ function starts(
   r: Awaited<ReturnType<typeof requestOf>>,
   standing: VoiceStanding | undefined,
 ) {
-  if (!staysOpen(ai.plan)) return;
+  if (!staysOpen(ai)) return;
   const all = processesOf(agentId);
   const known = s.open.get(r.session.id);
   if (known) {
@@ -720,7 +732,8 @@ async function turnOnComputer(
     if (final?.type !== "done")
       return failed((final as BrainEvent | null) ?? claudeCodeCallError(new Error("The answer has no end")));
     const process = s.open.get(common.session.id);
-    if (process) process.ready = true;
+    // A Codex that couldn't keep one open there started for this answer alone.
+    if (process) process.ready = final.timings?.cold !== "exec";
     return { text: final.text };
   } catch (error) {
     return failed(claudeCodeCallError(error));
@@ -873,7 +886,7 @@ export async function ownVoiceReply(deps: VoiceAiDeps, input: OwnVoiceInput, onD
       throw new ConflictError("The answer stopped midway", typeof ended === "object" ? ended.failed.code : "timeout");
     }
     if (ended === "late" || ended === "silent") {
-      const opening = ai.on === "computer" && staysOpen(ai.plan) && !warm && s.misses === 0;
+      const opening = ai.on === "computer" && staysOpen(ai) && !warm && s.misses === 0;
       if (opening) s.misses++;
       return refuse(deps, input, opening ? GETTING_READY : NO_ANSWER);
     }
@@ -1407,16 +1420,11 @@ async function decider(deps: VoiceAiDeps, call: CallRow) {
       const small = await deps.gateway.hasModelCredential(agent, true);
       return { agentId, s, ...place, ai: { ...ai, agent: small ? agent : ai.agent } };
     }
-    if (ai?.on !== "computer" || !staysOpen(ai.plan) || ai.protocol < VOICE_YIELDS_PROTOCOL) continue;
+    if (ai?.on !== "computer" || !staysOpen(ai) || ai.protocol < VOICE_YIELDS_PROTOCOL) continue;
     const { id } = sessionOf(call, agentId, ai.plan, "who");
     const full = processesOf(agentId).length >= AGENT_PROCESSES;
     if (full && !s.open.has(id)) continue;
-    return {
-      agentId,
-      s,
-      ...place,
-      ai: { ...ai, plan: spokenModel({ ...ai.plan, model: AUTO_MODEL }) as ComputerPlan },
-    };
+    return { agentId, s, ...place, ai: onEveryday(ai) };
   }
   return null;
 }
@@ -1456,10 +1464,12 @@ export async function decideOnOwnAi(
       once: true,
     });
   });
+  const byRule = async () => whoByRule(input, !!(await outsideMeetingOf(deps.db, call)));
   const decided = async () => {
     const by = await decider(deps, call);
-    if (!by || signal.aborted) return whoByRule(input);
-    const { s, ai } = by;
+    if (!by || signal.aborted) return byRule();
+    const { s } = by;
+    let { ai } = by;
     const startedAt = Date.now();
     const passOver = (ms: number) => {
       s.deciding = { ...s.deciding, misses: 0, until: Date.now() + ms };
@@ -1469,27 +1479,38 @@ export async function decideOnOwnAi(
       if (++s.deciding.misses > 1) passOver(REFUSED_MS);
     };
     const { call: roster, turn, keys } = whoPrompt(input);
-    const told = await askWho(deps, call, by.agentId, ai, roster, turn, signal);
+    const ask = async () => {
+      const told = await askWho(deps, call, by.agentId, ai, roster, turn, signal);
+      if ("failed" in told && ai.on === "computer")
+        noteModelRefusal(ai.plan.kind, ai.plan as Pick<BrainTurn, "model" | "session" | "account">, told.failed);
+      return told;
+    };
+    let told = await ask();
+    if ("failed" in told && told.failed.cause === "model_unavailable" && ai.on === "computer" && !signal.aborted) {
+      const next = onEveryday(ai);
+      if (next.plan.model !== ai.plan.model) {
+        ai = next;
+        told = await ask();
+      }
+    }
     if (signal.aborted) {
       // Lines asked at once wait on one process: they are late together, for one slow moment.
-      // In an outside meeting it goes on being asked: the rule would answer lines that only mention it.
+      // In an outside meeting it goes on being asked: the rule there answers only a line that calls it.
       if (!hungUp?.aborted && !by.outside && startedAt >= s.deciding.missedAt) {
         s.deciding.missedAt = Date.now();
         missed();
       }
-      return whoByRule(input);
+      return byRule();
     }
     if ("failed" in told) {
       const { code } = told.failed;
-      if (ai.on === "computer")
-        noteModelRefusal(ai.plan.kind, ai.plan as Pick<BrainTurn, "model" | "session" | "account">, told.failed);
       passOver(code === "busy" || code === "machine_offline" ? CALL_READY_EVERY_MS : REFUSED_MS);
-      return { ...whoByRule(input), failed: code };
+      return { ...(await byRule()), failed: code };
     }
     const aside = parseAside(told.text);
     const answer = aside ? [] : parseWho(told.text, keys);
     if (!answer) {
-      // With no other agent to ask, the rule would give it every line.
+      // With no other agent to ask, the rule would give it every line, or in an outside meeting hardly any.
       if (!by.alone) missed();
       throw unreadableWho(told);
     }
@@ -1561,7 +1582,7 @@ async function openProcess(
   standing: VoiceStanding | undefined,
   system: string,
 ) {
-  if (!staysOpen(ai.plan) || !deps.hub) return;
+  if (!staysOpen(ai) || !deps.hub) return;
   const request = await requestOf(deps, call, agentId, ai, standing);
   // It left meanwhile: nothing would close what opens now.
   if (seen.get(`${call.id}:${agentId}`) !== s) return;
@@ -1582,7 +1603,7 @@ async function openProcess(
 
 /**
  * The agent will speak (`system`, `own`: what its answers will be given), or no longer (`end`). Its computer is woken,
- * and Claude Code's process opened; the CLIs that start at each answer have nothing to open. What fails here says
+ * and the process of a CLI that keeps one opened; those that start at each answer have nothing to open. What fails here says
  * nothing: the answer finds out.
  */
 export async function ownVoiceWarm(
@@ -1610,7 +1631,7 @@ export async function ownVoiceWarm(
     if (!on) return;
     // Opened by a process of this server that stopped since: the one who brought the agent is whose AI it most likely is.
     const ai = await findAi(deps, call, agentId, asker, s);
-    if (ai.on !== "computer" || !staysOpen(ai.plan)) return;
+    if (ai.on !== "computer" || !staysOpen(ai)) return;
     for (const as of [standing, "who"] as const) {
       const request = await requestOf(deps, call, agentId, ai, as);
       // Back in the call meanwhile, it may have opened the same again.

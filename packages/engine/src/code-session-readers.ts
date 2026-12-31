@@ -1,5 +1,6 @@
 import { type Executor, rowsOf, type schema, sql } from "@agenteschat/db";
 import { ago } from "./format";
+import { inTheApp } from "./own-reach";
 import { channelReaderSql, everyReaderSql } from "./task-access";
 import { quotedUntrusted } from "./untrusted";
 
@@ -79,7 +80,7 @@ export async function sessionsReadByAll(
       where cs.org_id = ${org} and c.kind = 'code' and c.deleted_at is null and cs.channel_id <> ${here}
         ${options.open ? sql`and cs.archived_at is null` : sql``}
         and exists (select 1 from here_readers)
-        and not exists (select 1 from here_readers h where not ${channelReaderSql(sql`cs.channel_id`, sql`h.user_id`)})
+        and not exists (select 1 from here_readers h where not ${inTheApp(() => channelReaderSql(sql`cs.channel_id`, sql`h.user_id`))})
       order by cs.updated_at desc limit ${options.limit}`),
   );
   return rows.map((r) => ({

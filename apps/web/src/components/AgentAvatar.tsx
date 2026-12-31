@@ -136,7 +136,8 @@ export function ActorWho({
 }
 
 const markLead = (el: HTMLElement | null) => {
-  el?.toggleAttribute("data-lead", opensItsBlock(el));
+  // The box a sentence's last name shares with its "…" is part of the line: what is before that box counts.
+  el?.toggleAttribute("data-lead", opensItsBlock(el.closest(".ac-typing__last") ?? el));
 };
 
 /** `text` with the agent's name, where it first stands as a word, drawn as `AgentWho`. */
@@ -259,7 +260,8 @@ function StaticAgentAvatar({
       state={resolvedState}
       appearance={appearance ?? lookOf(known ?? agent)}
       initials={dir.agentInitials(agentId)}
-      presence={presence}
+      // Out of the team it is nowhere to be found: no badge, where "free" would say it answers.
+      presence={known?.former ? null : presence}
       {...rest}
     />
   );

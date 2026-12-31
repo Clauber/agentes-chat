@@ -297,7 +297,9 @@ export function levelsOf(access: AgentAccess | undefined): Record<string, LevelS
 
 /** One resource's level (`connector:{connectionId}` or `area:{area}`); none when unknown. */
 export function levelIn(access: AgentAccess | undefined, resourceId: string): LevelState {
-  return levelsOf(access)[resourceId] ?? "none";
+  // A list asks this of every agent as it draws: only the connection asked about is worked out.
+  const c = access?.connectors.find((x) => `connector:${x.connectionId}` === resourceId);
+  return c ? levelOf(connectorResource(c)) : (levelsOf(access)[resourceId] ?? "none");
 }
 
 /** The level everyone has ("Todos os agentes"), or null when they differ (or there is nobody). */

@@ -70,6 +70,7 @@ import {
   githubFilterOf,
   isGitHubPrEvent,
   normalizeGitHubFilter,
+  requireGitHubFor,
 } from "./git/github-routines";
 import { releaseRoutineEmails } from "./mail/inbound";
 import {
@@ -1856,7 +1857,7 @@ export async function createRoutine(
   if (!input.paused && startsRuns(trigger.triggerType, input.target)) await checkRoutineCap(db, orgId, agent.id);
   if (input.trigger.type === "email") await checkWatchable(db, orgId, agent.id, input.trigger.accountId, actorId);
   if (input.trigger.type === "connector") await checkConnectorTrigger(db, orgId, agent.id, input.trigger, actorId);
-  if (trigger.eventFilter) await checkGitHubFilter(db, orgId, agent.id, githubFilterOf(trigger.eventFilter));
+  if (trigger.eventFilter) await checkGitHubFilter(db, orgId, agent.id, githubFilterOf(trigger.eventFilter), actorId);
   if (trigger.event === "telegram.message") await checkTelegramTrigger(db, orgId, agent.id, actorId);
   const hooks = input.trigger.type === "webhook" || input.trigger.type === "connector" ? hooksOf(deps) : null;
   const ownActions = ownActionsOf(input.ownActions ?? []);
@@ -1956,7 +1957,7 @@ async function connectorRefusal(
   connectionId: string,
 ) {
   const [connection] = await db
-    .select({ ownerUserId: schema.connectorConnections.ownerUserId })
+    .select()
     .from(schema.connectorConnections)
     .where(and(eq(schema.connectorConnections.id, connectionId), eq(schema.connectorConnections.orgId, row.orgId)));
   return connection ? connectorNotYours(db, row.orgId, connection, row.createdByUserId) : null;
@@ -2378,7 +2379,11 @@ export async function updateRoutine(
   // A GitHub routine's repositories must be its agent's.
   const eventFilter = patch.trigger !== undefined ? set.eventFilter : current.eventFilter;
   if (eventFilter && (patch.trigger !== undefined || set.agentId)) {
-    await checkGitHubFilter(db, orgId, agentId, githubFilterOf(eventFilter));
+    await checkGitHubFilter(db, orgId, agentId, githubFilterOf(eventFilter), current.createdByUserId);
+    // What it waits for on the team's GitHub is chosen by who GitHub is for, whoever made the routine.
+    if (patch.trigger !== undefined) await requireGitHubFor(db, orgId, actorId);
+  } else if (eventFilter && patch.active === true) {
+    await requireGitHubFor(db, orgId, current.createdByUserId);
   }
   const event = patch.trigger !== undefined ? set.event : current.event;
   requireHearingsOwner(actorId, current, { event, target });
@@ -2862,7 +2867,7 @@ export async function handRoutinesTo(
         if (r.createdByUserId && !canTalkTo(to, r.createdByUserId, await speakerFor(tx, orgId, r.createdByUserId)))
           throw new ForbiddenError("Its creator can't talk to that agent");
         await checkTarget(tx, orgId, toId, target, r.createdByUserId);
-        if (r.eventFilter) await checkGitHubFilter(tx, orgId, toId, githubFilterOf(r.eventFilter));
+        if (r.eventFilter) await checkGitHubFilter(tx, orgId, toId, githubFilterOf(r.eventFilter), r.createdByUserId);
         if (r.event === "telegram.message") await checkTelegramTrigger(tx, orgId, toId, r.createdByUserId);
         const watch = watched.get(r.id);
         if (watch) await checkWatchable(tx, orgId, toId, watch.accountId, r.createdByUserId);
@@ -3531,7 +3536,8 @@ export async function continueRoutineUsagePause(
 /**
  * Take over (§6.2): an admin or the agent's owner becomes the routine's creator (the one it reports
  * for and who hears about it), after the same checks as creating it: they can talk to the agent and
- * post where it reports. Why it paused itself is cleared; resuming stays a separate choice.
+ * post where it reports, and GitHub is for them when it waits on pull requests. Why it paused itself is cleared;
+ * resuming stays a separate choice.
  */
 export async function takeOverRoutine(
   deps: RoutineDeps,
@@ -3555,6 +3561,7 @@ export async function takeOverRoutine(
       "routine.take_over_no_access",
     );
   }
+  if (current.eventFilter) await requireGitHubFor(db, orgId, actorId);
   // The new creator has different access. Never reuse the preceding creator's script or its cursor.
   const row = await db.transaction(async (tx) => {
     const [updated] = await tx

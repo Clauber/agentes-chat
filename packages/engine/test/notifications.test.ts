@@ -803,6 +803,8 @@ test("in a DM, a reminder and a routine's report reach the person, in their own 
   await say("Good morning!", { routine });
   const dms = (await inbox(f.owner.id)).items.filter((n) => n.kind === "dm");
   expect(dms.map((n) => n.latest.text).sort()).toEqual(["Good morning!", "call the bank"]);
+  // Only the report is a routine's, for whoever quiets those: the reminder is what they asked for.
+  expect(dms.filter((n) => n.latest.routine).map((n) => n.latest.text)).toEqual(["Good morning!"]);
   // The agent's replies in a DM are still the conversation itself.
   await say("Just talking", {});
   expect((await inbox(f.owner.id)).items.filter((n) => n.kind === "dm").length).toBe(2);

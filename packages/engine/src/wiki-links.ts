@@ -1,5 +1,5 @@
 import { and, type Executor, eq, inArray, isNull, or, type SQL, schema, sql } from "@agenteschat/db";
-import { maySql } from "./permissions";
+import { adminReadsSql, inTheApp, ownReachOnly, withOwnReach } from "./own-reach";
 
 const { wikiPages, wikiLinks, channels, channelMembers, organizationMembers } = schema;
 
@@ -31,12 +31,21 @@ export interface ResolvedWikiLink {
 
 /**
  * Whether the person `userId` sees a wiki page, as a condition over `wiki_pages` (ADR 0023 addendum, ADR 0151): an open
- * page, or a restricted one they administer the workspace of, hold one of its audience roles or are named in. `userId`
- * may be a column, to ask it for every row of another table.
+ * page, or a restricted one they administer the workspace of, hold one of its audience roles or are named in, while they
+ * are still in the private channel it was made in. `userId` may be a column, to ask it for every row of another table.
  */
 export function wikiPageVisibleSql(userId: string | SQL) {
-  return sql<boolean>`(not ${wikiPages.restricted} or ${userId} = any(${wikiPages.audienceUserIds})
-    or ${maySql(wikiPages.orgId, userId, "administrator")}
+  // An administrator who limits a page to others isn't put on its list, since they always see it: read for by an agent
+  // (`withOwnReach`), what they wrote is still theirs.
+  const always = ownReachOnly()
+    ? sql`(${wikiPages.createdByType} = 'person' and ${wikiPages.createdById} = ${userId}
+      and ${wikiPages.audienceChannelId} is null)`
+    : adminReadsSql(wikiPages.orgId, userId);
+  return sql<boolean>`(not ${wikiPages.restricted}
+    or (${userId} = any(${wikiPages.audienceUserIds}) and (${wikiPages.audienceChannelId} is null
+      or exists (select 1 from channel_members vm
+        where vm.channel_id = ${wikiPages.audienceChannelId} and vm.user_id = ${userId})))
+    or ${always}
     or exists (select 1 from organization_member_roles vr
       where vr.org_id = ${wikiPages.orgId} and vr.user_id = ${userId} and vr.role_id = any(${wikiPages.audienceRoleIds})))`;
 }
@@ -64,22 +73,23 @@ export interface WikiRun {
  * read by the whole workspace, members of it or not.
  */
 export function wikiPageRunVisibleSql(run: WikiRun) {
+  const { personId } = run;
   const parts = [
     wikiPageAgentVisibleSql(run.agentId),
-    run.personId ? wikiPageVisibleSql(run.personId) : sql`not ${wikiPages.restricted}`,
+    personId ? withOwnReach(() => wikiPageVisibleSql(personId)) : sql`not ${wikiPages.restricted}`,
   ];
   if (run.channelId) {
     const inChannel = eq(channelMembers.channelId, run.channelId);
     parts.push(
       sql`not exists (select 1 from ${channelMembers} where ${inChannel} and ${channelMembers.userId} is not null
-        and not ${wikiPageVisibleSql(sql`${channelMembers.userId}`)})`,
+        and not ${inTheApp(() => wikiPageVisibleSql(sql`${channelMembers.userId}`))})`,
       sql`not exists (select 1 from ${channelMembers} where ${inChannel} and ${channelMembers.agentId} is not null
         and not ${wikiPageAgentVisibleSql(sql`${channelMembers.agentId}`)})`,
       sql`not exists (select 1 from ${channels}
         join ${organizationMembers} on ${organizationMembers.orgId} = ${channels.orgId}
         where ${channels.id} = ${run.channelId}
         and ${channels.kind} = 'channel' and ${channels.visibility} = 'public'
-        and not ${wikiPageVisibleSql(sql`${organizationMembers.userId}`)})`,
+        and not ${inTheApp(() => wikiPageVisibleSql(sql`${organizationMembers.userId}`))})`,
     );
   }
   return and(...parts) as SQL<unknown>;
@@ -108,6 +118,22 @@ export function wikiSlug(title: string) {
     .replace(/-$/, "");
 }
 
+/**
+ * A title whose folder is given apart keeps its slashes ("30/out e 1/nov") as division slashes (∕): a "/" in a title
+ * names a folder, in links and in paths, so it would cut the title there.
+ */
+export const keepSlashes = (title: string) => title.replace(/\//g, "\u2215");
+
+/** The slugs of the pages a written target may mean: a path's last name, and a title with a slash ("Ata de 05/12"). */
+export const slugsNamed = (title: string) =>
+  title.includes("/") ? [wikiSlug(title), wikiSlug(keepSlashes(title))] : [wikiSlug(title)];
+
+/** Which of them names it, among the pages found for them: a title that has a slash of its own, then the path. */
+export function slugNamed(pages: Map<string, { title: string }>, title: string) {
+  const [leaf = "", whole = ""] = slugsNamed(title);
+  return pages.get(whole)?.title.includes("\u2215") ? whole : leaf;
+}
+
 /** `[[…]]`, but not an Obsidian embed `![[file.png]]` (an attachment, not a link). */
 const LINK = /(?<!!)\[\[([^[\]\n]+)\]\]/g;
 
@@ -126,8 +152,9 @@ export function parseWikiLinks(text: string): WikiLinkRef[] {
     const section = hash >= 0 ? target.slice(hash + 1).trim() || null : null;
     const label = (bar >= 0 ? inner.slice(bar + 1) : "").trim() || title;
     const slug = wikiSlug(title);
-    if (!slug || seen.has(`${slug}#${section ?? ""}`)) continue;
-    seen.add(`${slug}#${section ?? ""}`);
+    const once = `${slugsNamed(title).join("/")}#${section ?? ""}`;
+    if (!slug || seen.has(once)) continue;
+    seen.add(once);
     out.push({ target, title, section, label, slug });
     if (out.length >= 100) break;
   }
@@ -178,7 +205,7 @@ export async function resolveWikiTargets(db: Executor, orgId: string, refs: Wiki
   const pages = await pagesBySlug(
     db,
     orgId,
-    refs.map((r) => r.slug),
+    refs.flatMap((r) => slugsNamed(r.title)),
   );
   return refs.map((r) => resolved(r, pages));
 }
@@ -187,13 +214,14 @@ function resolved(
   r: WikiLinkRef,
   pages: Map<string, { slug: string; title: string; restricted: boolean }>,
 ): ResolvedWikiLink {
-  const page = pages.get(r.slug);
+  const slug = slugNamed(pages, r.title);
+  const page = pages.get(slug);
   if (page?.restricted)
     return {
       target: r.target,
       label: r.label,
       section: r.section,
-      slug: r.slug,
+      slug,
       title: null,
       exists: true,
       restricted: true,
@@ -202,7 +230,7 @@ function resolved(
     target: r.target,
     label: r.label,
     section: r.section,
-    slug: page?.slug ?? r.slug,
+    slug: page?.slug ?? slug,
     title: page?.title ?? null,
     exists: Boolean(page),
   };
@@ -220,10 +248,14 @@ export async function syncWikiLinks(
   text: string,
 ) {
   const refs = parseWikiLinks(text);
-  const slugs = [...new Set(refs.map((r) => r.slug))];
   await db.delete(wikiLinks).where(and(eq(wikiLinks.fromType, from.type), eq(wikiLinks.fromId, from.id)));
-  if (slugs.length === 0) return;
-  const pages = await pagesBySlug(db, orgId, slugs);
+  if (refs.length === 0) return;
+  const pages = await pagesBySlug(
+    db,
+    orgId,
+    refs.flatMap((r) => slugsNamed(r.title)),
+  );
+  const slugs = [...new Set(refs.map((r) => slugNamed(pages, r.title)))];
   await db
     .insert(wikiLinks)
     .values(
@@ -252,7 +284,7 @@ export async function withWikiLinks<T extends { body: string; meta: Record<strin
 ): Promise<T[]> {
   const links = list.map((m) => parseWikiLinks(m.body));
   if (links.every((l) => l.length === 0)) return list;
-  const slugs = links.flat().map((r) => r.slug);
+  const slugs = links.flat().flatMap((r) => slugsNamed(r.title));
   return linkedTo(list, links, await pagesBySlug(db, orgId, slugs));
 }
 

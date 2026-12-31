@@ -209,6 +209,8 @@ describe("inbox items", () => {
     expect(notificationHref(notification({ id: "n", kind: "skill_update", source: { skillId: "s1" } }))).toBe(
       "/settings/skills/s1",
     );
+    const change = notification({ id: "n", kind: "skill_update", source: { skillId: "s1", changeId: "c1" } });
+    expect(notificationHref(change)).toBe("/settings/skills/s1?change=c1");
     expect(notificationHref(notification({ id: "n", kind: "skill_update", source: {} }))).toBe("/settings/skills");
     expect(notificationHref(notification({ id: "n", kind: "machine_connected", source: {} }))).toBe(
       "/settings/devices",

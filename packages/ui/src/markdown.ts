@@ -1,5 +1,6 @@
 import { EVERYONE_WORDS } from "@agenteschat/i18n/everyone";
 import { HANDLE_END } from "@agenteschat/tokens/handle-end";
+import { LINK_END } from "@agenteschat/tokens/link-end";
 
 /**
  * The parsing half of a small, safe Markdown renderer for chat messages and
@@ -129,7 +130,7 @@ export function calloutOf(line: string): Callout | null {
   const mark = /^\[!([\w-]+)\][+-]?/.exec(line);
   if (!mark) return null;
   const kind = (mark[1] ?? "").toLowerCase();
-  const look = /^(warning|caution|attention|danger|error|bug|failure|fail|missing|important)$/.test(kind)
+  const look = /^(warning|caution|attention|danger|error|bug|failure|fail|missing|important|replaced)$/.test(kind)
     ? "warning"
     : /^(tip|hint|success|check|done)$/.test(kind)
       ? "tip"
@@ -352,8 +353,14 @@ export function taskLines(source: string): number[] {
 // Code, bold, italic (not inside words, so `snake_case` and URLs stay as typed), links, bare URLs,
 // wiki links, ~~strikethrough~~. A link's words and address are bounded so that a run of "[" nothing closes doesn't
 // read the rest of the text from each one; an embedded picture's address has none, since nothing in it starts another.
-export const INLINE =
-  /(`[^`]+`)|(\*\*[^*]+?\*\*|__[^_]+?__)|((?<![\w*])\*[^*\s][^*]*?\*(?![\w*])|(?<![\w_])_[^_\s][^_]*?_(?![\w_]))|(\[[^\]]{1,1000}\]\([^)\s]{1,4000}\)|\[[^[\]]{1,1000}\]\(data:image\/[\w.+-]{1,40};base64,[\w+/=]+\))|(https?:\/\/[^\s<>()]*[^\s<>().,;:!?'"])|(\[\[[^[\]\n]+\]\])|(~~[^~\s](?:[^~]*?[^~\s])?~~)/;
+export const INLINE = new RegExp(
+  [
+    /(`[^`]+`)|(\*\*[^*]+?\*\*|__[^_]+?__)|((?<![\w*])\*[^*\s][^*]*?\*(?![\w*])|(?<![\w_])_[^_\s][^_]*?_(?![\w_]))|(\[[^\]]{1,1000}\]\([^)\s]{1,4000}\)|\[[^[\]]{1,1000}\]\(data:image\/[\w.+-]{1,40};base64,[\w+/=]+\))/
+      .source,
+    `(https?:\\/\\/[^\\s<>()${LINK_END}]*[^\\s<>().,;:!?'"${LINK_END}])`,
+    /(\[\[[^[\]\n]+\]\])|(~~[^~\s](?:[^~]*?[^~\s])?~~)/.source,
+  ].join("|"),
+);
 export const SAFE_URL = /^(https?:|mailto:)/i;
 
 /**

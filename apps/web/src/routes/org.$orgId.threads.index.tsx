@@ -8,9 +8,10 @@ import { THREAD_TABS, type ThreadsTab } from "@/pages/thread-tabs";
 export const Route = createFileRoute("/org/$orgId/threads/")({
   validateSearch: (
     search: Record<string, unknown>,
-  ): { tab?: ThreadsTab; channel?: string; open?: string | number } => ({
+  ): { tab?: ThreadsTab | undefined; channel?: string; open?: string | number } => ({
     ...openSearch(search),
-    ...(THREAD_TABS.includes(search.tab as ThreadsTab) ? { tab: search.tab as ThreadsTab } : {}),
+    // Said even when it is none: a tab left out here would come through as the address has it.
+    tab: THREAD_TABS.includes(search.tab as ThreadsTab) ? (search.tab as ThreadsTab) : undefined,
     ...(typeof search.channel === "string" && search.channel ? { channel: search.channel } : {}),
   }),
   component: function Threads() {

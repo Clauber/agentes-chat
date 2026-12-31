@@ -21,7 +21,7 @@ That works for developers and servers. It does not work for the people the produ
 
 ### 2. The runner is the same code, compiled, and run as the app's child process
 
-- CI compiles `apps/server/runner` with `bun build --compile` into one binary per target (first `aarch64-apple-darwin` and `x86_64-apple-darwin`) and ships it inside the app as a Tauri sidecar. People need no Node or Bun.
+- CI compiles `apps/server/runner` with `bun build --compile` into one binary per target (first `aarch64-apple-darwin` and `x86_64-apple-darwin`) and ships it inside the app as a Tauri sidecar. It is built to read no Bun settings of the folder it starts in (`--no-compile-autoload-bunfig`, `--no-compile-autoload-dotenv`; ADR 0117). People need no Node or Bun.
 - **Desktop mode has no OS service.** The app starts at login (Tauri autostart) and spawns the runner; quitting the app stops it. If the runner exits unexpectedly the app restarts it with backoff (1 s, 2 s, 4 s… capped at 60 s) and shows the state in the tray.
 - Background tasks and missions are unaffected: they already run detached under a wrapper and survive runner restarts (ADR 0029), and Claude Code resumes with `--resume`.
 - Accepted trade-off: with the app closed, agents can't use the computer. The Quit dialog says so.

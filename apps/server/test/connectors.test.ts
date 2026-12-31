@@ -912,6 +912,46 @@ test("connector accounts: another Stripe account, the outcome back from OAuth, R
   expect(((await taken.json()) as { error: { code: string } }).error.code).toBe("connector.label_taken");
 });
 
+test("who a team app is for (ADR 0350): set by who manages apps, gone from everyone else's list, an unknown role refused", async () => {
+  t = await createTestServer();
+  const owner = browser(t);
+  await signUp(owner, "owner@example.com");
+  const { orgId } = await seedOrg(owner);
+  const ana = await joinByInvitation(t, owner, orgId, "ana@example.com");
+  const org = `/api/app/organizations/${orgId}`;
+  const connect = async (connector: string) =>
+    (
+      (await (await owner(`${org}/connectors`, { json: { connector, apiKey: "example-key" } })).json()) as {
+        id: string;
+      }
+    ).id;
+  const sentry = await connect("sentry");
+  const linear = await connect("linear");
+  const audiences = async () =>
+    (
+      (await (await owner(`${org}/connectors/audiences`)).json()) as {
+        apps: { id: string; audience: { everyone: boolean } }[];
+      }
+    ).apps.map((a) => [a.id, a.audience.everyone]);
+  expect((await audiences()).toSorted()).toEqual(
+    [
+      [sentry, true],
+      [linear, true],
+    ].toSorted(),
+  );
+  const set = (as: typeof owner, audience: object) =>
+    as(`${org}/connectors/${sentry}/audience`, { method: "PUT", json: audience });
+  expect((await ana(`${org}/connectors/audiences`)).status).toBe(403);
+  expect((await set(ana, { everyone: true, roleIds: [], userIds: [] })).status).toBe(403);
+  expect((await set(owner, { everyone: false, roleIds: [crypto.randomUUID()], userIds: [] })).status).toBe(400);
+  const saved = await set(owner, { everyone: false, roleIds: [], userIds: [] });
+  expect(await saved.json()).toEqual({ everyone: false, roleIds: [], userIds: [] });
+  const seen = async (as: typeof owner) =>
+    ((await (await as(`${org}/connectors`)).json()) as { connections: { id: string }[] }).connections.map((c) => c.id);
+  expect(await seen(ana)).toEqual([linear]);
+  expect((await seen(owner)).toSorted()).toEqual([linear, sentry].toSorted());
+});
+
 test("the agents picked before connecting: a sign-in, a server by address and a one-click one reach only them", async () => {
   const stripe = stripeServers();
   const http = (async (input: string | URL, init?: RequestInit) =>

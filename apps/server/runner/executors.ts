@@ -41,8 +41,9 @@ export const EXECUTORS_RETRY_MS = 30_000;
 /** A CLI whose `--version` keeps failing this many looks in a row is gone (a broken shim, a launcher left behind). */
 export const EXECUTORS_EXIT_STRIKES = 3;
 /**
- * A listed CLI that a look doesn't find leaves the list only when a look at least this much later doesn't either. Under
- * `EXECUTORS_RETRY_MS`, so the retry settles it; two looks closer than this (a forced one, `fresh`) count as one.
+ * A listed CLI that a look doesn't find leaves the list only when a look that starts at least this long after that one
+ * ended doesn't either. Under `EXECUTORS_RETRY_MS`, so the retry settles it; a look that starts sooner (a forced one,
+ * `fresh`) counts with the first, however long it takes.
  */
 export const EXECUTORS_GONE_MS = 20_000;
 
@@ -401,6 +402,9 @@ export function cliSpawn(
   return { file: resolveCommand(file, pathList), args: [...pre, ...args] };
 }
 
+/** A folder of no project. */
+export const NO_PROJECT_FOLDER = process.platform === "win32" ? homedir() : "/";
+
 const defaultRun: Run = (command, args, input) =>
   new Promise((resolve) => {
     const run = cliSpawn([command], args);
@@ -408,6 +412,7 @@ const defaultRun: Run = (command, args, input) =>
       run.file,
       run.args,
       {
+        cwd: NO_PROJECT_FOLDER,
         encoding: "buffer",
         timeout: 8000,
         maxBuffer: 1024 * 1024,
@@ -1153,9 +1158,11 @@ export function cachedExecutors(
   let retry = 0;
   let running: Promise<Executors> | null = null;
   const strikes: Partial<Record<string, number>> = {};
-  /** When a listed CLI was first not there, while every look since says the same. */
+  /** When the look that first missed a listed CLI ended, while every look since says the same. */
   const missed: Partial<Record<CliName, number>> = {};
-  const settle = ({ found, unsure, gone = {} }: ExecutorsLook, took: number): ExecutorsLook => {
+  const settle = ({ found, unsure, gone = {} }: ExecutorsLook, started: number): ExecutorsLook => {
+    const ended = now();
+    const took = ended - started;
     const { broken: said, ...rest } = found;
     const broken = { ...said };
     const out: Executors = {};
@@ -1168,8 +1175,8 @@ export function cachedExecutors(
       delete missed[cli];
       if (entry) {
         out[cli] = entry;
-      } else if (last && read && (first === undefined || Math.abs(now() - first) < EXECUTORS_GONE_MS)) {
-        missed[cli] = first ?? now();
+      } else if (last && read && (first === undefined || Math.abs(started - first) < EXECUTORS_GONE_MS)) {
+        missed[cli] = first ?? ended;
         out[cli] = last;
         delete broken[cli];
         waits = true;
@@ -1199,7 +1206,7 @@ export function cachedExecutors(
           gone: { ...look.gone, ...theirs.gone },
         };
       })
-      .then((look) => settle(look, now() - started))
+      .then((look) => settle(look, started))
       .then(({ found, unsure }) => {
         at = now();
         retry = unsure ? Math.min(retry ? retry * 2 : EXECUTORS_RETRY_MS, EXECUTORS_TTL_MS) : 0;

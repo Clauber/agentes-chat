@@ -653,32 +653,110 @@ describe("knowledge", () => {
 });
 
 describe("dashboard widgets on the person's Home board", () => {
-  test.each(["", "home"])("remove_widget resolves %j to the person's Home board", async (target) => {
-    f = await setup({ rightHand: true });
-    const ctx = await lodiRun(f, f.owner.id, "remove the widget from my Home board");
-    const [home] = await f.db
+  /** A board and its one widget; `owner`'s Home when it has no title. */
+  const boardWith = async (
+    owner: string,
+    widget: string,
+    over: Partial<typeof schema.dashboards.$inferInsert> = {},
+  ) => {
+    const [board] = await f.db
       .insert(schema.dashboards)
-      .values({ orgId: f.org.id, kind: "home", title: "", ownerUserId: f.owner.id })
+      .values({ orgId: f.org.id, kind: over.title ? "board" : "home", title: "", ownerUserId: owner, ...over })
       .returning();
-    const [widget] = await f.db
+    if (!board) throw new Error("no board");
+    const [made] = await f.db
       .insert(schema.dashboardWidgets)
-      .values({ orgId: f.org.id, dashboardId: home!.id, agentId: f.agent.id, title: "Despesas" })
+      .values({ orgId: f.org.id, dashboardId: board.id, agentId: f.agent.id, title: widget })
       .returning();
-    const out = await act(f, ctx, {
-      action: "dashboard",
-      input: { dashboard: target, op: "remove_widget", widget: "Despesas" },
+    if (!made) throw new Error("no widget");
+    return { id: board.id, widgetId: made.id };
+  };
+  const dashboard = (ctx: ToolContext, op: "delete" | "remove_widget", name: string, widget?: string) =>
+    act(f, ctx, { action: "dashboard", input: { dashboard: name, op, ...(widget && { widget }) } });
+  /** What the Home answers to, for someone called Bia whose app is in Portuguese (`addMember`'s language). */
+  const NAMES = ["home", "Bia's Home", "bia's home", "Início", "Meu Início", "My Home", "(its id)"];
+
+  test.each(["", ...NAMES])(
+    "remove_widget resolves %j to the person's Home board, always with a card",
+    async (name) => {
+      f = await setup({ rightHand: true });
+      const bia = await addMember(f.db, f.org.id, "member", "Bia");
+      const ctx = await lodiRun(f, bia.id, "tira o widget Despesas do meu Início");
+      const home = await boardWith(bia.id, "Despesas");
+      // Someone else's Home, with a widget of the same name, is never the one found.
+      await boardWith(f.owner.id, "Despesas");
+      const out = await dashboard(ctx, "remove_widget", name === "(its id)" ? home.id : name, "Despesas");
+      expect(out.content).toContain("Posted a card");
+      const posted = await lastCard(f);
+      expect(posted?.card.params.input).toEqual({
+        dashboardId: home.id,
+        widgetId: home.widgetId,
+        op: "remove_widget",
+      });
+      const words = { name: "Home", board: "home", widget: "Despesas", variant: "remove_widget" };
+      expect(posted?.card.params.words).toEqual(words);
+      const left = () =>
+        f.db.select().from(schema.dashboardWidgets).where(eq(schema.dashboardWidgets.id, home.widgetId));
+      expect(await left()).toHaveLength(1);
+      await decideWorkspaceAction({ db: f.db, pubsub: f.pubsub }, bia.id, f.org.id, posted?.id ?? "", "apply");
+      expect(await left()).toEqual([]);
+      // Applied, the card and its receipt still say which board it came off.
+      const applied = await lastCard(f);
+      expect(applied?.card).toMatchObject({ state: "applied", params: { words } });
+      const [receipt] = await f.db.select().from(schema.agentActions).where(eq(schema.agentActions.runId, ctx.runId));
+      expect(receipt).toMatchObject({
+        target: { title: "Home" },
+        params: { action: "dashboard", name: "Home", board: "home" },
+      });
+    },
+  );
+
+  test.each(NAMES)("deleting the whole Home as %j is refused, with no card", async (name) => {
+    f = await setup({ rightHand: true });
+    const bia = await addMember(f.db, f.org.id, "member", "Bia");
+    const ctx = await lodiRun(f, bia.id, "apaga o meu Início");
+    const home = await boardWith(bia.id, "Despesas");
+    const out = await dashboard(ctx, "delete", name === "(its id)" ? home.id : name);
+    expect(out).toMatchObject({ isError: true, content: expect.stringContaining("never deleted") });
+    expect(await lastCard(f)).toBeNull();
+  });
+
+  test("a board called as the Home is asked about; by its id it is that board, in the card's words too", async () => {
+    f = await setup({ rightHand: true });
+    const bia = await addMember(f.db, f.org.id, "member", "Bia");
+    const ctx = await lodiRun(f, bia.id, "tira o widget Despesas do Início");
+    await boardWith(bia.id, "Despesas");
+    const team = await boardWith(bia.id, "Despesas", { title: "Início", audience: "workspace" });
+    const which = await dashboard(ctx, "remove_widget", "Início", "Despesas");
+    expect(which).toMatchObject({ isError: true, content: expect.stringContaining("Ask which one") });
+    expect(await lastCard(f)).toBeNull();
+    await dashboard(ctx, "remove_widget", team.id, "Despesas");
+    expect((await lastCard(f))?.card.params).toMatchObject({
+      input: { dashboardId: team.id, widgetId: team.widgetId },
+      words: { name: "Início", widget: "Despesas", variant: "remove_widget" },
     });
-    expect(out.content).toContain("Posted a card");
-    const posted = await lastCard(f);
-    expect(posted?.card.params.input).toMatchObject({
-      dashboardId: home!.id,
-      widgetId: widget!.id,
-      op: "remove_widget",
-    });
-    expect(posted?.card.params.words).toMatchObject({ name: "Home", widget: "Despesas" });
-    await decideWorkspaceAction({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, posted?.id ?? "", "apply");
-    expect(await f.db.select().from(schema.dashboardWidgets).where(eq(schema.dashboardWidgets.id, widget!.id))).toEqual(
-      [],
-    );
+    expect((await lastCard(f))?.card.params.words.board).toBeUndefined();
+    // A board may be called that and be deleted: it isn't anyone's Home.
+    await dashboard(ctx, "delete", "início");
+    expect((await lastCard(f))?.card.params).toMatchObject({ input: { dashboardId: team.id, op: "delete" } });
+  });
+
+  test("a board the person doesn't see, and a widget still being tried, are never named", async () => {
+    f = await setup({ rightHand: true });
+    const bia = await addMember(f.db, f.org.id, "member", "Bia");
+    const ctx = await lodiRun(f, bia.id, "apaga o painel Salários");
+    const hidden = await boardWith(f.owner.id, "Folha", { title: "Salários", audience: "private" });
+    const home = await boardWith(bia.id, "Despesas");
+    await f.db
+      .insert(schema.dashboardWidgets)
+      .values({ orgId: f.org.id, dashboardId: home.id, agentId: f.agent.id, title: "Rascunho", draft: true });
+    for (const name of [hidden.id, "Outro"]) {
+      const out = await dashboard(ctx, "delete", name);
+      expect(out.isError).toBe(true);
+      expect(out.content).not.toContain("Salários");
+    }
+    const out = await dashboard(ctx, "remove_widget", "home", "Outro");
+    expect(out.content).toContain("Here: Despesas.");
+    expect(await lastCard(f)).toBeNull();
   });
 });

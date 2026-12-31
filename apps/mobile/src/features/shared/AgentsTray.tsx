@@ -1,5 +1,5 @@
 import type { Agent } from "@agenteschat/client";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { GROUPED_ROW, GroupedList, GroupedRow, haptics, SearchField, SheetTitle, Text } from "@/ui";
 import { AGENT_SEARCH_FROM, agentsMatching } from "../dashboards/logic";
@@ -18,6 +18,7 @@ export function AgentsTray({
   picked,
   onPick,
   onAll,
+  after,
 }: {
   title: string;
   subtitle?: string;
@@ -27,6 +28,8 @@ export function AgentsTray({
   onPick: (agentId: string, on: boolean) => void;
   /** The agents that change as everyone is chosen, or let go, and which of the two. */
   onAll?: (agentIds: string[], on: boolean) => void;
+  /** Under all of them, while none is looked for: what goes for the ones to come. */
+  after?: ReactNode;
 }) {
   const { t } = useTranslation();
   const [query, setQuery] = useState("");
@@ -88,6 +91,7 @@ export function AgentsTray({
           {t("rolesPage.agents.none")}
         </Text>
       )}
+      {query.trim() ? null : after}
     </>
   );
 }

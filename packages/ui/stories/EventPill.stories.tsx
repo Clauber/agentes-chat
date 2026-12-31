@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { fn } from "storybook/test";
-import { EventPill, EventPillAction, EventPillMore } from "../src/components/EventPill";
+import { EventPill, EventPillAction, EventPillMore, EventPillResult } from "../src/components/EventPill";
 import { Icon } from "../src/icons/Icon";
 
 const mark = <Icon name="check" size={14} />;
@@ -8,7 +8,7 @@ const mark = <Icon name="check" size={14} />;
 const meta = {
   title: "Kit/Chat/EventPill",
   component: EventPill,
-  subcomponents: { EventPillAction, EventPillMore },
+  subcomponents: { EventPillAction, EventPillMore, EventPillResult },
   args: { mark, children: "You stopped Ada", time: "14:02" },
   decorators: [
     (Story) => (
@@ -48,6 +48,20 @@ export const Waiting: Story = {
       </>
     ),
   },
+};
+export const Taken: Story = {
+  args: {
+    waiting: true,
+    mark: <Icon name="plug" size={14} />,
+    children: "Ada asks to connect Acme's calendar",
+    done: "Connected",
+    actions: undefined,
+    time: undefined,
+  },
+};
+export const OnItsWay: Story = {
+  name: "On its way",
+  args: { ...Taken.args, done: undefined, pending: "Connecting" },
 };
 export const Failed: Story = {
   args: {

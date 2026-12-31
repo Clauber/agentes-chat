@@ -171,6 +171,23 @@ test("applied rows read how they ended, and a card can be put away", async () =>
   expect(within(group).getByRole("button", { name: "Aplicar a sugestão" })).toBeTruthy();
   await click(screen.getByRole("button", { name: "Agora não" }));
   expect(s.calls.find((c) => c.method === "orgs.actOnTeamWeek")?.args).toEqual([ORG_ID, "m-week", { dismiss: true }]);
+  cleanup();
+
+  // Put away: every row stays with its line, only the open one marked so, and what was applied reads as it did.
+  await renderApp(`/org/${ORG_ID}/dm/agent/${LODI_ID}`, {
+    api: createFakeApi(
+      lodiWeek(card({ done: { "routine:ada": { byUserId: "u-walter", at, routineId: "r1" } }, dismissedAt: at })),
+    ),
+  });
+  await settle(8);
+  const away = screen.getByRole("group", { name: "Semana da equipe" });
+  const rows = [...away.querySelectorAll(".tw__item[data-ended]")].map((r) => r.textContent);
+  expect(rows).toHaveLength(2);
+  expect(rows.some((r) => r?.endsWith("Rotina criada"))).toBe(true);
+  expect(rows.some((r) => r?.includes("estão parados há 4 h") && r.endsWith("Dispensada"))).toBe(true);
+  expect(within(away).queryByRole("button", { name: "Agora não" })).toBeNull();
+  // How it ended leads the row the buttons had, in one short sentence; the day and hour end it.
+  expect(away.querySelector(".rq__foot--told")?.firstElementChild?.textContent).toBe("Nada muda por agora.");
 });
 
 test("the day's card: what is stuck opens where it is from a row with a chevron; what was answered says so", async () => {

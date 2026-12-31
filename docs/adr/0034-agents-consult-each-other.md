@@ -194,6 +194,9 @@ person who asked got two names and no answer. This replaces the 2026-12-02 rule 
 
 - **The report draws** as its agent's message, under its own face and name, "asked by Theo" and "See conversation"
   (`relayedAnswers`). A long one shows its first paragraph and "See more", as long talk between agents does (`foldTalk`).
+- **A fold shows about three lines** (amends decision 7). A first paragraph shorter than that goes on into the prose or
+  the list after it, up to a heading, code or a table: "11 of the 12 went out." alone hid the one that didn't. One that
+  opens with a heading or a list shows the first lines under or of it.
 - **Unless the asking agent told it.** When some of the hand-offs reported nothing to the people, the agent that handed
   them over is woken to tell what came of all of them (`wake` without `home`), and that notice names every result it
   stands for (`results`). A reply says which of them its run had read (`meta.tells`, from `handedBackTo`), and only a
@@ -212,5 +215,7 @@ person who asked got two names and no answer. This replaces the 2026-12-02 rule 
 - **No quote.** Neither app draws the quote of the 2026-11-25 addendum any more: `relays` is gone.
 - **The web's line moves like the phone's card.** The agent at work wears its aura on the talk line (`talkCardWorking`),
   never one in line or waiting, and the arrows are still.
-- **Who asked, not who is helped.** "Atlas helping Ada" said neither who asked nor who works. The working line says
-  "Atlas is working, asked by Ada", and the lists and the profile card "asked by Ada".
+- **Who asked, not who is helped.** "Atlas helping Ada" said neither who asked nor who works. The lists and the profile
+  card say "asked by Ada", the phone's working line "Working, asked by Ada" under Atlas's name. The web's is one line
+  with less room, and its moving face says that Atlas works: "Atlas for Ada". Short of room both names give way, and
+  neither is cut away whole.

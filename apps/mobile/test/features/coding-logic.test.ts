@@ -47,7 +47,7 @@ describe("coding details in a conversation", () => {
       "main",
       root.id,
     );
-    expect(work).toEqual({ id: "first", threadId: root.id, agentId: "dev", requestId: null });
+    expect(work).toEqual({ id: "first", threadId: root.id, agentId: "dev", requestId: null, shared: false });
     expect(codingRoot([update], "main", root.id)).toBeNull();
     expect(codingRoot([root], "other", root.id)).toBeNull();
     expect(codingRoot([{ ...root, local: "pending" }], "main", root.id)).toBeNull();
@@ -73,11 +73,12 @@ describe("coding details in a conversation", () => {
     expect(codingRequest({ ...request, local: "pending" }, "main", request.id)).toBeNull();
   });
 
-  test("a task in an ordinary thread keeps its own details, even when several tasks share a discussion", () => {
+  test("a thread opened for a session knows when it holds others, and an ordinary one was opened for none", () => {
     const task = { ...root, id: "reply", threadId: root.id, meta: { codingTask: { id: "second" } } };
     expect(codingRoot([{ ...root, meta: {} }, task], "main", root.id)).toBeNull();
-    expect(codingRoot([root, task], "main", root.id)).toBeNull();
-    expect(codingRoot([task, root], "main", root.id)).toBeNull();
+    const shared = { id: "first", threadId: root.id, agentId: "dev", requestId: null, shared: true };
+    expect(codingRoot([root, task], "main", root.id)).toEqual(shared);
+    expect(codingRoot([task, root], "main", root.id)).toEqual(shared);
   });
 
   test("a working subtitle names the agent and app, and a reader is never asked for permission", async () => {

@@ -359,13 +359,13 @@
     "to": "Para",
     "line": "Escribe algo, si quieres",
     "send": "Enviar a {{name}}",
-    "pick": "Elige un agente",
+    "pick": "Elige un destino",
     "more": "+{{count}}",
     "firstTen": "Los primeros {{count}} van en este mensaje.",
     "waiting": "Recibiendo…",
     "nothing": "Nada para compartir",
     "nothingHint": "Abre lo que quieres enviar y toca Compartir.",
-    "noneTakes": "Ningún agente de aquí recibe mensajes tuyos",
+    "noneTakes": "Nadie de aquí recibe mensajes tuyos",
     "noAgents": "Todavía no hay agentes",
     "noAgentsHint": "Crea uno y aparecerá aquí, listo para recibir.",
     "createAgent": "Crear agente"
@@ -1355,6 +1355,10 @@
     "accountNoWorkspace": "Aún sin espacio de trabajo",
     "teamServerLeadShort": "La misma que abres en el navegador.",
     "teamServerQuestion": "¿Cuál es la dirección del servidor?",
+    "twoStep": {
+      "noApp": "No se encontró ninguna app de autenticación. Copia la clave en la tuya.",
+      "share": "Guardar en otro lugar"
+    },
     "computerSignIn": {
       "title": "Iniciar sesión en una computadora",
       "stepOpen": "En la computadora, abre {{server}}.",
@@ -2998,7 +3002,7 @@
       "screenIos": "Mantén pulsado un espacio vacío en la pantalla de inicio. Toca Editar y luego Añadir widget, o toca +. Busca agentes y añade el widget.",
       "screenChoose": "Para elegir qué muestra, mantén pulsado el widget y toca Editar widget.",
       "screenLatest": "Este iPhone muestra el último widget que has permitido.",
-      "screenAndroid": "Mantén pulsado un espacio vacío en la pantalla de inicio. Toca Widgets, busca agentes y elige tu widget."
+      "screenAndroid": "Mantén pulsado un espacio vacío en la pantalla de inicio. Toca Widgets, busca agentes y añade el widget. Para elegir qué muestra, mantén pulsado el widget y abre sus ajustes."
     },
     "example": {
       "stats1": "Visitantes",
@@ -3112,7 +3116,7 @@
     },
     "threads": {
       "title": "Cada tema en su propia conversación",
-      "text": "Mantén presionado un mensaje para responder en un hilo o convertirlo en misión.",
+      "text": "Sigue un hilo o recibe una mención en uno, y aparecerá aquí.",
       "action": "Ir a Chats"
     },
     "chats": {
@@ -3446,7 +3450,7 @@
     "orderSub": "En el límite, los agentes siguen con la siguiente cuenta.",
     "orderGroup": "{{plan}} · {{computer}}",
     "keyFallback": "Seguir con la clave de API cuando todos los planes estén en el límite",
-    "keyFallbackHint": "Tras la última cuenta, los agentes siguen con la clave de API del workspace, que cobra por uso. Las misiones nunca pasan a la clave.",
+    "keyFallbackHint": "Tras la última cuenta, los agentes siguen con la clave de API del workspace, que cobra por uso.",
     "keyFallbackLocked": "Solo un admin cambia esto.",
     "limits": "Límites",
     "usage": "Uso por agente",

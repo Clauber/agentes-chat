@@ -263,7 +263,7 @@ describe("the map's view toggle", () => {
     const api = createFakeApi(state);
     const first = await renderApp(`/org/${ORG_ID}/wiki`, { api });
     await settle(8);
-    await act(async () => fireEvent.click(screen().getByRole("button", { name: /^Grafo/ })));
+    await act(async () => fireEvent.click(screen().getByRole("link", { name: /^Grafo/ })));
     await settle(6);
     const region = screen().getByRole("region", { name: "Grafo" });
     const views = within(region).getByRole("radiogroup", { name: "Vista do mapa" });
@@ -297,7 +297,7 @@ describe("the map's view toggle", () => {
     // Another visit, the same person: the bookshelves.
     await renderApp(`/org/${ORG_ID}/wiki`, { api: createFakeApi(state) });
     await settle(8);
-    await act(async () => fireEvent.click(screen().getByRole("button", { name: /^Grafo/ })));
+    await act(async () => fireEvent.click(screen().getByRole("link", { name: /^Grafo/ })));
     await settle(6);
     const again = screen().getByRole("radiogroup", { name: "Vista do mapa" });
     expect(within(again).getByRole("radio", { name: "Estantes" }).getAttribute("aria-checked")).toBe("true");
@@ -308,7 +308,7 @@ describe("the map's view toggle", () => {
 test("the map ends where the page does, whatever stands over it: it takes the room left, never a share of the window", async () => {
   await renderApp(`/org/${ORG_ID}/wiki`, { api: createFakeApi(seedState()) });
   await settle(8);
-  await act(async () => fireEvent.click(screen().getByRole("button", { name: /^Grafo/ })));
+  await act(async () => fireEvent.click(screen().getByRole("link", { name: /^Grafo/ })));
   await settle(6);
   const undo = applyStyles(await appCss("pages/wiki.css"), { width: 880 });
   try {
@@ -335,7 +335,7 @@ describe("the map in full screen", () => {
     // The app's root, as index.html names it: what goes inert under the full screen.
     view.container.id = "root";
     await settle(8);
-    await act(async () => fireEvent.click(screen().getByRole("button", { name: /^Grafo/ })));
+    await act(async () => fireEvent.click(screen().getByRole("link", { name: /^Grafo/ })));
     await settle(6);
     const region = () => screen().getByRole("region", { name: "Grafo" });
     const inApp = () => view.container.contains(region());

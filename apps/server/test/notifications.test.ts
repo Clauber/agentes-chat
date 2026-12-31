@@ -307,6 +307,21 @@ test("notification prefs: every category with its default, one switched per call
   expect(await mentions("", false)).toEqual([false, false]);
   expect(await mentions("", true)).toEqual([true, true]);
   expect(await mentions("?all=1", false)).toEqual([false, true]);
+  // An app that knows them all sees the split ones, which the older app's switches carried along.
+  const whole = async () => {
+    const view = (await (await api("/notification-prefs?all=3")).json()) as Prefs & { level: string | null };
+    const on = (id: string) => view.categories.find((c) => c.id === id)?.on;
+    return [on("directMessages"), on("agentMessages"), on("routineReports"), view.level];
+  };
+  expect(await whole()).toEqual([false, true, true, null]);
+  expect((await api("/notification-prefs?all=3", { method: "PUT", json: { level: "people" } })).status).toBe(200);
+  expect(await whole()).toEqual([true, false, false, "people"]);
+  // Whose, by name: kept as sent, and only while no level is chosen.
+  const from = { allPeople: true, allAgents: false, roleIds: [], userIds: [], agentIds: [] };
+  const named = await api("/notification-prefs?all=3", { method: "PUT", json: { from } });
+  expect(await named.json()).toMatchObject({ level: "chosen", from });
+  const levelled = await api("/notification-prefs?all=3", { method: "PUT", json: { level: "all" } });
+  expect(await levelled.json()).toMatchObject({ level: "all", from });
   const bad = await api("/notification-prefs", { method: "PUT", json: { category: "everything", on: true } });
   expect(bad.status).toBe(400);
   // Not a member: refused, as for the inbox.

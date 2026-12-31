@@ -6,10 +6,13 @@
     "NSMicrophoneUsageDescription": "Om spraakberichten op te nemen en te praten in gesprekken.",
     "NSLocationWhenInUseUsageDescription": "Om je locatie met een agent te delen, alleen als je bij zijn verzoek op Delen tikt.",
     "Localizable.strings": {
-      "Dashboard widget": "Dashboardwidget",
+      "Content": "Inhoud",
+      "Automatic": "Automatisch",
       "Choose a widget": "Kies een widget",
-      "See the latest data from a dashboard.": "Bekijk de nieuwste gegevens van een dashboard.",
-      "Open a widget in agentes and add it to your Home Screen.": "Open een widget in agentes en voeg deze toe aan je beginscherm."
+      "Your team and dashboards": "Je team en dashboards",
+      "Your agents at work, or the latest data from a dashboard.": "Je agents aan het werk of de nieuwste gegevens van een dashboard.",
+      "Your team": "Je team",
+      "Open the app to see your agents": "Open de app om je agents te zien"
     }
   }
 }

@@ -61,6 +61,10 @@ export interface SettingsReach {
   links?: boolean;
   /** The server knows the choice about AI and blocks (`useTakesBlocks`): their rows in Conta. */
   takesBlocks?: boolean;
+  /** The server has two-step sign-in (ADR 0352). */
+  twoStep?: boolean;
+  /** The server lists the person's own sign-ins (ADR 0353). */
+  recentSignIns?: boolean;
 }
 
 const ME = "mobile.me.title";
@@ -101,6 +105,22 @@ function mine(reach: SettingsReach): SettingEntry[] {
       label: "mobile.aiSharing.allowed",
       path: [ME, ACCOUNT],
       href: "/me/account",
+    },
+    reach.twoStep === true && {
+      id: "twoStep",
+      scope: "me",
+      icon: "lock",
+      label: "twoStep.title",
+      path: [ME, ACCOUNT],
+      href: "/me/two-step",
+    },
+    reach.recentSignIns === true && {
+      id: "recentSignIns",
+      scope: "me",
+      icon: "clock",
+      label: "signIns.recent.title",
+      path: [ME, ACCOUNT],
+      href: "/me/sign-ins",
     },
     reach.takesBlocks === true && {
       id: "blockedPeople",

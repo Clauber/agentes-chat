@@ -1191,6 +1191,13 @@ export const HELD_EXEC_PROTOCOL = 126;
  * that one command and deletes it after. An older runner would put the file in a variable, so it never gets one.
  */
 export const CERTIFICATE_PROTOCOL = 127;
+/**
+ * From this protocol on, Codex answers in a call from a process that stays open between answers, as Claude Code does
+ * from `VOICE_BRAIN_PROTOCOL` on: `brain.warm` with `voice` opens it, and it can decide who answers (`voice.yields`).
+ * Where this computer's Codex can't, `brain.warm` says it isn't open and an answer says `cold: "exec"`. An older runner
+ * starts Codex for each answer and opens nothing.
+ */
+export const VOICE_CODEX_PROTOCOL = 128;
 /** A form summary's bounds: its fields, its submit controls and one label, in characters. */
 export const CAPTCHA_FORM_LIMITS = { fields: 24, submits: 8, label: 120 } as const;
 /** The most UTF-8 bytes one serialized CAPTCHA challenge takes. */

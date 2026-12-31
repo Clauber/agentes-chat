@@ -372,6 +372,10 @@ export const Organization = z
       description:
         "In `GET /me`: you pay for the workspace's plan, as the billing service said, and may move it to another workspace (`POST …/plan-move`). Absent otherwise.",
     }),
+    twoStepRequired: z.literal(true).optional().openapi({
+      description:
+        "In `GET /me`: its owner asks everybody for two-step sign-in (`PUT …/two-step`), so the apps lead whoever has none to set it up. Absent otherwise, and until your email is confirmed where the server sends email.",
+    }),
     showActivity: z.boolean().optional().openapi({
       description:
         "In `GET /me`: whether you see what agents did under each reply (`PUT …/me/activity`), off by default. Absent elsewhere.",

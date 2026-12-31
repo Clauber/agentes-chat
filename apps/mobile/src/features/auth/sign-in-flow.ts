@@ -23,7 +23,16 @@ export interface SignInFlow {
 }
 
 /** A step after the e-mail. The password and the name come in on the sign-in's screen; the others are pushed. */
-export type SignInStep = "password" | "social" | "noPassword" | "emailCode" | "name" | "closed" | "expired" | "forgot";
+export type SignInStep =
+  | "password"
+  | "social"
+  | "noPassword"
+  | "emailCode"
+  | "twoStep"
+  | "name"
+  | "closed"
+  | "expired"
+  | "forgot";
 
 /** A step on a screen of its own. */
 export type PushedStep = Exclude<SignInStep, "password" | "name">;
@@ -33,6 +42,7 @@ export const SIGN_IN_STEP_PATH: Record<PushedStep, string> = {
   social: "/sign-in/social",
   noPassword: "/sign-in/no-password",
   emailCode: "/sign-in/email-code",
+  twoStep: "/sign-in/two-step",
   closed: "/sign-in/closed",
   expired: "/sign-in/expired",
   forgot: "/sign-in/forgot",

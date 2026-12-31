@@ -159,6 +159,35 @@ export const HandedWaitsOnYou: StoryObj = screen(DM, {
   ),
 });
 
+/** It ended: Ada's report is the answer to who asked, about three lines of it and "See more". */
+export const HandedReported: StoryObj = screen(DM, {
+  state: (s) => {
+    handed(work({ status: "done", state: null, finishedAt: at(-1), resultMessageId: "m-report" }))(s);
+    s.messages.push({
+      id: "m-report",
+      channelId: DM_ID,
+      threadId: null,
+      author: { type: "agent", id: ADA_ID },
+      body: [
+        "11 of the 12 receipts went out.",
+        "",
+        "June's came back: the bank refused the account. Send me the new number and I'll send it again today.",
+        "",
+        "**What went out:**",
+        "",
+        ...["January", "February", "March", "April", "May", "July", "August", "September", "October", "November"].map(
+          (month) => `- ${month}'s, to accounting@example.com`,
+        ),
+      ].join("\n"),
+      mentionedAgentIds: [],
+      agentRunId: "r-ada",
+      meta: { handedReport: { fromMessageId: "dm-a" } },
+      createdAt: at(-1),
+    } as Message);
+    return s;
+  },
+});
+
 /**
  * One agent asked one: the line opens their conversation, its header naming the two as the line does, each face by its
  * name. The press that opened it leaves no tip over the dialog.

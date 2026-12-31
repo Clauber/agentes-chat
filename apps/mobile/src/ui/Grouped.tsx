@@ -37,7 +37,7 @@ import { MarkIcon } from "./MarkIcon";
 import { MEDIA_ROW } from "./media-row";
 import { OnCard } from "./on-card";
 import { Pressable } from "./Pressable";
-import { PRESS_DELAY } from "./PressScale";
+import { PRESS_DELAY, PressScale } from "./PressScale";
 import { cardEdge, withAlpha } from "./palette";
 import { CheckboxMark, CheckMark, Disclosure, MenuMark, ROW_MARK, SomeMark } from "./RowMarks";
 import { ROW_MENU_ROOM, RowMenu, type RowMenuProps } from "./RowMenu";
@@ -298,9 +298,19 @@ export function GroupedList({ moves = false, children }: { moves?: boolean; chil
 /**
  * One row of a group drawn on its own, for a list too long to hold every row of (the time zones): the group's card is
  * made of its rows, the corners on the `first` and on the `last`. On a sheet the rows lie straight on it, as any
- * group's.
+ * group's. `lead`: the room of what stands before the row's words, a face and its gap: the hairline starts at the words.
  */
-export function GroupedPiece({ first, last, children }: { first: boolean; last: boolean; children: ReactNode }) {
+export function GroupedPiece({
+  first,
+  last,
+  lead = 0,
+  children,
+}: {
+  first: boolean;
+  last: boolean;
+  lead?: number;
+  children: ReactNode;
+}) {
   const { colors: c } = useTheme();
   const bleed = useSheetBleed();
   const sides = useRowSides();
@@ -316,7 +326,11 @@ export function GroupedPiece({ first, last, children }: { first: boolean; last: 
           ]
         }
       >
-        {first ? null : <View style={[styles.divider, { backgroundColor: c.separator, marginHorizontal: sides }]} />}
+        {first ? null : (
+          <View
+            style={[styles.divider, { backgroundColor: c.separator, marginLeft: sides + lead, marginRight: sides }]}
+          />
+        )}
         {children}
       </View>
     </OnCard.Provider>
@@ -332,12 +346,15 @@ interface GroupedHeaderProps {
   hint?: { name: string; text: string };
   /** One line at any width: words that don't fit give way in their middle (a server's long address, its end kept). */
   oneLine?: boolean;
+  /** The heading opens the whole of its group (who has access, to change it): a chevron ends its words. */
+  onPress?: (() => void) | undefined;
 }
 
 /**
  * A group's name over it, in the page's ink and its own case, with `aside` at the end of its line: a small text action.
+ * With `onPress` the name itself is what one presses, and a chevron after it says so.
  */
-export function GroupedHeader({ children, note, aside, hint, oneLine = false }: GroupedHeaderProps) {
+export function GroupedHeader({ children, note, aside, hint, oneLine = false, onPress }: GroupedHeaderProps) {
   const bleed = useSheetBleed();
   const sides = useHeadSides();
   if (hint)
@@ -346,18 +363,35 @@ export function GroupedHeader({ children, note, aside, hint, oneLine = false }: 
         {children}
       </HintedHeader>
     );
+  const words = (
+    <Text
+      variant="section"
+      accessibilityRole={onPress ? undefined : "header"}
+      numberOfLines={oneLine ? 1 : undefined}
+      ellipsizeMode={oneLine ? "middle" : undefined}
+      style={[bleed ? styles.sheetHeader : styles.header, { paddingHorizontal: sides }, styles.shrink]}
+    >
+      {headerCase(children)}
+      <HeaderNote note={note} />
+      {onPress ? <InlineIcon name="right" variant="section" after /> : null}
+    </Text>
+  );
   return (
     <View style={[aside ? styles.headerRow : null, bleed]}>
-      <Text
-        variant="section"
-        accessibilityRole="header"
-        numberOfLines={oneLine ? 1 : undefined}
-        ellipsizeMode={oneLine ? "middle" : undefined}
-        style={[bleed ? styles.sheetHeader : styles.header, { paddingHorizontal: sides }, styles.shrink]}
-      >
-        {headerCase(children)}
-        <HeaderNote note={note} />
-      </Text>
+      {onPress ? (
+        <PressScale
+          fill={false}
+          haptic={false}
+          onPress={onPress}
+          accessibilityRole="button"
+          accessibilityLabel={children}
+          style={styles.headerPress}
+        >
+          {words}
+        </PressScale>
+      ) : (
+        words
+      )}
       {aside ? (
         <View style={[bleed ? styles.sheetAside : styles.headerAside, { paddingRight: sides }]}>
           <HeaderAside>{aside}</HeaderAside>
@@ -1459,6 +1493,7 @@ const styles = StyleSheet.create({
   header: { paddingTop: SPACE[6] + SPACE[1], paddingBottom: SPACE[2] },
   // On a sheet the body's own gap (`SHEET_GAP`) is part of the same room, over the name and under it.
   sheetHeader: { paddingTop: SPACE[4], paddingBottom: SPACE[1] },
+  headerPress: { alignSelf: "flex-start", flexShrink: 1, minWidth: 0 },
   headerLine: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 8 },
   headerWords: { flexDirection: "row", alignItems: "flex-start", gap: 6 },
   headerRow: { flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between" },

@@ -694,11 +694,15 @@ describe("reactions", () => {
 
 describe("composer", () => {
   test("slash commands stay English identifiers", () => {
-    expect(parseSlash("/mission Página de preços nova")).toEqual({ command: "mission", arg: "Página de preços nova" });
+    expect(parseSlash("/remind Página de preços nova")).toEqual({ command: "remind", arg: "Página de preços nova" });
     expect(parseSlash("  /summary ")).toEqual({ command: "summary", arg: "" });
-    expect(parseSlash("/missão x")).toBeNull();
+    expect(parseSlash("/resumo x")).toBeNull();
     expect(parseSlash("/unknown")).toBeNull();
-    expect(parseSlash("oi /mission")).toBeNull();
+    expect(parseSlash("oi /summary")).toBeNull();
+  });
+  test("what drives a mission is a command only where there is one", () => {
+    expect(parseSlash("/pause", true)).toEqual({ command: "pause", arg: "" });
+    expect(parseSlash("/pause")).toBeNull();
   });
   test("a thread's title from its first words", () => {
     expect(threadTitleFrom("Achei a causa: o Google mudou o endereço de retorno.")).toBe(
@@ -766,6 +770,16 @@ describe("markdown", () => {
       { kind: "link", text: "https://github.com/acme/app/pull/76", href: "https://github.com/acme/app/pull/76" },
       { kind: "text", text: "." },
     ]);
+    for (const [before, address, after] of [
+      ["请看", "https://x.com/文档", "，然后回复。"],
+      ["資料は「", "https://x.com/a%EF%BC%8Cb", "」です。"],
+      ["문서는 ", "https://x.com/문서", ", 확인해 주세요."],
+    ])
+      expect(parseInline(`${before}${address}${after}`)).toEqual([
+        { kind: "text", text: before },
+        { kind: "link", text: address, href: address },
+        { kind: "text", text: after },
+      ]);
     expect(parseInline("(veja https://x.com/a_b_c)")).toEqual([
       { kind: "text", text: "(veja " },
       { kind: "link", text: "https://x.com/a_b_c", href: "https://x.com/a_b_c" },

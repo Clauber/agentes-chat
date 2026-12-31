@@ -277,9 +277,9 @@ describe("every pushed kind opens a real page", () => {
     expect(target).toEqual({ to: "/org/$orgId/c/$channelId", params: { channelId: "d1" } });
   });
 
-  test("a stopped mission without its thread opens the missions tab", () => {
+  test("a stopped mission without its thread opens Threads", () => {
     const target = openTarget(notification({ id: ID, kind: "mission_stopped", source: { missionId: "x1" } }));
-    expect(target).toEqual({ to: "/org/$orgId/threads", search: { tab: "missions" } });
+    expect(target).toEqual({ to: "/org/$orgId/threads" });
   });
 
   test("the inbox's own route is one too", () => {
@@ -325,10 +325,7 @@ describe("a pushed notification that can't be read", () => {
       to: "/org/$orgId/approvals",
       search: { open: "a1" },
     });
-    expect(fallbackTarget(data({ kind: "mission_stopped", missionId: "x1" }))).toEqual({
-      to: "/org/$orgId/threads",
-      search: { tab: "missions" },
-    });
+    expect(fallbackTarget(data({ kind: "mission_stopped", missionId: "x1" }))).toEqual({ to: "/org/$orgId/threads" });
   });
 
   test("names nothing: the inbox", () => {

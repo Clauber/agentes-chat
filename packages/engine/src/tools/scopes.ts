@@ -9,6 +9,7 @@ import {
   isNull,
   like,
   ne,
+  not,
   type SQL,
   schema,
   sql,
@@ -17,6 +18,7 @@ import { codingToolBaseName } from "@agenteschat/providers/coding";
 import { managesAgent, REACH_COLUMNS } from "../audience";
 import { recordAudit } from "../audit";
 import { caches } from "../cache";
+import { isForSql } from "../connectors/audience";
 import { fullToolScope } from "../connectors/catalog";
 import { ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { requirePermission } from "../organizations";
@@ -477,9 +479,18 @@ export async function setAgentScopes(
           ne(schema.connectorConnections.ownerUserId, actorId),
         ),
       );
-    for (const g of grants)
-      if (theirs.some((t) => t.id === g.connectionId) && !held.has(grantKey(g.connectionId, g.scope)))
+    // Nor one of the team for some people only, by who isn't one of them (ADR 0350).
+    const closed = await db
+      .select({ id: schema.connectorConnections.id })
+      .from(schema.connectorConnections)
+      .where(and(inArray(schema.connectorConnections.id, ids), not(isForSql(actorId))));
+    for (const g of grants) {
+      if (held.has(grantKey(g.connectionId, g.scope))) continue;
+      if (theirs.some((t) => t.id === g.connectionId))
         throw new ForbiddenError("Only its person gives a personal connection to an agent");
+      if (closed.some((t) => t.id === g.connectionId))
+        throw new ForbiddenError("Only the people an app is for can give it to an agent", "connector.not_for_you");
+    }
   }
   caches.scopes.delete(`${orgId}:${agentId}`);
   await db.transaction(async (tx) => {

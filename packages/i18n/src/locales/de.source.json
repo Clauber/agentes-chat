@@ -186,16 +186,16 @@
     "value": "Can't reach agentes.chat right now. Try again in a moment."
   },
   "reconnect.device": {
-    "value": "Reconnecting… No internet on this device."
+    "value": "Reconnecting… No internet"
   },
   "reconnect.server": {
-    "value": "Reconnecting… The server is unreachable or restarting."
+    "value": "Reconnecting… Server not responding"
   },
   "reconnect.signedOut": {
-    "value": "You're signed out."
+    "value": "You're signed out"
   },
   "reconnect.retry": {
-    "value": "Try again now"
+    "value": "Try again"
   },
   "reconnect.signIn": {
     "value": "Sign in"
@@ -909,13 +909,13 @@
     "value": "see all agents"
   },
   "permissions.assign_work.title": {
-    "value": "Give agents missions"
+    "value": "Delete agents' tasks"
   },
   "permissions.assign_work.desc": {
-    "value": "Ask for long work that carries on by itself."
+    "value": "Delete tasks an agent or an app created."
   },
   "permissions.assign_work.short": {
-    "value": "give missions"
+    "value": "delete agents' tasks"
   },
   "permissions.manage_routines.title": {
     "value": "Create routines"
@@ -2152,30 +2152,6 @@
   },
   "onboarding.stepDone": {
     "value": "(done)"
-  },
-  "onboarding.stepNames.workspace": {
-    "value": "Workspace"
-  },
-  "onboarding.stepNames.context": {
-    "value": "Context"
-  },
-  "onboarding.stepNames.import": {
-    "value": "Bring your agents"
-  },
-  "onboarding.stepNames.agents": {
-    "value": "Agents"
-  },
-  "onboarding.stepNames.computer": {
-    "value": "Computer"
-  },
-  "onboarding.stepNames.ai": {
-    "value": "AI"
-  },
-  "onboarding.stepNames.team": {
-    "value": "Team"
-  },
-  "onboarding.stepNames.done": {
-    "value": "Done"
   },
   "onboarding.hosts.ada": {
     "value": "Hi, I'm Ada. I'll set everything up with you."
@@ -4796,6 +4772,9 @@
   "contextMenu.unmuteChannel": {
     "value": "Unmute channel"
   },
+  "contextMenu.mutedNote": {
+    "value": "Muted. Anything waiting for you still notifies you"
+  },
   "contextMenu.mention": {
     "value": "Mention"
   },
@@ -5379,10 +5358,10 @@
     "value": "Undo restores the settings. Available until {{until}}."
   },
   "noticePrefs.whereTitle": {
-    "value": "Where they arrive"
+    "value": "Devices"
   },
-  "noticePrefs.whatTitle": {
-    "value": "What notifies you"
+  "noticePrefs.mutedNote": {
+    "value": "Channels and threads you muted don't alert you. What waits for you still does."
   },
   "noticePrefs.browser": {
     "value": "This browser"
@@ -5398,6 +5377,66 @@
   },
   "noticePrefs.loadFailed": {
     "value": "Couldn't load your choices right now."
+  },
+  "noticePrefs.level.title": {
+    "value": "Notification level"
+  },
+  "noticePrefs.level.help": {
+    "value": "What waits for you notifies whichever you choose"
+  },
+  "noticePrefs.level.custom": {
+    "value": "Customized in the options below"
+  },
+  "noticePrefs.level.people": {
+    "value": "People"
+  },
+  "noticePrefs.level.agents": {
+    "value": "People and agents"
+  },
+  "noticePrefs.level.all": {
+    "value": "Everything"
+  },
+  "noticePrefs.level.chosen": {
+    "value": "Selected"
+  },
+  "noticePrefs.level.text.people": {
+    "value": "Mentions and direct messages from people"
+  },
+  "noticePrefs.level.text.agents": {
+    "value": "Also replies, mentions and messages from agents"
+  },
+  "noticePrefs.level.text.all": {
+    "value": "Also threads, tasks and reactions"
+  },
+  "noticePrefs.level.text.chosen": {
+    "value": "The people, roles and agents you choose"
+  },
+  "noticePrefs.from.title": {
+    "value": "Get notifications from"
+  },
+  "noticePrefs.from.allPeople": {
+    "value": "All people"
+  },
+  "noticePrefs.from.allAgents": {
+    "value": "All agents"
+  },
+  "noticePrefs.from.combine": {
+    "value": "Combine people, roles and agents"
+  },
+  "noticePrefs.from.search": {
+    "value": "Search people, roles and agents"
+  },
+  "noticePrefs.from.nobody": {
+    "value": "Nobody"
+  },
+  "noticePrefs.group.people": {
+    "value": "People"
+  },
+  "noticePrefs.group.agents": {
+    "value": "Agents"
+  },
+  "noticePrefs.group.work": {
+    "value": "Work"
   },
   "noticePrefs.category.waiting.title": {
     "value": "Waiting for you"
@@ -5418,15 +5457,45 @@
     "value": "When an agent answers what you asked"
   },
   "noticePrefs.category.mentions.title": {
-    "value": "Mentions and direct messages"
+    "value": "Mentions"
   },
   "noticePrefs.category.mentions.help": {
-    "value": "When someone calls you or sends you a message"
+    "value": "When a person mentions you"
+  },
+  "noticePrefs.category.directMessages.title": {
+    "value": "Direct messages"
+  },
+  "noticePrefs.category.directMessages.help": {
+    "value": "When a person sends you a message, or a call you missed"
   },
   "noticePrefs.category.agentMentions.title": {
-    "value": "Agents' mentions and messages"
+    "value": "Agents' mentions"
   },
   "noticePrefs.category.agentMentions.help": {
+    "value": "When an agent mentions you"
+  },
+  "noticePrefs.category.agentMessages.title": {
+    "value": "Agents' direct messages"
+  },
+  "noticePrefs.category.agentMessages.help": {
+    "value": "When an agent writes to you first, reminders included"
+  },
+  "noticePrefs.category.routineReports.title": {
+    "value": "Routine results"
+  },
+  "noticePrefs.category.routineReports.help": {
+    "value": "A routine's result, in a direct message or mentioning you"
+  },
+  "noticePrefs.category.mentionsWhole.title": {
+    "value": "Mentions and direct messages"
+  },
+  "noticePrefs.category.mentionsWhole.help": {
+    "value": "When someone calls you or sends you a message"
+  },
+  "noticePrefs.category.agentMentionsWhole.title": {
+    "value": "Agents' mentions and messages"
+  },
+  "noticePrefs.category.agentMentionsWhole.help": {
     "value": "When an agent mentions you or writes to you first, reminders included"
   },
   "noticePrefs.category.agentCalls.title": {
@@ -5448,10 +5517,10 @@
     "value": "Tasks for you, comments and when one changes stage"
   },
   "noticePrefs.category.routines.title": {
-    "value": "Routines and missions"
+    "value": "Routines that stop or fail"
   },
   "noticePrefs.category.routines.help": {
-    "value": "When they stop, fail or wait for their computer, and widget alerts"
+    "value": "Also when they wait for their computer, and widget alerts"
   },
   "noticePrefs.category.computers.title": {
     "value": "Computers"
@@ -9519,7 +9588,7 @@
     "value": "Not now"
   },
   "teamWeek.dismissed": {
-    "value": "Nothing changes for now. Ask anything about the week here."
+    "value": "Nothing changes for now."
   },
   "teamWeek.change": {
     "value": "Change"
@@ -10772,12 +10841,6 @@
   "agentEmail.spam.person": {
     "value": "Someone here moved this sender's email to Spam, so {{name}} doesn't read it."
   },
-  "agentEmail.spam.show": {
-    "value": "Show text"
-  },
-  "agentEmail.spam.not": {
-    "value": "Not spam, let {{name}} read it"
-  },
   "agentEmail.spam.notSpam": {
     "value": "Not spam"
   },
@@ -11644,9 +11707,6 @@
   },
   "actionCard.proxy.everyComputer": {
     "value": "every computer in the workspace"
-  },
-  "actionCard.proxy.saved": {
-    "value": "Saved {{proxy}} for {{where}}"
   },
   "actionCard.proxy.adminOnly": {
     "value": "An admin saves it"
@@ -15737,6 +15797,15 @@
   "approval.titles.clone_coding_project": {
     "value": "Clone and add a project"
   },
+  "approval.titles.start_coding_task": {
+    "value": "Start the session “{{name}}”"
+  },
+  "approval.titles.send_coding_message": {
+    "value": "Send instructions to “{{name}}”"
+  },
+  "approval.titles.stop_coding_task": {
+    "value": "Stop the session “{{name}}”"
+  },
   "approval.titles.upload_file": {
     "value": "Send {{path}} to the Drive"
   },
@@ -16024,6 +16093,54 @@
   },
   "home.firstRun": {
     "value": "First steps · {{done}} of {{total}}"
+  },
+  "homeTeam.nameWorking": {
+    "value": "{{name}} is working"
+  },
+  "homeTeam.working": {
+    "value": {
+      "one": "{{count}} working",
+      "other": "{{count}} working"
+    }
+  },
+  "homeTeam.nameWaits": {
+    "value": "{{name}} needs you"
+  },
+  "homeTeam.waits": {
+    "value": {
+      "one": "{{count}} needs you",
+      "other": "{{count}} need you"
+    }
+  },
+  "homeTeam.namePaused": {
+    "value": "{{name}} is paused"
+  },
+  "homeTeam.paused": {
+    "value": {
+      "one": "{{count}} paused",
+      "other": "{{count}} paused"
+    }
+  },
+  "homeTeam.resumes": {
+    "value": "Resumes at {{time}}"
+  },
+  "homeTeam.quiet": {
+    "value": "All quiet"
+  },
+  "homeTeam.team": {
+    "value": "Your team"
+  },
+  "homeTeam.finished": {
+    "value": "{{name}} finished at {{time}}"
+  },
+  "homeTeam.finishedYesterday": {
+    "value": "{{name}} finished yesterday at {{time}}"
+  },
+  "homeTeam.see": {
+    "value": "Tap to see how they're doing"
+  },
+  "homeTeam.create": {
+    "value": "Create your first agent"
   },
   "home.customize.open": {
     "value": "Customize"
@@ -16375,9 +16492,6 @@
   },
   "notifications.newSignIn.lineBare": {
     "value": "Your account signed in on another device"
-  },
-  "notifications.newSignIn.app": {
-    "value": "agentes app"
   },
   "notifications.newSignIn.github": {
     "value": "GitHub account @{{login}} was linked to your account. Not you? Unlink it in your account."
@@ -25189,53 +25303,11 @@
   "routines.resumedToast": {
     "value": "Routine resumed."
   },
-  "routines.horizon.title": {
-    "value": "Next {{count}} hours"
-  },
-  "routines.horizon.lanes": {
-    "value": {
-      "one": "{{count}} scheduled routine",
-      "other": "{{count}} scheduled routines"
-    }
-  },
-  "routines.horizon.later": {
-    "value": {
-      "one": "{{count}} after that",
-      "other": "{{count}} after that"
-    }
-  },
-  "routines.horizon.now": {
-    "value": "now"
-  },
-  "routines.horizon.lane": {
-    "value": "{{name}}: next {{when}}"
-  },
-  "routines.horizon.laneNone": {
-    "value": "{{name}}: nothing in the next hours"
-  },
   "routines.horizon.agentRoutines": {
     "value": {
       "one": "{{count}} routine",
       "other": "{{count}} routines"
     }
-  },
-  "routines.horizon.andMore": {
-    "value": "{{name}} and {{count}} more"
-  },
-  "routines.horizon.restLater": {
-    "value": {
-      "one": "{{count}} more agent runs later",
-      "other": "{{count}} more agents run later"
-    }
-  },
-  "routines.horizon.restIdle": {
-    "value": {
-      "one": "{{count}} with nothing in the next {{hours}} hours",
-      "other": "{{count}} with nothing in the next {{hours}} hours"
-    }
-  },
-  "routines.horizon.showAll": {
-    "value": "Show all"
   },
   "routines.panel.label": {
     "value": "Details: {{name}}"
@@ -28189,9 +28261,6 @@
   "threads.needsYou": {
     "value": "Needs you"
   },
-  "threads.mine": {
-    "value": "Mine"
-  },
   "threads.loadMore": {
     "value": "Load more"
   },
@@ -28325,7 +28394,7 @@
     "value": "You now follow this thread"
   },
   "threads.actions.unfollowed": {
-    "value": "You no longer follow this thread"
+    "value": "You no longer follow this thread and it won't alert you"
   },
   "threads.notes.archivedTitle": {
     "value": "Read only."
@@ -28344,6 +28413,9 @@
   },
   "threads.empty.allTitle": {
     "value": "No threads yet"
+  },
+  "threads.empty.allText": {
+    "value": "Follow a thread or be mentioned in one, and it shows up here."
   },
   "threads.empty.workingTitle": {
     "value": "No agent working right now"
@@ -29513,12 +29585,6 @@
   "skills.agents.choose": {
     "value": "Choose agents"
   },
-  "skills.agents.dialogTitle": {
-    "value": "Agents with {{name}}"
-  },
-  "skills.agents.dialogText": {
-    "value": "Each agent turned on uses it whenever a task calls for it."
-  },
   "skills.updated": {
     "value": "updated {{when}}"
   },
@@ -29536,9 +29602,6 @@
   },
   "skills.defaultChip": {
     "value": "On for new agents"
-  },
-  "skills.defaultForNew": {
-    "value": "Turn on for new agents"
   },
   "skills.editLinkNote": {
     "value": "This skill came from a link: “Update from link” replaces what you change here."
@@ -29717,9 +29780,6 @@
   "skills.save": {
     "value": "Save"
   },
-  "skills.saved": {
-    "value": "{{name}} saved."
-  },
   "skills.refresh": {
     "value": "Update from link"
   },
@@ -29761,9 +29821,6 @@
   },
   "skills.agentsImproveHelp": {
     "value": "When an agent finds a skill wrong or missing a step, they fix it right away: a new version you can undo, and whoever made the skill is told."
-  },
-  "skills.agentsImproveThis": {
-    "value": "Agents improve this skill by themselves"
   },
   "skills.personal.note": {
     "value": "Only you see these skills. Your agents use them when you ask."
@@ -29810,9 +29867,6 @@
   "skills.history.show": {
     "value": "Show change"
   },
-  "skills.history.hide": {
-    "value": "Hide change"
-  },
   "skills.history.undone": {
     "value": "undone"
   },
@@ -29840,14 +29894,23 @@
   "skills.diff.changedFile": {
     "value": "changed"
   },
-  "skills.diff.large": {
-    "value": "Too large to show here. Check it in the link."
+  "skills.diff.goneFile": {
+    "value": "removed"
+  },
+  "skills.diff.tooLarge": {
+    "value": "Too large to show here."
+  },
+  "skills.diff.fromLink": {
+    "value": "Its link"
   },
   "skills.diff.unavailable": {
     "value": "Use Update from link to see what changes."
   },
   "skills.pending.title": {
     "value": "The update from its link changes files that run: {{files}}"
+  },
+  "skills.pending.titleText": {
+    "value": "This skill's link has a new version"
   },
   "skills.pending.lead": {
     "value": "Apply it only if you trust these files. Agents run them on their computers."
@@ -29939,6 +30002,306 @@
   "skills.notice.edited": {
     "value": "Agents improved {{name}}"
   },
+  "skills.notice.change": {
+    "value": "A change to {{name}} is waiting for you"
+  },
+  "skills.notice.live": {
+    "value": "{{name}} changed and is already in use"
+  },
+  "skills.notice.approved": {
+    "value": "Your change to {{name}} was approved"
+  },
+  "skills.notice.refused": {
+    "value": "Your change to {{name}} was declined"
+  },
+  "skills.notice.given": {
+    "value": "You're now responsible for {{name}}"
+  },
+  "skills.notice.returned": {
+    "value": "Your change to {{name}} came back"
+  },
+  "skills.notice.taken": {
+    "value": "{{name}} now has someone else responsible"
+  },
+  "skills.notice.access": {
+    "value": "Who can edit {{name}} changed"
+  },
+  "skills.change.title": {
+    "value": "{{name}} wants to change this skill"
+  },
+  "skills.change.titleBack": {
+    "value": "{{name}} wants to go back to version {{version}}"
+  },
+  "skills.change.mine.checking": {
+    "value": "Checking your change"
+  },
+  "skills.change.mine.returned": {
+    "value": "Your change came back"
+  },
+  "skills.change.mine.waiting": {
+    "value": "Your change is waiting for {{name}}"
+  },
+  "skills.change.mine.waitingAny": {
+    "value": "Your change is waiting for approval"
+  },
+  "skills.change.more": {
+    "value": "Also waiting"
+  },
+  "skills.change.marked": {
+    "value": "What changes"
+  },
+  "skills.change.marksAdded": {
+    "value": "Added"
+  },
+  "skills.change.marksRemoved": {
+    "value": "Removed"
+  },
+  "skills.change.sendForApproval": {
+    "value": "Send for approval"
+  },
+  "skills.change.approve": {
+    "value": "Approve"
+  },
+  "skills.change.refuse": {
+    "value": "Decline"
+  },
+  "skills.change.withdraw": {
+    "value": "Take back"
+  },
+  "skills.change.approved": {
+    "value": "{{name}} is on version {{version}}."
+  },
+  "skills.change.refused": {
+    "value": "Change declined."
+  },
+  "skills.change.withdrawn": {
+    "value": "You took your change back."
+  },
+  "skills.change.live": {
+    "value": "It passed. {{name}} is on version {{version}}."
+  },
+  "skills.change.savesNow": {
+    "value": "In use by {{agents}} as soon as you save."
+  },
+  "skills.change.savesNobody": {
+    "value": "No agent uses it yet."
+  },
+  "skills.change.savesChecked": {
+    "value": "In use as soon as it passes the check."
+  },
+  "skills.change.savesWaiting": {
+    "value": "{{name}} approves it before it's in use."
+  },
+  "skills.change.savesWaitingAny": {
+    "value": "Someone approves it before it's in use."
+  },
+  "skills.change.savesTheirs": {
+    "value": "With the change from {{name}}. Saving approves it."
+  },
+  "skills.change.checking": {
+    "value": "Being checked"
+  },
+  "skills.change.checkingText": {
+    "value": "Trying it on what people ask the agents."
+  },
+  "skills.change.passed": {
+    "value": "It passed the check"
+  },
+  "skills.change.passedText": {
+    "value": "Addresses, permissions and files stay the same."
+  },
+  "skills.change.tested": {
+    "value": "Tried on what people ask {{names}}, and it went as well as before."
+  },
+  "skills.change.found": {
+    "value": "The check found something"
+  },
+  "skills.change.failed": {
+    "value": "It didn't pass the check"
+  },
+  "skills.change.testFailed": {
+    "value": "{{name}} did worse with it"
+  },
+  "skills.change.testOk": {
+    "value": "As good as before."
+  },
+  "skills.change.tests": {
+    "value": "See the tests"
+  },
+  "skills.change.testsHide": {
+    "value": "Hide the tests"
+  },
+  "skills.change.finding.address": {
+    "value": "New destination: {{value}}."
+  },
+  "skills.change.finding.script": {
+    "value": "A file that agents run: {{value}}."
+  },
+  "skills.change.finding.outside": {
+    "value": "The agent had read content from outside the workspace before this change."
+  },
+  "skills.change.finding.unread": {
+    "value": "A file the check can't read: {{value}}."
+  },
+  "skills.change.finding.permissions": {
+    "value": "It talks about what agents may do."
+  },
+  "skills.change.unchecked": {
+    "value": "No AI could check it"
+  },
+  "skills.change.uncheckedText": {
+    "value": "Read it before you approve."
+  },
+  "skills.change.outdated": {
+    "value": "The skill changed in the same place"
+  },
+  "skills.change.outdatedText": {
+    "value": "Edit the change to approve it."
+  },
+  "skills.change.ask": {
+    "value": "Ask an agent's opinion"
+  },
+  "skills.change.askAnother": {
+    "value": "Ask another opinion"
+  },
+  "skills.change.askOf": {
+    "value": "Ask the opinion of"
+  },
+  "skills.change.uses": {
+    "value": "Uses this skill"
+  },
+  "skills.change.opinion.reading": {
+    "value": "{{name}} is reading it"
+  },
+  "skills.change.opinion.ok": {
+    "value": "{{name}} would approve"
+  },
+  "skills.change.opinion.no": {
+    "value": "{{name}} wouldn't approve"
+  },
+  "skills.change.opinion.left": {
+    "value": "{{name}} left it for you"
+  },
+  "skills.change.opinion.failed": {
+    "value": "{{name}} couldn't read it"
+  },
+  "skills.access.title": {
+    "value": "Access"
+  },
+  "skills.access.dialogTitle": {
+    "value": "Access to {{name}}"
+  },
+  "skills.access.edits": {
+    "value": "Who edits changes it at once, after the check. Who edits with approval waits for {{name}}."
+  },
+  "skills.access.editsYou": {
+    "value": "Who edits changes it at once, after the check. Who edits with approval waits for you."
+  },
+  "skills.access.editsAny": {
+    "value": "Who edits changes it at once, after the check. Who edits with approval waits for someone who manages agents."
+  },
+  "skills.access.closed": {
+    "value": "Only visible to the roles and people on the list. An agent uses it only when one of these people asks."
+  },
+  "skills.access.level.owner": {
+    "value": "Responsible"
+  },
+  "skills.access.level.edit": {
+    "value": "Edits"
+  },
+  "skills.access.level.suggest": {
+    "value": "Edits with approval"
+  },
+  "skills.access.level.use": {
+    "value": "Uses"
+  },
+  "skills.access.level.none": {
+    "value": "Doesn't see it"
+  },
+  "skills.access.level.approves": {
+    "value": "Approves"
+  },
+  "skills.access.onlyYou": {
+    "value": "Only visible to you"
+  },
+  "skills.access.you": {
+    "value": "You"
+  },
+  "skills.access.managers": {
+    "value": "Who manages agents"
+  },
+  "skills.access.everyone": {
+    "value": "Everyone"
+  },
+  "skills.access.agents": {
+    "value": "Agents with this skill"
+  },
+  "skills.access.roleDetail": {
+    "value": {
+      "one": "Role · {{count}} person",
+      "other": "Role · {{count}} people"
+    }
+  },
+  "skills.access.people": {
+    "value": "People"
+  },
+  "skills.access.roles": {
+    "value": "Roles"
+  },
+  "skills.access.add": {
+    "value": "Add a person or a role"
+  },
+  "skills.access.addSearch": {
+    "value": "Search people and roles"
+  },
+  "skills.access.levelOf": {
+    "value": "What {{name}} can do"
+  },
+  "skills.access.approver": {
+    "value": "Who approves"
+  },
+  "skills.access.approverHint": {
+    "value": "A new destination, an executable file or a permission always needs a person's approval."
+  },
+  "skills.access.more": {
+    "value": {
+      "one": "And {{count}} more",
+      "other": "And {{count}} more"
+    }
+  },
+  "skills.access.saved": {
+    "value": "Access saved."
+  },
+  "skills.access.passed": {
+    "value": "{{name}} is now responsible for {{skill}}."
+  },
+  "skills.versions.title": {
+    "value": "Versions"
+  },
+  "skills.versions.name": {
+    "value": "Version {{version}}"
+  },
+  "skills.versions.nameCurrent": {
+    "value": "Version {{version}}, in use"
+  },
+  "skills.versions.current": {
+    "value": "in use"
+  },
+  "skills.versions.approvedBy": {
+    "value": "approved by {{name}}"
+  },
+  "skills.versions.use": {
+    "value": "Use this version"
+  },
+  "skills.versions.request": {
+    "value": "Request this version"
+  },
+  "skills.versions.used": {
+    "value": "{{name}} is back to the text of version {{version}}."
+  },
+  "skills.versions.more": {
+    "value": "See older ones"
+  },
   "skills.remove": {
     "value": "Remove"
   },
@@ -30005,9 +30368,6 @@
   "skills.page.colSkill": {
     "value": "Skill"
   },
-  "skills.page.colWho": {
-    "value": "Who knows it"
-  },
   "skills.page.colWeek": {
     "value": "This week"
   },
@@ -30037,6 +30397,39 @@
   },
   "skills.page.taught": {
     "value": "{{name}} knows {{skill}} now."
+  },
+  "skills.page.waiting": {
+    "value": "Waiting for you"
+  },
+  "skills.page.wants": {
+    "value": "<b>{{name}}</b> wants to change <b>{{skill}}</b>"
+  },
+  "skills.page.waits": {
+    "value": {
+      "one": "<b>{{skill}}</b> has {{count}} change waiting",
+      "other": "<b>{{skill}}</b> has {{count}} changes waiting"
+    }
+  },
+  "skills.page.review": {
+    "value": "Review"
+  },
+  "skills.page.colAgents": {
+    "value": "Agents"
+  },
+  "skills.page.responsible": {
+    "value": "Mine"
+  },
+  "skills.page.few": {
+    "value": "only chosen people see it"
+  },
+  "skills.page.mine_checking": {
+    "value": "your change is being checked"
+  },
+  "skills.page.mine_returned": {
+    "value": "your change came back"
+  },
+  "skills.page.mine_waiting": {
+    "value": "your change is waiting"
   },
   "skills.teach.ask": {
     "value": "What does the team need to know how to do?"
@@ -30119,12 +30512,6 @@
   "skills.one.how": {
     "value": "How to do it"
   },
-  "skills.one.teachOther": {
-    "value": "Teach another agent"
-  },
-  "skills.one.editText": {
-    "value": "Edit the text"
-  },
   "skills.one.rename": {
     "value": "Rename"
   },
@@ -30140,68 +30527,14 @@
   "skills.one.download": {
     "value": "Download .zip"
   },
-  "skills.one.who": {
-    "value": "Who knows it"
-  },
   "skills.one.nobody": {
     "value": "No agent yet"
-  },
-  "skills.one.week": {
-    "value": "This week"
-  },
-  "skills.one.times": {
-    "value": {
-      "one": "{{count}} time",
-      "other": "{{count}} times"
-    }
-  },
-  "skills.one.notUsed": {
-    "value": "Not used yet"
-  },
-  "skills.one.from": {
-    "value": "Where it came from"
-  },
-  "skills.one.learnedBy": {
-    "value": "Learned by {{name}}, {{when}}"
-  },
-  "skills.one.fromLink": {
-    "value": "GitHub link"
-  },
-  "skills.one.fromLinkAuto": {
-    "value": "GitHub link, updates by itself"
-  },
-  "skills.one.fromZip": {
-    "value": ".zip file"
-  },
-  "skills.one.madeBy": {
-    "value": "Made by {{name}}, {{when}}"
-  },
-  "skills.one.madeHere": {
-    "value": "Made here"
   },
   "skills.one.alsoUses": {
     "value": "Also uses"
   },
-  "skills.one.read": {
-    "value": "Read"
-  },
-  "skills.one.edit": {
-    "value": "Edit"
-  },
-  "skills.one.modes": {
-    "value": "Read or edit"
-  },
   "skills.one.text": {
     "value": "Text"
-  },
-  "skills.one.preview": {
-    "value": "Preview"
-  },
-  "skills.one.saveAs": {
-    "value": "Save as v{{version}}"
-  },
-  "skills.one.askLodi": {
-    "value": "Ask {{name}}"
   },
   "skills.one.askPlaceholder": {
     "value": "Say what to change. E.g.: add the sales by seller"
@@ -30218,23 +30551,14 @@
   "skills.one.proposalSame": {
     "value": "The text would stay the same. Try asking another way."
   },
-  "skills.one.applyAs": {
-    "value": "Apply as v{{version}}"
-  },
   "skills.one.editFirst": {
     "value": "Edit first"
-  },
-  "skills.one.changed": {
-    "value": "{{name}} changed as you asked."
   },
   "skills.one.undone": {
     "value": "{{name}} is back as it was."
   },
   "skills.one.lastTimes": {
     "value": "Recent uses"
-  },
-  "skills.one.noUses": {
-    "value": "No agent has used it yet."
   },
   "skills.one.quoted": {
     "value": "“{{words}}”"
@@ -30260,14 +30584,56 @@
   "skills.one.changes": {
     "value": "Changes"
   },
-  "skills.one.noChanges": {
-    "value": "Nothing changed yet."
-  },
   "skills.one.goneTitle": {
     "value": "This skill isn't here"
   },
   "skills.one.gone": {
-    "value": "It was removed, or it's someone else's personal skill."
+    "value": "It was removed, or you don't have access to it."
+  },
+  "skills.one.askInEditor": {
+    "value": "Tell {{name}} what to change"
+  },
+  "skills.one.askHint": {
+    "value": "Tell {{name}} what to change. E.g.: write at most 8 lines"
+  },
+  "skills.one.askDone": {
+    "value": "{{name}} changed it. Read it before saving."
+  },
+  "skills.one.result": {
+    "value": "How it will read"
+  },
+  "skills.one.agents": {
+    "value": "Agents"
+  },
+  "skills.one.agentsText": {
+    "value": "Who knows how to do {{name}}."
+  },
+  "skills.one.newAgents": {
+    "value": "New agents"
+  },
+  "skills.one.newAgentsText": {
+    "value": "Start out knowing it"
+  },
+  "skills.one.agentsSaved": {
+    "value": "Agents saved."
+  },
+  "skills.one.weekTimes": {
+    "value": {
+      "one": "{{count}} time this week",
+      "other": "{{count}} times this week"
+    }
+  },
+  "skills.one.notYet": {
+    "value": "Not used yet"
+  },
+  "skills.one.timesOf": {
+    "value": "Recent uses by {{name}}"
+  },
+  "skills.one.noTimes": {
+    "value": "None yet"
+  },
+  "skills.one.event.back": {
+    "value": "{{name}} brought back version {{version}}"
   },
   "skills.one.event.created": {
     "value": "{{name}} made it"
@@ -30696,7 +31062,7 @@
     "value": "Continue with the API key when every plan is at its limit"
   },
   "aiHub.order.fallbackHint": {
-    "value": "Off: agents wait for the first plan to renew. On: they go on with the workspace's API key, which is paid per use. A mission never does."
+    "value": "Off: agents wait for the first plan to renew. On: they go on with the workspace's API key, which is paid per use."
   },
   "aiHub.credits.label": {
     "value": "Use ChatGPT credits after the limit"
@@ -31896,7 +32262,7 @@
     "value": "Voice messages"
   },
   "voice.offer.download": {
-    "value": "Download {{size}} and turn on"
+    "value": "Download {{size}}"
   },
   "voice.offer.choose": {
     "value": "Choose how"
@@ -31906,9 +32272,6 @@
   },
   "voice.offer.askMember": {
     "value": "Ask to turn on voice messages"
-  },
-  "voice.offer.on": {
-    "value": "Voice messages are on: agents read them as text."
   },
   "voice.setup.memberTitle": {
     "value": "Voice isn't on here yet"
@@ -34400,11 +34763,518 @@
   "wiki.title": {
     "value": "Wiki"
   },
-  "wiki.subtitle": {
-    "value": "What the company knows, in linked pages."
+  "wiki.gitSync.title": {
+    "value": "Sync with Git"
+  },
+  "wiki.gitSync.description": {
+    "value": "What changes here goes to the repository, and what changes there comes back."
+  },
+  "wiki.gitSync.noConnection": {
+    "value": "Connect a team Git account in Apps before setting up sync."
+  },
+  "wiki.gitSync.connection": {
+    "value": "Git account"
+  },
+  "wiki.gitSync.chooseConnection": {
+    "value": "Choose a team account"
+  },
+  "wiki.gitSync.repository": {
+    "value": "Repository"
   },
   "wiki.gitSync.choose": {
     "value": "Choose a repository"
+  },
+  "wiki.gitSync.repositoryExample": {
+    "value": "Enter the repository path from its host, for example acme/handbook."
+  },
+  "wiki.gitSync.enterManually": {
+    "value": "Enter path manually"
+  },
+  "wiki.gitSync.chooseFromList": {
+    "value": "Choose from list"
+  },
+  "wiki.gitSync.branch": {
+    "value": "Branch"
+  },
+  "wiki.gitSync.chooseBranch": {
+    "value": "Choose a branch"
+  },
+  "wiki.gitSync.searchBranch": {
+    "value": "Find or create a branch"
+  },
+  "wiki.gitSync.defaultBranch": {
+    "value": "Default branch"
+  },
+  "wiki.gitSync.otherBranches": {
+    "value": "Other branches"
+  },
+  "wiki.gitSync.createBranch": {
+    "value": "Create the branch {{branch}}"
+  },
+  "wiki.gitSync.newBranch": {
+    "value": "New branch"
+  },
+  "wiki.gitSync.branchIsNew": {
+    "value": "{{repository}} has no branch {{branch}} yet. It starts from {{from}} when you connect."
+  },
+  "wiki.gitSync.repositoryIsEmpty": {
+    "value": "This repository is empty. The branch {{branch}} starts with the first sync."
+  },
+  "wiki.gitSync.directory": {
+    "value": "Folder in the repository"
+  },
+  "wiki.gitSync.chooseFolder": {
+    "value": "Choose a folder"
+  },
+  "wiki.gitSync.searchFolder": {
+    "value": "Find or create a folder"
+  },
+  "wiki.gitSync.folderRoot": {
+    "value": "Root of the repository"
+  },
+  "wiki.gitSync.folderFiles": {
+    "value": {
+      "one": "{{count}} Markdown file",
+      "other": "{{count}} Markdown files"
+    }
+  },
+  "wiki.gitSync.folderNoFiles": {
+    "value": "No Markdown files"
+  },
+  "wiki.gitSync.folderTooMany": {
+    "value": "{{files}} files, over the limit of 2,000"
+  },
+  "wiki.gitSync.createFolder": {
+    "value": "Create the folder {{folder}}"
+  },
+  "wiki.gitSync.newFolder": {
+    "value": "New folder"
+  },
+  "wiki.gitSync.folderNew": {
+    "value": "New, created on the first sync"
+  },
+  "wiki.gitSync.minutes": {
+    "value": "Every {{count}} min"
+  },
+  "wiki.gitSync.connectGit": {
+    "value": "Connect to Git"
+  },
+  "wiki.gitSync.stopped": {
+    "value": "Sync stopped"
+  },
+  "wiki.gitSync.toResolve": {
+    "value": {
+      "one": "{{count}} conflict",
+      "other": "{{count}} conflicts"
+    }
+  },
+  "wiki.gitSync.active": {
+    "value": "Up to date"
+  },
+  "wiki.gitSync.paused": {
+    "value": "Automatic sync paused"
+  },
+  "wiki.gitSync.syncFailed": {
+    "value": "The sync didn't go through. It tries again next time."
+  },
+  "wiki.gitSync.gitDeletedPreview": {
+    "value": "This file was deleted from the repository."
+  },
+  "wiki.gitSync.keepWiki": {
+    "value": "Keep wiki version"
+  },
+  "wiki.gitSync.keepGit": {
+    "value": "Keep repository version"
+  },
+  "wiki.gitSync.acceptDeletion": {
+    "value": "Move page to trash"
+  },
+  "wiki.gitSync.syncNow": {
+    "value": "Sync now"
+  },
+  "wiki.gitSync.disconnect": {
+    "value": "Disconnect"
+  },
+  "wiki.gitSync.manual": {
+    "value": "Manual only"
+  },
+  "wiki.gitSync.running": {
+    "value": "Syncing"
+  },
+  "wiki.gitSync.pending": {
+    "value": "Ready to send ({{count}})"
+  },
+  "wiki.gitSync.disconnectHint": {
+    "value": "The pages stay here and the files stay in the repository."
+  },
+  "wiki.gitSync.branchError": {
+    "value": "Check the branch name and whether it exists."
+  },
+  "wiki.gitSync.branchMissing": {
+    "value": "This branch isn't in the repository. Choose another one or create it."
+  },
+  "wiki.gitSync.repositoryUnavailable": {
+    "value": "This repository didn't open. Check its path and what the Git account can reach."
+  },
+  "wiki.gitSync.folderError": {
+    "value": "Check the folder and file names. Hidden paths are excluded."
+  },
+  "wiki.gitSync.sizeError": {
+    "value": "Sync supports up to 2,000 files, 200 KB each and 20 MB in total."
+  },
+  "wiki.gitSync.changed": {
+    "value": "The page or file changed. Review the latest version and try again."
+  },
+  "wiki.gitSync.pushError": {
+    "value": "Git refused the push. Check write access and branch protection, then sync again."
+  },
+  "wiki.gitSync.invalidRepository": {
+    "value": "Enter a repository path on this Git host."
+  },
+  "wiki.gitSync.invalidMarkdown": {
+    "value": "Use UTF-8 Markdown files without binary content."
+  },
+  "wiki.gitSync.finalVersion": {
+    "value": "Final Markdown"
+  },
+  "wiki.gitSync.git": {
+    "value": "Git"
+  },
+  "wiki.gitSync.page": {
+    "value": "Sync"
+  },
+  "wiki.gitSync.last": {
+    "value": "Last {{when}}"
+  },
+  "wiki.gitSync.next": {
+    "value": {
+      "one": "Next in {{count}} min",
+      "other": "Next in {{count}} min"
+    }
+  },
+  "wiki.gitSync.lastAndNext": {
+    "value": {
+      "one": "Last {{when}}, next in {{count}} min",
+      "other": "Last {{when}}, next in {{count}} min"
+    }
+  },
+  "wiki.gitSync.stoppedSince": {
+    "value": "Stopped since {{when}}"
+  },
+  "wiki.gitSync.openOnHost": {
+    "value": "Open on {{host}}"
+  },
+  "wiki.gitSync.upToDate": {
+    "value": "Nothing new, both sides are up to date"
+  },
+  "wiki.gitSync.seeChanges": {
+    "value": "See preview"
+  },
+  "wiki.gitSync.planTitle": {
+    "value": "Sync preview"
+  },
+  "wiki.gitSync.moveTitle": {
+    "value": "Preview of the change"
+  },
+  "wiki.gitSync.nothingYet": {
+    "value": "Nothing has changed yet."
+  },
+  "wiki.gitSync.newOne": {
+    "value": "new"
+  },
+  "wiki.gitSync.planSent": {
+    "value": "Go to the repository"
+  },
+  "wiki.gitSync.planReceived": {
+    "value": "Become wiki pages"
+  },
+  "wiki.gitSync.planDiffer": {
+    "value": "Are on both sides and differ"
+  },
+  "wiki.gitSync.planDifferHint": {
+    "value": "You pick the version of each one afterwards."
+  },
+  "wiki.gitSync.planKept": {
+    "value": "Stay only here"
+  },
+  "wiki.gitSync.planKeptHint": {
+    "value": "Locked pages, and pages fewer people see than the folder, never leave the wiki."
+  },
+  "wiki.gitSync.planNone": {
+    "value": "Both sides are the same already."
+  },
+  "wiki.gitSync.files": {
+    "value": {
+      "one": "{{count}} file",
+      "other": "{{count}} files"
+    }
+  },
+  "wiki.gitSync.andMore": {
+    "value": "and {{count}} more"
+  },
+  "wiki.gitSync.connectWiki": {
+    "value": "Connect"
+  },
+  "wiki.gitSync.connected": {
+    "value": "Connected to Git"
+  },
+  "wiki.gitSync.switch": {
+    "value": "Switch"
+  },
+  "wiki.gitSync.switched": {
+    "value": "Destination switched"
+  },
+  "wiki.gitSync.toChoose": {
+    "value": "Conflicts"
+  },
+  "wiki.gitSync.changedHere": {
+    "value": "{{name}} changed it here {{when}}"
+  },
+  "wiki.gitSync.changedThere": {
+    "value": "{{name}} changed it on {{host}} {{when}}"
+  },
+  "wiki.gitSync.someoneThere": {
+    "value": "someone changed it on {{host}}"
+  },
+  "wiki.gitSync.deletedThere": {
+    "value": "the file was deleted on {{host}}"
+  },
+  "wiki.gitSync.compare": {
+    "value": "Compare"
+  },
+  "wiki.gitSync.how": {
+    "value": "Frequency"
+  },
+  "wiki.gitSync.activity": {
+    "value": "Activity"
+  },
+  "wiki.gitSync.showAll": {
+    "value": "All"
+  },
+  "wiki.gitSync.showFailed": {
+    "value": "Failed"
+  },
+  "wiki.gitSync.pagesSent": {
+    "value": {
+      "one": "{{count}} page sent",
+      "other": "{{count}} pages sent"
+    }
+  },
+  "wiki.gitSync.pagesReceived": {
+    "value": {
+      "one": "{{count}} page received",
+      "other": "{{count}} pages received"
+    }
+  },
+  "wiki.gitSync.pagesDiffer": {
+    "value": {
+      "one": "{{count}} page changed on both sides",
+      "other": "{{count}} pages changed on both sides"
+    }
+  },
+  "wiki.gitSync.noActivity": {
+    "value": "Nothing has gone through yet"
+  },
+  "wiki.gitSync.noFailures": {
+    "value": "No failures"
+  },
+  "wiki.gitSync.failedRuns": {
+    "value": {
+      "one": "Did not go through",
+      "other": "Did not go through {{count}} times"
+    }
+  },
+  "wiki.gitSync.tries": {
+    "value": {
+      "one": "{{count}} try, {{last}}",
+      "other": "{{count}} tries, {{first}} to {{last}}"
+    }
+  },
+  "wiki.gitSync.commit": {
+    "value": "Commit {{commit}}"
+  },
+  "wiki.gitSync.branchGone": {
+    "value": "{{repository}} no longer has the branch {{branch}}."
+  },
+  "wiki.gitSync.branchGoneHint": {
+    "value": "Nothing was lost, the pages are still here. Choose where the wiki goes now."
+  },
+  "wiki.gitSync.branchIsGone": {
+    "value": "The branch {{branch}} is gone"
+  },
+  "wiki.gitSync.disconnected": {
+    "value": "Disconnected. The pages are still here."
+  },
+  "wiki.gitSync.inWiki": {
+    "value": "In the wiki"
+  },
+  "wiki.gitSync.onHost": {
+    "value": "On {{host}}"
+  },
+  "wiki.gitSync.changedBy": {
+    "value": "{{name}} changed it {{when}}"
+  },
+  "wiki.gitSync.compareHint": {
+    "value": "It changed on both sides since the last sync."
+  },
+  "wiki.gitSync.equalLines": {
+    "value": {
+      "one": "{{count}} equal line",
+      "other": "{{count}} equal lines"
+    }
+  },
+  "wiki.gitSync.keepThis": {
+    "value": "Keep this version"
+  },
+  "wiki.gitSync.joinBoth": {
+    "value": "Combine versions"
+  },
+  "wiki.gitSync.joinHint": {
+    "value": "What differs comes one after the other. Keep only what holds."
+  },
+  "wiki.gitSync.keptWiki": {
+    "value": "Kept the wiki version"
+  },
+  "wiki.gitSync.keptHost": {
+    "value": "Kept the {{host}} version"
+  },
+  "wiki.gitSync.joined": {
+    "value": "Versions combined"
+  },
+  "wiki.gitSync.movedToTrash": {
+    "value": "Page moved to the trash"
+  },
+  "wiki.gitSync.more": {
+    "value": "More actions for the sync"
+  },
+  "wiki.gitSync.disconnectFrom": {
+    "value": "Disconnect {{repository}}"
+  },
+  "wiki.gitSync.compareOne": {
+    "value": "Compare {{title}}"
+  },
+  "wiki.gitSync.wholeWiki": {
+    "value": "The whole wiki"
+  },
+  "wiki.gitSync.held": {
+    "value": "Waiting for confirmation"
+  },
+  "wiki.gitSync.heldTitle": {
+    "value": "Only part of the team sees {{folder}} now."
+  },
+  "wiki.gitSync.heldText": {
+    "value": "Its pages stopped going to the repository, where more people may read them."
+  },
+  "wiki.gitSync.see": {
+    "value": "See the Git sync"
+  },
+  "wiki.gitSync.connectFolder": {
+    "value": "Connect a folder"
+  },
+  "wiki.gitSync.connectAnother": {
+    "value": "Connect another folder"
+  },
+  "wiki.gitSync.foldersConnected": {
+    "value": {
+      "one": "{{count}} connected folder",
+      "other": "{{count}} connected folders"
+    }
+  },
+  "wiki.gitSync.connectedFolders": {
+    "value": "Connected folders"
+  },
+  "wiki.gitSync.goesTo": {
+    "value": "Goes to {{repository}}"
+  },
+  "wiki.gitSync.partSees": {
+    "value": "Only part of the team sees it"
+  },
+  "wiki.gitSync.wikiFolder": {
+    "value": "Wiki folder"
+  },
+  "wiki.gitSync.searchWikiFolder": {
+    "value": "Search folders"
+  },
+  "wiki.gitSync.limitedNotice": {
+    "value": "Only part of the team sees {{folder}} here. Whoever reads {{repository}} will read these pages."
+  },
+  "wiki.gitSync.planLeaves": {
+    "value": {
+      "one": "{{count}} page leaves {{repository}} and comes here.",
+      "other": "{{count}} pages leave {{repository}} and come here."
+    }
+  },
+  "wiki.gitSync.pagesMoved": {
+    "value": {
+      "one": "{{count}} page taken out of the repository",
+      "other": "{{count}} pages taken out of the repository"
+    }
+  },
+  "wiki.gitSync.sendAnyway": {
+    "value": "Send"
+  },
+  "wiki.gitSync.sending": {
+    "value": "The pages go to the repository again"
+  },
+  "wiki.gitSync.directoryTaken": {
+    "value": "Another wiki folder already uses this folder of the repository. Choose another one."
+  },
+  "wiki.replaced.menu": {
+    "value": "Replace with another page"
+  },
+  "wiki.replaced.title": {
+    "value": "Replace {{title}}"
+  },
+  "wiki.replaced.hint": {
+    "value": "People and agents who read this page are sent to the one that replaces it."
+  },
+  "wiki.replaced.by": {
+    "value": "Page that replaces it"
+  },
+  "wiki.replaced.choose": {
+    "value": "Choose a page"
+  },
+  "wiki.replaced.search": {
+    "value": "Search pages"
+  },
+  "wiki.replaced.searchPart": {
+    "value": "Search or name a part"
+  },
+  "wiki.replaced.onlyPart": {
+    "value": "Part: {{part}}"
+  },
+  "wiki.replaced.namePart": {
+    "value": "Name another part"
+  },
+  "wiki.replaced.what": {
+    "value": "What it replaces"
+  },
+  "wiki.replaced.whole": {
+    "value": "The whole page"
+  },
+  "wiki.replaced.go": {
+    "value": "Replace"
+  },
+  "wiki.replaced.done": {
+    "value": "{{title}} replaces it now"
+  },
+  "wiki.replaced.undo": {
+    "value": "Use it again"
+  },
+  "wiki.replaced.undone": {
+    "value": "This page is in use again"
+  },
+  "wiki.replaced.page": {
+    "value": "Replaced by <page/>"
+  },
+  "wiki.replaced.part": {
+    "value": "For {{part}}, go by <page/>"
+  },
+  "wiki.replaced.confirmed": {
+    "value": "{{name}} confirmed it on {{date}}"
+  },
+  "wiki.replaced.since": {
+    "value": "Since {{date}}"
   },
   "wiki.how": {
     "value": "How the wiki works"
@@ -34501,9 +35371,6 @@
   },
   "wiki.search": {
     "value": "Search pages"
-  },
-  "wiki.tags": {
-    "value": "Tags"
   },
   "wiki.recent": {
     "value": "Recently edited"
@@ -34736,9 +35603,6 @@
   "wiki.fresh": {
     "value": "new"
   },
-  "wiki.root": {
-    "value": "Root"
-  },
   "wiki.folders": {
     "value": "Folders"
   },
@@ -34747,6 +35611,105 @@
       "one": "{{count}} page",
       "other": "{{count}} pages"
     }
+  },
+  "wiki.newFolder": {
+    "value": "New folder"
+  },
+  "wiki.newPageHere": {
+    "value": "New page here"
+  },
+  "wiki.newFolderHere": {
+    "value": "New folder here"
+  },
+  "wiki.newPageIn": {
+    "value": "New page in {{folder}}"
+  },
+  "wiki.createFolder": {
+    "value": "Create folder"
+  },
+  "wiki.everyPage": {
+    "value": "All pages"
+  },
+  "wiki.outside": {
+    "value": "Outside folders"
+  },
+  "wiki.folderInside": {
+    "value": "What's in {{folder}}"
+  },
+  "wiki.size": {
+    "value": "{{pages}} in {{folders}}"
+  },
+  "wiki.folderCount": {
+    "value": {
+      "one": "{{count}} folder",
+      "other": "{{count}} folders"
+    }
+  },
+  "wiki.morePages": {
+    "value": {
+      "one": "{{count}} more page",
+      "other": "{{count}} more pages"
+    }
+  },
+  "wiki.columns.page": {
+    "value": "Page"
+  },
+  "wiki.columns.folder": {
+    "value": "Folder"
+  },
+  "wiki.columns.editor": {
+    "value": "Edited by"
+  },
+  "wiki.columns.when": {
+    "value": "When"
+  },
+  "wiki.editorIn": {
+    "value": "{{name}} in {{folder}}"
+  },
+  "wiki.editorWhen": {
+    "value": "{{name}} edited {{when}}"
+  },
+  "wiki.folderEmptyTitle": {
+    "value": "No pages here yet"
+  },
+  "wiki.folderGoneTitle": {
+    "value": "{{folder}} isn't in the wiki anymore"
+  },
+  "wiki.folderGoneText": {
+    "value": "The folder may have been renamed or moved."
+  },
+  "wiki.place": {
+    "value": "Rename or move {{name}}"
+  },
+  "wiki.placePages": {
+    "value": {
+      "one": "Move {{count}} page",
+      "other": "Move {{count}} pages"
+    }
+  },
+  "wiki.placeAccess": {
+    "value": "Access changes too: {{who}}"
+  },
+  "wiki.where": {
+    "value": "Inside"
+  },
+  "wiki.whereChoose": {
+    "value": "Choose a folder"
+  },
+  "wiki.whereSearch": {
+    "value": "Find or create a folder"
+  },
+  "wiki.move": {
+    "value": "Move"
+  },
+  "wiki.moved": {
+    "value": {
+      "one": "{{count}} page moved to {{folder}}.",
+      "other": "{{count}} pages moved to {{folder}}."
+    }
+  },
+  "wiki.folderSaved": {
+    "value": "The folder is now {{folder}}."
   },
   "wiki.topReads": {
     "value": "What the agents read most"
@@ -34859,14 +35822,8 @@
   "wiki.audienceTitle": {
     "value": "Access to {{title}}"
   },
-  "wiki.audienceText": {
-    "value": "Administrators always have access. Anyone without it won't find the page in lists, search or links."
-  },
   "wiki.audienceEveryone": {
     "value": "Everyone in the workspace"
-  },
-  "wiki.audienceEveryoneText": {
-    "value": "Any member"
   },
   "wiki.audienceFolderTitle": {
     "value": "Access to the folder {{folder}}"
@@ -34880,17 +35837,11 @@
   "wiki.audienceAgentsAll": {
     "value": "All agents"
   },
-  "wiki.audienceAgentsAllText": {
-    "value": "Any agent with access to the wiki"
-  },
   "wiki.audienceAgentsOnlyHint": {
     "value": "Only the agents chosen read this page."
   },
   "wiki.audienceInFolder": {
     "value": "Inside {{folder}}, which is limited: here you can only narrow it further."
-  },
-  "wiki.audienceFollows": {
-    "value": "From {{folder}}"
   },
   "wiki.audienceUseFolder": {
     "value": "Set for the folder {{folder}}"
@@ -34909,9 +35860,6 @@
   },
   "wiki.audienceInRoot": {
     "value": "The whole wiki is limited: here you can only narrow it further."
-  },
-  "wiki.audienceFollowsRoot": {
-    "value": "From the whole wiki"
   },
   "wiki.context.on": {
     "value": "Always in the agents' context"
@@ -34978,6 +35926,18 @@
   },
   "wiki.bulk.deleteText": {
     "value": "They go to the wiki's trash for 30 days, and you can restore them from there."
+  },
+  "wiki.bulk.deleteEmptyTitle": {
+    "value": "Delete the folder {{folder}}?"
+  },
+  "wiki.bulk.deleteEmptyText": {
+    "value": "There are no pages in it."
+  },
+  "wiki.bulk.deleteEmptyGo": {
+    "value": "Delete folder"
+  },
+  "wiki.bulk.deletedEmpty": {
+    "value": "{{folder}} was deleted."
   },
   "wiki.bulk.deleteGo": {
     "value": {
@@ -35081,9 +36041,6 @@
   "wiki.readOnlyHint": {
     "value": "You can read this page but not edit it."
   },
-  "wiki.audienceAdd": {
-    "value": "Add a person, role or agent"
-  },
   "wiki.audienceAddRow": {
     "value": "Add"
   },
@@ -35092,9 +36049,6 @@
   },
   "wiki.audienceRoles": {
     "value": "Roles"
-  },
-  "wiki.audienceRoleDetail": {
-    "value": "Role"
   },
   "wiki.audienceAgentDetail": {
     "value": "Agent"
@@ -35169,25 +36123,133 @@
     "value": "edited {{when}}"
   },
   "wiki.access.label": {
-    "value": "Who sees it: {{who}}"
+    "value": "Access: {{who}}"
   },
-  "wiki.access.everyone": {
-    "value": "Everyone in the workspace"
+  "wiki.access.hint": {
+    "value": "Who reads and who edits"
   },
-  "wiki.access.everyoneHint": {
-    "value": "Any member and any agent with access to the wiki read this page."
+  "wiki.access.open": {
+    "value": "Everyone edits"
   },
-  "wiki.access.peopleAnd": {
-    "value": "Everyone and {{agents}}"
+  "wiki.access.people": {
+    "value": "People edit"
   },
-  "wiki.access.peopleOnly": {
-    "value": "Everyone, no agents"
+  "wiki.access.view": {
+    "value": "Everyone reads"
   },
-  "wiki.access.ownersOnly": {
-    "value": "Administrators only"
+  "wiki.access.restricted": {
+    "value": {
+      "one": "Limited to {{count}}",
+      "other": "Limited to {{count}}"
+    }
   },
-  "wiki.access.withAllAgents": {
-    "value": "{{names}} and every agent"
+  "wiki.access.source": {
+    "value": "Where the access comes from"
+  },
+  "wiki.access.likeFolder": {
+    "value": "Same as {{folder}}"
+  },
+  "wiki.access.likeWiki": {
+    "value": "Same as the wiki"
+  },
+  "wiki.access.likeEach": {
+    "value": "Same as each one's folder"
+  },
+  "wiki.access.onlyPage": {
+    "value": "Set on this page"
+  },
+  "wiki.access.onlyFolder": {
+    "value": "Set on this folder"
+  },
+  "wiki.access.sameForAll": {
+    "value": "The same for all"
+  },
+  "wiki.access.eachText": {
+    "value": "Each page takes the access of the folder it is in."
+  },
+  "wiki.access.sameText": {
+    "value": "You choose who sees and who edits them."
+  },
+  "wiki.access.differ": {
+    "value": "These pages have different access now."
+  },
+  "wiki.access.everyPerson": {
+    "value": "Everyone"
+  },
+  "wiki.access.inWorkspace": {
+    "value": {
+      "one": "{{count}} in the workspace",
+      "other": "{{count}} in the workspace"
+    }
+  },
+  "wiki.access.who": {
+    "value": "Who has access"
+  },
+  "wiki.access.whoMore": {
+    "value": "Who can do more"
+  },
+  "wiki.access.add": {
+    "value": "Give access to a role, person or agent"
+  },
+  "wiki.access.role": {
+    "value": {
+      "one": "Role · {{count}} person",
+      "other": "Role · {{count}} people"
+    }
+  },
+  "wiki.access.already": {
+    "value": "Everyone can already read it"
+  },
+  "wiki.access.closedByFolder": {
+    "value": "{{folder}} is limited to less than this"
+  },
+  "wiki.access.closedByWiki": {
+    "value": "The wiki is limited to less than this"
+  },
+  "wiki.access.administrators": {
+    "value": "Administrators"
+  },
+  "wiki.access.always": {
+    "value": "Whoever administers the workspace reads and edits the whole wiki."
+  },
+  "wiki.access.reach": {
+    "value": "{{people}} and {{agents}} open it"
+  },
+  "wiki.access.reachPeople": {
+    "value": {
+      "one": "{{n}} of {{count}} person",
+      "other": "{{n}} of {{count}} people"
+    }
+  },
+  "wiki.access.reachAgents": {
+    "value": {
+      "one": "{{n}} of {{count}} agent",
+      "other": "{{n}} of {{count}} agents"
+    }
+  },
+  "wiki.access.reachAll": {
+    "value": "The whole workspace opens it"
+  },
+  "wiki.access.reachOpen": {
+    "value": "The whole workspace opens and edits it"
+  },
+  "wiki.access.changeInFolder": {
+    "value": "Change it in {{folder}}"
+  },
+  "wiki.access.changeInWiki": {
+    "value": "Change it in the wiki"
+  },
+  "wiki.access.pagesTitle": {
+    "value": {
+      "one": "Access to {{count}} page",
+      "other": "Access to {{count}} pages"
+    }
+  },
+  "wiki.access.pagesSaved": {
+    "value": {
+      "one": "Access to {{count}} page updated.",
+      "other": "Access to {{count}} pages updated."
+    }
   },
   "wiki.access.more": {
     "value": {
@@ -35681,6 +36743,15 @@
   "wiki.savedTo": {
     "value": "Saved to {{title}}."
   },
+  "wiki.savedForRoom": {
+    "value": "Saved to {{title}}. Only visible to people in this conversation."
+  },
+  "wiki.widerTitle": {
+    "value": "Save to {{title}}?"
+  },
+  "wiki.widerText": {
+    "value": "This conversation is private, and more people read that page."
+  },
   "wiki.fromMessage": {
     "value": "from a message in #{{channel}}"
   },
@@ -35716,6 +36787,21 @@
   },
   "wiki.note.imported": {
     "value": "imported from \"{{source}}\""
+  },
+  "wiki.note.replaced": {
+    "value": "marked it as replaced by \"{{title}}\""
+  },
+  "wiki.note.in_force": {
+    "value": "put it back in use"
+  },
+  "wiki.note.git_synced": {
+    "value": "changed in Git"
+  },
+  "wiki.note.git_imported": {
+    "value": "came from Git"
+  },
+  "wiki.note.git_resolved": {
+    "value": "settled what changed on both sides"
   },
   "run.steeredStep": {
     "value": "New message from {{name}}"
@@ -36273,7 +37359,7 @@
     "value": "Your computers"
   },
   "queue.spill.text": {
-    "value": "When this computer is full or away, your agents can start on one of yours. A computer you set for their work gets their requests, routines and long jobs first. Missions, code sessions and agents with repositories stay here."
+    "value": "When this computer is full or away, your agents can start on one of yours. A computer you set for their work gets their requests, routines and long jobs first. Code sessions and agents with repositories stay here."
   },
   "queue.spill.use.label": {
     "value": "How {{name}} helps"
@@ -38480,6 +39566,210 @@
   "signIns.emailMismatch": {
     "value": "That account uses another email address. Link one with this account's address."
   },
+  "signIns.recent.title": {
+    "value": "Recent sign-ins"
+  },
+  "signIns.recent.refused": {
+    "value": {
+      "one": "{{count, number}} wrong password or code in the last 7 days.",
+      "other": "{{count, number}} wrong passwords or codes in the last 7 days."
+    }
+  },
+  "signIns.recent.notYou": {
+    "value": "See one that wasn't you? Sign out your other devices and set a new password."
+  },
+  "signIns.recent.signOutOthers": {
+    "value": "Sign out other devices"
+  },
+  "signIns.recent.signedOutOthers": {
+    "value": "Your other devices are signed out."
+  },
+  "signIns.recent.desktop": {
+    "value": "Desktop app"
+  },
+  "signIns.recent.phone": {
+    "value": "Phone app"
+  },
+  "signIns.recent.unknown": {
+    "value": "Unknown browser"
+  },
+  "signIns.recent.here": {
+    "value": "This device"
+  },
+  "signIns.recent.way.password": {
+    "value": "Password"
+  },
+  "signIns.recent.way.email_code": {
+    "value": "Emailed code"
+  },
+  "signIns.recent.way.second_step": {
+    "value": "Second step"
+  },
+  "signIns.recent.way.device": {
+    "value": "From another device"
+  },
+  "signIns.recent.way.owner": {
+    "value": "Owner key"
+  },
+  "signIns.recent.columns.program": {
+    "value": "Browser or app"
+  },
+  "signIns.recent.columns.way": {
+    "value": "How"
+  },
+  "twoStep.title": {
+    "value": "Two-step sign-in"
+  },
+  "twoStep.on": {
+    "value": "On"
+  },
+  "twoStep.off": {
+    "value": "Off"
+  },
+  "twoStep.turnsOff": {
+    "value": "Turns off on {{day}}"
+  },
+  "twoStep.about": {
+    "value": "After your password or an emailed code, you also type a code from an app on your phone. Google, Apple and GitHub ask for their own."
+  },
+  "twoStep.scan": {
+    "value": "Add this account to an authenticator app, like Google Authenticator or your phone's Passwords app."
+  },
+  "twoStep.qr": {
+    "value": "QR code for your authenticator app"
+  },
+  "twoStep.typeKey": {
+    "value": "Or type this key in the app"
+  },
+  "twoStep.openApp": {
+    "value": "Open my authenticator app"
+  },
+  "twoStep.code": {
+    "value": "Code from the app"
+  },
+  "twoStep.turnOn": {
+    "value": "Turn on"
+  },
+  "twoStep.codesTitle": {
+    "value": "Save your recovery codes"
+  },
+  "twoStep.codesText": {
+    "value": "Each code signs you in once if you lose your phone. They won't be shown again."
+  },
+  "twoStep.saved": {
+    "value": "I saved them"
+  },
+  "twoStep.codesLeft": {
+    "value": {
+      "one": "{{count}} recovery code left",
+      "other": "{{count}} recovery codes left"
+    }
+  },
+  "twoStep.newCodes": {
+    "value": "New recovery codes"
+  },
+  "twoStep.turnOff": {
+    "value": "Turn off"
+  },
+  "twoStep.anyCode": {
+    "value": "Code from the app, or a recovery code"
+  },
+  "twoStep.turnedOff": {
+    "value": "Two-step sign-in is off."
+  },
+  "twoStep.ending": {
+    "value": "Someone signing in to your account said they lost the app and the recovery codes, so two-step sign-in turns off on {{day}}."
+  },
+  "twoStep.keep": {
+    "value": "Keep it on"
+  },
+  "twoStep.kept": {
+    "value": "Two-step sign-in stays on."
+  },
+  "twoStep.startAgain": {
+    "value": "Close this and start again."
+  },
+  "twoStep.alreadyOn": {
+    "value": "Two-step sign-in is already on."
+  },
+  "twoStep.codeUsed": {
+    "value": "That code was already used. Wait for the app's next one."
+  },
+  "twoStep.linkFirst": {
+    "value": "This account has two-step sign-in. Sign in with your email, then link this one in Your account on the web."
+  },
+  "twoStep.signIn.title": {
+    "value": "What's the code in your app?"
+  },
+  "twoStep.signIn.lead": {
+    "value": "Open your authenticator app and type the 6 digits."
+  },
+  "twoStep.signIn.remember": {
+    "value": "Remember this device for 30 days"
+  },
+  "twoStep.signIn.useRecovery": {
+    "value": "Use a recovery code"
+  },
+  "twoStep.signIn.recoveryTitle": {
+    "value": "Type a recovery code"
+  },
+  "twoStep.signIn.recoveryLead": {
+    "value": "One of the codes you saved when you turned on two-step sign-in."
+  },
+  "twoStep.signIn.recoveryLabel": {
+    "value": "Recovery code"
+  },
+  "twoStep.signIn.useApp": {
+    "value": "Use the app's code"
+  },
+  "twoStep.signIn.lost": {
+    "value": "I lost the app and the codes"
+  },
+  "twoStep.signIn.lostTitle": {
+    "value": "Lost the app and the codes?"
+  },
+  "twoStep.signIn.lostLead": {
+    "value": "We email you a code. Two-step sign-in then turns off 7 days later. Nobody can make it sooner."
+  },
+  "twoStep.signIn.lostNoEmail": {
+    "value": "Ask the people who run this server to turn off two-step sign-in for your account."
+  },
+  "twoStep.signIn.turnOff": {
+    "value": "Turn it off in 7 days"
+  },
+  "twoStep.signIn.doneTitle": {
+    "value": "It turns off on {{day}}"
+  },
+  "twoStep.signIn.doneLead": {
+    "value": "From then on you sign in without a second code. If you find the app before, sign in with it and nothing changes."
+  },
+  "twoStep.signIn.startOver": {
+    "value": "That sign-in ran out. Start again."
+  },
+  "twoStep.required.title": {
+    "value": "{{org}} asks for two-step sign-in"
+  },
+  "twoStep.required.lead": {
+    "value": "Set it up to go on. It takes a minute and an authenticator app."
+  },
+  "twoStep.required.setUp": {
+    "value": "Set it up"
+  },
+  "twoStep.required.setting": {
+    "value": "Require two-step sign-in"
+  },
+  "twoStep.required.settingHelp": {
+    "value": "Whoever doesn't have it sets it up when they next open the workspace. Nobody loses access."
+  },
+  "twoStep.required.missing": {
+    "value": {
+      "one": "{{count}} person doesn't have it yet",
+      "other": "{{count}} people don't have it yet"
+    }
+  },
+  "twoStep.required.yoursFirst": {
+    "value": "Turn it on for your own account first."
+  },
   "oauthReturn.cancelled": {
     "value": "The connection was cancelled. Nothing changed."
   },
@@ -40261,6 +41551,36 @@
   },
   "connectors.needsApp": {
     "value": "This server has no {{name}} app yet: whoever runs it registers one with {{name}} and sets its variables (docs/social-apps-checklist.md)."
+  },
+  "connectors.audience.people": {
+    "value": "People with access"
+  },
+  "connectors.audience.nobody": {
+    "value": "Nobody"
+  },
+  "connectors.audience.none": {
+    "value": "Nobody has access"
+  },
+  "connectors.audience.dialogTitle": {
+    "value": "Who can use {{name}}"
+  },
+  "connectors.audience.open": {
+    "value": "Anyone in the workspace can use this app with agents."
+  },
+  "connectors.audience.closed": {
+    "value": "Only the roles and people on the list can use this app with agents or add it to an agent."
+  },
+  "connectors.audience.all": {
+    "value": "Everyone"
+  },
+  "connectors.audience.some": {
+    "value": "Restricted access"
+  },
+  "connectors.audience.listed": {
+    "value": "Roles and people"
+  },
+  "connectors.audience.saved": {
+    "value": "Saved who can use {{name}}."
   },
   "toolNames.order": {
     "value": "modifiers-first"
@@ -45905,6 +47225,12 @@
   "errors.connector.labelInvalid": {
     "value": "The name needs 1 to 80 characters."
   },
+  "errors.connector.audiencePersonal": {
+    "value": "This account is personal and only the person who connected it can use it."
+  },
+  "errors.connector.notForYou": {
+    "value": "You aren't in this app's People with access. Whoever manages the apps can add you."
+  },
   "errors.connector.otherAccount": {
     "value": "You signed in to another account. To connect it, use Add another account."
   },
@@ -45992,6 +47318,12 @@
   "errors.wiki.githubTooLarge": {
     "value": "Too many notes to read from a link. Download the repository as a .zip and import it in Files."
   },
+  "errors.wiki.replacedByItself": {
+    "value": "Choose another page. A page can't replace itself."
+  },
+  "errors.wiki.replacedByLimited": {
+    "value": "Not everyone who reads this page can open the other one. Give both the same access and try again."
+  },
   "errors.wiki.noAccess": {
     "value": "You don't have access to this page."
   },
@@ -46018,6 +47350,9 @@
   },
   "errors.wiki.titleTaken": {
     "value": "There's already a page called “{{title}}”."
+  },
+  "errors.wiki.folderExists": {
+    "value": "There's already a folder with this name here."
   },
   "errors.wiki.titleCharacters": {
     "value": "A title can't have [ ] | or #."
@@ -46231,6 +47566,9 @@
   },
   "errors.mission.notFound": {
     "value": "Mission not found."
+  },
+  "errors.mission.retired": {
+    "value": "Missions are no longer available. Ask the agent in a conversation."
   },
   "errors.mission.notOwner": {
     "value": "Only the mission's owner can do this."
@@ -46753,6 +48091,48 @@
   },
   "errors.skill.changeEmpty": {
     "value": "Say what to change."
+  },
+  "errors.skill.notResponsible": {
+    "value": "Only the person responsible for this skill can do this."
+  },
+  "errors.skill.notManager": {
+    "value": "Only the person responsible for this skill or someone who manages agents can do this."
+  },
+  "errors.skill.notDecider": {
+    "value": "Only whoever approves this skill's changes can decide this."
+  },
+  "errors.skill.ownChange": {
+    "value": "Someone else approves your own change."
+  },
+  "errors.skill.notEditor": {
+    "value": "Your changes to this skill need approval."
+  },
+  "errors.skill.notSuggester": {
+    "value": "You can use this skill, not change it."
+  },
+  "errors.skill.approverNotHere": {
+    "value": "Who you chose to approve isn't in the workspace anymore. Choose again."
+  },
+  "errors.skill.tooManyOpinions": {
+    "value": "Enough agents have read this change."
+  },
+  "errors.skill.opinionOwn": {
+    "value": "This agent made the change. Ask another."
+  },
+  "errors.skill.changeDecided": {
+    "value": "This change was already decided."
+  },
+  "errors.skill.changeConflict": {
+    "value": "The skill changed in the same place. Edit the change before approving."
+  },
+  "errors.skill.tooManyWaiting": {
+    "value": "Too many changes are waiting on this skill. Wait for some to be decided."
+  },
+  "errors.skill.versionGone": {
+    "value": "This version is no longer kept."
+  },
+  "errors.skill.responsibleNotMember": {
+    "value": "Only someone in the workspace can be responsible for a skill."
   },
   "errors.skill.changedMeanwhile": {
     "value": "This skill changed meanwhile. See what changed under Changes and try again."
@@ -50957,6 +52337,33 @@
   "audit.operatorReview.period": {
     "value": "{{from}} to {{to}}"
   },
+  "audit.change.twoStep.on": {
+    "value": "Turned on two-step sign-in"
+  },
+  "audit.change.twoStep.off": {
+    "value": "Turned off two-step sign-in"
+  },
+  "audit.change.twoStep.codes": {
+    "value": "Made new recovery codes"
+  },
+  "audit.change.twoStep.recovery": {
+    "value": "Signed in with a recovery code"
+  },
+  "audit.change.twoStep.ending": {
+    "value": "Lost the authenticator app: two-step sign-in turns off in 7 days"
+  },
+  "audit.change.twoStep.kept": {
+    "value": "Kept two-step sign-in on"
+  },
+  "audit.change.twoStep.provider": {
+    "value": "Linked {{provider}} to sign in"
+  },
+  "audit.change.twoStep.required": {
+    "value": "Started requiring two-step sign-in"
+  },
+  "audit.change.twoStep.notRequired": {
+    "value": "Stopped requiring two-step sign-in"
+  },
   "audit.change.mergedWithoutAsking": {
     "value": "Merged in {{repo}} without asking"
   },
@@ -50968,6 +52375,9 @@
   },
   "audit.change.accentChanged": {
     "value": "Changed the workspace's accent color"
+  },
+  "audit.change.appAudience": {
+    "value": "Changed who can use an app"
   },
   "audit.change.agentsPaused": {
     "value": "Paused all agents and routines"
@@ -51040,6 +52450,24 @@
   },
   "audit.change.apps.message_sent": {
     "value": "Sent a message through {{app}}"
+  },
+  "audit.change.skill.access_changed": {
+    "value": "Changed who can see and edit a skill"
+  },
+  "audit.change.skill.responsible_changed": {
+    "value": "Changed who is responsible for a skill"
+  },
+  "audit.change.skill.change_approved": {
+    "value": "Approved a change to a skill"
+  },
+  "audit.change.skill.change_refused": {
+    "value": "Declined a change to a skill"
+  },
+  "audit.change.skill.change_withdrawn": {
+    "value": "Took back their change to a skill"
+  },
+  "audit.change.skill.change_reopened": {
+    "value": "Put a change to a skill back to wait"
   },
   "audit.change.vault.item_created": {
     "value": "Saved an item to the Vault"
@@ -51895,24 +53323,6 @@
   },
   "settings.account.chat.sample.send": {
     "value": "Send it to the 14 clinics."
-  },
-  "settings.account.chat.sample.sent": {
-    "value": "Sent to all 14."
-  },
-  "settings.account.chat.sample.new1": {
-    "value": "9 have confirmed already."
-  },
-  "settings.account.chat.sample.new2": {
-    "value": "3 more just now."
-  },
-  "settings.account.chat.sample.new3": {
-    "value": "2 left, I'll call tomorrow."
-  },
-  "settings.account.chat.sample.new4": {
-    "value": "Report updated in the Drive."
-  },
-  "settings.account.chat.sample.newCount": {
-    "value": "4 new"
   },
   "settings.account.chat.wallpaper.title": {
     "value": "Background"
@@ -54195,7 +55605,7 @@
     "value": "{{name}} is waiting for your answer"
   },
   "chat.consult.helping": {
-    "value": "{{to}} is working, asked by {{from}}"
+    "value": "{{to}} for {{from}}"
   },
   "chat.consult.done": {
     "value": "{{to}} is done. {{from}} is writing"
@@ -60553,21 +61963,6 @@
   },
   "widgets.alert.none": {
     "value": "No alerts"
-  },
-  "widgets.cost.day": {
-    "value": "≈ {{amount}} a day of {{name}}'s budget"
-  },
-  "widgets.cost.week": {
-    "value": "≈ {{amount}} a week of {{name}}'s budget"
-  },
-  "widgets.cost.manual": {
-    "value": "Only spends when you ask for an update"
-  },
-  "widgets.cost.plan": {
-    "value": "Uses {{name}}'s plan"
-  },
-  "widgets.cost.unknown": {
-    "value": "Each update uses {{name}}'s budget"
   },
   "widgets.exposure": {
     "value": "Whoever sees the dashboard sees what the agents brought, even without access to the accounts it came from. Agents create dashboards too. To show one to more people than whoever asked, they ask first, in Waiting for you."

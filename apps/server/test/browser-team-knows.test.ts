@@ -23,6 +23,7 @@ test("beside a page the panel shows what the workspace says of it, as its owner 
   await post("They asked for [three payments](https://crm.example.com/deals/7?tab=notes).");
   await post("Another deal: https://crm.example.com/deals/70");
   await post("https://crm.example.com/deals/7");
+  await post("https://crm.example.com/deals/7，合同今天签好");
   await owner(`${api}/issues`, { json: { title: "Agree on a date with padaria modelo", dueDate: "2027-01-08" } });
   // The browser's credential asks this with any address and any words: nothing they say to one agent alone comes back.
   await say("Look at https://crm.example.com/deals/7");
@@ -43,6 +44,7 @@ test("beside a page the panel shows what the workspace says of it, as its owner 
   const items = await knows();
   // What each link carries goes along, so the browser tells two pages of one address apart without saying its own.
   expect(items.map((i) => [i.kind, i.title, i.due, i.links])).toEqual([
+    ["message", "合同今天签好", null, [""]],
     ["message", "They asked for three payments.", null, ["tab=notes"]],
     ["issue", "Agree on a date with padaria modelo", "2027-01-08", []],
   ]);

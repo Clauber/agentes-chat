@@ -6,7 +6,14 @@ import { canTalkTo, REACH_COLUMNS, speakerFor } from "./audience";
 import { ForbiddenError, NotFoundError } from "./errors";
 import { cutText } from "./format";
 import { can, getMembership } from "./organizations";
-import { chosenAudience, personBehindCall, routineCreatorOfCall, visibleToField, wikiActorOfCall } from "./requester";
+import {
+  actingRoutineOfCall,
+  chosenAudience,
+  personBehindCall,
+  routineCreatorOfCall,
+  visibleToField,
+  wikiActorOfCall,
+} from "./requester";
 import { isRightHand } from "./right-hand";
 import { authorityOfCall } from "./runs";
 import { audienceOfConversation } from "./task-access";
@@ -18,8 +25,10 @@ import {
   appendToWikiPage,
   createWikiPage,
   getWikiPage,
+  pagePlace,
   recordWikiReads,
   searchWiki,
+  setWikiPageReplaced,
   similarWikiPages,
   updateWikiPage,
   type WikiActor,
@@ -27,6 +36,8 @@ import {
   wikiHiddenHere,
   wikiIndex,
   wikiPageHeld,
+  wikiPageReachesPast,
+  wikiReplacedNotes,
 } from "./wiki";
 import { RESTRICTED_HERE, sendHeldToDm } from "./wiki-dm";
 import { inWorkspaceWords } from "./workspace-mode";
@@ -62,6 +73,10 @@ export const WIKI_CLOSE_TITLES = "Pages you may read here with a close title (ti
 export const WIKI_FOLDER_HIDDEN_HERE =
   "Some wiki pages here are hidden in this conversation: their audience is narrower than the people here. Don't say they don't exist. They can be read or edited from a conversation whose members are all in their audience, such as a DM with one of their owners.";
 
+/** Before what a private channel said goes to a page that people outside it read. */
+export const WIKI_WIDER =
+  "Not saved: people who aren't in this private channel read this page, so they would read what you write in it. Ask the person whether they may, and call again with wider_ok only after a yes (or when your routine's instructions name this page). To keep it to this channel, create a new page instead: only the people here see it.";
+
 /** Shown when an agent tries to write with nobody who could have asked. */
 export const WIKI_WRITE_REFUSAL =
   "Not allowed: nobody asked for this, or the person who asked can't edit the wiki. An agent writes to the wiki when a person who may asks for it, or a routine a person set up says so. Offer to save it instead.";
@@ -93,6 +108,23 @@ const heldRun = (ctx: ToolContext) => ({
   runId: ctx.runId,
   triggerMessageId: ctx.triggerMessageId,
 });
+
+/**
+ * The conversation a new page is made from, whose readers it has. A routine writes in a room no person reads, with the
+ * channel it reports to before it: from a private one, its page is for that channel's people.
+ */
+async function madeFrom(ctx: ToolContext) {
+  const brief = await actingRoutineOfCall(ctx);
+  if (!brief || !(await agentRoom(ctx.db, ctx.orgId, ctx.channelId))) return ctx.channelId;
+  const { channels } = schema;
+  const [report] = await ctx.db
+    .select({ id: channels.id })
+    .from(channels)
+    .where(
+      and(eq(channels.orgId, ctx.orgId), eq(channels.id, brief.deliverTo.channelId), eq(channels.kind, "channel")),
+    );
+  return report?.id ?? ctx.channelId;
+}
 
 /**
  * The org wiki for agents (ADR 0023): `search_wiki` and `read_wiki_page`
@@ -202,11 +234,18 @@ export function createWikiToolSource(deps: Omit<WikiDeps, "db">): ToolSource {
           // A page this conversation may not read is simply not a match; only naming or opening it goes by DM.
           const pages = await searchWiki(wiki(ctx), actor, ctx.orgId, str(input.query), 8);
           if (pages.length === 0) return { content: WIKI_NO_MATCH };
+          const notes = await wikiReplacedNotes(
+            ctx.db,
+            actor,
+            ctx.orgId,
+            pages.map((p) => p.id),
+          );
           return {
             content: pages
-              .map(
-                (p) =>
-                  `- [[${p.title}]] (${p.folder ? `${p.folder}/` : ""}${p.slug}, v${p.version}): ${cutText(p.body.replace(/\s+/g, " "), 200)}`,
+              .map((p) =>
+                [`- [[${p.title}]] (${pagePlace(p)}):`, notes.get(p.id), cutText(p.body.replace(/\s+/g, " "), 200)]
+                  .filter(Boolean)
+                  .join(" "),
               )
               .join("\n"),
           };
@@ -239,6 +278,7 @@ export function createWikiToolSource(deps: Omit<WikiDeps, "db">): ToolSource {
             return { content: RESTRICTED_HERE };
           }
           const p = await getWikiPage(ctx.db, actor, ctx.orgId, str(input.page));
+          const replaced = (await wikiReplacedNotes(ctx.db, actor, ctx.orgId, [p.id])).get(p.id);
           await recordWikiReads(ctx.db, {
             orgId: ctx.orgId,
             agentId: ctx.agentId,
@@ -251,7 +291,8 @@ export function createWikiToolSource(deps: Omit<WikiDeps, "db">): ToolSource {
           const { before, part, after } = textPage(p.body, input, ctx);
           return {
             content: [
-              `# ${p.title} (slug ${p.slug}, version ${p.version}${p.folder ? `, folder ${p.folder}` : ""}${p.locked ? ", locked" : ""}${p.canEdit ? "" : ", read-only for you"})`,
+              `# ${p.title} (slug ${p.slug}, version ${p.version}, changed ${p.updatedAt.slice(0, 10)}${p.folder ? `, folder ${p.folder}` : ""}${p.locked ? ", locked" : ""}${p.canEdit ? "" : ", read-only for you"})`,
+              replaced,
               p.tags.length ? `Tags: ${p.tags.join(", ")}` : "",
               `${before}${part}${after}`,
               backlinks.length ? `Linked from: ${backlinks.join(", ")}` : "",
@@ -287,7 +328,8 @@ export function createWikiToolSource(deps: Omit<WikiDeps, "db">): ToolSource {
         if (!actor) return { content: WIKI_WRITE_REFUSAL, isError: true };
         try {
           const audience =
-            (await chosenAudience(ctx, input.visible_to)) ?? (await audienceOfConversation(ctx.db, ctx.channelId));
+            (await chosenAudience(ctx, input.visible_to)) ??
+            (await audienceOfConversation(ctx.db, await madeFrom(ctx)));
           const p = await actWithUndo(
             ctx,
             (db) =>
@@ -318,19 +360,24 @@ export function createWikiToolSource(deps: Omit<WikiDeps, "db">): ToolSource {
     {
       name: "update_wiki_page",
       description:
-        "Change a wiki page: append text (at the end or to a section) or rewrite one section (`replace_section`), or the whole page (`replace`, needs `base_version` from read_wiki_page). ONLY when a person asks in the current message or your routine's instructions say so.",
+        "Change a wiki page: append text (at the end or to a section) or rewrite one section (`replace_section`), or the whole page (`replace`, needs `base_version` from read_wiki_page). When pages disagree and a person tells you which one holds, mark the other one `replaced`, `by` the page that holds, naming the `section` or part it settles when it is not the whole page (no `by`: it holds again). ONLY when a person asks in the current message or your routine's instructions say so.",
       scope: "wiki:write",
       inputSchema: {
         type: "object",
         properties: {
           page: pageRef,
-          mode: { enum: ["append", "replace_section", "replace"] },
-          content: { type: "string", minLength: 1, maxLength: 200_000, description: "Markdown" },
+          mode: { enum: ["append", "replace_section", "replace", "replaced"] },
+          content: { type: "string", minLength: 1, maxLength: 200_000, description: "Markdown (all but `replaced`)" },
+          wider_ok: {
+            type: "boolean",
+            description: "From a private channel, on a page others read too: a person said they may read this",
+          },
+          by: { ...pageRef, description: "`replaced`: title or slug of the page that holds" },
           section: { type: "string", maxLength: 200, description: "Heading text (without #)" },
           base_version: { type: "integer", minimum: 1 },
           note: { type: "string", maxLength: 300 },
         },
-        required: ["page", "mode", "content"],
+        required: ["page", "mode"],
         additionalProperties: false,
       },
       async execute(input, ctx) {
@@ -353,12 +400,28 @@ export function createWikiToolSource(deps: Omit<WikiDeps, "db">): ToolSource {
           if (mode === "replace_section" && !str(input.section)) {
             return { content: "replace_section needs `section`.", isError: true };
           }
+          if (mode !== "replaced" && !str(input.content)) {
+            return { content: `${mode} needs \`content\`.`, isError: true };
+          }
+          const target = await getWikiPage(ctx.db, actor, ctx.orgId, page);
+          if (
+            mode !== "replaced" &&
+            input.wider_ok !== true &&
+            (await wikiPageReachesPast(ctx.db, ctx.orgId, target.id, await madeFrom(ctx)))
+          ) {
+            return { content: WIKI_WIDER, isError: true };
+          }
           let before = 0;
           const p = await actWithUndo(
             ctx,
             async (db) => {
               const deps = { ...wiki(ctx), db };
               before = (await getWikiPage(db, actor, ctx.orgId, page)).version;
+              if (mode === "replaced")
+                return setWikiPageReplaced(deps, actor, ctx.orgId, page, {
+                  by: str(input.by) || null,
+                  part: str(input.section),
+                });
               return mode === "replace"
                 ? updateWikiPage(deps, actor, ctx.orgId, page, {
                     baseVersion: input.base_version as number,

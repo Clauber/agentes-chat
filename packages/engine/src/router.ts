@@ -24,6 +24,7 @@ import {
   ProviderError,
   routerModelOf,
 } from "@agenteschat/providers";
+import { BARE_LINK } from "@agenteschat/tokens/link-end";
 import { audienceSql } from "./audience";
 import { caches } from "./cache";
 import { peopleInLiveCall } from "./calls/calls";
@@ -1332,7 +1333,7 @@ export async function routeMessage(
   const mentionsPeople = !byAgent && [...run, message].some((m) => m.mentionedUserIds.length > 0);
   const saidText = [...run.map((m) => m.body), message.body].join(" ").trim();
   const onlyMentions = mentionsPeople && !/[\p{L}\p{N}]/u.test(saidText.replace(/@[\w.-]+/g, ""));
-  const asked = saidText.replace(/https?:\/\/\S+/g, "").trim();
+  const asked = saidText.replace(new RegExp(BARE_LINK, "g"), "").trim();
   // An agent a message of the run names: one handed work in its own quick message counts too.
   const namedAgent = (id: string | null) =>
     [...run, message].some((m) => namesOf(m).some((n) => n.agent && n.id === id));

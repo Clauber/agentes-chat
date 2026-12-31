@@ -73,6 +73,24 @@ export const WithFooter: Story = {
     ),
   },
 };
+/** What was typed ends the list as something to make, never when an option has that very value. */
+export const MakesWhatIsTyped: Story = {
+  name: "Makes what is typed",
+  args: {
+    defaultOpen: true,
+    create: (typed) => ({
+      value: typed,
+      label: `Create ${typed}`,
+      description: "A copy of Atlas Small",
+      leading: <Icon name="plus" size={16} />,
+    }),
+  },
+  play: async () => {
+    const page = within(document.body);
+    await userEvent.type(await page.findByRole("combobox", { name: "Search models" }), "atlas-s");
+    await expect(await page.findByRole("option", { name: /Create atlas-s/ })).toBeVisible();
+  },
+};
 export const NoOptions: Story = {
   name: "No options",
   args: { options: [], value: undefined, defaultOpen: true },

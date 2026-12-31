@@ -13,10 +13,24 @@ export function approvalOriginWords(a: Pick<Approval, "origin">): Words | null {
   return { key: "approval.origin.unattended", values: {} };
 }
 
-/** Why the agent asks, trimmed; null when it said nothing. */
-export const approvalWhy = (a: Pick<Approval, "why">) => (a.why ? plainLine(a.why) : "") || null;
+/** Why the agent asks, trimmed and without its marks; null when it said nothing. */
+export function approvalWhy(a: Pick<Approval, "why" | "emailLine">): string | null {
+  const written = writtenWhy(a);
+  const own = written ? a.why?.slice(a.emailLine?.length) : a.why;
+  return [written, own ? plainLine(own) : ""].filter(Boolean).join(" ") || null;
+}
 /** The same why on one line with its marks kept (code between backticks, bold), for a card that draws them. */
-export const approvalWords = (a: Pick<Approval, "why">) => a.why?.replace(/\s+/g, " ").trim() || null;
+export const approvalWords = (a: Pick<Approval, "why">) => oneLine(a.why) || null;
+/**
+ * The start of `approvalWords` that a card draws as written: whose email led to the request. Whoever wrote that email
+ * picked the words, and people go by the address in them: no mark, link, phone number or channel is read there. "" for
+ * any other request.
+ */
+export function writtenWhy(a: Pick<Approval, "why" | "emailLine">): string {
+  const line = oneLine(a.emailLine);
+  return line && oneLine(a.why).startsWith(line) ? line : "";
+}
+const oneLine = (text: string | null | undefined) => (text ?? "").replace(/\s+/g, " ").trim();
 
 /** The same, short, on the line of who asks: "rotina «X»", "sem ninguém acompanhando". */
 export function approvalOriginShort(a: Pick<Approval, "origin">): Words | null {

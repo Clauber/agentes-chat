@@ -211,13 +211,11 @@ function ChangeBubble({ rows }: { rows: Proposal[] }) {
                   <Text variant="footnote" tone="ink" style={styles.bold}>
                     {rowName(p)}
                   </Text>
+                  {rowSaid[i] ? " · " : null}
                   {rowSaid[i] ? (
-                    <>
-                      {" · "}
-                      <Text variant="footnote" tone={states[i] === "made" ? "ok" : "muted"}>
-                        {rowSaid[i]}
-                      </Text>
-                    </>
+                    <Text variant="footnote" tone={states[i] === "made" ? "ok" : "muted"}>
+                      {rowSaid[i]}
+                    </Text>
                   ) : null}
                   {p.undoable ? " ·" : null}
                 </Text>

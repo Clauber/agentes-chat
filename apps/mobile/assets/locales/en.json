@@ -6,10 +6,13 @@
     "NSMicrophoneUsageDescription": "To record voice messages and to talk in calls.",
     "NSLocationWhenInUseUsageDescription": "To share your location with an agent, only when you tap Share on their request.",
     "Localizable.strings": {
-      "Dashboard widget": "Dashboard widget",
+      "Content": "Content",
+      "Automatic": "Automatic",
       "Choose a widget": "Choose a widget",
-      "See the latest data from a dashboard.": "See the latest data from a dashboard.",
-      "Open a widget in agentes and add it to your Home Screen.": "Open a widget in agentes and add it to your Home Screen."
+      "Your team and dashboards": "Your team and dashboards",
+      "Your agents at work, or the latest data from a dashboard.": "Your agents at work, or the latest data from a dashboard.",
+      "Your team": "Your team",
+      "Open the app to see your agents": "Open the app to see your agents"
     }
   }
 }

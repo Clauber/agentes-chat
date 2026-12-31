@@ -68,6 +68,7 @@ export function OrgProvider({ children }: { children: ReactNode }) {
   // The person's language here and on the server, matched once their `me` arrives (ADR 0122).
   useLocaleSync({
     user: me.data?.user,
+    reading: me.isFetching,
     read: readLocaleState,
     detected: deviceLocale,
     apply: (code, store) => {

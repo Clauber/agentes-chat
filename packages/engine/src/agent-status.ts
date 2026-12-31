@@ -710,7 +710,7 @@ export function statusQuestions(candidates: StatusCandidate[]) {
         "A quick answer from what it already knows, no tools",
         "A few short steps: one search, one file or one lookup",
         "Several minutes of work: research, code, a report or many steps",
-        "Long work that goes on in the background: a deploy, a big analysis, a mission",
+        "Long work that goes on in the background: a deploy, a big analysis, a long build",
       ],
     },
   };

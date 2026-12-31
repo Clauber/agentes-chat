@@ -308,7 +308,7 @@ export const featureKeysEn = {
     channelPlaceholderPersonal: "Name, e.g. travel",
     createChannelPersonal: "Create group conversation",
     waitIn: "in {{where}}",
-    /** A conversation's row swiped left: what each round key under it does, in a word that fits below it. */
+    /** A conversation's row swiped left: what each key of the strip under it does, in a word that fits inside it. */
     swipe: {
       mute: "Mute",
       unmute: "Unmute",
@@ -404,13 +404,13 @@ export const featureKeysEn = {
     to: "To",
     line: "Add a line, if you like",
     send: "Send to {{name}}",
-    pick: "Pick an agent",
+    pick: "Choose a destination",
     more: "+{{count}}",
     firstTen: "The first {{count}} go in this message.",
     waiting: "Receiving…",
     nothing: "Nothing to share",
     nothingHint: "Open what you want to send and tap Share.",
-    noneTakes: "No agent here takes messages from you",
+    noneTakes: "No one here takes messages from you",
     noAgents: "No agents yet",
     noAgentsHint: "Create one and it shows here, ready to receive.",
     createAgent: "Create agent",
@@ -1427,6 +1427,11 @@ export const featureKeysEn = {
      * question is the title, in two lines on the sign-in's ruler.
      */
     teamServerQuestion: "What's the server's address?",
+    /** Two-step sign-in's page (`twoStep` has the words it shares with the web). */
+    twoStep: {
+      noApp: "No authenticator app found. Copy the key into yours.",
+      share: "Save somewhere else",
+    },
     /** Conta's "Sign in on a computer" (the web's Open on another device › Computer). {{ask}}: `auth.code.ask`. */
     computerSignIn: {
       title: "Sign in on a computer",
@@ -3251,7 +3256,7 @@ export const featureKeysEn = {
       screenChoose: "To choose what it shows, touch and hold the widget and tap Edit Widget.",
       screenLatest: "This iPhone shows the last widget you allowed.",
       screenAndroid:
-        "Touch and hold an empty spot on the Home Screen. Tap Widgets, find agentes and choose your widget.",
+        "Touch and hold an empty spot on the Home Screen. Tap Widgets, find agentes and add the widget. To choose what it shows, touch and hold it and open its settings.",
     },
     /**
      * New widget's preview of the newer kinds: example names, never real data. The custom kind's caption keeps
@@ -3369,7 +3374,7 @@ export const featureKeysEn = {
     },
     threads: {
       title: "Every topic in its own conversation",
-      text: "Hold a message to reply in a thread or turn it into a mission.",
+      text: "Follow a thread or be mentioned in one, and it shows up here.",
       action: "Go to Chats",
     },
     chats: {
@@ -3716,8 +3721,7 @@ export const featureKeysEn = {
     /** The order's group of a computer: its maker and the computer ("Claude · Walter's MacBook"). */
     orderGroup: "{{plan}} · {{computer}}",
     keyFallback: "Go on with the API key when every plan is at its limit",
-    keyFallbackHint:
-      "After the last account, agents go on with the workspace's API key, which is paid per use. Missions never move to the key.",
+    keyFallbackHint: "After the last account, agents go on with the workspace's API key, which is paid per use.",
     /** Only admins turn it on or off. */
     keyFallbackLocked: "Only an admin changes this.",
     limits: "Limits",

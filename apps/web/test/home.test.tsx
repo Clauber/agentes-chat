@@ -250,7 +250,7 @@ describe("Início", () => {
     await settle(4);
     expect(screen().getByRole("heading", { level: 1 }).textContent).toMatch(/^(Bom dia|Boa tarde|Boa noite), Walter$/);
     expect(document.querySelector(".ac-pagehead__meta")?.textContent).toBe(
-      "3 coisas esperando você · 1 agente trabalhando",
+      "2 coisas esperando você · 1 agente trabalhando",
     );
     expect(
       within(screen().getByRole("navigation", { name: "Navegação do workspace" })).getByRole("link", {
@@ -261,7 +261,7 @@ describe("Início", () => {
     // Each waiting thing: who and what, the exact request, and its one button. A mention is news, not a request: it is
     // in the inbox.
     const waiting = rows("Esperando você").map((r) => r.textContent ?? "");
-    expect(waiting).toHaveLength(3);
+    expect(waiting).toHaveLength(2);
     expect(waiting[0]).toContain("Atlas fez uma pergunta");
     expect(waiting[0]).toContain("Qual tom uso no e-mail?");
     expect(waiting[0]).toEndWith("Responder");
@@ -270,9 +270,8 @@ describe("Início", () => {
     // When it was asked, never the time left (ADR 0273).
     expect(waiting[1]).not.toContain("para decidir");
     expect(waiting[1]).toEndWith("Revisar");
-    expect(waiting[2]).toContain("Ada espera você numa missão");
-    expect(waiting[2]).toContain("Landing nova");
-    expect(waiting[2]).toContain("2 decisões");
+    // A mission waiting on me isn't listed here since missions were retired: its thread says it.
+    expect(waiting.join()).not.toContain("Landing nova");
     expect(screen().queryByText(/@walter olha o deploy/)).toBeNull();
 
     // Ada works, with her own line, where and since when; Atlas waits on me, so he isn't working.
@@ -588,7 +587,9 @@ describe("choosing what Início shows (ADR 0135, addendum of 2026-12-30)", () =>
   test("the greeting's counts and each panel's See all lead to the whole list", async () => {
     const { api, state } = busy();
     const waits = state.notifications ?? [];
-    if (waits[0]) waits.push({ ...waits[0], id: "n-approval-2", updatedAt: ago(40) });
+    // Two more: the mission waiting on me isn't listed here since missions were retired.
+    for (const id of ["n-approval-2", "n-approval-3"])
+      if (waits[0]) waits.push({ ...waits[0], id, updatedAt: ago(40) });
     const { router } = await openHome(api);
     const meta = within(document.querySelector(".ac-pagehead__meta") as HTMLElement);
     expect(meta.getByRole("link", { name: "1 agente trabalhando" }).getAttribute("href")).toBe(

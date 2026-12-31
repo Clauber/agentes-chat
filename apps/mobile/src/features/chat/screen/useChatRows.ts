@@ -68,6 +68,7 @@ export function useChatRows({
     | "list"
     | "live"
     | "making"
+    | "openedFor"
     | "readable"
     | "rowLook"
     | "runs"
@@ -89,6 +90,7 @@ export function useChatRows({
     list,
     live,
     making,
+    openedFor,
     readable,
     rowLook,
     runs,
@@ -114,7 +116,7 @@ export function useChatRows({
   // #eng"). Its count, not the lists' objects: the DM and channel lists are read again with each message, and the rows
   // were all built again with them.
   const replyCount = thread.data?.replyCount;
-  const requestId = coding?.requestId ?? null;
+  const requestId = openedFor?.requestId ?? null;
   // A new message in the parent chat should not rebuild the thread's rows.
   const cached = requestId ? top.data?.find((m) => m.id === requestId) : undefined;
   const request = useMemo(() => codingRequest(cached, channelId, requestId), [cached, channelId, requestId]);
@@ -218,7 +220,7 @@ export function useChatRows({
       const file = root ? fileConversationOf(root.meta) : null;
       const code = root ? codeSessionOf(root.meta) : null;
       // Keep the agent's own acknowledgement after the request. Older generated roots repeat the session header.
-      const acknowledgement = coding && root && codingAcknowledged(root) ? root : null;
+      const acknowledgement = openedFor && root && codingAcknowledged(root) ? root : null;
       const codingIntro = !!acknowledgement || !!(coding && replies.length);
       const showRoot = root && !taskConversationOf(root.meta) && !codeSessionOf(root.meta) && !codingIntro;
       const head: Row[] = request
@@ -244,14 +246,20 @@ export function useChatRows({
                 ]
               : [];
       if (acknowledgement)
-        head.push({ kind: "message", key: acknowledgement.id, message: acknowledgement, grouped: false });
+        head.push({
+          kind: "message",
+          key: acknowledgement.id,
+          message: acknowledgement,
+          grouped: false,
+          ...(openedFor?.shared && { sharedRoot: true }),
+        });
       const hidden = (m: Message) => superseded.has(m.id) || folded(m);
       return withNames(withTalks(withRelays([...head, ...buildRows(replies, hidden, style, pauses)])));
     }
     // A thread's replies live in the thread; the channel shows its link.
     const hidden = (m: Message) => superseded.has(m.id) || Boolean(m.threadId) || folded(m);
     return withNames(withTalks(withRelays(buildRows(list, hidden, style, pauses))));
-  }, [isThread, threadId, list, replyCount, superseded, style, pauses, relays, convoDm, t, coding, request]);
+  }, [isThread, threadId, list, replyCount, superseded, style, pauses, relays, convoDm, t, coding, openedFor, request]);
   // The thread header refreshes this task. Observe that same cache only while the dedicated thread is open.
   const api = useApi();
   const [session] = useQueries({

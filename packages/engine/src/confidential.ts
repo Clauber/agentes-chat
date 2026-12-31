@@ -238,7 +238,9 @@ export async function markThreadConfidential(
   // are handed; the nightly sweep writes the week's again without the thread).
   await tx
     .update(notifications)
-    .set({ latest: sql`${notifications.latest} - 'text' - 'title' - 'quote' - 'suggestions' - 'meta' - 'context'` })
+    .set({
+      latest: sql`${notifications.latest} - 'text' - 'title' - 'quote' - 'suggestions' - 'meta' - 'context' - 'email'`,
+    })
     .where(
       and(
         eq(notifications.orgId, thread.orgId),

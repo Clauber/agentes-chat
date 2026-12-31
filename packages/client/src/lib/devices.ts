@@ -1611,7 +1611,11 @@ export function newSignInLine(t: TFunction, n: Pick<AppNotification, "latest">):
   const { browser, os, ip } = n.latest;
   if (n.latest.reason === "github") return t("notifications.newSignIn.github", { login: n.latest.title ?? "" });
   const named =
-    browser === "app" ? t("notifications.newSignIn.app") : browser?.replace(/^\p{L}/u, (c) => c.toUpperCase());
+    browser === "app"
+      ? t("signIns.recent.phone")
+      : browser === "desktop"
+        ? t("signIns.recent.desktop")
+        : browser?.replace(/^\p{L}/u, (c) => c.toUpperCase());
   const device = [named, os ? osName(t, os) : null, ip].filter(Boolean).join(" · ");
   return device ? t("notifications.newSignIn.line", { device }) : t("notifications.newSignIn.lineBare");
 }

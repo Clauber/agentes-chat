@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import { boolean, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { agents } from "./agents";
 import { users } from "./auth";
+import { channels } from "./chat";
 import { connectorConnections } from "./connectors";
 import { organizations } from "./tenancy";
 
@@ -57,6 +58,11 @@ export const wikiPages = pgTable(
     /** The folder whose audience this page follows; null = its own audience, or open. */
     audienceFolder: text(),
     /**
+     * The private channel it was made in, whose people `audienceUserIds` named, until someone chooses who sees it:
+     * whoever leaves the channel stops seeing the page too.
+     */
+    audienceChannelId: uuid().references(() => channels.id, { onDelete: "set null" }),
+    /**
      * Where it came from: "Salvar na wiki" (`message`) or an import (`obsidian`, id = the vault's name, `importId` = the
      * run that brought it, the same across its batches and retries).
      */
@@ -109,6 +115,27 @@ export const wikiFolderAudiences = pgTable(
     agentEditorIds: uuid().array().notNull().default(sql`'{}'::uuid[]`),
     updatedById: text().notNull(),
     updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex().on(t.orgId, t.folder)],
+);
+
+/**
+ * A folder made before it had a page (ADR 0023 addendum). Every other folder is only the path its pages carry: this row
+ * keeps an empty one in sight.
+ */
+export const wikiFolders = pgTable(
+  "wiki_folders",
+  {
+    id: uuid()
+      .primaryKey()
+      .$defaultFn(() => Bun.randomUUIDv7()),
+    orgId: uuid()
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    /** `Financeiro/Contratos`, as `wiki_pages.folder` writes it. */
+    folder: text().notNull(),
+    createdById: text().notNull(),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex().on(t.orgId, t.folder)],
 );
@@ -191,7 +218,7 @@ export const wikiPageReads = pgTable(
   (t) => [index().on(t.orgId, t.createdAt), index().on(t.pageId, t.createdAt)],
 );
 
-/** A workspace's bidirectional Markdown sync with a connected Git repository. */
+/** The wiki, or one folder of it, in a bidirectional Markdown sync with a connected Git repository (ADR 0319). */
 export const wikiGitSyncs = pgTable(
   "wiki_git_syncs",
   {
@@ -206,6 +233,13 @@ export const wikiGitSyncs = pgTable(
     repoPath: text().notNull(),
     branch: text().notNull(),
     directory: text().notNull().default("wiki"),
+    /**
+     * The wiki folder it carries, with its subfolders ("" is the whole wiki). A folder below with a repository of its
+     * own is carried by that one alone.
+     */
+    folder: text().notNull().default(""),
+    /** Whoever connected it agreed that the folder's pages go out although only part of the workspace sees them here. */
+    sharesLimited: boolean().notNull().default(false),
     enabled: boolean().notNull().default(true),
     intervalMinutes: integer().notNull().default(5),
     lastSyncedAt: timestamp({ withTimezone: true }),
@@ -218,7 +252,7 @@ export const wikiGitSyncs = pgTable(
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [uniqueIndex("wiki_git_syncs_org").on(t.orgId), index().on(t.enabled, t.updatedAt)],
+  (t) => [uniqueIndex("wiki_git_syncs_folder").on(t.orgId, t.folder), index().on(t.enabled, t.updatedAt)],
 );
 
 /** Per-file common ancestor and reviewable conflict state for a wiki Git sync. */
@@ -240,7 +274,68 @@ export const wikiGitSyncFiles = pgTable(
     conflictRemote: text(),
     conflictKind: text(),
     conflictAt: timestamp({ withTimezone: true }),
+    /** Who changed the file in Git last, as its commit says, for whoever chooses between the two versions. */
+    conflictBy: jsonb().$type<WikiGitAuthor>(),
+    /**
+     * The page's version when the file last said the same. Any other version is a change to send, and 0 never is one.
+     * Null: matched before the file's header was read apart, so the page still has that header in its text.
+     */
+    pageVersion: integer(),
+    /** Its page went to another folder since this sync last carried it: the file leaves if that place won't send it. */
+    movedAt: timestamp({ withTimezone: true }),
     updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex("wiki_git_sync_files_path").on(t.syncId, t.filePath), index().on(t.orgId, t.pageId)],
+);
+
+/** Whoever a commit names. `userId` is the member with the same email. */
+export interface WikiGitAuthor {
+  name: string;
+  at: string;
+  userId?: string;
+}
+
+/**
+ * One file a run changed. `in` came from Git, `out` was sent, `moved` left this repository with its page, `differs`
+ * waits for a person.
+ */
+export interface WikiGitRunFile {
+  way: "in" | "out" | "moved" | "differs";
+  path: string;
+  /** The page it is. Its name is shown only to whoever may read the page now. */
+  pageId: string;
+  by?: { type: "person" | "agent"; id: string } | { type: "git"; name: string };
+}
+
+/** What each Git sync of the wiki did: a run that changed something, or failed (ADR 0319). */
+export const wikiGitRuns = pgTable(
+  "wiki_git_runs",
+  {
+    id: uuid()
+      .primaryKey()
+      .$defaultFn(() => Bun.randomUUIDv7()),
+    orgId: uuid()
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    syncId: uuid()
+      .notNull()
+      .references(() => wikiGitSyncs.id, { onDelete: "cascade" }),
+    /** Who asked for it. Null: it ran by the clock. */
+    userId: text().references(() => users.id, { onDelete: "set null" }),
+    at: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    pulled: integer().notNull().default(0),
+    pushed: integer().notNull().default(0),
+    /** Files that left this repository: their pages went to a folder another one has, or that nobody sends. */
+    moved: integer().notNull().default(0),
+    /** The differences this run found, not the ones already waiting. */
+    conflicts: integer().notNull().default(0),
+    /** The first files of the run, for its details. */
+    files: jsonb().$type<WikiGitRunFile[]>().notNull().default([]),
+    commit: text(),
+    /** The error's code. The same failure again counts here instead of on a row of its own. */
+    error: text(),
+    times: integer().notNull().default(1),
+    lastAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("wiki_git_runs_sync_at").on(t.syncId, t.lastAt), index().on(t.orgId)],
 );

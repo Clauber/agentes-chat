@@ -181,7 +181,7 @@ import {
 import { Holds } from "./holds";
 import { SYSTEM_LAUNCHER, SYSTEM_RUNNER_DIR } from "./install-script";
 import { IphoneSetup, type IphoneSetupOptions } from "./iphone-setup";
-import { currentProcess, isCompiled, selfCommand } from "./launch";
+import { currentProcess, inOwnFolder, isCompiled, selfCommand } from "./launch";
 import { LocalToolsSeen } from "./local-mcp";
 import { tailLines } from "./logfile";
 import { addUsualDirs, adoptLoginPath } from "./login-path";
@@ -1755,7 +1755,7 @@ export class RunnerDaemon implements RequestObserver {
     this.shareFiles();
     const secretsDir = path.join(home, "secrets");
     const socketPath = mcpSocketPath(home);
-    const mcpCommand = { socketPath, command: this.self.command };
+    const mcpCommand = { socketPath, command: inOwnFolder(this.self.command) };
     const tasks = new TaskManager({
       mcp: mcpCommand,
       root: path.join(home, "tasks"),
@@ -1802,15 +1802,21 @@ export class RunnerDaemon implements RequestObserver {
       readyRoom,
       log,
     });
-    const voice = new VoiceBrains({ root: path.join(home, "voice-brains"), accounts: this.accounts, log });
+    const onRateLimits = (account: string | null, rateLimits: unknown) =>
+      this.accounts.noteCodexRateLimits(account ?? OWN_USAGE_ID.codex, rateLimits);
+    const voice = new VoiceBrains({
+      root: path.join(home, "voice-brains"),
+      accounts: this.accounts,
+      onRateLimits,
+      log,
+    });
     const codexRuns = new Map<string, McpTaskInfo>();
     // Codex turns on long-lived app-servers (live steering); `codex exec` where they can't run.
     const codexApp = new CodexAppServers({
       runs: codexRuns,
       ...codexLimits(config),
       spawn: spawnBehind,
-      onRateLimits: (account, rateLimits) =>
-        this.accounts.noteCodexRateLimits(account ?? OWN_USAGE_ID.codex, rateLimits),
+      onRateLimits,
       log,
     });
     const mcp = new McpBridge({
@@ -2110,7 +2116,7 @@ export class RunnerDaemon implements RequestObserver {
           users: this.accountUsers,
           workers: supervisor,
           grants: (agentId) => realFoldersFor(this.access(), agentId),
-          relay: this.self.command,
+          relay: inOwnFolder(this.self.command),
           shared: () => this.stored?.claudeSharedLogin,
           recheck: () => this.recheckSharedLogin(),
           idleMs: (config.brainIdleMinutes ?? DEFAULT_LIMITS.brainIdleMinutes) * 60_000,

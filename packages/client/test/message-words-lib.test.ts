@@ -75,6 +75,14 @@ describe("a bare link of any other site", () => {
 });
 
 describe("the links that get a preview card", () => {
+  test("full-width punctuation ends an address, a letter of any script doesn't", () => {
+    expect(previewLinks("请看https://a.com/x，还有https://b.com/文档。資料（https://c.com/y）です")).toEqual([
+      "https://a.com/x",
+      "https://b.com/文档",
+      "https://c.com/y",
+    ]);
+  });
+
   test("bare and Markdown links in order, each once, at most three; never an image", () => {
     expect(previewLinks("Olha https://a.com/x e [b](https://b.com/y) e ![img](https://c.com/i.png)")).toEqual([
       "https://a.com/x",

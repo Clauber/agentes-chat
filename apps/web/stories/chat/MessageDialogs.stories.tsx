@@ -1,4 +1,4 @@
-import type { Message } from "@agenteschat/client";
+import { ApiError, type Message } from "@agenteschat/client";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, within } from "storybook/test";
 import { type FakeState, meWithRole } from "../../test/fake-api";
@@ -53,14 +53,26 @@ export const CorrectReply: StoryObj = screen(ENG, {
 });
 
 /** Save to wiki, from a message's menu: the message becomes a page. */
-export const SaveToWiki: StoryObj = filesScreen(ENG, {
+const saving = async () => {
+  const row = await hoverMessage(/login has been answering/);
+  await userEvent.click(await row.findByRole("button", { name: "More message actions" }, { timeout: 5000 }), {
+    pointerEventsCheck: 0,
+  });
+  await userEvent.click(await page().findByRole("menuitem", { name: "Save to wiki" }, { timeout: 5000 }));
+  return dialogOpen();
+};
+export const SaveToWiki: StoryObj = filesScreen(ENG, { play: async () => void (await saving()) });
+/** From a private channel into a page that more people read: it asks first. */
+export const SaveToWiderPage: StoryObj = filesScreen(ENG, {
+  prepare: (api) => {
+    api.wiki.append = async () => {
+      throw new ApiError(409, "wiki.wider_audience", "People who aren't in that channel see this page");
+    };
+  },
   play: async () => {
-    const row = await hoverMessage(/login has been answering/);
-    await userEvent.click(await row.findByRole("button", { name: "More message actions" }, { timeout: 5000 }), {
-      pointerEventsCheck: 0,
-    });
-    await userEvent.click(await page().findByRole("menuitem", { name: "Save to wiki" }, { timeout: 5000 }));
-    await dialogOpen();
+    const pages = within(await saving());
+    await userEvent.click(await pages.findByRole("button", { name: /Glossary/ }, { timeout: 5000 }));
+    await dialogOpen("Save to Glossary?");
   },
 });
 

@@ -497,6 +497,7 @@ function ChannelOwnActions({ channel }: { channel: Channel }) {
               onSuccess: () =>
                 toast({
                   title: t(muted ? "mobile.chat.unmuted" : "mobile.chat.muted", { channel: channel.name }),
+                  subtitle: muted ? undefined : t("contextMenu.mutedNote"),
                   icon: muted ? "sound" : "mute",
                 }),
               onError: failed,

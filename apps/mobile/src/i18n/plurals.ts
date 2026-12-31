@@ -49,3 +49,29 @@ export function withPluralGaps(code: AppLocale, strings: LocaleStrings): LocaleS
   };
   return walk(strings);
 }
+
+const one = (n: number) => (n === 1 ? "one" : "other");
+/** Round millions have a form of their own ("un millón de personas"). */
+const orMillions = (rule: (n: number) => string) => (n: number) => (n !== 0 && n % 1e6 === 0 ? "many" : rule(n));
+const slavic = (isOne: (n: number) => boolean) => (n: number) => {
+  if (!Number.isInteger(n)) return "other";
+  if (isOne(n)) return "one";
+  return n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? "few" : "many";
+};
+
+/** CLDR's rules by language, for an engine without Intl.PluralRules (Hermes). None listed: one form, `other`. */
+const RULES: Partial<Record<AppLocale, (n: number) => string>> = {
+  en: one,
+  "pt-BR": orMillions((n) => (n < 2 ? "one" : "other")),
+  es: orMillions(one),
+  fr: orMillions((n) => (n < 2 ? "one" : "other")),
+  de: one,
+  it: orMillions(one),
+  nl: one,
+  tr: one,
+  pl: slavic((n) => n === 1),
+  ru: slavic((n) => n % 10 === 1 && n % 100 !== 11),
+};
+
+/** The plural form `code` writes `n` things in, as Intl.PluralRules names it. */
+export const pluralForm = (code: AppLocale, n: number) => RULES[code]?.(Math.abs(n)) ?? "other";

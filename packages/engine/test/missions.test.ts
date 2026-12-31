@@ -14,6 +14,7 @@ import {
   buildRunContext,
   chooseDecision,
   closeMission,
+  countWaitingThreads,
   createAgent,
   createArtifact,
   createJobHandlers,
@@ -359,10 +360,23 @@ describe("missions (ADR 0029)", () => {
     expect(found).not.toContain("Harbour price list");
   });
 
+  test("an agent with a computer is offered no way to open a mission", async () => {
+    f = await setup({ machines: true, missionTools: true, reply: () => ({ chunks: ["On it."] }) });
+    const paired = await pairedMachine();
+    await missionRunner(f.machineHub as MachineHub).hello(paired.token);
+    await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
+      body: "@dev build our mobile app",
+    });
+    await drainOutbox(f.db, f.handlers);
+    const listed = f.provider.calls.flatMap((c) => (c.request.tools ?? []).map((tool) => tool.name));
+    expect(f.provider.calls.length).toBeGreaterThan(0);
+    expect(listed).not.toContain("propose_mission");
+  });
+
   test("proposed from a flat DM: its home is a new thread and the agent's reply in the DM carries the link card", async () => {
     f = await setup({
       machines: true,
-      missionTools: true,
+      missionTools: "propose",
       reply: (_req, n) =>
         n === 1
           ? {
@@ -409,7 +423,7 @@ describe("missions (ADR 0029)", () => {
   test("the agent proposes (plan card, the planning is the main session's run); only the owner starts", async () => {
     f = await setup({
       machines: true,
-      missionTools: true,
+      missionTools: "propose",
       reply: (_req, n) =>
         n === 1
           ? {
@@ -1359,7 +1373,7 @@ describe("missions (ADR 0029)", () => {
       });
       // The open card waits for the owner ("Esperando você", the thread row, the sidebar), not for bia.
       const threadWaiting = async (userId: string) =>
-        (await listThreads(f.db, userId, { orgId: f.org.id, tab: "missions" })).threads.find(
+        (await listThreads(f.db, userId, { orgId: f.org.id, channelId: f.general.id, tab: "missions" })).threads.find(
           (x) => x.mission?.id === view.id,
         )?.mission?.waitingYou ?? -1;
       expect((await getMission(md(), f.owner.id, f.org.id, view.id)).pending.commands).toBe(1);
@@ -1368,7 +1382,15 @@ describe("missions (ADR 0029)", () => {
       expect((await listMissions(md(), f.owner.id, f.org.id, {})).counts.waitingYou).toBe(1);
       const ownerWaiting = await threadWaiting(f.owner.id);
       expect(await threadWaiting(bia.id)).toBe(ownerWaiting - 1);
+      // Its thread is the owner's in Threads while it waits: under "Needs you", and in the menu's count.
+      const needsMe = async (userId: string) =>
+        (await listThreads(f.db, userId, { orgId: f.org.id, needsYou: true })).threads.map((x) => x.id);
+      expect(await needsMe(f.owner.id)).toEqual([view.threadId]);
+      expect(await countWaitingThreads(f.db, f.owner.id, f.org.id)).toBe(1);
+      expect(await needsMe(bia.id)).toEqual([]);
       const decided = await decideCommand(md(), f.owner.id, f.org.id, view.id, id, "always");
+      expect(await needsMe(f.owner.id)).toEqual([]);
+      expect(await countWaitingThreads(f.db, f.owner.id, f.org.id)).toBe(0);
       expect((await getMission(md(), f.owner.id, f.org.id, view.id)).pending.commands).toBe(0);
       expect(await threadWaiting(f.owner.id)).toBe(ownerWaiting - 1);
       expect(decided).toMatchObject({ state: "allowed", always: true, rules: ["Bash(swift build *)"] });

@@ -1,0 +1,2 @@
+ALTER TABLE "skills" ADD COLUMN "approver_role_id" uuid;--> statement-breakpoint
+ALTER TABLE "skills" ADD CONSTRAINT "skills_approver_role_id_org_roles_id_fk" FOREIGN KEY ("approver_role_id") REFERENCES "public"."org_roles"("id") ON DELETE set null ON UPDATE no action;

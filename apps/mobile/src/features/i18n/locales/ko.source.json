@@ -810,7 +810,7 @@
     "value": "Send to {{name}}"
   },
   "share.pick": {
-    "value": "Pick an agent"
+    "value": "Choose a destination"
   },
   "share.more": {
     "value": "+{{count}}"
@@ -828,7 +828,7 @@
     "value": "Open what you want to send and tap Share."
   },
   "share.noneTakes": {
-    "value": "No agent here takes messages from you"
+    "value": "No one here takes messages from you"
   },
   "share.noAgents": {
     "value": "No agents yet"
@@ -3094,6 +3094,12 @@
   },
   "me.teamServerQuestion": {
     "value": "What's the server's address?"
+  },
+  "me.twoStep.noApp": {
+    "value": "No authenticator app found. Copy the key into yours."
+  },
+  "me.twoStep.share": {
+    "value": "Save somewhere else"
   },
   "me.computerSignIn.title": {
     "value": "Sign in on a computer"
@@ -6978,7 +6984,7 @@
     "value": "This iPhone shows the last widget you allowed."
   },
   "dashboards.widget.screenAndroid": {
-    "value": "Touch and hold an empty spot on the Home Screen. Tap Widgets, find agentes and choose your widget."
+    "value": "Touch and hold an empty spot on the Home Screen. Tap Widgets, find agentes and add the widget. To choose what it shows, touch and hold it and open its settings."
   },
   "dashboards.example.stats1": {
     "value": "Visitors"
@@ -7227,7 +7233,7 @@
     "value": "Every topic in its own conversation"
   },
   "empty.threads.text": {
-    "value": "Hold a message to reply in a thread or turn it into a mission."
+    "value": "Follow a thread or be mentioned in one, and it shows up here."
   },
   "empty.threads.action": {
     "value": "Go to Chats"
@@ -7953,7 +7959,7 @@
     "value": "Go on with the API key when every plan is at its limit"
   },
   "aiHub.keyFallbackHint": {
-    "value": "After the last account, agents go on with the workspace's API key, which is paid per use. Missions never move to the key."
+    "value": "After the last account, agents go on with the workspace's API key, which is paid per use."
   },
   "aiHub.keyFallbackLocked": {
     "value": "Only an admin changes this."

@@ -17,7 +17,7 @@ export const holdAfter = ({
 
 /**
  * On for what stands over a list without being in it (a request over the field): a finger that moves there means to
- * scroll too.
+ * scroll too. And for a row that swipes: a finger that goes to a side with nothing on it presses nothing.
  */
 export const OverList = createContext(false);
 

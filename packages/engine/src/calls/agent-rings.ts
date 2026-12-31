@@ -16,7 +16,7 @@ import { publishChannelEvent, publishMessageCreated } from "../events";
 import { cutText, cutTextEnd, quotesWhole, splitAtRule } from "../format";
 import type { JudgeQuestion } from "../judge";
 import { ownBodySql, ownTypedSql, wordsOf } from "../message-origin";
-import { noticeCategoryOn, noticeOn, readNoticePrefs } from "../notice-prefs";
+import { noticeCategoryOn, noticeFromOn, noticeOn, readNoticePrefs } from "../notice-prefs";
 import { getMembership } from "../organizations";
 import { enqueue } from "../outbox";
 import { firingReadOutside, runReadOutsideById } from "../outside";
@@ -419,12 +419,17 @@ export async function closedReasons(
   return [...new Set(rows.flatMap((r) => r.ring?.reason ?? []))];
 }
 
-/** Whether they take a call they didn't ask for themselves: their own switch, in this workspace. */
-const takesCalls = async (
+/** Whether they take this agent's call when they didn't ask for it themselves: their own choices, in this workspace. */
+async function takesCalls(
   db: CallsDeps["db"],
   orgId: string,
+  agentId: string,
   { personId, askedBy }: Pick<AgentRing, "personId" | "askedBy">,
-) => askedBy === personId || noticeCategoryOn(await readNoticePrefs(db, orgId, personId), "agentCalls");
+) {
+  if (askedBy === personId) return true;
+  const prefs = await readNoticePrefs(db, orgId, personId);
+  return noticeCategoryOn(prefs, "agentCalls") && noticeFromOn(prefs, { type: "agent", id: agentId });
+}
 
 /** Whether a device of theirs can ring: the app open somewhere, or a browser or phone that takes a call's push. */
 async function canRing(deps: CallsDeps, orgId: string, userId: string, now: Date) {
@@ -538,7 +543,7 @@ export async function startAgentCall(
   };
 
   if (!(await agentCallsOn(deps, orgId))) return leave("off");
-  if (!(await takesCalls(db, orgId, ring))) return leave("person_off");
+  if (!(await takesCalls(db, orgId, agent.id, ring))) return leave("person_off");
   if (!ground.askedBy && !autonomySettings(agent.autonomyBrakes).callPeople) return leave("agent_off");
   const held = await heldBack(db, ring, personId, agent.id, zone, now);
   if (held) return leave(held.why, held.closedBy);
@@ -638,7 +643,7 @@ export async function followAgentRing(deps: CallsDeps, callId: string): Promise<
   if (!person) {
     if (
       !(await getMembership(db, ring.personId, call.orgId)) ||
-      !(await takesCalls(db, call.orgId, ring)) ||
+      !(await takesCalls(db, call.orgId, agentId, ring)) ||
       (await inCall(db, ring.personId, agentId, now, callId))
     ) {
       await endCall(deps, callId, "empty");

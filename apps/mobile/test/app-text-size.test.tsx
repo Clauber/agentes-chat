@@ -1,8 +1,10 @@
 import { beforeEach, expect, mock, test } from "bun:test";
+import type { Proposal, TeamPlan } from "@agenteschat/client";
+import { PRIVATE_AUDIENCE } from "@agenteschat/client/lib/audience";
 import { Children, createElement, type ReactNode } from "react";
 import { createFakeApi } from "../../web/test/fake-api";
 import { styleOf } from "./native";
-import { controls, on, seedState, settle, show } from "./render";
+import { ADA_ID, controls, on, seedState, settle, show } from "./render";
 
 type Native = { [prop: string]: unknown; children?: ReactNode };
 const native = await import("react-native");
@@ -32,6 +34,9 @@ const { AppProviders } = await import("../src/providers/AppProviders");
 const { Button, GroupedRow, HoldButton, LineIcon } = await import("../src/ui");
 const { Text } = await import("../src/ui/Text");
 const { TextScaleProvider } = await import("../src/ui/text-scale");
+const { NewAudienceLine } = await import("../src/features/agents/NewAudience");
+const { ChangeInChat } = await import("../src/features/agents/InstructionProposalCard");
+const { TeamMapSheet, TeamRows } = await import("../src/features/right-hand/TeamCard");
 
 beforeEach(() => {
   texts = {};
@@ -118,5 +123,83 @@ test("a line joined by dots is drawn to break after one, never before; what can 
     "copied · as is",
     "Step 1",
     "Ada\u00a0· Due tomorrow\u00a0· 3 files",
+  ]);
+});
+
+test("the dot after a card's bold words stays with them: a team's plan, who can talk, a change's rows", async () => {
+  const plan: TeamPlan = {
+    lead: "",
+    agents: [
+      {
+        name: "Iara",
+        handle: "iara",
+        role: "Support",
+        line: "Answers customers.",
+        instructions: "",
+        appearance: null,
+        channel: "eng",
+        routines: [
+          {
+            name: "Weekly numbers",
+            prompt: "",
+            schedule: "every Monday at 9",
+            rule: null,
+            cron: "0 9 * * 1",
+            timezone: "UTC",
+            description: "",
+            report: "always",
+            access: "read",
+          },
+        ],
+        firstTask: "",
+      },
+    ],
+    newChannels: [],
+    skills: [{ name: "refunds", title: "Refunds", description: "When to give one", body: "", agents: ["iara"] }],
+    weekly: null,
+    approvals: "Refunds over 100",
+    invite: [],
+  };
+  const change = (over: Partial<Proposal>): Proposal => ({
+    id: "p1",
+    agentId: ADA_ID,
+    proposedByAgentId: ADA_ID,
+    target: { type: "agent_settings", agentId: ADA_ID },
+    settings: [{ field: "budget", from: 10_000_000_000, to: 20_000_000_000 }],
+    undoActionId: null,
+    title: "",
+    why: "",
+    evidence: [],
+    before: "",
+    after: "",
+    status: "accepted",
+    stale: false,
+    canDecide: true,
+    decider: { type: "admins" },
+    createdAt: new Date().toISOString(),
+    decidedBy: null,
+    decidedByAgent: null,
+    review: null,
+    reviewed: false,
+    undoable: false,
+    undoneBy: null,
+    undoneAt: null,
+    decidedAt: null,
+    ...over,
+  });
+  await show(
+    <>
+      <TeamRows plan={plan} reviewer="Lodi" />
+      <TeamMapSheet plan={plan} open onClose={nothing} />
+      <NewAudienceLine value={PRIVATE_AUDIENCE} onChange={nothing} />
+      <ChangeInChat rows={[change({}), change({ id: "p2", status: "refused" })]} />
+    </>,
+  );
+  expect(Object.keys(texts).filter((said) => said.includes("·"))).toEqual([
+    "\u00a0· Iara, #eng: Weekly numbers",
+    "\u00a0· When to give one",
+    "\u00a0· ",
+    "\u00a0· Refunds over 100",
+    "\u00a0· Only you, for now",
   ]);
 });

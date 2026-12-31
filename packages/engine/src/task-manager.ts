@@ -493,18 +493,29 @@ async function visibleRuns(
   return rowsOf<Row>(await db.execute(which.active ? planOnce(read) : read));
 }
 
-/** How many of the runs the caller sees ended done since `since`. */
-async function doneSince(db: Database, userId: string, orgId: string, since: Date) {
-  const [row] = rowsOf<{ n: number | string }>(
-    await db.execute(sql`select count(*) as n
-      from ${agentRuns} r
+/** The runs the caller sees that ended done since `since`: a run `r` of agent `a`. */
+const doneSql = (userId: string, orgId: string, since: Date) => sql`from ${agentRuns} r
       join ${channels} c on c.id = r.channel_id and c.org_id = ${orgId}::uuid
         and c.archived_at is null and c.kind in ('channel', 'dm')
       join ${agents} a on a.id = r.agent_id and a.org_id = ${orgId}::uuid
       where r.org_id = ${orgId}::uuid and r.status = 'done' and r.finished_at >= ${since.toISOString()}::timestamptz
-        and ${seesSql(userId, orgId)}`),
+        and ${seesSql(userId, orgId)}`;
+
+/** How many of the runs the caller sees ended done since `since`. */
+async function doneSince(db: Database, userId: string, orgId: string, since: Date) {
+  const [row] = rowsOf<{ n: number | string }>(
+    await db.execute(sql`select count(*) as n ${doneSql(userId, orgId, since)}`),
   );
   return Number(row?.n ?? 0);
+}
+
+/** The last of the runs the caller sees that ended done since `since`: whose it was, and when. */
+export async function lastDoneSeen(db: Database, userId: string, orgId: string, since: Date) {
+  const [row] = rowsOf<{ name: string; finished_at: string | Date }>(
+    await db.execute(sql`select a.name, r.finished_at ${doneSql(userId, orgId, since)}
+      order by r.finished_at desc limit 1`),
+  );
+  return row ? { name: row.name, at: new Date(row.finished_at) } : null;
 }
 
 /** The tasks still on that `visibleRuns` leaves out, as counts: the computers' rows count them all. */

@@ -37,6 +37,7 @@ import {
   requireChannelAccess,
   unarchiveChannel,
 } from "./channels";
+import { isForSql } from "./connectors/audience";
 import { cardPlace, NO_PERSON_READS } from "./consultations";
 import { askedFor } from "./context/asked";
 import type { ContextDeps } from "./context/summaries";
@@ -366,6 +367,7 @@ export async function checkTeam(
             eq(connectorConnections.orgId, at.orgId),
             isNull(connectorConnections.revokedAt),
             isNull(connectorConnections.ownerUserId),
+            isForSql(at.personId ?? null),
           ),
         )
         .orderBy(connectorConnections.createdAt);
@@ -758,6 +760,7 @@ async function insertSkill(db: Database, userId: string, orgId: string, s: TeamS
       body: s.body,
       source: "manual",
       createdByUserId: userId,
+      responsibleUserId: userId,
       metadata: { title: s.title },
     })
     .returning({ id: skills.id });

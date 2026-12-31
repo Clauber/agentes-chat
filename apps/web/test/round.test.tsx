@@ -9,6 +9,7 @@ import { applyStyles, kitCss, styleOf } from "@agenteschat/ui/testing";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { channelNameError, typedName } from "@/components/NewChannelDialog";
 import { ADA_ID, ATLAS_ID, comfortable, createFakeApi, ENG_ID, ORG_ID, seedDm, seedState } from "./fake-api";
+import { emailQuestion } from "./fakes/email-question";
 import { proceed, startAs } from "./new-agent-flow";
 import { endExit, exitsLast, openChannelSettings, renderApp, screen, settle } from "./render";
 
@@ -727,6 +728,45 @@ describe("agent questions (ask_user)", () => {
     const card = screen().getByRole("group", { name: "Pergunta de Ada" });
     const line = card.querySelector(".rq__why--whole");
     expect(line?.textContent).toContain("Hoje às 15h a gente revisa o roteiro da feira.");
+  });
+
+  test("asked for an email, it says who wrote it; its subject and the agent's reason are behind Details", async () => {
+    const state = seedState();
+    const at = { agentId: ADA_ID, channelId: ENG_ID, createdAt: new Date().toISOString() };
+    state.messages.push(emailQuestion(at).message);
+    await go(`c/${ENG_ID}`, state);
+    const card = screen().getByRole("group", { name: "Pergunta de Ada" });
+    expect(card.textContent).toContain("Rui Prado <rui.prado@example.net>");
+    expect(card.textContent).not.toMatch(/Shipping to Portugal|The wiki has the prices/);
+    const details = within(card).getByRole("button", { name: "Detalhes do pedido" });
+    await click(details);
+    expect(details.getAttribute("aria-expanded")).toBe("true");
+    expect(card.textContent).toContain("Assunto: Shipping to Portugal");
+    expect(card.textContent).toContain("The wiki has the prices, but not where we deliver.");
+    // Nothing on it is said twice.
+    expect(card.textContent?.split("rui.prado@example.net")).toHaveLength(2);
+  });
+
+  test("an email's question from before its line came in parts says that line whole, once", async () => {
+    const state = seedState();
+    const at = { agentId: ADA_ID, channelId: ENG_ID, createdAt: new Date().toISOString() };
+    state.messages.push(emailQuestion({ ...at, parted: false }).message);
+    await go(`c/${ENG_ID}`, state);
+    const card = screen().getByRole("group", { name: "Pergunta de Ada" });
+    expect(card.textContent).toContain('"Rui Prado <rui.prado@example.net>": "Shipping to Portugal"');
+    await click(within(card).getByRole("button", { name: "Detalhes do pedido" }));
+    expect(card.textContent).toContain("The wiki has the prices, but not where we deliver.");
+    expect(card.textContent?.split("rui.prado@example.net")).toHaveLength(2);
+  });
+
+  test("with no subject and no reason, an email's question has no Details", async () => {
+    const state = seedState();
+    const at = { agentId: ADA_ID, channelId: ENG_ID, createdAt: new Date().toISOString() };
+    state.messages.push(emailQuestion({ ...at, subject: "", why: "" }).message);
+    await go(`c/${ENG_ID}`, state);
+    const card = screen().getByRole("group", { name: "Pergunta de Ada" });
+    expect(card.textContent).toContain("Rui Prado <rui.prado@example.net>");
+    expect(within(card).queryByRole("button", { name: "Detalhes do pedido" })).toBeNull();
   });
 
   test("a question someone already answered (409) is explained on the card", async () => {

@@ -356,6 +356,8 @@ describe("where it leaves", () => {
   test("a sent email shows its picture, and its words once", async () => {
     await openEmail(item({}));
     expect(pictureOf("Ada, Acme")).toContain("/api/app/signature.png");
+    // A photo comes with square corners.
+    expect(styleOf(on().getByRole("img", { name: "Ada, Acme" })).borderRadius).toBe(14);
     expect(words()).toContain(`Thursday works for us.Orders${AI}`);
     expect(words().split(AI)).toHaveLength(2);
   });
@@ -364,6 +366,10 @@ describe("where it leaves", () => {
     await openEmail(item({ direction: "in", fromAddress: "orders@northwind.example.com", state: "received" }));
     expect(pictureOf("Ada, Acme")).toBeNull();
     expect(words()).toContain(TEXT);
+    await openEmail(item({ direction: "in", fromName: "Lin", state: "held", reason: "phishing", text: null }));
+    await press(/^Lin/);
+    expect(words()).toContain("This looks like phishing");
+    expect(pictureOf("Ada, Acme")).toBeNull();
     // Nor one at an address that isn't the server's.
     await openEmail(item({ signature: { ...SHOWN, picture: "https://example.net/x.png" } }));
     expect(pictureOf("Ada, Acme")).not.toContain("example.net");

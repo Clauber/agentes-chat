@@ -31,11 +31,13 @@ import { standingRefusal } from "../standing";
 import {
   type AgentAddress,
   agentMailFor,
+  changeAt,
   giveAddress,
   givesAddresses,
   holdAgents,
   inboxAt,
   provisionAgain,
+  receivingJob,
   setAddressEnabled,
   setAddressSettings,
 } from "./addresses";
@@ -800,6 +802,11 @@ async function switchEmails(tx: Database, orgId: string, enabled: boolean, which
       isCurrent: agentAddresses.isCurrent,
       inboxId: agentAddresses.inboxId,
     });
+  const made = switched.filter((row) => row.inboxId || !enabled);
+  await enqueueBatch(
+    tx,
+    made.map((row, n) => receivingJob(row, changeAt(now, n))),
+  );
   if (enabled) {
     const failed = await tx
       .select({ id: agentAddresses.id })

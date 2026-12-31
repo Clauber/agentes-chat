@@ -1,8 +1,17 @@
-import { listOperatorEvents, OPERATOR_EVENTS_PAGE_MAX, operatorReview, REVIEW_MAX_BYTES } from "@agenteschat/engine";
+import { schema } from "@agenteschat/db";
+import {
+  ACCESS_PAGE_MAX,
+  listOperatorEvents,
+  OPERATOR_EVENTS_PAGE_MAX,
+  operatorAccessRecords,
+  operatorReview,
+  REVIEW_MAX_BYTES,
+} from "@agenteschat/engine";
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
 import { apiError, errorResponse } from "../http/errors";
 import { json } from "../routes/app/context";
 import type { OperatorDeps } from "./app";
+import { Instant } from "./runs";
 
 const tags = ["Operator"];
 const errors = {
@@ -17,7 +26,7 @@ const Event = z
     at: z.string(),
     type: z.string().openapi({
       description:
-        "`user.signed_up`, `session.created`, `user.deletion_requested`, `user.deletion_canceled`, `user.deleted`, `organization.created`, `organization.deletion_requested`, `organization.deletion_canceled`, `organization.plan_move_requested`, `organization.deleted`, `invitation.created`, `agent.created`, `agent.deleted`, `mail.sent`, `mail.bounced`, `mail.complained`, `run.finished`, `run.hop_limit`, `task.finished`, `desktop_control.ended`, `content.viewed`, `support.requested`, `support.replied`, `platform_ai.threshold`, `account.failure`, `desktop.started`, `surface.cap_reached`, `outside_access.granted`, `outside_access.denied` or `outside_access.ended` (ADR 0056 §5 lists each one's `data`; ADR 0191 the last three's). Ignore types you don't know: new ones keep v1.",
+        "`user.signed_up`, `session.created`, `user.deletion_requested`, `user.deletion_canceled`, `user.deleted`, `organization.created`, `organization.deletion_requested`, `organization.deletion_canceled`, `organization.plan_move_requested`, `organization.deleted`, `invitation.created`, `agent.created`, `agent.deleted`, `mail.sent`, `mail.bounced`, `mail.complained`, `run.finished`, `run.hop_limit`, `task.finished`, `desktop_control.ended`, `content.viewed`, `access_records.viewed`, `support.requested`, `support.replied`, `platform_ai.threshold`, `account.failure`, `desktop.started`, `surface.cap_reached`, `outside_access.granted`, `outside_access.denied` or `outside_access.ended` (ADR 0056 §5 lists each one's `data`; ADR 0191 the last three's). Ignore types you don't know: new ones keep v1.",
     }),
     orgId: z.uuid().nullable(),
     userId: z.string().nullable().openapi({ description: "The person the event is about or who acted." }),
@@ -74,7 +83,79 @@ const ReviewQuery = z.object({
     .openapi({ description: "Who reads it: an operator, or the service that samples." }),
 });
 
-export function registerOperatorEvents(api: OpenAPIHono, { db, sessions }: OperatorDeps) {
+const AccessRecordsPage = z
+  .object({
+    records: z.array(
+      z.object({
+        address: z.string().nullable().openapi({
+          description: "The network address; null when unknown, or kept under another `AGENTES_SECRET`.",
+        }),
+        client: z.enum(schema.ACCESS_CLIENTS).openapi({
+          description: "A browser, the desktop app, the phone app, or an AI app or token that acts for the person.",
+        }),
+        program: z.string().nullable(),
+        os: z.string().nullable(),
+        country: z.string().nullable(),
+        way: z.enum(schema.ACCESS_WAYS).openapi({
+          description: "`used`: signed-in requests. `failed`: refused sign-ins. Any other: a sign-in, by that way.",
+        }),
+        times: z.number().int().openapi({ description: "Sign-ins or refused tries; 0 for `used`." }),
+        firstAt: z.iso.datetime(),
+        lastAt: z.iso.datetime(),
+      }),
+    ),
+    truncated: z.boolean().openapi({ description: `More than ${ACCESS_PAGE_MAX}: ask for a shorter period.` }),
+  })
+  .openapi("OperatorAccessRecords");
+
+const AccessRecordsQuery = ReviewQuery.extend({
+  from: Instant.openapi({ description: "Used at or after." }),
+  to: Instant.openapi({ description: "Used before." }),
+});
+
+export function registerOperatorEvents(api: OpenAPIHono, { db, config, sessions }: OperatorDeps) {
+  api.openapi(
+    createRoute({
+      method: "get",
+      path: "/review/users/{userId}/access-records",
+      tags,
+      summary: "From where and with what one account was used in a period, oldest first",
+      description:
+        "What this server keeps for `ACCESS_RECORDS_DAYS` (ADR 0353), a deleted account's too: one row per day (UTC), address, program and way, with its first and last time. Never with the read-only token. The read is recorded first, as `access_records.viewed` in the events.",
+      request: {
+        params: z.object({
+          userId: z
+            .string()
+            .min(1)
+            .max(200)
+            .openapi({ param: { name: "userId", in: "path" } }),
+        }),
+        query: AccessRecordsQuery,
+      },
+      responses: { 200: json(AccessRecordsPage), 400: errors[400], 401: errors[401] },
+    }),
+    async (c) => {
+      const { from, to, ...why } = c.req.valid("query");
+      const { records, truncated } = await operatorAccessRecords(db, config.AGENTES_SECRET, {
+        ...why,
+        userId: c.req.valid("param").userId,
+        from: new Date(from),
+        to: new Date(to),
+      });
+      return c.json(
+        {
+          records: records.map((r) => ({
+            ...r,
+            firstAt: r.firstAt.toISOString(),
+            lastAt: r.lastAt.toISOString(),
+          })),
+          truncated,
+        },
+        200,
+      );
+    },
+  );
+
   api.openapi(
     createRoute({
       method: "get",

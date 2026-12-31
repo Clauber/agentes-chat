@@ -205,6 +205,8 @@ export const settingsSearch = (
   delete?: 1;
   install?: string;
   skill?: string;
+  /** With `skill`: the change to it to open on. */
+  change?: string;
   agent?: string;
   /** Uso › Pessoas: the person whose month opens (ADR 0141). */
   person?: string;
@@ -238,6 +240,7 @@ export const settingsSearch = (
   delete: search.delete === undefined ? undefined : 1,
   install: typeof search.install === "string" ? search.install : undefined,
   skill: typeof search.skill === "string" ? search.skill : undefined,
+  change: typeof search.change === "string" ? search.change : undefined,
   agent: typeof search.agent === "string" ? search.agent : undefined,
   person: typeof search.person === "string" ? search.person : undefined,
   tab: USAGE_TABS.find((x) => x === search.tab),

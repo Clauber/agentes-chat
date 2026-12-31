@@ -48,6 +48,7 @@ import {
   setAgentComputerTarget,
   setAgentRepositories,
   setAgentScopes,
+  setConnectionAudience,
   settleCheckoutSyncs,
   type ToolContext,
   verifyGitToken,
@@ -1317,5 +1318,162 @@ describe("agents' commits and the GitHub App (ADR 0156)", () => {
     expect(await prepareAgentCode(deps, turn)).toMatchObject({
       start: `You start in ${FOLDER}/repos/acme/app.\nYour checkouts were last updated 0 min ago.\n${own}`,
     });
+  });
+});
+
+describe("where the team's GitHub is only for some people (ADR 0350)", () => {
+  /** GitHub, with our App on it, is Bia's and not Caio's. */
+  async function partners() {
+    const w = await world();
+    await setAgentRepositories(f.db, f.owner.id, f.org.id, f.agent.id, ["acme/app"]);
+    const [bia, caio] = [
+      await addMember(f.db, f.org.id, "member", "Bia"),
+      await addMember(f.db, f.org.id, "member", "Caio"),
+    ];
+    for (const { id } of [bia, caio]) await addChannelMember(f.db, f.owner.id, f.org.id, f.general.id, { userId: id });
+    await setConnectionAudience(f.db, f.owner.id, f.org.id, w.connection.id, {
+      everyone: false,
+      roleIds: [],
+      userIds: [bia.id],
+    });
+    await f.db
+      .insert(schema.githubAppInstallations)
+      .values({ orgId: f.org.id, installationId: 9, accountLogin: "acme", accountType: "Organization" });
+    const minted: string[] = [];
+    const fetch = (async (input: string | URL | Request) => {
+      const url = String(input);
+      if (url.endsWith("/installation")) return Response.json({ id: 9 });
+      minted.push(url);
+      return Response.json({ token: APP_TOKEN, expires_at: new Date(Date.now() + 3600_000).toISOString() });
+    }) as typeof globalThis.fetch;
+    const at = { orgId: f.org.id, agentId: f.agent.id };
+    const deps = { ...w.machineDeps, github: { app: APP, http: { apiUrl: API, fetch } } };
+    const token = (await machineGitSetup(deps, f.org.id, f.agent.id, w.paired.machineId))?.proxy.token;
+    /** What a git command on the agent's computer gets from the proxy. */
+    const gitCommand = async () => {
+      const path = "acme/app.git/info/refs";
+      const answer = await handleGitProxy(
+        { db: f.db, secret: SECRET, connectors: w.connectors, upstream: fakeUpstream() },
+        new Request(`${PUBLIC_URL}/api/git/${f.org.id}/${w.connection.id}/${path}?service=git-upload-pack`, {
+          headers: { authorization: `Basic ${Buffer.from(`agentes:${token}`).toString("base64")}` },
+        }),
+        { orgId: f.org.id, connectionId: w.connection.id, path },
+      );
+      return answer.status;
+    };
+    const runFor = async (userId: string) => {
+      const said = await postPersonMessage({ db: f.db, pubsub: f.pubsub }, userId, f.org.id, f.general.id, {
+        body: "@dev oi",
+      });
+      await drainOutbox(f.db, f.handlers);
+      const [run] = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.triggerMessageId, said.id));
+      if (!run) throw new Error("no run");
+      const set = (status: "running" | "done") =>
+        f.db.update(schema.agentRuns).set({ status }).where(eq(schema.agentRuns.id, run.id));
+      await set("running");
+      return { id: run.id, end: () => set("done") };
+    };
+    const taskOf = async (runId: string, status: "running" | "queued" = "running") => {
+      const [task] = await f.db
+        .insert(schema.machineTasks)
+        .values({
+          ...at,
+          machineId: w.paired.machineId,
+          channelId: f.general.id,
+          runId,
+          title: "Build",
+          executor: "claude",
+          status,
+          ...(status === "queued" ? { startRequest: {} as never } : {}),
+        })
+        .returning();
+      return () =>
+        f.db
+          .update(schema.machineTasks)
+          .set({ status: "done", endedAt: new Date() })
+          .where(eq(schema.machineTasks.id, task?.id ?? ""));
+    };
+    const turn = (runId: string) => ({
+      ...at,
+      runId,
+      threadRootId: null,
+      trigger: "hi",
+      messages: [],
+      session: { machineId: w.paired.machineId, cwd: "" },
+    });
+    return { ...w, deps, bia, caio, minted, gitCommand, runFor, taskOf, turn };
+  }
+
+  test("a git command on the computer is judged by all the agent does there now, its background tasks too", async () => {
+    const w = await partners();
+    expect(await w.gitCommand()).toBe(403);
+    const hers = await w.runFor(w.bia.id);
+    expect(await w.gitCommand()).toBe(200);
+    const his = await w.runFor(w.caio.id);
+    expect(await w.gitCommand()).toBe(403);
+    // His run is over and the task it started goes on, beside her run.
+    const endTask = await w.taskOf(his.id);
+    await his.end();
+    expect(await w.gitCommand()).toBe(403);
+    await endTask();
+    expect(await w.gitCommand()).toBe(200);
+    // One of his still in line does nothing there yet.
+    const leaveLine = await w.taskOf(his.id, "queued");
+    expect(await w.gitCommand()).toBe(200);
+    await leaveLine();
+    // Hers outlives the run that started it, and still has what it had.
+    await w.taskOf(hers.id);
+    await hers.end();
+    expect(await w.gitCommand()).toBe(200);
+  });
+
+  test("a turn for who it isn't for touches no checkout and hears of none; nobody's leaves a token on the computer", async () => {
+    const w = await partners();
+    w.answers.fn = (req) =>
+      req.repos.map((r) => ({ repo: r.repo, dir: r.dir, path: `${FOLDER}/${r.dir}`, status: "updated" as const }));
+    const his = await w.runFor(w.caio.id);
+    expect(JSON.stringify(await prepareAgentCode(w.deps, w.turn(his.id)))).not.toContain("acme/app");
+    await settleCheckoutSyncs();
+    expect(w.runner.syncs()).toEqual([]);
+    await his.end();
+
+    const hers = await w.runFor(w.bia.id);
+    await prepareAgentCode(w.deps, w.turn(hers.id));
+    await settleCheckoutSyncs();
+    expect(w.runner.syncs().map((s) => s.repos)).toEqual([[{ repo: "acme/app", dir: "repos/acme/app", clone: false }]]);
+    expect(w.minted).toEqual([]);
+    expect((await prepareAgentCode(w.deps, w.turn(hers.id)))?.cwd).toBe("repos/acme/app");
+    await hers.end();
+    // It is on the disk by now, and still none of his business.
+    const again = await w.runFor(w.caio.id);
+    expect(JSON.stringify(await prepareAgentCode(w.deps, w.turn(again.id)))).not.toContain("acme/app");
+  });
+
+  test("a code session's repository is cloned for whoever opened it, before it has any run", async () => {
+    const w = await partners();
+    const opened = async (createdBy: string) => {
+      const row = await codeSession(f, {
+        machineId: w.paired.machineId,
+        worktreeState: "preparing",
+        patch: { createdBy },
+      });
+      let proxied = 0;
+      const hub: MachineCaller = {
+        status: (id) => w.hub.status(id),
+        call: (async (machineId: string, req: MachineRequest, options?: MachineCallOptions) => {
+          if (req.op === "git.sync") {
+            proxied = await w.gitCommand();
+            return w.hub.call(machineId, req, options);
+          }
+          if (req.op !== "mission.worktree") return { exitCode: 0, stdout: "", stderr: "", timedOut: false };
+          return { path: req.path, branch: req.branch, baseBranch: "main", baseSha: BASE_SHA };
+        }) as MachineCaller["call"],
+      };
+      await prepareCodeSession({ db: f.db, pubsub: f.pubsub, hub, git: w.git }, row.id);
+      return { proxied, state: (await sessionNow(f, row.id)).worktreeState };
+    };
+    expect(await opened(w.bia.id)).toEqual({ proxied: 200, state: "ready" });
+    // One asked for before the list narrowed: nothing reaches the computer.
+    expect((await opened(w.caio.id)).proxied).toBe(0);
   });
 });

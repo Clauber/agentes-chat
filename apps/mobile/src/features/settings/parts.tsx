@@ -252,6 +252,19 @@ export function Gap() {
   return <View style={styles.gap} />;
 }
 
+/** What few need, behind one line. */
+export function Folded({ label, opens = false, children }: { label: string; opens?: boolean; children: ReactNode }) {
+  const [open, setOpen] = useState(opens);
+  return (
+    <>
+      <View style={styles.fold}>
+        <Button variant="text" size="sm" wrap label={label} expanded={open} onPress={() => setOpen(!open)} />
+      </View>
+      {open ? children : null}
+    </>
+  );
+}
+
 /**
  * What a page says off its cards, in its own words, whole: what is about to happen, before the cards that say the rest.
  * It starts where the groups' names do.
@@ -476,6 +489,7 @@ export function Meter({
 }
 
 const styles = StyleSheet.create({
+  fold: { paddingHorizontal: SPACE[1], paddingTop: SPACE[3] },
   // On a large screen the page's readable column adds its margins to them.
   body: { paddingHorizontal: SCREEN_X },
   gap: { height: SPACE[4] },

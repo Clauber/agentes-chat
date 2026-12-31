@@ -187,7 +187,7 @@ export function fallbackTarget(data: PushOpenData): OpenTarget | null {
   const at = data.messageId ? { search: { m: data.messageId } } : {};
   if (data.threadId) return { to: "/org/$orgId/threads/$threadId", params: { threadId: data.threadId }, ...at };
   if (data.channelId) return { to: "/org/$orgId/c/$channelId", params: { channelId: data.channelId }, ...at };
-  if (data.missionId) return { to: "/org/$orgId/threads", search: { tab: "missions" } };
+  if (data.missionId) return { to: "/org/$orgId/threads" };
   return null;
 }
 

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { openTo } from "../connectors/audience";
 import { activeConnections } from "../connectors/connections";
 import { teamGitHub } from "../connectors/own-github";
 import { githubCallAuth } from "../git/github-call";
@@ -36,14 +37,23 @@ function pullOf(url: string | undefined) {
   return input ? { input, number: Number(match[2]) } : null;
 }
 
-/** The workspace's GitHub, where this agent holds the tool's grant for the pull request's repository. */
-async function grantedGitHub(deps: CodingDeps, task: CodingTask, url: string | undefined, grant: Grant) {
+/**
+ * The workspace's GitHub, where this agent holds the tool's grant for the pull request's repository and the connection
+ * is for `person` (ADR 0350): who looks at it or merges it, else, as the server follows the task, who asked for it.
+ */
+async function grantedGitHub(
+  deps: CodingDeps,
+  task: CodingTask,
+  person: string | null,
+  url: string | undefined,
+  grant: Grant,
+) {
   const pull = pullOf(url);
   if (!pull || !deps.github) return null;
   const { db } = deps;
   const { orgId, agentId } = task;
   const connection = teamGitHub(await activeConnections(db, orgId));
-  if (connection?.status !== "active") return null;
+  if (connection?.status !== "active" || !(await openTo(db, connection, person))) return null;
   const keys = await freshGrantedKeys(db, orgId, agentId);
   const tool = { name: `github_${grant.tool}`, connectionId: connection.id, scope: `github:${grant.scope}` };
   if (!isAllowed(toolAccess(keys, tool))) return null;
@@ -52,8 +62,14 @@ async function grantedGitHub(deps: CodingDeps, task: CodingTask, url: string | u
 }
 
 /** Use the same connection, per-tool grant and repository check as the agent's tool. Never fetch the supplied URL. */
-async function pullAccess(deps: CodingDeps, task: CodingTask, url: string | undefined, grant: Grant) {
-  const granted = await grantedGitHub(deps, task, url, grant);
+async function pullAccess(
+  deps: CodingDeps,
+  task: CodingTask,
+  person: string | null,
+  url: string | undefined,
+  grant: Grant,
+) {
+  const granted = await grantedGitHub(deps, task, person, url, grant);
   if (!granted) return null;
   const { github, connection, input, number } = granted;
   const auth = await githubCallAuth(deps.connectors, github, { db: deps.db, orgId: task.orgId }, connection, {
@@ -81,8 +97,13 @@ async function pullAccess(deps: CodingDeps, task: CodingTask, url: string | unde
   return { get, request, token, http: github.http, number, pr: { ...input, pullNumber: number } };
 }
 
-export async function readChecks(deps: CodingDeps, task: CodingTask, url: string): Promise<Checks | null> {
-  const access = await pullAccess(deps, task, url, READ);
+export async function readChecks(
+  deps: CodingDeps,
+  task: CodingTask,
+  person: string | null,
+  url: string,
+): Promise<Checks | null> {
+  const access = await pullAccess(deps, task, person, url, READ);
   if (!access) return null;
   const { get } = access;
   const result = await get(`/pulls/${access.number}`);
@@ -125,9 +146,13 @@ const pullFile = z.object({
 });
 export type PullFile = z.infer<typeof pullFile>;
 
+/** Whether `person` may read the session's pull request through the agent's GitHub (`readPullFiles`). */
+export const mayReadPull = async (deps: CodingDeps, task: CodingTask, person: string) =>
+  !!(await grantedGitHub(deps, task, person, task.session?.prUrl, READ));
+
 /** What the pull request changes against its base, file by file. GitHub leaves out the patch of a very large file. */
-export async function readPullFiles(deps: CodingDeps, task: CodingTask): Promise<PullFile[] | null> {
-  const access = await pullAccess(deps, task, task.session?.prUrl, READ);
+export async function readPullFiles(deps: CodingDeps, task: CodingTask, person: string): Promise<PullFile[] | null> {
+  const access = await pullAccess(deps, task, person, task.session?.prUrl, READ);
   if (!access) return null;
   const files: PullFile[] = [];
   for (let page = 1; page <= 10; page++) {
@@ -140,8 +165,8 @@ export async function readPullFiles(deps: CodingDeps, task: CodingTask): Promise
   return files;
 }
 
-export const mayMergePull = async (deps: CodingDeps, task: CodingTask) =>
-  !!(await grantedGitHub(deps, task, task.session?.prUrl, MERGE));
+export const mayMergePull = async (deps: CodingDeps, task: CodingTask, person: string) =>
+  !!(await grantedGitHub(deps, task, person, task.session?.prUrl, MERGE));
 
 const methods = z.object({
   allow_squash_merge: z.boolean().optional(),
@@ -156,9 +181,10 @@ const methods = z.object({
 export async function mergePull(
   deps: CodingDeps,
   task: CodingTask,
+  person: string,
   head: string,
 ): Promise<"merged" | "queued" | "refused"> {
-  const access = await pullAccess(deps, task, task.session?.prUrl, MERGE);
+  const access = await pullAccess(deps, task, person, task.session?.prUrl, MERGE);
   if (!access) return "refused";
   const allowed = methods.safeParse(await access.get("")).data ?? {};
   const method =

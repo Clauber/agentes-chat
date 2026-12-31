@@ -202,6 +202,7 @@
   --dialog-pad: var(--space-6);
   --dialog-sm: 440px;
   --dialog-md: 600px;
+  --dialog-table: 680px;
   --dialog-lg: 960px;
   --dialog-xl: 1200px;
   /* What a message holds that is content, not a card: its widest bubble, a chart, pictures, a live screen. */

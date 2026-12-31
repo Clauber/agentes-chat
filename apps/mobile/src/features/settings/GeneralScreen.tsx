@@ -3,10 +3,13 @@ import {
   keys,
   type Memory,
   useApi,
+  useMe,
+  useRequireTwoStep,
   useServerTelemetry,
   useSetServerTelemetry,
   useSettings,
   useTeamMemories,
+  useTwoStepPolicy,
   useUpdateSettings,
 } from "@agenteschat/client";
 import { settingsFrozen } from "@agenteschat/client/lib/deletion";
@@ -349,6 +352,7 @@ export function GeneralScreen() {
         onPress={() => save({ actionCheck: !(settings.data?.actionCheck ?? true) })}
       />
       {personal ? null : captcha}
+      {personal ? null : <RequireTwoStepRow key="two-step" />}
       {/* Who the workspace is for (ADR 0159 §4): the mode it is in, and for who configures it the screen that switches
           it. */}
       <GroupedRow
@@ -652,3 +656,32 @@ const styles = StyleSheet.create({
   code: { padding: 16 },
   mono: { fontFamily: MONO, fontSize: 12, lineHeight: 17 },
 });
+
+/** An owner asks everybody here for two-step sign-in (ADR 0352): theirs first, which the row opens until it is on. */
+function RequireTwoStepRow() {
+  const { t } = useTranslation();
+  const { orgId, org } = useOrg();
+  const mine = useMe().data?.user.twoStep;
+  const owner = org?.role === "owner" && mine !== undefined;
+  const policy = useTwoStepPolicy(orgId, owner);
+  const save = useRequireTwoStep(orgId);
+  if (!owner) return null;
+  const { required, missing } = policy.data ?? { required: false, missing: 0 };
+  const setting = t("twoStep.required.setting");
+  const status =
+    !required && !mine
+      ? t("twoStep.required.yoursFirst")
+      : required && missing > 0
+        ? t("twoStep.required.missing", { count: missing })
+        : undefined;
+  return (
+    <GroupedRow
+      label={setting}
+      hint={{ name: t("common.about", { label: setting }), text: t("twoStep.required.settingHelp") }}
+      {...(status ? { status } : {})}
+      toggle={save.isPending ? save.variables : required}
+      disabled={save.isPending || !policy.data}
+      onPress={() => (!required && !mine ? router.push("/me/two-step") : save.mutate(!required))}
+    />
+  );
+}

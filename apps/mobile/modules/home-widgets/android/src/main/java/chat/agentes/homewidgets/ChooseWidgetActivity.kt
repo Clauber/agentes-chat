@@ -19,23 +19,26 @@ class ChooseWidgetActivity : Activity() {
       return
     }
 
-    val cards = HomeCards.all(this)
-    val builder = AlertDialog.Builder(this)
-      .setTitle(R.string.home_widget_choose)
-      .setNegativeButton(android.R.string.cancel, null)
-      .setOnDismissListener { finish() }
-    if (cards.isEmpty()) {
-      builder.setMessage(R.string.home_widget_empty)
-      builder.setPositiveButton(R.string.home_widget_brand) { _, _ -> startActivity(HomeCards.open(this)) }
-    } else {
-      val names = cards.map { it.optString("title") }.toTypedArray()
-      builder.setItems(names) { _, index ->
-        if (HomeCards.choose(this, id, cards[index].optString("key"))) {
-          setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id))
-        }
+    fun choose(key: String) {
+      if (HomeCards.choose(this, id, key)) {
+        setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id))
       }
     }
-    dialog = builder.show()
+    val cards = HomeCards.all(this)
+    // With no widget allowed on this phone there is nothing to pick: the person's agents.
+    if (cards.isEmpty()) {
+      choose(HomeTeam.KEY)
+      finish()
+      return
+    }
+    val names = listOf(getString(R.string.home_team_name)) + cards.map { it.optString("title") }
+    val keys = listOf(HomeTeam.KEY) + cards.map { it.optString("key") }
+    dialog = AlertDialog.Builder(this)
+      .setTitle(R.string.home_widget_choose)
+      .setItems(names.toTypedArray()) { _, index -> choose(keys[index]) }
+      .setNegativeButton(android.R.string.cancel, null)
+      .setOnDismissListener { finish() }
+      .show()
   }
 
   override fun onDestroy() {

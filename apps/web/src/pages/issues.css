@@ -1317,7 +1317,7 @@ html:not([data-pointer]) .issues-dest:focus-visible {
 .issue-bartitle {
   flex: 1;
   min-width: 0;
-  padding-right: 36px;
+  padding-right: calc(var(--space-2) + var(--control-h-sm));
   font-size: var(--text-h2);
   line-height: 28px;
   color: var(--ink);
@@ -1353,8 +1353,13 @@ html:not([data-pointer]) .issues-dest:focus-visible {
 .issue-bartitle .issue-inplace__pen {
   position: relative;
   inset: auto;
-  margin: -2px -36px -2px 4px;
+  margin: calc(-1 * var(--space-half)) calc(-1 * (var(--space-2) + var(--control-h-sm))) calc(-1 * var(--space-half))
+    var(--space-2);
   vertical-align: top;
+}
+/* "Saved" takes the pencil's place while it shows, but not from under the keyboard: hidden, it would lose the focus. */
+.issue-bartitle:has(> .issue-bartitle__saved[data-show]) .issue-inplace__pen:not(:focus-visible) {
+  visibility: hidden;
 }
 .issue-bartitle > .issue-inplace__title.ac-inlinename {
   flex: 1;
@@ -1504,7 +1509,7 @@ html:not([data-pointer]) .issues-dest:focus-visible {
 .issue-github {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-2);
   min-width: 0;
 }
 .issue-github__chip {

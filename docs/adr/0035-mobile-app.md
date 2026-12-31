@@ -838,3 +838,21 @@ Web: its bars are the page's own.
 
 Code: `patches/react-native-screens`, `src/features/shared/hold-screen.ts`, `app/preview/pop`,
 `src/features/preview/pop.ts`.
+
+## Addendum (2026-12-30): a swiped row uncovers a strip of color again
+
+Round keys on the page itself (addendum of 2026-12-22) were what iOS 26 draws, and quiet. On a list they read as a button
+that floats beside the row, not as what the swipe does: people expect the color to take the whole of what they uncover,
+with the word in it. The strip is back, without what was wrong with it then: its colors say something now.
+
+- **One strip, as tall as the row, from the screen's edge to the row** wherever the finger is. The keys share it, side by
+  side, each with its icon and its word inside (the icon alone in a row under 56).
+- **Three fills.** The outermost, which a full swipe does, is in the ink, or red where it destroys. The others are in the
+  system's gray, with a hairline between two of them. No color of its own for each: that was the loud part.
+- **A full swipe** gives the outermost the whole strip, its icon beside the row, so it goes with the finger.
+- The rest of that addendum stands: what a conversation offers, where a full swipe acts, what closes an open row,
+  Android's swipe to act, the points a drag takes.
+
+Web: a finger's swipe is the phone's.
+
+Code: `src/ui/swipe.ts` (`keySpan`, `keyMiddle`), `SwipeKeys.tsx`; tests `apps/mobile/test/swipe.test.ts`.

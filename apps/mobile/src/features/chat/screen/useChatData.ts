@@ -141,6 +141,8 @@ export function useChatData({
   const mission = missionQ.data ?? null;
   const dmAgentId = dm?.with.type === "agent" ? dm.with.id : null;
   const dmAgent = dmAgentId ? dir.agentById.get(dmAgentId) : undefined;
+  /** Archived (or deleted) since: its conversation stays to read. */
+  const dmFormer = dmAgentId && !dmAgent ? dir.anyAgent(dmAgentId) : undefined;
   const rightHandId = useMemo(() => dir.agents.find(isRightHand)?.id, [dir.agents]);
   /** A direct conversation, or a thread of one. */
   const convoDm = Boolean(dm) || thread.data?.channelKind === "dm";
@@ -220,13 +222,14 @@ export function useChatData({
     }
     return withoutMovedRequests(mergeTimeline(gap ? olderPinned : [...olderPinned, ...(top.data ?? [])], []));
   }, [isThread, threadId, top.data, threadMessages.data, olderPinned, gap]);
-  const coding = useMemo(
+  const openedFor = useMemo(
     () =>
       threadId && thread.data?.state && !thread.isError && !mission ? codingRoot(list, channelId, threadId) : null,
     [list, channelId, threadId, thread.data?.state, thread.isError, mission],
   );
+  const coding = openedFor?.shared ? null : openedFor;
   // Keep the agent's name visible on both its own replies and messages relayed from the connected app.
-  const showAuthors = Boolean(coding) && rowLook.style === "bubbles" && !rowLook.names;
+  const showAuthors = Boolean(openedFor) && rowLook.style === "bubbles" && !rowLook.names;
   const threadLook = useMemo(() => (showAuthors ? { ...rowLook, names: true } : rowLook), [rowLook, showAuthors]);
   // Messages said in the channel itself: a "thinking" row the app guessed hangs off one of them.
   const topIds = useMemo(() => new Set(list.flatMap((m) => (m.threadId ? [] : [m.id]))), [list]);
@@ -533,6 +536,7 @@ export function useChatData({
     dm,
     dmAgent,
     dmAgentId,
+    dmFormer,
     fetchOlder,
     focused,
     gap,
@@ -556,6 +560,7 @@ export function useChatData({
     mission,
     notices,
     olderFailed,
+    openedFor,
     org,
     peeking,
     pinsData,

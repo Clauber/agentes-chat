@@ -21,6 +21,7 @@ import {
 } from "@agenteschat/db";
 import { isEveryoneWord, mentionsEveryone, unquoted } from "@agenteschat/i18n/everyone";
 import { HANDLE_END } from "@agenteschat/tokens/handle-end";
+import { BARE_LINK } from "@agenteschat/tokens/link-end";
 import { CHANNEL_REF, channelRefNames } from "@agenteschat/ui/channel-refs";
 import { ownLine, plainLine } from "@agenteschat/ui/markdown";
 import { type AgentActionView, actionsOf, actionsRead } from "./agent-actions";
@@ -118,7 +119,15 @@ import {
   taskReaderSql,
 } from "./task-access";
 import { WEB_USAGE_PROVIDER } from "./web-tools";
-import { linkedTo, pagesBySlugRead, pagesOf, parseWikiLinks, syncWikiLinks, withWikiLinks } from "./wiki-links";
+import {
+  linkedTo,
+  pagesBySlugRead,
+  pagesOf,
+  parseWikiLinks,
+  slugsNamed,
+  syncWikiLinks,
+  withWikiLinks,
+} from "./wiki-links";
 import { type WorkView, workViews } from "./works";
 
 export { stopChecksSettled } from "./steering";
@@ -535,14 +544,14 @@ export function parseMentionHandles(body: string): string[] {
 }
 
 /** Code and links, as the apps show them (a fence nobody closed runs to the end): what stands there stays as written. */
-const CODE_OR_LINK = /```[\s\S]*?(?:```|$)|`[^`\n]+`|\[[^\]]*\]\([^)\s]*\)|https?:\/\/\S+/;
+const CODE_OR_LINK = `${/```[\s\S]*?(?:```|$)|`[^`\n]+`|\[[^\]]*\]\([^)\s]*\)/.source}|${BARE_LINK}`;
 
 /** What stands around an `@Name`: no letter that would make it part of a word, an address, a package or a domain. */
 const BEFORE_NAME = "(^|[^\\p{L}\\p{N}\\p{M}_@./])";
 const AFTER_NAME = "(?![\\p{L}\\p{N}\\p{M}_@/-]|\\.[\\p{L}\\p{N}])";
 /** One `@word` in any letters and accents, code and links aside. */
 const ACCENTED_MENTION = new RegExp(
-  `${CODE_OR_LINK.source}|${BEFORE_NAME}@([\\p{L}\\p{N}][\\p{L}\\p{N}\\p{M}_-]*)${AFTER_NAME}`,
+  `${CODE_OR_LINK}|${BEFORE_NAME}@([\\p{L}\\p{N}][\\p{L}\\p{N}\\p{M}_-]*)${AFTER_NAME}`,
   "gu",
 );
 
@@ -584,7 +593,7 @@ export function mentionsByName(
     .sort((a, b) => b.length - a.length)
     .map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
     .join("|");
-  const mention = new RegExp(`${CODE_OR_LINK.source}|${BEFORE_NAME}@(${names})${AFTER_NAME}`, "giu");
+  const mention = new RegExp(`${CODE_OR_LINK}|${BEFORE_NAME}@(${names})${AFTER_NAME}`, "giu");
   const byName = body.replace(mention, (whole, before: string | undefined, written: string | undefined) => {
     if (written === undefined) return whole;
     const name = key(written);
@@ -625,7 +634,7 @@ export function mentionsAsNames(
   for (const m of [...members].sort((a, b) => Number(a.person) - Number(b.person))) {
     if (m.handle) nameOf.set(m.handle.toLowerCase(), m.name?.trim() ?? "");
   }
-  const mention = new RegExp(`${CODE_OR_LINK.source}|(^|[^\\w@./])@([a-zA-Z0-9][a-zA-Z0-9_-]{1,31})${HANDLE_END}`, "g");
+  const mention = new RegExp(`${CODE_OR_LINK}|(^|[^\\w@./])@([a-zA-Z0-9][a-zA-Z0-9_-]{1,31})${HANDLE_END}`, "g");
   return body.replace(mention, (whole, before: string | undefined, handle: string | undefined) => {
     if (handle === undefined || isEveryoneWord(handle)) return whole;
     const name = nameOf.get(handle.toLowerCase());
@@ -673,7 +682,7 @@ export function parseChannelNames(body: string): string[] {
   const prose = body
     .replace(/```[\s\S]*?```/g, " ")
     .replace(/`[^`\n]+`/g, " ")
-    .replace(/\[[^\]]*\]\([^)\s]*\)|https?:\/\/\S+/g, " ");
+    .replace(new RegExp(`\\[[^\\]]*\\]\\([^)\\s]*\\)|${BARE_LINK}`, "g"), " ");
   const found = new Set<string>();
   for (const match of prose.matchAll(CHANNEL_REF)) {
     for (const name of channelRefNames(match[2] ?? "")) found.add(name);
@@ -1210,10 +1219,11 @@ export async function insertMessageWithRuns(
     or ${rightHandReaches(agent, sql`${input.channelId}::uuid`)} or ${agent}.id = any(${askOnce}::uuid[]))`;
   // A dedicated coding thread belongs to one agent, even between turns. A plain follow-up
   // by the requester addresses that agent in chat. Only its tools can reach the coding app.
+  // Asked by another agent, it hears them there without being in the channel.
   // A shared discussion has no coding card as its root and keeps normal routing. DMs already
   // address the agent. Keep the extra read out of the main timeline and other people's posts.
   const coding = schema.codingTasks;
-  const codingRecipient =
+  const codingThread =
     userId &&
     threadId &&
     startRuns &&
@@ -1222,7 +1232,7 @@ export async function insertMessageWithRuns(
     !everyone &&
     !quotedPeer &&
     ownTyped({ authorType: input.author.type, origin, meta: input.meta })
-      ? sql`union all
+      ? sql`coding_thread as (
         select ${coding.agentId} from ${coding}
         join ${messages} cr on cr.org_id = ${coding.orgId} and cr.channel_id = ${coding.channelId}
           and cr.id = ${coding.threadId} and cr.author_agent_id = ${coding.agentId}
@@ -1236,10 +1246,10 @@ export async function insertMessageWithRuns(
           and (${quotedAgentId}::uuid is null or ca.id = ${quotedAgentId}::uuid)
           and exists (select 1 from ${channels} cc where cc.id = ${coding.channelId}
             and cc.org_id = ${coding.orgId} and cc.kind = 'channel')
-          and (exists (select 1 from ${channelMembers} cm where cm.agent_id = ca.id and cm.channel_id = ${coding.channelId})
-            or ${rightHandReaches(sql`ca`, inChannel.channelId)})
-          and ${audienceSql("ca", sql`${userId}::text`, inChannel)}`
-      : sql``;
+          and (${coding.askedRootId} is not null or ${reached(sql`ca`)})
+          and ${audienceSql("ca", sql`${userId}::text`, inChannel)}
+      ), `
+      : null;
   const threadOk = sql`(${threadId}::uuid is null or exists (
           select 1 from ${messages} r where r.id = ${threadId}::uuid and r.org_id = ${input.orgId}::uuid
             and r.channel_id = ${input.channelId}::uuid and r.thread_id is null
@@ -1394,7 +1404,7 @@ export async function insertMessageWithRuns(
             select 1 from ${messages} r where r.id = ${threadId}::uuid and r.org_id = ${input.orgId}::uuid
               and r.channel_id = ${input.channelId}::uuid and r.thread_id is null))
         returning q.id, q.run_id, q.agent_id
-      ), work_thread as (
+      ), ${codingThread ?? sql``}work_thread as (
         -- An explicit reply to a work card or report, and a message in the thread where
         -- the agent works address it without a mention. Ordinary main-timeline messages remain independent.
         select distinct w.agent_id from ${schema.agentWorks} w
@@ -1409,7 +1419,7 @@ export async function insertMessageWithRuns(
           and not ${forAnother(sql`w.agent_id`)}
           and exists (select 1 from ${channels} wc where wc.id = ${input.channelId}::uuid and wc.kind = 'channel')
           and ${audienceSql("wa", sql`${userId}::text`, inChannel)}
-        ${codingRecipient}
+        ${codingThread ? sql`union all select agent_id from coding_thread` : sql``}
       ), task_agent as (
         -- A task's conversation is a DM with the task's agent: what names nobody there is for it, an ok or a status
         -- line too ("feito", "pago"), never the router's to drop. Naming a person or quoting another agent goes to
@@ -1429,7 +1439,7 @@ export async function insertMessageWithRuns(
           ${audienceSql("a", sql`${userId}::text`, { ...inChannel, plan: false })} as allowed
         from ${agents} a
         where ${startRuns}::boolean and a.org_id = ${input.orgId}::uuid and a.archived_at is null
-          and ${reached(sql`a`)}
+          and (${reached(sql`a`)}${codingThread ? sql` or a.id in (select agent_id from coding_thread)` : sql``})
           and a.id not in (select agent_id from answered)
           and a.id <> all(${referenced}::uuid[])
           and (a.id in (select id from mentioned) or a.id in (select agent_id from work_thread)
@@ -3245,7 +3255,7 @@ async function withDetails(db: Database, orgId: string, lists: Message[][], root
   const received = list.filter((m) => m.authorType === "person" || m.mentionedAgentIds.length > 0);
   const lastOf = lists.map(lastByRun);
   const links = list.map((m) => parseWikiLinks(m.body));
-  const slugs = links.flat().map((l) => l.slug);
+  const slugs = links.flat().flatMap((l) => slugsNamed(l.title));
   const read = await readTogether(
     db,
     {

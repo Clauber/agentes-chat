@@ -6,7 +6,7 @@ setupDom();
 import type { ApiClient } from "@agenteschat/client";
 import { ptBR } from "@agenteschat/i18n/pt-BR";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { ADA_ID, createFakeApi, ENG_ID, fakeMachinesOf, ORG_ID, seedState } from "./fake-api";
+import { ADA_ID, createFakeApi, ORG_ID, seedState } from "./fake-api";
 import { fakeVoiceCalls } from "./fakes/calls";
 import { proceed, startAs } from "./new-agent-flow";
 import { renderApp, settle } from "./render";
@@ -62,21 +62,6 @@ describe("a read that failed says so with Try again, never an empty or endless s
     await click(retries()[0] as HTMLElement);
     expect(retries()).toHaveLength(0);
   });
-});
-
-test("the ended missions that couldn't be read never hide the active ones", async () => {
-  const api = createFakeApi(seedState());
-  fakeMachinesOf.get(api)?.pair({ name: "MacBook" });
-  await api.missions.create(ORG_ID, { agentId: ADA_ID, goal: "Construir o app mobile", channelId: ENG_ID });
-  const list = api.missions.list;
-  api.missions.list = async (orgId, query) => {
-    if (query?.status === "closed") throw new Error("offline");
-    return list(orgId, query);
-  };
-  await renderApp(`/org/${ORG_ID}/threads?tab=missions`, { api });
-  await settle(10);
-  expect(within(document.body).getByRole("article", { name: /Construir o app mobile/ })).toBeTruthy();
-  expect(retries()).toHaveLength(1);
 });
 
 test("the conversations a picture may go to, the direct ones unread: the channels stay, with Try again", async () => {

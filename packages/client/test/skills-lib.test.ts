@@ -184,6 +184,8 @@ describe("skills from a private repository (web and phone)", () => {
     ["with www and a last slash", "http://www.github.com/acme/skills/", "acme/skills"],
     ["with what a page put after it", "github.com/acme/skills?tab=readme-ov-file#install", "acme/skills"],
     ["in a sentence", "Dá uma olhada em https://github.com/acme/skills.", "acme/skills"],
+    ["before Chinese words", "https://github.com/acme/skills/tree/main，请安装", "acme/skills/tree/main"],
+    ["in a Japanese sentence", "これは https://github.com/acme/skills/tree/main。追加して", "acme/skills/tree/main"],
     ["in a formatted link", "[Skills](https://github.com/acme/skills) da Acme", "acme/skills"],
     ["only the repository's name", " acme/agent-skills ", "acme/agent-skills"],
     ["a dot in the name", "github.com/acme/skills.js", "acme/skills.js"],
@@ -224,11 +226,36 @@ describe("skill notices", () => {
     // Waiting only because it would replace the agents' change (no script in it).
     const replaces = { ...notice("waiting"), latest: { statusTo: "waiting", reason: "edited" } } as AppNotification;
     expect(workspaceHeadline(replaces)).toBe("skills.notice.waitingEdited");
+    // A change a person made to it: the reason says which, over the state older apps read.
+    const changed = (statusTo: string, reason: string) =>
+      workspaceHeadline({ ...notice(statusTo), latest: { statusTo, reason } } as AppNotification);
+    expect([
+      changed("waiting", "change"),
+      changed("edited", "live"),
+      changed("updated", "approved"),
+      changed("failed", "refused"),
+      changed("updated", "given"),
+      changed("failed", "returned"),
+      changed("updated", "taken"),
+      changed("edited", "access"),
+    ]).toEqual([
+      "skills.notice.change",
+      "skills.notice.live",
+      "skills.notice.approved",
+      "skills.notice.refused",
+      "skills.notice.given",
+      "skills.notice.returned",
+      "skills.notice.taken",
+      "skills.notice.access",
+    ]);
     expect(openTarget(notice("edited"))).toEqual({
       to: "/org/$orgId/settings/$section",
       params: { section: "skills" },
       search: { skill: "s1" },
     });
+    // One about a change opens on that change.
+    const one = { ...notice("waiting"), source: { skillId: "s1", changeId: "c1" } } as AppNotification;
+    expect(openTarget(one)).toMatchObject({ search: { skill: "s1", change: "c1" } });
   });
 });
 

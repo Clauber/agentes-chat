@@ -59,7 +59,7 @@ describe("the list", () => {
   test("held, it is taught to another agent there and then", async () => {
     const { state } = await show(<SkillsScreen />);
     await press(/^Revisão de PR/, { hold: 600 });
-    await press("Teach another agent");
+    await press("Agents");
     await press(/^Atlas/);
     const [, agentId, skills] = asked(state, "skills.setForAgent").at(-1) ?? [];
     expect([agentId, skills]).toEqual([ATLAS_ID, [expect.objectContaining({ enabled: true })]]);
@@ -82,7 +82,7 @@ describe("the list", () => {
     expect(at).toEqual(at.toSorted((a, b) => a - b));
     await press(/^João's notes/);
     expect(controls()).toContain("Remove");
-    expect(controls()).not.toContain("Edit the text");
+    expect(controls()).not.toContain("Edit");
     await press("Remove");
     await press("Remove");
     expect(asked(state, "skills.remove").at(-1)?.[1]).toBe("more-1");

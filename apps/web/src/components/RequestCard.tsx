@@ -1,4 +1,5 @@
 import type { Agent } from "@agenteschat/client";
+import type { QuestionEmail } from "@agenteschat/client/lib/agent-questions";
 import { askKindWords } from "@agenteschat/client/lib/approval-words";
 import { choiceOfKey } from "@agenteschat/client/lib/choices";
 import { plainLine } from "@agenteschat/client/lib/markdown";
@@ -207,6 +208,30 @@ export function askOf(
   return ask ? { ask, on: ask.kind === "approval" ? "approval" : "answer" } : null;
 }
 
+/**
+ * What a question's card says of the email it is asked for: who wrote it, in sight, and behind "Details" its subject
+ * and the agent's reason. Nothing for any other question.
+ */
+export function questionEmailParts(t: TFunction, email: QuestionEmail | null) {
+  if (!email) return undefined;
+  const { from, subject, why } = email;
+  return {
+    about: from,
+    more: t("common.details"),
+    moreName: t("approval.requestDetails"),
+    details: (subject || why) && (
+      <>
+        {subject && (
+          <p className="rq__origin">
+            {t("approval.valueLine", { label: t("approval.email.subject"), value: subject })}
+          </p>
+        )}
+        {why && <p className="rq__origin rq__why-all">{inlineWords(why, "rq-w")}</p>}
+      </>
+    ),
+  };
+}
+
 /** setTimeout's longest wait (about 24.8 days): a later deadline is waited for in steps. */
 const LONGEST_WAIT = 2_147_483_647;
 
@@ -295,6 +320,7 @@ export function RequestCard({
   elsewhere,
   close,
   lead,
+  about,
   heading,
   more,
   moreName,
@@ -326,8 +352,8 @@ export function RequestCard({
    * the first line still says it asked them.
    */
   mine: boolean;
-  /** Who it waits for when it isn't the viewer. */
-  waitingFor?: string;
+  /** Who it waits for when it isn't the viewer (or, where the card stays, how it ended). */
+  waitingFor?: ReactNode;
   /** A quiet action for the viewer who doesn't decide (Pedir para mim): in a conversation it ends `waitingFor`'s line. */
   waitsAct?: ReactNode;
   /** Who asks, before the kind ("Ada · Pergunta"), where the card stands away from its conversation. */
@@ -344,6 +370,8 @@ export function RequestCard({
    * The agent's own words, at a message's size. A question says what it asks and a pending approval says why in full.
    */
   lead?: ReactNode;
+  /** One quiet line under those words, of the server's: whose email a question is about. */
+  about?: string;
   /**
    * What it asks for, under the agent's words, quieter (an approval's action, a secret's key, ADR 0273): its title,
    * then where it acts, after the service's `mark` at the text's size (never a tile). Decided, the card folds to it and
@@ -434,7 +462,11 @@ export function RequestCard({
   const waitsOnOther = !mine && !ended && Boolean(waitingFor);
   const keeps = KEEPS.has(kind);
   const waitsLine = inChat && waitsOnOther;
-  const waiting = waitsOnOther && waitingFor ? leading(waitingFor, i18n.language) : null;
+  const waiting = waitsOnOther
+    ? typeof waitingFor === "string"
+      ? leading(waitingFor, i18n.language)
+      : waitingFor
+    : null;
   const acts = actions ?? (waitsLine ? undefined : waitsAct);
   // Decided, how it ended takes the buttons' place: one line in its state's color. On a card that keeps its row, whom
   // it waits for stands there too, so the answer only changes the words.
@@ -595,6 +627,7 @@ export function RequestCard({
   const rest = (
     <>
       {!heading && why}
+      {about && <p className="rq__why rq__why--whole">{about}</p>}
       {/* In a conversation the title line holds the title: here only where it acts. */}
       {heading && (!inChat || heading.where) && (
         <div className="rq__heading">
@@ -713,11 +746,11 @@ export function RequestCard({
 /**
  * The one row of actions of every card in a conversation, written in this order: the main action (`primary`), one
  * other, the card's ⋯ (`MoreMenu`) with the rest, and last what puts the card away. The main one ends the row
- * (request-card.css) and the others are plates of the card's well.
+ * (request-card.css) and the others are plates of the card's well. `told`: how the card ended leads the row instead.
  */
-export function RequestFoot({ children }: { children: ReactNode }) {
+export function RequestFoot({ told, children }: { told?: boolean; children: ReactNode }) {
   return (
-    <div className="rq__foot ac-tailrow">
+    <div className={cx("rq__foot ac-tailrow", told && "rq__foot--told")}>
       <ButtonTint ink color={null}>
         {children}
       </ButtonTint>
@@ -937,11 +970,14 @@ export function RequestDone({
 export function RequestOpen({
   mine,
   icon = "clock",
+  logo,
   label,
   action,
   menu,
   more,
   below,
+  done,
+  pending,
   time,
   children,
   className,
@@ -951,6 +987,8 @@ export function RequestOpen({
   mine: boolean;
   /** The quiet mark while it waits for someone else; `"square"`: the waiting square, still. */
   icon?: IconName | "square";
+  /** The mark of the service it is about, 14 px, in place of `icon`. */
+  logo?: ReactNode;
   /** The group's accessible name (its sentence when that is plain text). */
   label?: string;
   /** Its `EventPillAction`s, the main one first. */
@@ -961,6 +999,10 @@ export function RequestOpen({
   more?: { label: string; content: ReactNode };
   /** Always under the frame: the why, what it gives, who may decide. */
   below?: ReactNode;
+  /** It was done and keeps its line: how it ended ("Connected"), on a check after its words. */
+  done?: string | undefined;
+  /** It was taken and is on its way ("Downloading the voice model"): a spinner after its words. */
+  pending?: string | undefined;
   time?: string;
   /** The same key as the `RequestDone` that takes its place once decided. */
   morphKey?: string;
@@ -993,7 +1035,9 @@ export function RequestOpen({
       className={className ? `rq-open ${className}` : "rq-open"}
       role="group"
       aria-label={label ?? (typeof children === "string" ? children : undefined)}
-      mark={mine ? <WaitMark /> : icon === "square" ? <WaitMark still /> : <Icon name={icon} size={14} />}
+      mark={mine ? <WaitMark /> : icon === "square" ? <WaitMark still /> : logo || <Icon name={icon} size={14} />}
+      done={done}
+      pending={pending}
       time={time}
       actions={actions}
       below={under}

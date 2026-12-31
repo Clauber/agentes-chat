@@ -2375,6 +2375,33 @@ export function codexWritableRoots(dirs: string[]) {
 }
 
 /**
+ * Codex's `-c` override for a session that reads only our own settings: every folder of its project, the one it works
+ * in and those above it, is named untrusted, and Codex reads a `.codex/` only in a project it trusts. It holds over
+ * what the Codex home says, and Codex then adds none itself. Codex reads no AGENTS.md of such a project either: a new
+ * thread gets it from us (`codexRepoInstructions`). Each folder goes by its name and its real path, as Codex looks up
+ * both, and on Windows in lower case too, as Codex writes it.
+ */
+export function codexOwnSettings(cwd: string, platform: NodeJS.Platform = process.platform) {
+  const real = () => {
+    try {
+      return realpathSync.native(cwd);
+    } catch {
+      return cwd;
+    }
+  };
+  const p = platform === "win32" ? path.win32 : path.posix;
+  const folders = new Set<string>();
+  for (const from of [p.resolve(cwd), real()]) {
+    for (let dir = from; ; dir = p.dirname(dir)) {
+      folders.add(dir);
+      if (platform === "win32") folders.add(dir.toLowerCase());
+      if (p.dirname(dir) === dir) break;
+    }
+  }
+  return `projects={${[...folders].map((dir) => `${JSON.stringify(dir)}={trust_level="untrusted"}`).join(",")}}`;
+}
+
+/**
  * Our MCP server's name in Codex's config: unique, so a server of the same
  * name in the person's `~/.codex/config.toml` is never merged into it.
  */

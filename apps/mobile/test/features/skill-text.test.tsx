@@ -21,7 +21,7 @@ const { writings } = await import("../../src/features/skills/writings");
 const { drafts } = await import("../../src/lib/drafts");
 
 const WAS = "# Relatório semanal\n\nDecisões, entregas e pendências.";
-const TEXT = "How to do it";
+const TEXT = "Text";
 const ASK = "Ask Lodi for a change";
 /** Shaped like a key, and nobody's. */
 const KEY = `sk-ant-api03-${"aB3dE5fG7h".repeat(9)}-QwErTyAA`;
@@ -56,15 +56,15 @@ describe("a skill's text changed by someone else while it was edited here", () =
     await press("Edit");
     await type(TEXT, "Mine.");
     await elsewhere("Theirs.");
-    await press("Save as v2");
+    await press("Save");
     expect(field(TEXT).value).toBe("Mine.");
     expect(words()).toMatch(/Changes.*Decisões, entregas e pendências\..*Theirs\./s);
     expect(await saved()).toBe("Theirs.");
     await elsewhere("Theirs again.");
-    await press("Save as v3");
+    await press("Save");
     expect(field(TEXT).value).toBe("Mine.");
     expect(words()).toMatch(/Changes.*Theirs again\./s);
-    await press("Save as v4");
+    await press("Save");
     expect(await saved()).toBe("Mine.");
     expect(controls()).toContain("Edit");
   });
@@ -94,7 +94,7 @@ test("what Lodi suggested, edited first, is the person's own text: saved without
   await press("Edit first");
   expect(field(TEXT).value).toBe(`${WAS}\n\nAdd the sales`);
   await type(TEXT, "Mine.");
-  await press("Save as v2");
+  await press("Save");
   expect(lastSave()).toEqual({ description: "Monta o resumo da semana.", body: "Mine.", version: 1 });
   expect(controls()).toContain(ASK);
 });
@@ -104,29 +104,29 @@ test("while a text is being saved it takes no typing, which the save would drop,
   api.skills.saveText = () => new Promise(() => {});
   await press("Edit");
   await type(TEXT, "Mine.");
-  await press("Save as v2");
+  await press("Save");
   await expect(type(TEXT, "More.")).rejects.toThrow("is off");
   await press("Close");
-  expect(words()).toContain("Edit the text");
+  expect(field(TEXT).value).toBe("Mine.");
 });
 
 test("a text with nothing in it, or longer than a skill holds, isn't saved", async () => {
   await page();
   await press("Edit");
-  expect(pressable("Save as v2")).toBeNull();
+  expect(pressable("Save")).toBeNull();
   await type(TEXT, "");
-  expect(pressable("Save as v2")).toBeNull();
+  expect(pressable("Save")).toBeNull();
   await type(TEXT, "x".repeat(200_001));
-  expect(pressable("Save as v2")).toBeNull();
+  expect(pressable("Save")).toBeNull();
   await type(TEXT, "Mine.");
-  expect(pressable("Save as v2")).not.toBeNull();
+  expect(pressable("Save")).not.toBeNull();
 });
 
 test("a key typed in it is asked about first, and goes to the Vault with the text left to go on with", async () => {
   const { lastSave } = await page();
   await press("Edit");
   await type(TEXT, `Mine. The key is ${KEY}`);
-  await press("Save as v2");
+  await press("Save");
   expect(lastSave()).toBeUndefined();
   await press(/Vault/);
   expect(phone.opened.at(-1)).toMatch(/vault/);

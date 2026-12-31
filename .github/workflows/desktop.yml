@@ -338,9 +338,9 @@ jobs:
         run: |
           mkdir -p "$BIN_DIR"
           bun build --compile --target=bun-darwin-arm64 apps/server/runner/main.ts \
-            --outfile "$BIN_DIR/agentes-runner-aarch64-apple-darwin"
+            --no-compile-autoload-bunfig --no-compile-autoload-dotenv --outfile "$BIN_DIR/agentes-runner-aarch64-apple-darwin"
           bun build --compile --target=bun-darwin-x64 apps/server/runner/main.ts \
-            --outfile "$BIN_DIR/agentes-runner-x86_64-apple-darwin"
+            --no-compile-autoload-bunfig --no-compile-autoload-dotenv --outfile "$BIN_DIR/agentes-runner-x86_64-apple-darwin"
           lipo -create -output "$BIN_DIR/agentes-runner-universal-apple-darwin" \
             "$BIN_DIR/agentes-runner-aarch64-apple-darwin" "$BIN_DIR/agentes-runner-x86_64-apple-darwin"
           chmod +x "$BIN_DIR"/agentes-runner-*
@@ -625,7 +625,7 @@ jobs:
         run: |
           mkdir -p "$BIN_DIR"
           bun build --compile --target=${{ matrix.bun }} apps/server/runner/main.ts \
-            --outfile "$BIN_DIR/agentes-runner-${{ matrix.triple }}.exe"
+            --no-compile-autoload-bunfig --no-compile-autoload-dotenv --outfile "$BIN_DIR/agentes-runner-${{ matrix.triple }}.exe"
           "$BIN_DIR/agentes-runner-${{ matrix.triple }}.exe" --version
           echo '{"text":"git push origin main","how":"ask","code":false}' \
             | "$BIN_DIR/agentes-runner-${{ matrix.triple }}.exe" script-check | grep -q '"pushes":\['
@@ -779,7 +779,7 @@ jobs:
         run: |
           mkdir -p "$BIN_DIR"
           bun build --compile --target=${{ matrix.bun }} apps/server/runner/main.ts \
-            --outfile "$BIN_DIR/agentes-runner-${{ matrix.triple }}"
+            --no-compile-autoload-bunfig --no-compile-autoload-dotenv --outfile "$BIN_DIR/agentes-runner-${{ matrix.triple }}"
           chmod +x "$BIN_DIR/agentes-runner-${{ matrix.triple }}"
 
       - name: Fetch agent-browser

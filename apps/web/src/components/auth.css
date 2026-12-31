@@ -559,9 +559,6 @@ html:not([data-pointer]) .auth__quiet:focus-visible {
   color: var(--ink);
   letter-spacing: 0.02em;
 }
-.auth__line-copy {
-  margin-left: -4px;
-}
 /* What a crash leaves under its way out (`CrashFacts`): the report's code, the version, the error's words folded. */
 .auth__facts {
   display: grid;

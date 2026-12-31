@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { createServer, type Socket } from "node:net";
 import { PGlite } from "@electric-sql/pglite";
 import { sql } from "drizzle-orm";
 import { drizzle as drizzlePglite } from "drizzle-orm/pglite";
@@ -25,6 +26,77 @@ test("the server's pool starts its sessions with its timeouts; its LISTEN connec
     }
   } finally {
     await Promise.all([pool.close(), script.close(), listen?.end()]);
+  }
+});
+
+test("idleTimeoutMs sets postgres.js idle_timeout in whole seconds on the pool only, and directUrl routes LISTEN separately", async () => {
+  const pool = createDatabase({
+    url: "postgres://u:p@127.0.0.1:6432/pooler",
+    directUrl: "postgres://u:p@127.0.0.1:5432/direct",
+    poolMax: 1,
+    idleTimeoutMs: 1_500,
+  });
+  const subsecond = createDatabase({
+    url: "postgres://u:p@127.0.0.1:1/x",
+    poolMax: 1,
+    idleTimeoutMs: 250,
+  });
+  const disabled = createDatabase({
+    url: "postgres://u:p@127.0.0.1:1/x",
+    poolMax: 1,
+    idleTimeoutMs: 0,
+  });
+  const listen = pool.listenClient?.();
+  try {
+    expect(pool.client?.options.idle_timeout).toBe(2);
+    expect(subsecond.client?.options.idle_timeout).toBe(1);
+    expect(disabled.client?.options.idle_timeout).toBeNull();
+    expect(listen?.options.idle_timeout).toBeNull();
+    expect(pool.client?.options.port).toEqual([6432]);
+    expect(pool.client?.options.database).toBe("pooler");
+    expect(listen?.options.port).toEqual([5432]);
+    expect(listen?.options.database).toBe("direct");
+  } finally {
+    await Promise.all([pool.close(), subsecond.close(), disabled.close(), listen?.end()]);
+  }
+});
+
+/** A server that turns every client away, and the database and application each one asked for. */
+async function refusing() {
+  const seen: string[] = [];
+  const text = (field: string) => `${field}\0`;
+  const refusal = Buffer.from(`${text("SFATAL")}${text("C3D000")}${text("Mnot here")}\0`);
+  const server = createServer((socket: Socket) => {
+    socket.once("data", (startup: Buffer) => {
+      // Its length and the protocol's version, 4 bytes each, then names and values in turn.
+      const words = startup.subarray(8).toString().split("\0");
+      seen.push(`${words[words.indexOf("database") + 1]} ${words[words.indexOf("application_name") + 1]}`);
+      const head = Buffer.from([69, 0, 0, 0, 0]);
+      head.writeInt32BE(refusal.length + 4, 1);
+      socket.end(Buffer.concat([head, refusal]));
+    });
+  });
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  return { seen, port: (server.address() as { port: number }).port, close: () => server.close() };
+}
+
+test("migrations go to directUrl, and to url without one", async () => {
+  const pooler = await refusing();
+  const direct = await refusing();
+  const url = `postgres://u:p@127.0.0.1:${pooler.port}/pooler`;
+  const both = createDatabase({ url, directUrl: `postgres://u:p@127.0.0.1:${direct.port}/direct`, poolMax: 1 });
+  const alone = createDatabase({ url, poolMax: 1 });
+  try {
+    // The first thing `migrate` does is ask for its lock, on the connection its migrations then run on.
+    await expect(both.migrate()).rejects.toMatchObject({ code: "3D000" });
+    expect(direct.seen).toEqual(["direct agentes:migrate"]);
+    expect(pooler.seen).toEqual([]);
+    await expect(alone.migrate()).rejects.toMatchObject({ code: "3D000" });
+    expect(pooler.seen).toEqual(["pooler agentes:migrate"]);
+  } finally {
+    await Promise.all([both.close(), alone.close()]);
+    pooler.close();
+    direct.close();
   }
 });
 

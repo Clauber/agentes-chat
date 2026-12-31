@@ -48,7 +48,7 @@ export function ShareInbox() {
     resetShareIntent();
     if (!shared) return;
     settled.current = link.current;
-    // Through one of the share sheet's suggestions, its link names the agent (ADR 0213).
+    // Through one of the share sheet's suggestions, its link names who it goes to (ADR 0213).
     receiveShare({ ...shared, to: pickedOfShareLink(link.current) });
     if (where.current !== SHARE_ROUTE) router.push(SHARE_ROUTE);
   }, [hasShareIntent, shareIntent, resetShareIntent]);

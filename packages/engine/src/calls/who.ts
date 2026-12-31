@@ -332,13 +332,17 @@ export function calledAgent({ turn, agents, people, speaker, possiblySaid }: Who
 
 /**
  * One agent with no model asked: the one the line calls, else the first it names, else the one whose words came last,
- * else the only one there. It may still keep quiet: its answer's own prompt lets it.
+ * else the only one there. It may still keep quiet: its answer's own prompt lets it. `outside`: a meeting with people
+ * from outside, where its only agent would get every line they say to each other: the one the line calls, or nobody.
  */
-export function whoByRule(input: WhoInput): WhoDecision {
+export function whoByRule(input: WhoInput, outside = false): WhoDecision {
   const { recent, agents } = input;
   const spoke = recent.flatMap((r) => agents.find((a) => a.name === r.from) ?? []).at(-1);
   const pick =
-    calledAgent(input) ?? namedAgents(input)[0] ?? (spoke ?? (agents.length === 1 ? agents[0] : undefined))?.agentId;
+    calledAgent(input) ??
+    (outside
+      ? undefined
+      : (namedAgents(input)[0] ?? (spoke ?? (agents.length === 1 ? agents[0] : undefined))?.agentId));
   return { answer: pick ? [pick] : [], reason: "rule" };
 }
 

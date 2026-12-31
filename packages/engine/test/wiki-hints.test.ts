@@ -210,8 +210,12 @@ test("a write to a missing title suggests nothing: it may go without the right t
 test("a search with matches, a page that is there and one hidden here read as before", async () => {
   await page("Processos", "Como vendemos.");
   const ctx = await askedBy(ana.id);
-  expect(await search(ctx, "processos")).toBe("- [[Processos]] (processos, v1): Como vendemos.");
-  expect(await read(ctx, "processos")).toBe("# Processos (slug processos, version 1)\n\nComo vendemos.");
+  expect(await search(ctx, "processos")).toMatch(
+    /^- \[\[Processos\]\] \(processos, v1, changed \d{4}-\d\d-\d\d\): Como vendemos\.$/,
+  );
+  expect(await read(ctx, "processos")).toMatch(
+    /^# Processos \(slug processos, version 1, changed \d{4}-\d\d-\d\d\)\n\nComo vendemos\.$/,
+  );
   await page("Processos da infra", "segredo", { agents: [f.agent.id] });
   expect(await read(await askedBy(null, ctx.runId), "Processos da infra")).toBe(WIKI_PAGE_HIDDEN_HERE);
 });

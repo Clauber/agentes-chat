@@ -8,11 +8,10 @@ import {
   skillUpdateErrorText,
   skillUpdateWords,
 } from "@agenteschat/client/lib/skills";
-import { diffLines } from "@agenteschat/ui/diff";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
-import { ACT_LINE, Button, DiffView, GroupedHeader, Locked, SheetFoot, SheetTitle, Text, useToast } from "@/ui";
+import { ACT_LINE, Button, GroupedHeader, Locked, SheetFoot, SheetTitle, Text, useToast } from "@/ui";
 import { PAGE_X } from "@/ui/page";
 import { SCREEN_X, SHEET_GAP, SPACE } from "@/ui/rhythm";
 import { Note } from "../ai/parts";
@@ -23,6 +22,7 @@ import { successHaptic } from "../shared/parts";
 import { useSheet } from "../shared/SheetHost";
 import { WaitingCard } from "../shared/WaitingCard";
 import { SkillDiff } from "./SkillDiff";
+import { FileChange } from "./SkillMarked";
 import { useUndoSkill } from "./useUndoSkill";
 
 /** What an update from a skill's link is about, in words, and who changed the skill here since the link last did. */
@@ -54,10 +54,11 @@ function useReopenUpdate() {
 }
 
 /**
- * What a skill's link asks of whoever keeps it, on its page: an update that waits for them to choose, since it would
- * change files that run or what the agents wrote. Or that they chose, with the way back. Or that it couldn't be read.
+ * What a skill's link asks on its page: of who answers for it (`answers`), an update that waits for them to choose,
+ * since it would change files that run or what the agents wrote, or that they chose, with the way back. Of who manages
+ * it, that it couldn't be read.
  */
-export function SkillUpdate({ s }: { s: SkillDetail }) {
+export function SkillUpdate({ s, answers }: { s: SkillDetail; answers: boolean }) {
   const { t } = useTranslation();
   const sheet = useSheet();
   const failed = useFailed();
@@ -67,7 +68,7 @@ export function SkillUpdate({ s }: { s: SkillDetail }) {
   const open = () => sheet.open(<UpdateTray s={s} />);
   return (
     <>
-      {waiting ? (
+      {answers && waiting ? (
         <View style={styles.card}>
           <WaitingCard
             title={waiting.title}
@@ -84,7 +85,7 @@ export function SkillUpdate({ s }: { s: SkillDetail }) {
           </WaitingCard>
         </View>
       ) : null}
-      {kept ? (
+      {answers && kept ? (
         <View style={[ACT_LINE.row, styles.kept]}>
           <Text variant="small" tone="muted" style={ACT_LINE.text}>
             {kept}
@@ -95,7 +96,7 @@ export function SkillUpdate({ s }: { s: SkillDetail }) {
       {s.updateError ? (
         <View style={styles.failed}>
           <Note icon="alert">{skillUpdateErrorText(t, s.updateError)}</Note>
-          {relightsSkillUpdate(s.updateError) ? (
+          {answers && relightsSkillUpdate(s.updateError) ? (
             <Button
               variant="secondary"
               size="sm"
@@ -221,33 +222,10 @@ function UpdateTray({ s: opened }: { s: SkillDetail }) {
 const differs = ({ before, after }: ReturnType<typeof skillPendingViews>[number]) =>
   before.body !== after.body || before.description !== after.description;
 
-/** A file that runs on the agents' computers, as the update would leave it. */
-function FileChange({ path, before, after, large }: NonNullable<SkillDetail["pending"]>["files"][number]) {
-  const { t } = useTranslation();
-  return (
-    <View style={styles.file}>
-      <Text variant="small">
-        {path}
-        <Text variant="small" tone="muted">
-          {` · ${t(before === null && !large ? "skills.diff.newFile" : "skills.diff.changedFile")}`}
-        </Text>
-      </Text>
-      {large || after === null ? (
-        <Text variant="small" tone="muted">
-          {t("skills.diff.large")}
-        </Text>
-      ) : (
-        <DiffView lines={diffLines(before?.split("\n") ?? [], after.split("\n"))} />
-      )}
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   card: { marginHorizontal: SCREEN_X, marginTop: SPACE[4] },
   kept: { alignItems: "center", columnGap: SPACE[3], marginHorizontal: PAGE_X, marginTop: SPACE[4] },
   failed: { gap: SPACE[2], marginHorizontal: PAGE_X, marginTop: SPACE[4] },
   parts: { gap: SHEET_GAP },
   files: { gap: SPACE[4] },
-  file: { gap: SPACE[2] },
 });

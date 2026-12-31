@@ -301,6 +301,11 @@
   color: var(--muted);
   white-space: pre-line;
 }
+/* Words with no bubble around them: the plates of the message's bar, 2 left of it whatever the reading direction, stand
+   8 from them. */
+.ac-msg--own .choice-reply {
+  margin-left: var(--space-1h);
+}
 .choice-reply__rows {
   display: flex;
   flex-direction: column;

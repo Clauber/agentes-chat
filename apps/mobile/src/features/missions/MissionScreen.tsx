@@ -7,6 +7,7 @@ import {
   useThreadTasks,
 } from "@agenteschat/client";
 import { isGone } from "@agenteschat/client/lib/errors";
+import { MISSIONS_RETIRED } from "@agenteschat/client/lib/missions-retired";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import Animated, { FadeIn, FadeOut, LayoutAnimationConfig, LinearTransition } from "react-native-reanimated";
@@ -121,7 +122,8 @@ function Mission({ id }: { id: string }) {
   const agent = dir.agentById.get(m.agentId);
   const color = agentLook(agent).color;
   const progress = planProgress(m);
-  const proposed = m.status === "proposed" ? (progress ? "ready" : "planning") : null;
+  // Retired (ADR 0029): a proposal waits on nobody any more, its status alone is said.
+  const proposed = m.status === "proposed" && !MISSIONS_RETIRED ? (progress ? "ready" : "planning") : null;
   const hours = hoursSince(m.startedAt, now);
   const sessions = liveSessions(tasks.data, m.id);
   const waiting = m.canAct ? waitingCards(reviews.data, decisions.data) : { reviews: [], decisions: [] };
@@ -147,7 +149,11 @@ function Mission({ id }: { id: string }) {
         m.startedAt ? t("mobile.mission.since", { when: when.short(m.startedAt) }) : null,
         hours !== null && hours > 0 ? t("mobile.mission.hours", { count: hours }) : null,
         // A proposed mission's state is its card's chip alone.
-        m.status !== "active" && !proposed ? t(`mobile.mission.status.${m.status}`) : null,
+        m.status === "active" || proposed
+          ? null
+          : m.status === "proposed"
+            ? t("missions.status.proposed")
+            : t(`mobile.mission.status.${m.status}`),
       ]
         .filter(Boolean)
         .join(" · ")}

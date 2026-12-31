@@ -319,7 +319,18 @@ export const envVars = {
         "must be a postgres:// or postgresql:// URL, or pglite:/// and an absolute folder",
       ),
     description:
-      "PostgreSQL connection string (PostgreSQL 15 or newer with the `vector` extension available). Add `?sslmode=require` for managed databases that require TLS. Native mode (`agentes-server`, no Docker) sets it to `pglite:///<folder>`: the database built into the server, in that folder, for one process. Through a pooler that hands a connection to someone else between statements and can't follow prepared ones (PgBouncer before 1.21 in transaction mode), add `?prepare=false`.",
+      "PostgreSQL connection string (PostgreSQL 15 or newer with the `vector` extension available). Add `?sslmode=require` for managed databases that require TLS. Native mode (`agentes-server`, no Docker) sets it to `pglite:///<folder>`: the database built into the server, in that folder, for one process. Through a pooler that hands a connection to someone else between statements and can't follow prepared ones (PgBouncer before 1.21 in transaction mode), add `?prepare=false`. When using a transaction-mode pooler, also set `DATABASE_DIRECT_URL` so `LISTEN` and migrations bypass the pooler. PgBouncer refuses the settings the server's connections start with until its `ignore_startup_parameters` lists `jit,statement_timeout,lock_timeout,idle_in_transaction_session_timeout`, and then drops them. Set them in the database's `connect_query` there: `SET jit = off; SET statement_timeout = 60000; SET lock_timeout = 10000; SET idle_in_transaction_session_timeout = 60000` (the defaults of `DATABASE_STATEMENT_TIMEOUT_MS`, `DATABASE_LOCK_TIMEOUT_MS` and `DATABASE_IDLE_IN_TRANSACTION_TIMEOUT_MS`). Not on the database role: its limits would also stop a long migration.",
+    section: "Database",
+    example: "postgres://agenteschat:password@db.example.com:5432/agenteschat?sslmode=require",
+    secret: true,
+  },
+  DATABASE_DIRECT_URL: {
+    schema: z
+      .string()
+      .regex(/^postgres(ql)?:\/\//, "must be a postgres:// or postgresql:// URL")
+      .optional(),
+    description:
+      "Direct PostgreSQL connection string for the `LISTEN` connection and migrations when `DATABASE_URL` goes through a pooler in transaction mode (which does not support `LISTEN` or session-level advisory locks). It has to reach the same database as `DATABASE_URL`. Unset (default): uses `DATABASE_URL`.",
     section: "Database",
     example: "postgres://agenteschat:password@db.example.com:5432/agenteschat?sslmode=require",
     secret: true,
@@ -328,6 +339,12 @@ export const envVars = {
     schema: z.coerce.number().int().min(1).default(20),
     description:
       "Maximum number of open connections per agentes.chat process, shared by its HTTP requests and its jobs (`OUTBOX_MAX_IN_FLIGHT`). Give it at least one per 4 job slots (12 for the default 48): below that the server warns as it starts. Keep it, times the number of processes, under the database's `max_connections`.",
+    section: "Database",
+  },
+  DATABASE_IDLE_TIMEOUT_MS: {
+    schema: z.coerce.number().int().min(0).default(0),
+    description:
+      "Longest a connection in the server's pool may sit idle before closing it, in milliseconds (rounded up to whole seconds for postgres.js), so quiet instances do not keep idle Postgres backends and their memory open indefinitely. The `LISTEN` and migration connections are never closed for idleness. 0 (default): no limit (the driver's own setting).",
     section: "Database",
   },
   DATABASE_STATEMENT_TIMEOUT_MS: {
@@ -372,6 +389,12 @@ export const envVars = {
     schema: z.coerce.number().int().min(0).max(400).optional(),
     description:
       "Days a sign-in lasts without use (at most 400, the longest a browser keeps a cookie); each day it is used starts the count again. 0 = as long as a browser allows: only 400 days with no use at all end it (signing out, a new password, a block or deleting the account still end it at once). Unset: 0 on a self-hosted server, 90 on agentes.chat Cloud.",
+    section: "Sign-in",
+  },
+  ACCESS_RECORDS_DAYS: {
+    schema: z.coerce.number().int().min(0).max(3650).default(180),
+    description:
+      "Days this server keeps from which address and program each account was used, and its sign-ins (ADR 0353): the person sees their own sign-ins under Your account, and is told of one from a program new to their account. Kept after signing out and after the account is deleted, since some laws ask for it. Brazil's asks a company for 6 months, which can be 184 days: under it, set at least that. 0 = keep none.",
     section: "Sign-in",
   },
   OWNER_CLAIM_SHA256: {
@@ -420,6 +443,12 @@ export const envVars = {
       "Comma-separated IPs/CIDRs of public proxies in front of agentes.chat (a load balancer, Cloudflare…). Every rate limit reads the client's address from X-Forwarded-For only when the connection comes from loopback, a private network or one of these; from anyone else, the connection's own address counts. CF-Connecting-IP is never read. Leave empty behind the bundled Caddy or Tailscale, a proxy on the same machine or private network, or with nothing in front.",
     section: "Sign-in",
     example: "10.0.0.0/8,172.16.0.0/12",
+  },
+  COUNTRY_FROM_CLOUDFLARE: {
+    schema: z.stringbool().default(false),
+    description:
+      "Set to `true` only when every request reaches this server through Cloudflare, with its IP geolocation on: each sign-in is then kept with the country of its address, as Cloudflare says it (`CF-IPCountry`), and Recent sign-ins shows its flag. Off (default), no country is kept, since anyone could write that header. Nothing is asked of an outside service either way.",
+    section: "Sign-in",
   },
   TURNSTILE_SITE_KEY: {
     schema: z.string().optional(),

@@ -350,13 +350,13 @@
     "to": "An",
     "line": "Schreib etwas dazu, wenn du magst",
     "send": "An {{name}} senden",
-    "pick": "Wähle einen Agenten",
+    "pick": "Ziel auswählen",
     "more": "+{{count}}",
     "firstTen": "Die ersten {{count}} kommen in diese Nachricht.",
     "waiting": "Wird empfangen…",
     "nothing": "Nichts zu teilen",
     "nothingHint": "Öffne, was du senden willst, und tippe auf Teilen.",
-    "noneTakes": "Kein Agent hier nimmt Nachrichten von dir an",
+    "noneTakes": "Niemand hier nimmt Nachrichten von dir an",
     "noAgents": "Noch keine Agenten",
     "noAgentsHint": "Erstelle einen, dann erscheint er hier, bereit zum Empfangen.",
     "createAgent": "Agent erstellen"
@@ -1264,6 +1264,10 @@
     "accountNoWorkspace": "Noch kein Workspace",
     "teamServerLeadShort": "Dieselbe, die du im Browser öffnest.",
     "teamServerQuestion": "Wie lautet die Adresse des Servers?",
+    "twoStep": {
+      "noApp": "Keine Authenticator-App gefunden. Kopier den Schlüssel in deine.",
+      "share": "Woanders speichern"
+    },
     "computerSignIn": {
       "title": "Auf einem Computer anmelden",
       "stepOpen": "Öffne auf dem Computer {{server}}.",
@@ -2872,7 +2876,7 @@
       "screenIos": "Halte eine freie Stelle auf dem Home-Bildschirm gedrückt. Tippe auf „Bearbeiten“ und dann auf „Widget hinzufügen“ oder auf +. Suche nach agentes und füge das Widget hinzu.",
       "screenChoose": "Um den Inhalt zu wählen, halte das Widget gedrückt und tippe auf „Widget bearbeiten“.",
       "screenLatest": "Dieses iPhone zeigt das zuletzt zugelassene Widget an.",
-      "screenAndroid": "Halte eine freie Stelle auf dem Startbildschirm gedrückt. Tippe auf „Widgets“, suche nach agentes und wähle dein Widget."
+      "screenAndroid": "Halte eine freie Stelle auf dem Startbildschirm gedrückt. Tippe auf „Widgets“, suche nach agentes und füge das Widget hinzu. Um den Inhalt zu wählen, halte das Widget gedrückt und öffne seine Einstellungen."
     },
     "example": {
       "stats1": "Besucher",
@@ -2983,7 +2987,7 @@
     },
     "threads": {
       "title": "Jedes Thema in seinem eigenen Gespräch",
-      "text": "Halte eine Nachricht gedrückt, um im Thread zu antworten oder sie in eine Mission umzuwandeln.",
+      "text": "Folge einem Thread oder werde in einem erwähnt, dann erscheint er hier.",
       "action": "Zu den Chats"
     },
     "chats": {
@@ -3304,7 +3308,7 @@
     "orderSub": "Am Limit machen die Agenten mit dem nächsten Konto weiter.",
     "orderGroup": "{{plan}} · {{computer}}",
     "keyFallback": "Mit dem API-Schlüssel weitermachen, wenn alle Abos am Limit sind",
-    "keyFallbackHint": "Nach dem letzten Konto machen die Agenten mit dem API-Schlüssel des Workspaces weiter, der pro Nutzung abrechnet. Missionen wechseln nie zum Schlüssel.",
+    "keyFallbackHint": "Nach dem letzten Konto machen die Agenten mit dem API-Schlüssel des Workspaces weiter, der pro Nutzung abrechnet.",
     "keyFallbackLocked": "Nur ein Admin ändert das.",
     "limits": "Limits",
     "usage": "Nutzung nach Agent",

@@ -171,6 +171,8 @@ export interface ApprovalView {
   email: ApprovalEmail | null;
   /** The agent's required reason (ADR 0053): what it found and why this action, shown on the card. */
   why: string | null;
+  /** What `why` opens with when an email is behind it (`emailLineOf`): outside words, drawn as written. */
+  emailLine?: string;
   /** Asked while nobody watched: by a routine (its name) or an unattended run; null when a person was behind it. */
   origin: ApprovalOrigin | null;
   /** Approving it takes `read`: whoever does was shown the whole of it (`decideApproval`). Refusing doesn't. */
@@ -241,10 +243,21 @@ interface ApprovalContext {
   own?: { userId: string; label: string; account: string | null; stored: string };
 }
 
+/** Asked in work an email started: its `why` opens with the server's line on whose it is (`emailOnCard`). */
+export const askedByMail = ({ origin }: Pick<Approval, "origin">) =>
+  origin?.kind === "unattended" && Boolean(origin.stranger || origin.mail);
+
+const QUOTED = /"(?:[^"\\]|\\.)*"/.source;
+const EMAIL_LINE = new RegExp(`^${QUOTED}(?:: ${QUOTED})?(?=\\n\\n)`);
+
+/** The server's line on whose email a request is for, with which its `why` opens. "" for any other request. */
+export const emailLineOf = (a: Pick<Approval, "origin" | "why">) =>
+  (askedByMail(a) && EMAIL_LINE.exec(a.why)?.[0]) || "";
+
 /** The stored origin (`approvals.origin`), read safely: its card and its notification say it. */
 export function approvalOriginOf(value: Approval["origin"]): ApprovalOrigin | null {
   // An email behind it is on the card itself, in its own words: that nobody watched says nothing more.
-  if (value?.kind === "unattended") return value.stranger || value.mail ? null : { kind: "unattended" };
+  if (value?.kind === "unattended") return askedByMail({ origin: value }) ? null : { kind: "unattended" };
   if (value?.kind === "routine" && typeof value.routineId === "string") {
     return {
       kind: "routine",
@@ -815,6 +828,7 @@ export const approvalView = (a: Approval, canDecide = false, routine = false): A
   connectorAccount: null,
   email: null,
   why: a.why.trim() || null,
+  ...(emailLineOf(a) ? { emailLine: emailLineOf(a) } : {}),
   origin: approvalOriginOf(a.origin),
   readFirst: readFirst(a),
   learns: teaches(a),

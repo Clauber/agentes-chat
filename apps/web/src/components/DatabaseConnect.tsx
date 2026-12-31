@@ -875,12 +875,14 @@ function AgentRules({
               <span className="mail-list__status" role="status">
                 {copied && (
                   <span className="mail-list__clear small muted">
-                    {t("database.copy.done", {
-                      names: others
-                        .filter((a) => copied.ids.includes(a.id))
-                        .map((a) => a.name)
-                        .join(", "),
-                    })}
+                    <span>
+                      {t("database.copy.done", {
+                        names: others
+                          .filter((a) => copied.ids.includes(a.id))
+                          .map((a) => a.name)
+                          .join(", "),
+                      })}
+                    </span>
                     <Button
                       type="button"
                       size="sm"

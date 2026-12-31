@@ -14,6 +14,7 @@ import { canTalk, planKeepsOut, writesDm } from "@agenteschat/client/lib/audienc
 import { DEFAULT_TEXT_SIZE } from "@agenteschat/client/lib/chat-look";
 import { errorText, isGone } from "@agenteschat/client/lib/errors";
 import type { WorkMove } from "@agenteschat/client/lib/long-work";
+import { MISSIONS_RETIRED } from "@agenteschat/client/lib/missions-retired";
 import { can } from "@agenteschat/client/lib/permissions";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigation } from "expo-router";
@@ -121,6 +122,7 @@ export function useConversationActions({
     | "coding"
     | "dm"
     | "dmAgent"
+    | "dmFormer"
     | "dmAgentId"
     | "isThread"
     | "keepShown"
@@ -141,6 +143,7 @@ export function useConversationActions({
     channel,
     dm,
     dmAgent,
+    dmFormer,
     dmAgentId,
     isThread,
     keepShown,
@@ -156,12 +159,13 @@ export function useConversationActions({
   // ── Holding a message, swiping it ──
   // "Responder" quotes the message above the field, in the conversation or the thread (the server keeps the quote in
   // the same place), wherever I can write.
-  const canMission = !mission && (Boolean(dm) || Boolean(channel));
+  const canMission = !MISSIONS_RETIRED && !mission && (Boolean(dm) || Boolean(channel));
   const canReply =
     member &&
     !org?.deletion &&
     (!isThread || thread.data?.state !== "archived") &&
     channel?.can?.post !== false &&
+    !dmFormer &&
     (!dmAgent || canTalk(dmAgent));
   // Editing needs the field here, deleting only a place that is open: the server's rules (ADR 0336).
   const takes = useTakesMessageChanges();
@@ -436,7 +440,7 @@ export function useConversationActions({
           coding: data.coding,
           readOnly: !canReply,
           mission,
-          onMission: () => openNewMission("", info.id),
+          ...(MISSIONS_RETIRED ? {} : { onMission: () => openNewMission("", info.id) }),
           onPins: openPins,
         }
       : {

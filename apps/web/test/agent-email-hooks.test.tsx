@@ -7,6 +7,7 @@ import {
   ApiProvider,
   keys,
   useAgentEmail,
+  useAgentEmailActions,
   useAgentEmailMutations,
   useAgentEmailSettings,
   useAgentEmailThread,
@@ -84,4 +85,52 @@ test("a switch changed in one place reads the same in the other", async () => {
   await waitFor(() => expect(inWorkspace()).toBe(false));
   await act(() => result.current.save.updateWorkspace.mutateAsync({ agentIds: "all", enabled: true }));
   await waitFor(() => expect(result.current.settings.data?.state).toBe("on"));
+});
+
+test("a read of the inbox that began before a move to Spam doesn't bring the email back", async () => {
+  const { api, fake, orgId, agentId } = world();
+  fake.on();
+  const about = { address: "lin@example.com", subject: "Hi", snippet: "Hello", at: "2026-01-05T10:31:00.000Z" };
+  const quiet = { lastIsOurs: false, files: 0, state: null, reason: null, mine: false };
+  fake.threads.set(agentId, [{ id: "th-1", name: "Lin", ...about, ...quiet }]);
+  const from = { direction: "in" as const, fromName: "Lin", fromAddress: about.address, to: [], cc: [], at: about.at };
+  const came = { ...from, id: "it-1", text: "Hello", state: "received" as const, reason: null, sentBy: null };
+  fake.conversations.set("th-1", { id: "th-1", subject: "Hi", items: [{ ...came, attachments: [] }], more: false });
+  const { list } = fake.client;
+  let lands = () => {};
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const { result, rerender } = renderHook(
+    ({ filter }: { filter: "inbox" | "sent" }) => ({
+      list: useAgentEmail(orgId, agentId, { filter }),
+      act: useAgentEmailActions(orgId, agentId),
+    }),
+    {
+      initialProps: { filter: "inbox" },
+      wrapper: ({ children }) => (
+        <QueryClientProvider client={qc}>
+          <ApiProvider client={api}>{children}</ApiProvider>
+        </QueryClientProvider>
+      ),
+    },
+  );
+  const inbox = () =>
+    qc
+      .getQueryData<ReturnType<typeof useAgentEmail>["data"]>(keys.agentEmailList(orgId, agentId, "inbox", ""))
+      ?.pages.flatMap((page) => page.threads.map((t) => t.id));
+  await waitFor(() => expect(inbox()).toEqual(["th-1"]));
+  // It read the rows, and its answer is still on its way as the person goes to another folder.
+  fake.client.list = async (...args) => {
+    const page = await list(...args);
+    if (args[2]?.filter === "inbox")
+      await new Promise<void>((done) => {
+        lands = done;
+      });
+    return page;
+  };
+  act(() => void result.current.list.refetch());
+  await act(() => Promise.resolve());
+  rerender({ filter: "sent" });
+  await act(() => result.current.act.setSpam.mutateAsync({ id: "th-1", spam: true }));
+  await act(async () => lands());
+  expect(inbox()).toEqual([]);
 });

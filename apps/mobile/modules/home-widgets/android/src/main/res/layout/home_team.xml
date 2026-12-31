@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- With no dashboard widget on it: the person's agents, drawn by HomeTeam.kt. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  android:id="@android:id/background"
+  android:layout_width="match_parent"
+  android:layout_height="match_parent"
+  android:background="@drawable/home_widget_surface"
+  android:clipToOutline="true">
+  <ImageView
+    android:id="@+id/home_team_sky"
+    style="@style/HomeTeamSky"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:importantForAccessibility="no" />
+  <!-- They look over the lower edge, wherever the launcher puts it. -->
+  <ImageView
+    android:id="@+id/home_team_row"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_gravity="bottom"
+    android:importantForAccessibility="no"
+    android:scaleType="center" />
+  <include layout="@layout/home_team_words" />
+</FrameLayout>

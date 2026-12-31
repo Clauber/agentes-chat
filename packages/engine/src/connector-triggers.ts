@@ -1,5 +1,6 @@
 import { parseAddressList } from "@agenteschat/adapters";
 import { and, type Database, eq, isNull, schema } from "@agenteschat/db";
+import { type AudienceOf, openTo } from "./connectors/audience";
 import { connectorScope } from "./connectors/catalog";
 import {
   type ConnectorConnection,
@@ -215,14 +216,16 @@ export async function checkConnectorTrigger(
 
 /**
  * Why a routine made by `creatorId` may not wait on a person's own connection, or do anything in its account such as
- * registering a webhook (ADR 0099 addendum): only that person's own routine, while they are a member. Null: it may.
+ * registering a webhook (ADR 0099 addendum): only that person's own routine, while they are a member. Nor on one of the
+ * team for some people only (ADR 0350) that `creatorId` isn't one of. Null: it may.
  */
-export async function connectorNotYours(
-  db: Database,
-  orgId: string,
-  connection: { ownerUserId: string | null },
-  creatorId: string | null,
-) {
+export async function connectorNotYours(db: Database, orgId: string, connection: AudienceOf, creatorId: string | null) {
+  if (!(await openTo(db, { ...connection, orgId }, creatorId))) {
+    return new ValidationError(
+      "This app is only for some people: only a routine of theirs can wait on its events",
+      "routine.connector_not_for_you",
+    );
+  }
   if (!connection.ownerUserId || (await creatorMayUse(db, orgId, connection.ownerUserId, creatorId))) return null;
   return notYours();
 }

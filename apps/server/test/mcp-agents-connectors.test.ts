@@ -97,7 +97,7 @@ describe("tools/list", () => {
     const names = (JSON.parse(raw) as { result: { tools: { name: string }[] } }).result.tools.map((x) => x.name);
     for (const name of AREA_TOOL_NAMES) expect(names).toContain(name);
     // The whole list with every area tool of ADR 0119 addenda of 2026-12-08: the ceiling is mcp.test.ts's.
-    expect(raw.length).toBeLessThan(62_350);
+    expect(raw.length).toBeLessThan(63_000);
     const reader = await connectApp(t, b, orgId, { access: "read", name: "Reader" });
     const read = (
       (await (await mcp(t, reader.access, { jsonrpc: "2.0", id: 2, method: "tools/list" })).json()) as {
@@ -517,6 +517,27 @@ describe("connectors", () => {
       call("connect", { action: "oauth_start", connector: "github", ...(agents ? { agents } : {}) });
     expect(data(await signIn(["@helper"]))).toMatchObject({ agents: [], note: expect.stringContaining("not applied") });
     expect(data(await signIn())).not.toHaveProperty("note");
+  });
+
+  test("audience: who a team app is for, set whole and read back; a call that names nobody changes nothing", async () => {
+    const { call, ownerId } = await setup();
+    const made = await call("connect", {
+      action: "api_key",
+      connector: "sentry",
+      api_key: "example-key",
+      idempotency_key: "sentry-1",
+    });
+    const id = data(made).id as string;
+    const audience = async () =>
+      (data(await call("read_connectors", { what: "audiences" })).apps as Record<string, unknown>[]).find(
+        (a) => a.id === id,
+      );
+    expect(await audience()).toMatchObject({ everyone: true });
+    expect((await call("connect", { action: "audience", connection_id: id })).isError).toBe(true);
+    expect(await audience()).toMatchObject({ everyone: true });
+    const set = await call("connect", { action: "audience", connection_id: id, user_ids: [ownerId] });
+    expect(data(set)).toMatchObject({ everyone: false, user_ids: [ownerId], role_ids: [] });
+    expect(await audience()).toMatchObject({ everyone: false, user_ids: [ownerId], role_ids: [] });
   });
 
   test("a create without its idempotency key is refused; disconnect needs confirm", async () => {

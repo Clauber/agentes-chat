@@ -1,3 +1,5 @@
+import { LINK_END } from "@agenteschat/tokens/link-end";
+
 /**
  * The address of a meeting held elsewhere, as a person pastes it. Compared as a parsed host and a known path, never as
  * text: `meet.google.com.example.com` isn't Google's, and Google's own `/linkredirect` leads anywhere.
@@ -47,10 +49,12 @@ export function meetingLink(raw: string): MeetingLink | null {
   return { platform, url: url.href, key: `${platform}:${id}` };
 }
 
+const WORDS = new RegExp(`[^\\s<>()[\\]"'\`${LINK_END}]+`, "g");
+
 /** The meetings whose links a text holds, those on its quoted (`>`) lines left out: they are someone else's words. */
 export function meetingLinksIn(text: string): MeetingLink[] {
   const own = text.replace(/^[^\S\r\n\u2028\u2029]*>.*$/gm, "");
-  const words = own.match(/[^\s<>()[\]"'`]+/g) ?? [];
+  const words = own.match(WORDS) ?? [];
   return words.flatMap((word) => {
     // Not a pattern: one anchored at the end takes quadratic time on a long run of marks, and strangers write these.
     let end = word.length;

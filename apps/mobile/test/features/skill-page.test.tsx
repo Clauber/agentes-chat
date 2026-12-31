@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { type ApiClient, ApiError, type SkillDetail, useSkills } from "@agenteschat/client";
 import { withRightHand } from "../../../web/test/fake-api";
+import { teamAccess } from "../../../web/test/fakes/skill-changes";
 import { skillJustInstalled } from "../../pictures/skills";
 import {
   ADA_ID,
@@ -59,26 +60,44 @@ async function page(name: string, { state = withRightHand(seedState()), teach = 
   return { api, state, elsewhere, body: async () => (await now()).body };
 }
 
+/** The reader only uses it, as the server says of who may not change it. */
+const onlyUsed = (api: ApiClient) => {
+  const { get } = api.skills;
+  api.skills.get = async (orgId, skill) => ({
+    ...(await get(orgId, skill)),
+    access: teamAccess({ everyone: "use" }),
+    you: { level: "use", manages: false, answers: false },
+  });
+};
+
 describe("a skill's page", () => {
-  test("where it was used opens there, and a conversation the reader isn't in only says so", async () => {
-    await page("Revisão de PR");
-    expect(controls()).toContain("Who knows it, Ada");
-    expect(words()).toContain("In a conversation you don't see");
-    expect(controls().filter((name) => name.includes("In a conversation you don't see"))).toEqual([]);
-    await press(/“revisa o PR do login”/);
-    expect(phone.opened.at(-1)).toMatch(/^\/chat\//);
+  test("its agents, who has access and its versions, each list opening on the whole of it", async () => {
+    const { state } = await page("Atendimento");
+    expect(controls()).toEqual(
+      expect.arrayContaining([
+        "Agents",
+        "Access",
+        "You, Responsible",
+        "Everyone, Edits with approval",
+        "Version 2, in use",
+      ]),
+    );
+    await press("Agents");
+    await press(/^Atlas/);
+    expect(asked(state, "skills.setForAgent").at(-1)?.slice(1)).toEqual([ATLAS_ID, [{ skillId: id, enabled: true }]]);
+    await press("New agents");
+    expect(asked(state, "skills.update").at(-1)).toEqual([ORG_ID, id, { defaultForNewAgents: true }]);
+    await press("Close");
+    expect(controls()).toContain("Atlas, Not used yet");
   });
 
-  test("the last change opens on what it changed, and is taken back there", async () => {
-    const { state, body } = await page("Atendimento");
-    await press(/Ada improved it$/);
-    expect(words()).toContain("Seja breve e cordial.");
-    await press("Undo");
-    expect(asked(state, "skills.undoUpdate")).toEqual([[ORG_ID, id]]);
-    expect(await body()).toBe("# Atendimento\n\nSeja cordial.");
-    expect(words()).toContain("Atendimento is back as it was.");
-    await press(/Ada improved it, undone$/);
-    expect(controls()).not.toContain("Undo");
+  test("an agent's last times open where they were, and a conversation the reader isn't in only says so", async () => {
+    await page("Revisão de PR");
+    await press(/^Ada, 12 times this week/);
+    expect(words()).toContain("Recent uses by Ada");
+    expect(controls()).toContain("In a conversation you don't see, Ada in a conversation · now (off)");
+    await press(/“revisa o PR do login”/);
+    expect(phone.opened.at(-1)).toMatch(/^\/chat\//);
   });
 
   test("an update waiting for a choice is chosen with the change in sight, and the choice is taken back", async () => {
@@ -102,23 +121,25 @@ describe("a skill's page", () => {
     await press(/^Ada/);
     expect(asked(state, "skills.setForAgent").at(-1)?.slice(1)).toEqual([ADA_ID, [{ skillId: id, enabled: true }]]);
     await press("Close");
-    expect(controls()).toContain("Who knows it, Ada");
+    expect(controls()).toContain("Ada, Not used yet");
     await page("Revisão de PR", { teach: true });
     expect(controls()).toContain("Edit");
   });
 
-  const WHO = "Each agent turned on uses it whenever a task calls for it.";
+  /** What the tray that asks who will know it says under its title. */
+  const WHO = "Who knows how to do";
 
   test("one just brought in is given to everyone at once, or to all but one", async () => {
     const { state } = await page("Relatório semanal", { teach: true });
-    expect(words()).toContain("Agents with Relatório semanal");
+    expect(words()).toContain(WHO);
     await press("All agents");
     const given = asked(state, "skills.setForAgent");
     expect(given.map(([, agentId]) => agentId).sort()).toEqual(state.agents.map((a) => a.id).sort());
     await press(/^Ada/);
     expect(asked(state, "skills.setForAgent").at(-1)?.slice(1)).toEqual([ADA_ID, [{ skillId: id, enabled: false }]]);
     await press("Close");
-    expect(controls().find((name) => name.startsWith("Who knows it"))).not.toContain("Ada");
+    expect(controls()).toContain("Atlas, Not used yet");
+    expect(controls()).not.toContain("Ada, Not used yet");
   });
 
   test("one agent the server refuses goes back alone, and the others stay", async () => {
@@ -159,7 +180,7 @@ describe("a skill's page", () => {
   test("nothing is asked of who may not decide it, nor before the skill says who knows it now", async () => {
     const state = seedState();
     meWithRole(state, ["post"]);
-    await page("Relatório semanal", { state, teach: true });
+    await page("Relatório semanal", { state, teach: true, server: onlyUsed });
     expect(words()).not.toContain(WHO);
     let answer = () => {};
     await page("Relatório semanal", {
@@ -177,7 +198,7 @@ describe("a skill's page", () => {
     expect(words()).not.toContain(WHO);
     await tell(() => answer());
     await settle(3);
-    expect(controls()).toContain("Who knows it, Ada");
+    expect(controls()).toContain("Ada, Not used yet");
     expect(words()).not.toContain(WHO);
   });
 
@@ -245,7 +266,7 @@ describe("a skill's page", () => {
     });
     await press("All agents");
     await press("Close");
-    await press("Choose agents");
+    await press("Agents");
     await press(/^Atlas/);
     await press(/^Atlas/);
     await tell(() => first());
@@ -369,9 +390,13 @@ describe("a skill's page", () => {
   test("who may not change it reads it, and may only take a copy", async () => {
     const state = seedState();
     meWithRole(state, ["post"]);
-    await page("Relatório semanal", { state });
+    await page("Relatório semanal", { state, server: onlyUsed });
     expect(words()).toContain("Decisões, entregas e pendências.");
-    expect(controls()).toEqual(["More options"]);
+    expect(controls().filter((name) => /^Edit$|Ask Lodi/.test(name))).toEqual([]);
+    await press("Access");
+    expect(words()).toContain("Uses");
+    expect(controls().filter((name) => /Save|Add a person/.test(name))).toEqual([]);
+    await press("Close");
     await press("More options");
     expect(controls()).toEqual(["Download .zip"]);
   });
@@ -401,7 +426,7 @@ describe("a change asked in one's own words", () => {
     await ask("Add the sales");
     expect(words()).toContain("You asked: “Add the sales”");
     expect(await body()).toBe(was);
-    await press("Apply as v2");
+    await press("Save");
     expect(asked(state, "skills.saveText").at(-1)?.[2]).toMatchObject({ words: "Add the sales", version: 1 });
     expect(await body()).toBe(`${was}\n\nAdd the sales`);
     expect(controls()).toContain(ASK);
@@ -422,9 +447,9 @@ describe("a change asked in one's own words", () => {
     const was = await body();
     await ask("Add the sales");
     await elsewhere("Theirs.");
-    await press("Apply as v2");
+    await press("Save");
     expect(await body()).toBe("Theirs.");
-    await press("Apply as v3");
+    await press("Save");
     expect(await body()).toBe(`${was}\n\nAdd the sales`);
     expect(controls()).toContain(ASK);
   });

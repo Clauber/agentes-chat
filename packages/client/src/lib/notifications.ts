@@ -21,6 +21,12 @@ import type { Words } from "./routine-view";
 import { secretNoticeLine } from "./secret-requests";
 import type { UsageWay } from "./usage-ways";
 
+/**
+ * Your account's `?account=` that opens the recent sign-ins (mirrored in packages/engine access-records.ts). Here and not
+ * with their words (`sign-ins.ts`), which stay out of the web's first load.
+ */
+export const RECENT_SIGN_INS_OPEN = "sign-ins";
+
 /** The inbox's filters, each counted ("Concluídas" is apart: `done`). */
 export const NOTIFICATION_FILTERS = ["all", "mentions", "waiting", "unread", "reactions"] as const satisfies Exclude<
   NotificationFilter,
@@ -232,6 +238,9 @@ export const askersOf = (n: Pick<AppNotification, "count" | "latest">) => ({
 export const headlineName = (n: Pick<AppNotification, "kind" | "source" | "latest">) =>
   n.kind === "mail_domain" ? n.latest.title : n.source.label;
 
+/** What someone did to a skill (ADR 0348), as its notice's reason says it; any other `skill_update` is about its link. */
+const SKILL_CHANGE_NOTICES = ["change", "live", "approved", "refused", "returned", "given", "taken", "access"] as const;
+
 /**
  * What the workspace itself tells, with nobody behind it (its computer is ready, its standing changed, one of its
  * agents was held): its headline's key, what `headlineName` gives as `name`; null for what someone did.
@@ -258,6 +267,9 @@ export function workspaceHeadline(n: Pick<AppNotification, "kind" | "latest">) {
   if (n.kind === "computer_back") return "machines.outage.back" as const;
   if (n.kind === "skill_update") {
     const to = n.latest.statusTo;
+    // A change someone made to it (ADR 0348) says which by its reason; the rest is about its link.
+    const change = SKILL_CHANGE_NOTICES.find((r) => r === n.latest.reason);
+    if (change) return `skills.notice.${change}` as const;
     return to === "waiting"
       ? n.latest.reason === "edited" && !n.latest.title
         ? ("skills.notice.waitingEdited" as const)
@@ -469,13 +481,12 @@ export type OpenTarget =
   | { to: "/org/$orgId/approvals"; search?: { open: string } }
   | { to: "/org/$orgId/notifications"; search: { filter: "proposals" } }
   | { to: "/org/$orgId/routines"; search?: { open: string } }
-  | { to: "/org/$orgId/threads"; search: { tab: "missions" } }
+  | { to: "/org/$orgId/threads" }
   | { to: "/org/$orgId/settings/computers/$machineId"; params: { machineId: string } }
   | {
       to: "/org/$orgId/settings/$section";
       params: {
         section:
-          | "account"
           | "computers"
           | "members"
           | "invites"
@@ -488,6 +499,12 @@ export type OpenTarget =
           | "email";
       };
     }
+  | {
+      to: "/org/$orgId/settings/$section";
+      params: { section: "account" };
+      /** The dialog Your account opens with. */
+      search?: { account: typeof RECENT_SIGN_INS_OPEN };
+    }
   | { to: "/org/$orgId/home"; search?: { widget: string } }
   | { to: "/org/$orgId/dashboards" }
   | { to: "/org/$orgId/dashboards/$dashboardId"; params: { dashboardId: string }; search?: { widget: string } }
@@ -497,7 +514,7 @@ export type OpenTarget =
       /** IA e uso's tab: the accounts, what was used (budgets too), or the people's months, one person's open. */
       search: { tab: "accounts" | "usage" | "people"; by?: UsageWay } | { person: string };
     }
-  | { to: "/org/$orgId/settings/$section"; params: { section: "skills" }; search?: { skill: string } }
+  | { to: "/org/$orgId/settings/$section"; params: { section: "skills" }; search?: { skill: string; change?: string } }
   | {
       to: "/org/$orgId/settings/$section";
       params: { section: "connectors" };
@@ -544,8 +561,13 @@ export function openTarget(n: AppNotification): OpenTarget | null {
   // What agents applied themselves (ADR 0219) is in their history, with Undo.
   if (n.kind === "proposal_waiting" || n.kind === "proposal_applied")
     return { to: "/org/$orgId/notifications", search: { filter: "proposals" } };
-  // A sign-in on another device: Your account, where a new password ends every other session.
-  if (n.kind === "new_sign_in") return { to: "/org/$orgId/settings/$section", params: { section: "account" } };
+  // A sign-in on another device: my recent sign-ins, which sign the others out. A GitHub account linked: Your account.
+  if (n.kind === "new_sign_in")
+    return {
+      to: "/org/$orgId/settings/$section",
+      params: { section: "account" },
+      ...(n.latest.reason === "github" ? {} : { search: { account: RECENT_SIGN_INS_OPEN } }),
+    };
   // The agents can't send email, or the workspace's own domain went: Settings, Workspace, Agents' email says why and what to do.
   if (n.kind === "mail_paused" || n.kind === "mail_domain")
     return { to: "/org/$orgId/settings/$section", params: { section: "email" } };
@@ -665,12 +687,12 @@ export function openTarget(n: AppNotification): OpenTarget | null {
   // on them are.
   if (n.kind === "plan_lent" || n.kind === "plan_serves" || n.kind === "plan_near_limit")
     return aiAndUsage({ tab: "accounts" });
-  // An update of a skill from its link: the skill, in Skills.
+  // An update of a skill, from its link or by someone's change: the skill, in Skills, open on that change.
   if (n.kind === "skill_update")
     return {
       to: "/org/$orgId/settings/$section",
       params: { section: "skills" },
-      ...(s.skillId ? { search: { skill: s.skillId } } : {}),
+      ...(s.skillId ? { search: { skill: s.skillId, ...(s.changeId ? { change: s.changeId } : {}) } } : {}),
     };
   // The workspace's own Cloud computer's disk is almost full: Storage, where its disk and the way to clear it show.
   if (n.kind === "computer_disk_full" && n.latest.storage)
@@ -725,7 +747,7 @@ export function openTarget(n: AppNotification): OpenTarget | null {
   if (s.threadId) return { to: "/org/$orgId/threads/$threadId", params: { threadId: s.threadId }, ...at };
   const channelId = channelOf(n);
   if (channelId) return { to: "/org/$orgId/c/$channelId", params: { channelId }, ...at };
-  if (s.missionId) return { to: "/org/$orgId/threads", search: { tab: "missions" } };
+  if (s.missionId) return { to: "/org/$orgId/threads" };
   return null;
 }
 

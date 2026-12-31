@@ -1,6 +1,6 @@
 # 0120. Agents learn on their own
 
-- Status: Accepted (built)
+- Status: Accepted (built). A skill's own switch and its lock are one level since [0348](0348-who-edits-a-skill.md), and an agent's change to a skill is evaluated first.
 - Date: 2026-11-01
 - Amends: 0017 (proactive writes and the trust rule), 0020 (agent-made skills, `update_skill`, promotion), 0097 §4 (the `remember` policy), 0028 (the background job only adds)
 - Code: `packages/engine/src/context/learn.ts` (`learnTrust`, `afterTurnDone`, `learnRun`), `context/learned-skills.ts` (`changeSkillAsAgent`, `revertSkillChange`, `promoteHowTos`, `shareAcrossAgents`, `decayAgentSkills`), `context/items.ts` (`mayReplace`, low trust never verifies, `person` scope), `context/tools.ts` (memory tools, retrieval), `context/consolidate.ts`, `continuation.ts` (the `learn` question, `runCalls`), `executor.ts` (`learnLater`), `jobs.ts` (`context.learn`), `skill-tools.ts` (`update_skill`, use counting), `skills.ts`, `context/proposals.ts` (target `skill`), `agent-actions.ts` / `agent-undo.ts` (`skill.created`, `skill.updated`), `message-memories.ts`, `context.ts` (`HOW_YOU_WORK`), `capabilities.ts`; routes `apps/server/src/routes/app/knowledge.ts`, `memory.ts`, `skills.ts`; web `apps/web/src/pages/agent/MemoryTab.tsx`; migration `0173_agent_learning.sql`

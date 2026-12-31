@@ -24,7 +24,7 @@ import {
   type LinePlace,
 } from "@agenteschat/client/lib/approval-card";
 import { aheadPhase, approvalEndedAt, type PlanAsk, planAskOf } from "@agenteschat/client/lib/approval-kind";
-import { approvalOriginShort, approvalWhy, approvalWords } from "@agenteschat/client/lib/approval-origin";
+import { approvalOriginShort, approvalWhy, approvalWords, writtenWhy } from "@agenteschat/client/lib/approval-origin";
 import {
   type ApprovalWarning,
   approvalChange,
@@ -65,7 +65,7 @@ import { DetailsLink } from "@/components/details-link";
 import { EmailFiles } from "@/components/EmailFiles";
 import { useOrg } from "@/components/org-context";
 import { useOverflows } from "@/hooks/useOverflows";
-import { inlineWords, Markdown } from "@/lib/markdown";
+import { inlineWords, Markdown, wordsAfter } from "@/lib/markdown";
 import { softBreaks } from "@/lib/soft-breaks";
 import { useToast } from "@/lib/toast";
 import {
@@ -309,7 +309,7 @@ export function ApprovalAsk({
         mark: glance.card.marked ? <ConnectorMark approval={approval} /> : undefined,
       }}
       // Keep the reason with the decision, including when the summary supplies the header.
-      lead={why ?? undefined}
+      lead={why ? wordsAfter(writtenWhy(approval), why) : undefined}
       headless={summary}
       elsewhere={
         origin
@@ -421,7 +421,7 @@ function ApprovalDetails({
   const requester = decided ? null : requesterDecidesLine(t, approval);
   return (
     <>
-      {why && !face && <p className="rq__origin rq__why-all">{inlineWords(why, "rq-w")}</p>}
+      {why && !face && <p className="rq__origin rq__why-all">{wordsAfter(writtenWhy(approval), why, "rq-w")}</p>}
       {!decided && <ApprovalWarningLine warning={glance.warning} />}
       <ApprovalTriggerQuote approval={approval} members={members} />
       <MayHoldInside approval={approval} />
@@ -486,7 +486,7 @@ function ApprovalDecided({
         where: glance.card.card ?? undefined,
         mark: glance.card.marked ? <ConnectorMark approval={approval} /> : undefined,
       }}
-      lead={summary ? undefined : (why ?? undefined)}
+      lead={!summary && why ? wordsAfter(writtenWhy(approval), why) : undefined}
       headless={summary}
       details={<ApprovalDetails approval={approval} glance={glance} why={why} members={members} face={!summary} />}
       more={t("common.details")}
@@ -528,7 +528,7 @@ function ApprovalDecidedRun({
       label={t(decidedLabel(first.status))}
       mine={first.canDecide}
       heading={{ title }}
-      lead={why ?? undefined}
+      lead={why ? wordsAfter(writtenWhy(first), why) : undefined}
       details={
         <ul className="rq__runs">
           {items.map((a) => (
@@ -551,7 +551,7 @@ function DecidedRunItem({ approval, members }: { approval: Approval; members: Ma
   const [open, setOpen] = useState(false);
   return (
     <li className="rq__run" data-status={approval.status} data-open={open || undefined}>
-      <span className="rq__run-why">{inlineWords(why ?? glance.where ?? glance.title, "dr")}</span>
+      <span className="rq__run-why">{wordsAfter(writtenWhy(approval), why ?? glance.where ?? glance.title, "dr")}</span>
       {/* Every row reads "Detalhes": a screen reader hears which one, its visible words first. */}
       <RequestMore
         open={open}
@@ -1005,7 +1005,7 @@ function GroupItem({
               <span>{inlineWords(detail, "it-d")}</span>
             </small>
           )}
-          {why && <span className="rq__why rq__why--whole">{inlineWords(why, "it-w")}</span>}
+          {why && <span className="rq__why rq__why--whole">{wordsAfter(writtenWhy(approval), why, "it-w")}</span>}
         </span>
       </div>
       {!open && <EmailFiles files={approval.email?.files} />}

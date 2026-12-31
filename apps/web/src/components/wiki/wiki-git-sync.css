@@ -1,134 +1,210 @@
-.wiki-git__intro {
+/* ── Connecting, and what a connection would do ─────────────────────────── */
+.wiki-git-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: var(--form-gap) var(--space-4);
+}
+.wiki-git-new,
+.wiki-git-same,
+.wiki-git-note,
+.wiki-git-path {
   margin: 0;
 }
-.wiki-git__pair {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-4);
-}
-
-.wiki-git__repo,
-.wiki-git__path {
-  min-width: 0;
-  font-size: var(--text-lg);
-  overflow-wrap: anywhere;
-}
-
-.wiki-git__mark {
-  display: grid;
-  place-items: center;
-  width: var(--control-h-lg);
-  height: var(--control-h-lg);
-  background: var(--sunken);
-  border-radius: var(--radius-lg);
-}
-
-.wiki-git__identity {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-}
-
-.wiki-git__state,
-.wiki-git__meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1) var(--space-2);
-}
-
-.wiki-git__meta {
-  gap: var(--space-1) var(--space-3);
-  color: var(--ink-muted);
+.wiki-git-new,
+.wiki-git-note,
+.wiki-git-quiet {
+  color: var(--muted);
   font-size: var(--text-sm);
 }
-
-.wiki-git__meta span {
-  display: inline-flex;
-  gap: var(--space-1);
-  align-items: center;
-  overflow-wrap: anywhere;
-  min-width: 0;
+/* A fold's bold line, ended by a quiet count or time. */
+.wiki-git-quiet {
+  font-weight: 400;
 }
-
-.wiki-git__activity,
-.wiki-git__conflicts {
-  display: grid;
-  gap: var(--space-2);
-  border-radius: var(--radius-lg);
-  padding: var(--space-4);
-  background: var(--sunken);
-}
-
-.wiki-git__state,
-.wiki-git__activity .wiki-git__meta {
-  justify-content: space-between;
-}
-.wiki-git__conflicts {
-  background: var(--warn-soft);
-}
-
-.wiki-git__item {
+.wiki-git-path {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  padding-block: var(--space-2);
-  overflow-wrap: anywhere;
-  text-align: start;
-}
-
-.wiki-git__item:hover span {
-  text-decoration: underline;
-}
-.wiki-git__pending {
-  margin: 0;
-  padding-inline-start: var(--space-4);
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  color: var(--muted);
   overflow-wrap: anywhere;
 }
-.wiki-git__version {
-  min-width: 0;
+.wiki-git-path b {
+  color: var(--ink);
+}
+/* Its rows open past the words around them, so their tiles start on the title's edge. */
+.wiki-git-plan {
+  margin-inline: calc(-1 * var(--space-4));
+}
+/* No line between them: it would run past the words above and the buttons under. */
+.wiki-git-plan > * {
+  border: 0;
+  border-radius: var(--radius-lg);
+}
+.wiki-git-tile {
+  display: grid;
+  place-items: center;
+  width: var(--control-h-sm);
+  height: var(--control-h-sm);
+  border-radius: var(--control-r-sm);
+  background: var(--tray, var(--sunken));
+  color: var(--ink2);
+}
+.wiki-git-files {
   display: flex;
   flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+.wiki-git-files > li:has(> svg) {
+  display: grid;
+  grid-template-columns: auto minmax(0, auto) minmax(0, 1fr);
+  align-items: center;
   gap: var(--space-2);
 }
+.wiki-git-files a {
+  color: var(--ink2);
+  text-decoration: none;
+}
+.wiki-git-files a:hover {
+  text-decoration: underline;
+}
+.wiki-git-files small {
+  font-size: inherit;
+}
+.wiki-git-note + .wiki-git-files {
+  margin-top: var(--space-2);
+}
 
-.wiki-git__meta code,
-.wiki-git__text,
-.wiki-git__edit {
+/* ── The sync's own page ────────────────────────────────────────────────── */
+.wiki-git {
+  max-width: 820px;
+}
+.wiki-git-repo {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  overflow-wrap: anywhere;
+}
+/* It clips at its rounded edge, which its first and last rows take, so their hover and their ring follow it. */
+.wiki-git-card {
+  overflow: hidden;
+  border-radius: var(--radius-section);
+  background: var(--raised);
+  box-shadow: var(--e1), var(--top);
+}
+.wiki-git-card > :first-child {
+  border-start-start-radius: inherit;
+  border-start-end-radius: inherit;
+}
+.wiki-git-card > :last-child {
+  border-end-start-radius: inherit;
+  border-end-end-radius: inherit;
+}
+/* Controls right under the row that opens them, off its hover. */
+.wiki-git-rows {
+  padding-top: var(--space-2);
+}
+.wiki-git-rows > :where(:not(:first-child)) {
+  margin-top: var(--space-3);
+}
+/* The three at the ends of their rows share one width, and on a phone all three go under their titles, not only the one
+   with the longest. */
+.wiki-git-control {
+  width: 240px;
+}
+@media (max-width: 640px) {
+  .wiki-git-rows > * > :first-child {
+    flex-basis: 100%;
+  }
+}
+.wiki-mini__text .wiki-git-repo {
+  display: flex;
+}
+.wiki-git-state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.wiki-git-state[data-warn] {
+  color: var(--ink);
+}
+.wiki-git-fix {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.wiki-git-fix__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.wiki-git-fix__row > :first-child {
+  flex: 1 1 240px;
+  max-width: 360px;
+}
+.wiki-git-more {
+  display: flex;
+  justify-content: center;
+  margin-top: var(--space-4);
+}
+
+/* ── The two versions ───────────────────────────────────────────────────── */
+.wiki-git-sides {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: var(--space-4);
+}
+.wiki-git-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--raised);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.wiki-git-side > header {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+.wiki-git-side b,
+.wiki-git-side header small {
+  display: block;
+  line-height: 18px;
+}
+.wiki-git-side small {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.wiki-git-side__text {
+  flex: 1;
+  max-height: 44vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.wiki-git-side__text > * {
+  display: block;
+  margin: 0;
+}
+.wiki-git-side__text > small {
+  padding-block: var(--space-2);
+}
+.wiki-git-side__text mark {
+  border-radius: var(--radius-cut);
+  background: color-mix(in srgb, var(--agent) 20%, transparent);
+  color: inherit;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+.wiki-git-edit {
   font-family: var(--font-mono);
   font-variant-ligatures: none;
   font-size: var(--text-sm);
-}
-
-.wiki-git__text {
-  flex: 1;
-  margin: 0;
-  padding: var(--space-3);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  max-height: 32vh;
-  overflow: auto;
-  background: var(--sunken);
-  border-radius: var(--radius-md);
-}
-
-.wiki-git__text [data-changed] {
-  background: color-mix(in srgb, var(--agent) 13%, transparent);
-  box-decoration-break: clone;
-}
-
-@media (max-width: 640px) {
-  .wiki-git__pair {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .wiki-git__activity .wiki-git__meta {
-    justify-content: start;
-  }
-}
-
-.wiki-git__hint {
-  margin: var(--space-1) 0 0;
 }

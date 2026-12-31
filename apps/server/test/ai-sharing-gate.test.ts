@@ -241,7 +241,7 @@ const NOT_HELD: [RegExp, string][] = [
     "keys and settings: no model reads them",
   ],
   [
-    / \/(mail|email)\/|\/mail\/|\/email\/settings|agent-prox|own-mcp|git-sync$/,
+    / \/(mail|email)\/|\/mail\/|\/email\/settings|agent-prox|own-mcp|git-sync(\/preview)?$/,
     "keys and settings: no model reads them",
   ],
   [/\/email\/signature\/preview$/, "the server draws it: no model reads it"],
@@ -255,11 +255,14 @@ const NOT_HELD: [RegExp, string][] = [
     "the account's and the workspace's own look and proof",
   ],
   [/ \/(invitations|join-requests|roles)\b/, "people, and a note between them"],
+  [/^POST \/skill-changes\/\{changeId\}\/refuse$/, "a note to the person who made the change"],
+  [/^POST \/skill-changes\/\{changeId\}\/opinion$/, "an agent asked about a change already sent: ids alone"],
   [/^POST \/admin-asks$/, "a service's name or its address, for a person to connect"],
   [
     /\/(access|audience|permissions|sharing|scopes|repositories|merge-repositories|approval-rules|mail-loss|model|brain|members|participants|transfer|machine|folder-audience|draw)$/,
     "who or what it is for, picked from a list",
   ],
+  [/ \/notification-prefs$/, "whose notifications to get, picked from a list"],
   [
     /^POST \/(dms|agent-imports\/github|wiki\/resolve|wiki\/bulk\/delete)$/,
     "opens, fetches or removes: nothing of theirs is sent",
@@ -269,7 +272,7 @@ const NOT_HELD: [RegExp, string][] = [
   [/ \/dashboards\/\{dashboardId\}\/widgets\/pin$/, "pins what an agent made"],
   [/ \/routines\/\{routineId\}\/hook\/secret$/, "a signing secret"],
   [
-    /\/(rename|move|duplicate)$| \/drive-folders| \/threads| \/agent-groups| \/(code-sessions\/\{sessionId\}|code-sessions\/\{sessionId\}\/conversations\/\{rootId\}|artifacts\/\{artifactId\})$/,
+    /\/(rename|move|duplicate)$| \/(drive-folders|wiki\/folders)| \/threads| \/agent-groups| \/(code-sessions\/\{sessionId\}|code-sessions\/\{sessionId\}\/conversations\/\{rootId\}|artifacts\/\{artifactId\})$/,
     "the name or the place of what is already there",
   ],
 ];

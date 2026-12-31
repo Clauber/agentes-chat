@@ -979,7 +979,7 @@ export function viewRoutes(deps: AppDeps) {
           z.union([
             z.object({
               state: z.string().min(1).max(200),
-              code: z.string().min(1).max(2000),
+              code: z.string().min(1).max(8000),
               iss: z.string().max(2000).optional(),
             }),
             z.object({ mail: z.literal("connected") }),

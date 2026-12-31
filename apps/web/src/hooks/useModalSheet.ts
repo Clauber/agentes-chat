@@ -4,8 +4,9 @@ import { queryVisible } from "@/lib/activity-dom";
 /** The opener of a sheet that just went, for one taking its place in the same commit (opened from inside it). */
 let handedOver: HTMLElement | null = null;
 
-/** What floats over every sheet, in <body>, and stays in reach while one is open: the toasts and the notices' island. */
-const OVER_SHEETS = ".ac-toasts, .ni-wrap";
+/** What floats over every sheet, in <body>, and stays in reach while one is open: the toasts, the notices'
+ *  island and the call's small window. */
+const OVER_SHEETS = ".ac-toasts, .ni-wrap, .call-mini";
 
 /**
  * A full-screen sheet over the page (phone): while it is mounted, focus is inside it and everything behind it is
@@ -25,6 +26,9 @@ export function useModalSheet(sheet: RefObject<HTMLElement | null>, keep?: strin
   useEffect(() => {
     const el = sheet.current;
     if (!el) return;
+    // The panes' layer is the call's window's too, where the later in <body> is on top. Dialogs come later than both.
+    const call = el.parentElement === document.body && document.querySelector("body > .call-mini");
+    if (call) document.body.append(call);
     const replaced = handedOver;
     const behind: HTMLElement[] = [];
     for (let node: HTMLElement | null = el; node && node !== document.body; node = node.parentElement) {

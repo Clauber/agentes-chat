@@ -65,7 +65,7 @@ import { LiveQuote } from "../../live-files/talk/AboutLine";
 import { dropTalkAbout, useTalkAbout } from "../../live-files/talk/store";
 import { RemindSheet } from "../../reminders/RemindSheet";
 import { takeShareHandoff, useShareHandoff } from "../../share/handoff";
-import { suggestAgent } from "../../share/suggestions";
+import { suggestAgent, suggestPerson } from "../../share/suggestions";
 import { type useDirectory, useErrorToast } from "../../shared/hooks";
 import { agentLook } from "../../shared/logic";
 import type { useSheet } from "../../shared/SheetHost";
@@ -186,9 +186,10 @@ export function useChatSend({
     // guess stays until the run resumes and takes its place: dropped now, the line went and came back a moment later.
     onSent: (message, local) => {
       live.retarget(local.id, message.id);
-      // A message to an agent: it comes up among the share sheet's suggestions (ADR 0213).
+      // A message to an agent or a person: they come up among the share sheet's suggestions (ADR 0213).
       const agent = dmAgentId ? dir.agents.find((a) => a.id === dmAgentId) : undefined;
       if (agent) suggestAgent(orgId, { id: agent.id, name: agent.name, look: agentLook(agent) });
+      else if (dm?.with.type === "person") void suggestPerson(orgId, dm.with);
       const steered = Array.isArray(message.meta?.steeredRunIds) ? (message.meta.steeredRunIds as string[]) : [];
       if (live.runs.some((r) => !r.provisional && steered.includes(r.runId))) live.forget(message.id, false);
     },
@@ -460,7 +461,7 @@ export function useChatSend({
       return;
     }
     if (!text) return;
-    const cmd = parseSlash(text);
+    const cmd = parseSlash(text, Boolean(mission));
     if (!cmd) {
       const own = { ...takeQuotes(text), ...takeAsks() };
       const meta = Object.keys(own).length > 0 ? { ...takeQuote(), ...own } : takeQuote();
@@ -832,8 +833,8 @@ export function useChatSend({
   };
   const deliverFilesRef = useRef(deliverFiles);
   deliverFilesRef.current = deliverFiles;
-  // What another app shared ("Compartilhar com…" picked this agent): it goes at once, through this conversation's own
-  // sending, so the photos show in the strip while they upload and the agent starts reading as soon as it lands.
+  // What another app shared ("Compartilhar com…" picked this conversation): it goes at once, through this conversation's own
+  // sending, so the photos show in the strip while they upload and an agent starts reading as soon as it lands.
   const shareIn = useShareHandoff(channelId);
   const shareReady = Boolean(meId) && (Boolean(dm) || Boolean(channel));
   // biome-ignore lint/correctness/useExhaustiveDependencies: sent once per handoff (`at`), when the conversation is known

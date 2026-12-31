@@ -330,8 +330,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
         widgets: [
           {
             name: "DashboardWidget",
-            displayName: "Dashboard widget",
-            description: "See the latest data from a dashboard.",
+            displayName: "Your team and dashboards",
+            description: "Your agents at work, or the latest data from a dashboard.",
             ios: { supportedFamilies: ["systemSmall", "systemMedium"] },
             android: null,
           },

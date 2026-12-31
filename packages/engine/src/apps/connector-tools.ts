@@ -8,6 +8,7 @@ import {
   requestBrowserProfile,
   setBrowserProfileAgents,
 } from "../browser/profiles";
+import { connectionAudience } from "../connectors/audience";
 import { composioUsageOf } from "../connectors/composio";
 import {
   connectionViewFor,
@@ -15,7 +16,9 @@ import {
   listConnections,
   moveConnectionToTeam,
   renameConnection,
+  setConnectionAudience,
   startOAuth,
+  teamAppAudiences,
 } from "../connectors/connections";
 import {
   acceptCustomSuggestion,
@@ -54,7 +57,7 @@ import { getVaultItem, listVault } from "../vault/items";
 import type { AppPrincipal } from "./grants";
 import { type AppsToolDeps, cleanUntrusted, type RegisterTool } from "./tools";
 import { appsUrls } from "./urls";
-import { AGENT_REF, appWrites, type Done, ID, int, KEY, list, need, services, text } from "./writes";
+import { AGENT_REF, appWrites, type Done, ID, IDS, int, KEY, list, need, services, text } from "./writes";
 
 /**
  * Connectors, MCP servers, mailboxes, browser profiles, integration apps and the Vault's names on `/mcp` (ADR 0119
@@ -77,6 +80,7 @@ const CONNECT = [
   "oauth_start",
   "refresh",
   "rename",
+  "audience",
   "move_to_team",
   "disconnect",
   "oauth_client_set",
@@ -145,6 +149,7 @@ export function registerConnectorTools(deps: AppsToolDeps, p: AppPrincipal, tool
           what: z.enum([
             "catalog",
             "connections",
+            "audiences",
             "custom_servers",
             "presets",
             "oauth_clients",
@@ -187,6 +192,17 @@ export function registerConnectorTools(deps: AppsToolDeps, p: AppPrincipal, tool
             url: `${base}/settings/connectors`,
           };
         }
+        case "audiences":
+          return {
+            apps: (await teamAppAudiences(deps.db, p.userId, p.orgId)).map((c) => ({
+              id: c.id,
+              label: c.label,
+              account: c.accountLabel,
+              everyone: c.audience.everyone,
+              role_ids: c.audience.roleIds,
+              user_ids: c.audience.userIds,
+            })),
+          };
         case "custom_servers":
           return {
             servers: (await listCustomServers(deps.db, p.userId, p.orgId, { others })).map((s) => ({
@@ -239,7 +255,7 @@ export function registerConnectorTools(deps: AppsToolDeps, p: AppPrincipal, tool
       scope: "manage",
       title: "Connect apps and MCP servers",
       description:
-        "Connections as Settings makes them. api_key: connector, api_key; custom_mcp: url; preset: preset; oauth_start: connector; mailbox_start: provider (these three give open_url for the person; with via: computer, open it on a computer where the agentes.chat desktop app runs); refresh: server_id; rename, move_to_team, disconnect: connection_id; oauth_client_set: url, client_id; oauth_client_remove: issuer; mailbox_imap: preset, address, password; mailbox_*: account_id; profile_create: machine_id, name; profile_*: profile_id; profile_request: agent; integration_create: name; integration_*: app_id. agents gives a new personal connection to them too. Secrets sent are write-only; a token made here is shown once. disconnect, mailbox_disconnect, integration_token, integration_secret, integration_revoke_token and *_delete need confirm: true.",
+        "Connections as Settings makes them. api_key: connector, api_key; custom_mcp: url; preset: preset; oauth_start: connector; mailbox_start: provider (these three give open_url for the person; with via: computer, open it on a computer where the agentes.chat desktop app runs); refresh: server_id; rename, move_to_team, disconnect: connection_id; audience (who a team connection is for): connection_id, everyone or the whole role_ids and user_ids; oauth_client_set: url, client_id; oauth_client_remove: issuer; mailbox_imap: preset, address, password; mailbox_*: account_id; profile_create: machine_id, name; profile_*: profile_id; profile_request: agent; integration_create: name; integration_*: app_id. agents gives a new personal connection to them too. Secrets sent are write-only; a token made here is shown once. disconnect, mailbox_disconnect, integration_token, integration_secret, integration_revoke_token and *_delete need confirm: true.",
       input: z
         .object({
           action: z.enum(CONNECT),
@@ -256,6 +272,9 @@ export function registerConnectorTools(deps: AppsToolDeps, p: AppPrincipal, tool
           preset: text(60).optional(),
           server_id: ID.optional(),
           connection_id: ID.optional(),
+          everyone: z.boolean().optional(),
+          role_ids: IDS.optional(),
+          user_ids: list(text(64), 500).optional(),
           client_id: text(500).optional(),
           client_secret: text(2_000).optional(),
           scopes: text(1_000).optional(),
@@ -420,6 +439,18 @@ export function registerConnectorTools(deps: AppsToolDeps, p: AppPrincipal, tool
                 ? await renameConnection(deps.db, p.userId, p.orgId, id, need(a, "name", args.name))
                 : await moveConnectionToTeam(deps.db, p.userId, p.orgId, id);
             return { id, out: { connection: connectionViewFor(row, p.userId) } };
+          }
+          case "audience": {
+            const id = need(a, "connection_id", args.connection_id);
+            if (args.everyone === undefined && !args.role_ids && !args.user_ids)
+              throw new ValidationError("audience needs everyone, role_ids or user_ids.");
+            const row = await setConnectionAudience(deps.db, p.userId, p.orgId, id, {
+              everyone: args.everyone === true,
+              roleIds: args.role_ids ?? [],
+              userIds: args.user_ids ?? [],
+            });
+            const now = connectionAudience(row);
+            return { id, out: { everyone: now.everyone, role_ids: now.roleIds, user_ids: now.userIds } };
           }
           case "disconnect": {
             const id = need(a, "connection_id", args.connection_id);

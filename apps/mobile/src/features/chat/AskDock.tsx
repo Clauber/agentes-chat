@@ -523,11 +523,7 @@ function DockedAsks({ message: m }: { message: Message }) {
       {question?.kind === "location" ? (
         <LocationCard key={`${question.id}:${question.status}`} question={question} />
       ) : question ? (
-        <QuestionCard
-          key={`${question.id}:${question.status}`}
-          question={question}
-          why={typeof meta?.why === "string" ? meta.why : undefined}
-        />
+        <QuestionCard key={`${question.id}:${question.status}`} question={question} meta={meta} />
       ) : null}
       {secret?.items ? (
         <SecretItemsCard key={`${secret.id}:${secret.status}`} request={secret} />

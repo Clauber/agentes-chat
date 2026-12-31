@@ -7,6 +7,7 @@ import {
   useMe,
   useSettings,
   useSignIns,
+  useTwoStep,
   useUnlinkSignIn,
 } from "@agenteschat/client";
 import {
@@ -20,6 +21,7 @@ import { CODE_LENGTH, typedCode } from "@agenteschat/client/lib/join-requests";
 import { browserTimezone, zoneDisplayName } from "@agenteschat/client/lib/routines";
 import { SIGN_IN_NAMES, signInStatus } from "@agenteschat/client/lib/sign-ins";
 import { isEmail } from "@agenteschat/client/lib/text";
+import { twoStepStatus } from "@agenteschat/client/lib/two-step";
 import { filterZones, type ZoneOption, zoneId, zoneOptions } from "@agenteschat/ui/timezones";
 import type { SheetDetent } from "@lodev09/react-native-true-sheet";
 import { useQueryClient } from "@tanstack/react-query";
@@ -237,6 +239,7 @@ export function AccountPage() {
         </GroupedField>
       </GroupedList>
       {shownProblem || error ? <GroupedFooter wrong>{shownProblem ?? error}</GroupedFooter> : null}
+      <SignInSafety />
       <SignInRows />
       <UsageRow />
       <SharingRow />
@@ -324,6 +327,43 @@ function SharingRow() {
         ) : null}
       </GroupedList>
       <GroupedFooter>{t("mobile.aiSharing.allowedNote")}</GroupedFooter>
+    </>
+  );
+}
+
+/**
+ * Who can get in and who did: two-step sign-in (ADR 0352: on, off, or the day it goes off) and the recent sign-ins (ADR
+ * 0353), each on its own page and only where the server has it.
+ */
+function SignInSafety() {
+  const { t, i18n } = useTranslation();
+  const on = useMe().data?.user.twoStep;
+  const state = useTwoStep(on === true).data;
+  const recent = useSignIns().data?.recent;
+  if (on === undefined && !recent) return null;
+  return (
+    <>
+      <View style={styles.gapBig} />
+      <GroupedList>
+        {on !== undefined && (
+          <GroupedRow
+            icon="lock"
+            label={t("twoStep.title")}
+            hint={{ name: t("common.about", { label: t("twoStep.title") }), text: t("twoStep.about") }}
+            status={twoStepStatus(t, i18n.language, state, on)}
+            chevron
+            onPress={() => router.push("/me/two-step")}
+          />
+        )}
+        {recent && (
+          <GroupedRow
+            icon="clock"
+            label={t("signIns.recent.title")}
+            chevron
+            onPress={() => router.push("/me/sign-ins")}
+          />
+        )}
+      </GroupedList>
     </>
   );
 }

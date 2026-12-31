@@ -54,6 +54,7 @@
     "./sky/call-art": "./src/sky/call-art.ts",
     "./sky/workspace": "./src/sky/workspace.ts",
     "./sky/team": "./src/sky/team.ts",
+    "./home-team/horizon": "./src/home-team/horizon.ts",
     "./usage/city": "./src/usage/city.ts",
     "./usage/days": "./src/usage/days.ts",
     "./usage/pen": "./src/usage/pen.ts",
@@ -76,9 +77,11 @@
     "./org-logo": "./src/org-logo.ts",
     "./plan-state": "./src/plan-state.ts",
     "./recurrence": "./src/recurrence.ts",
+    "./replaced": "./src/replaced.ts",
     "./search": "./src/search.ts",
     "./timezones": "./src/timezones.ts",
     "./brand/flags": "./src/brand/flags.ts",
+    "./brand/all-flags": "./src/brand/all-flags.ts",
     "./blocks/spec": "./src/blocks/spec.ts",
     "./widgets/custom": "./src/widgets/custom.ts",
     "./widgets/look": "./src/widgets/look.ts",
@@ -96,6 +99,7 @@
   "dependencies": {
     "@agenteschat/i18n": "workspace:*",
     "@agenteschat/tokens": "workspace:*",
+    "country-flag-icons": "1.6.20",
     "radix-ui": "^1.8.1",
     "uqr": "0.1.3"
   },

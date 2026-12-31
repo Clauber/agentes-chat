@@ -367,7 +367,7 @@ export function Message({
     <div className={!showHead ? "ac-visually-hidden" : bubbles ? "ac-msg__head ac-msg__bubble-head" : "ac-msg__head"}>
       <span className={cx("ac-msg__author", showHead && !showName && "ac-visually-hidden")}>
         {showName ? speaker : (authorLabel ?? author)}
-        {showName && !tagsLast && tags}
+        {showName && !tagsLast && tags && <span className="ac-msg__tags">{tags}</span>}
       </span>
       {showHead && !showName && tags}
       {!bubbles && !grouped && !waiting && !mine && markNode}

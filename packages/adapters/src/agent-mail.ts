@@ -165,11 +165,16 @@ export interface AgentMailDomain {
 export interface AgentMail {
   readonly domain: string;
   /**
-   * Creates it, or takes over the one that already has this address, with these names. `fromNames`: what recipients see, the one wanted
-   * first. MillionSend refuses a name that reads like an address, a link or a phone number: the next one is tried.
+   * Creates it, or takes over the one that already has this address, with these names and receiving. `fromNames`: what
+   * recipients see, the one wanted first. MillionSend refuses a name that reads like an address, a link or a phone
+   * number: the next one is tried.
    */
   createInbox(i: { address: string; fromNames: string[] }): Promise<{ inboxId: string }>;
-  renameInbox(inboxId: string, fromNames: string[]): Promise<void>;
+  /**
+   * By its address or its id: its names, as in `createInbox`, and whether it takes email or its server refuses it while
+   * the sender's hands it over (550 5.2.1). Does nothing for an address that has no inbox.
+   */
+  updateInbox(ref: string, i: { fromNames: string[]; receiving: boolean }): Promise<void>;
   /** By its address or its id. */
   deleteInbox(ref: string): Promise<void>;
   /** The id of the team's domain called `name`; null when the team has none. */
@@ -549,8 +554,22 @@ export function createAgentMail(options: {
     };
   }
 
-  async function renameInbox(inboxId: string, fromNames: string[]): Promise<void> {
-    const answer = await named(fromNames, (from_name) => request("PATCH", `/inboxes/${idOf(inboxId)}`, { from_name }));
+  /** The id of the inbox with this address or id; null when there is none. */
+  async function findInbox(ref: string): Promise<string | null> {
+    const inbox = await request("GET", `/inboxes/${encodeURIComponent(ref)}`);
+    if (inbox.status === 404) return null;
+    if (!ok(inbox)) throw refused(inbox);
+    return idIn(inbox.data, "id");
+  }
+
+  async function updateInbox(ref: string, i: { fromNames: string[]; receiving: boolean }): Promise<void> {
+    const inboxId = ref.includes("@") ? await findInbox(ref) : ref;
+    if (!inboxId) return;
+    const receiving = i.receiving ? "enabled" : "disabled";
+    // Never `receiving` alone: a MillionSend that doesn't have it passes over it, and refuses a change of nothing else.
+    const answer = await named(i.fromNames, (from_name) =>
+      request("PATCH", `/inboxes/${idOf(inboxId)}`, { from_name, receiving }),
+    );
     if (!ok(answer)) throw refused(answer);
   }
 
@@ -578,23 +597,20 @@ export function createAgentMail(options: {
         if (!ok(answer)) throw refused(answer);
         return { inboxId: idIn(answer.data, "id") };
       }
-      const existing = await request("GET", `/inboxes/${encodeURIComponent(address)}`);
+      const inboxId = await findInbox(address);
       // Held by another team, or deleted this moment.
-      if (existing.status === 404) throw new AgentMailError(`${address} is taken`, true, "address_taken");
-      if (!ok(existing)) throw refused(existing);
-      const inboxId = idIn(existing.data, "id");
-      // Made by an attempt whose answer was lost, maybe with names that changed since.
-      await renameInbox(inboxId, fromNames);
+      if (!inboxId) throw new AgentMailError(`${address} is taken`, true, "address_taken");
+      // Made by an attempt whose answer was lost: its names may have changed since, and it may have been turned off.
+      await updateInbox(inboxId, { fromNames, receiving: true });
       return { inboxId };
     },
 
-    renameInbox,
+    updateInbox,
 
     async deleteInbox(ref) {
-      const inbox = await request("GET", `/inboxes/${encodeURIComponent(ref)}`);
-      if (inbox.status === 404) return;
-      if (!ok(inbox)) throw refused(inbox);
-      const deleted = await request("DELETE", `/inboxes/${idIn(inbox.data, "id")}`);
+      const inboxId = await findInbox(ref);
+      if (!inboxId) return;
+      const deleted = await request("DELETE", `/inboxes/${inboxId}`);
       if (deleted.status !== 404 && !ok(deleted)) throw refused(deleted);
     },
 
