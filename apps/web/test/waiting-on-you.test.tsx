@@ -178,6 +178,47 @@ describe("Esperando você", () => {
     expect(within(bar).getByRole("button", { name: "Ver" })).toBeTruthy();
   });
 
+  test("a card out of the loaded messages says who proposes what, and × puts it away at once, with a way back", async () => {
+    const card = (id: string, minutes: number, source: AppNotification["source"], text: string) =>
+      notification({
+        id,
+        kind: "change_request",
+        waiting: true,
+        actors: [{ type: "agent", id: ADA_ID }],
+        source: { channelId: ENG_ID, messageId: `m-${id}`, agentId: ADA_ID, ...source },
+        latest: { text },
+        createdAt: ago(minutes),
+        updatedAt: ago(minutes),
+      });
+    const state = seedState({
+      notifications: [
+        card("n-role", 300, { action: "create_role" }, "Um cargo para o time novo"),
+        card("n-app", 200, { action: "connect_app", label: "Linear" }, "Para ler as tarefas"),
+      ],
+    });
+    await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
+    await settle(8);
+    const bar = () => document.querySelector(".channel__composer .ac-typing") as HTMLElement;
+    const line = () => bar().querySelector(".ac-typing__text")?.textContent;
+    expect(line()).toBe("Ada propõe uma mudança · Um cargo para o time novo");
+    await act(async () => fireEvent.click(within(bar()).getByRole("button", { name: "Dispensar" })));
+    await settle(4);
+    // The next one takes its place, and the first is among what's done in the inbox.
+    expect(line()).toBe("Ada pede para você conectar Linear · Para ler as tarefas");
+    expect(state.notifications?.find((n) => n.id === "n-role")?.doneAt).toBeTruthy();
+    await act(async () => fireEvent.click(screen().getByRole("button", { name: "Desfazer" })));
+    await settle(4);
+    expect(line()).toBe("Ada propõe uma mudança · Um cargo para o time novo");
+  });
+
+  test("a request that stops its agent isn't put away from the line", async () => {
+    await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(seedState({ notifications: inbox() })) });
+    await settle(8);
+    const bar = document.querySelector(".channel__composer .ac-typing") as HTMLElement;
+    expect(bar.textContent).toContain("Ada espera uma resposta");
+    expect(within(bar).queryByRole("button", { name: "Dispensar" })).toBeNull();
+  });
+
   test("nothing waits on me here: the line stays out", async () => {
     const elsewhere = inbox().map((n) => ({ ...n, source: { ...n.source, channelId: "another-conversation" } }));
     await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(seedState({ notifications: elsewhere })) });

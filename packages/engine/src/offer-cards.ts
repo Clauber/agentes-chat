@@ -265,8 +265,8 @@ async function followOffer(deps: { db: Database; pubsub?: PubSub }, message: Mes
   if (agent) await supersedeOlderProposals(deps, message, agent.params.draft.handle);
   if (teamProposalOf(message.meta)) await supersedeOlderTeams(deps, message);
   // Answered already, it waits on nobody.
-  const { state } = (message.meta.actionCard ?? {}) as { state?: string };
-  const open = state === undefined || state === "pending";
+  const card = (message.meta.actionCard ?? {}) as { state?: string; connectedAt?: string };
+  const open = (card.state === undefined || card.state === "pending") && !card.connectedAt;
   if (open && follow.waits && message.authorAgentId) {
     const { what, ...waits } = follow.waits;
     await notifyCardWaits(deps, {

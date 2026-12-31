@@ -1,7 +1,14 @@
 import { expect, test } from "bun:test";
 import type { Approval, WaitingItem } from "../src/api/types";
 import { openTarget } from "../src/lib/notifications";
-import { conversationAgents, waitingAway, waitingBarOf, waitingNotification, waitingOpen } from "../src/lib/waiting";
+import {
+  conversationAgents,
+  mayPutAway,
+  waitingAway,
+  waitingBarOf,
+  waitingNotification,
+  waitingOpen,
+} from "../src/lib/waiting";
 
 const item = (id: string, source: WaitingItem["source"]): WaitingItem => ({
   id,
@@ -217,6 +224,27 @@ test("the bar says who asks what for an agent's approval, question or secret; an
   expect(waitingBarOf(item("q", { channelId: "c1", messageId: "m2" }))?.kind).toBe("question");
   expect(waitingBarOf({ ...approval, asker: null })).toBeNull();
   expect(waitingBarOf({ ...approval, kind: "mention" })).toBeNull();
+});
+
+test("the bar says what a card out of view offers, and only such a card may be put away from it", () => {
+  const card = (source: WaitingItem["source"]): WaitingItem => ({
+    ...item("c", { channelId: "c1", messageId: "m1", ...source }),
+    kind: "change_request",
+  });
+  const app = card({ action: "connect_app", label: "Linear" });
+  expect(waitingBarOf(app)).toMatchObject({ kind: "app", about: "Linear" });
+  expect(waitingBarOf(card({ action: "install_skill", label: "tidy-files" }))).toMatchObject({
+    kind: "skill",
+    about: "tidy-files",
+  });
+  expect(waitingBarOf(card({ action: "team_proposal" }))?.kind).toBe("team");
+  expect(waitingBarOf(card({ action: "agents.pause" }))?.kind).toBe("proposal");
+  expect(waitingBarOf(card({ proposalId: "p1" }))?.kind).toBe("proposal");
+  // An agent to create names no action of its own.
+  expect(waitingBarOf(card({ label: "Ada" }))?.kind).toBe("agent");
+  expect(mayPutAway(app)).toBe(true);
+  for (const kind of ["approval", "agent_question", "secret_request", "browser_handoff"] as const)
+    expect({ kind, may: mayPutAway({ kind }) }).toEqual({ kind, may: false });
 });
 
 test("See opens a request's own message, in its thread, never the Approvals page", () => {

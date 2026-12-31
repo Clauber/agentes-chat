@@ -1,5 +1,5 @@
 import { createMemoryPubSub, holdEvents, type PubSub } from "@agenteschat/adapters";
-import { and, asc, type Database, desc, eq, gt, inArray, isNotNull, isNull, schema, sql } from "@agenteschat/db";
+import { and, asc, type Database, desc, eq, gt, inArray, isNotNull, isNull, like, schema, sql } from "@agenteschat/db";
 import { isKnownProvider, PROVIDERS } from "@agenteschat/providers";
 import {
   type ActionRecord,
@@ -80,6 +80,7 @@ import { getOrgSettings, updateChannel, updateOrgSettings } from "./management";
 import { AVAILABILITIES, type Availability, setMyStatus } from "./member-status";
 import { getMessage } from "./messages";
 import { NOTICE_CATEGORIES, type NoticeCategory, noticePrefsView, setNoticePref } from "./notice-prefs";
+import { ACTION_ASK_GROUP } from "./notification-producers";
 import { notify, resolveNotifications } from "./notifications";
 import { postOffer } from "./offer-cards";
 import {
@@ -144,6 +145,7 @@ const {
   messages,
   organizationInvitations,
   organizationJoinRequests,
+  notifications,
   organizationMembers,
   organizationMemberRoles,
   orgRoles,
@@ -2687,10 +2689,48 @@ export async function actNow(
       (d) => recordOf(a, options.undo && a.revert ? { ...d, final: false } : d),
     );
     await events.flush();
+    await closeSameCards(deps, ctx, person, a, input).catch(() => {});
     return done;
   } catch (error) {
     if (error instanceof ForbiddenError) return { refused: error.message };
     throw error;
+  }
+}
+
+/**
+ * The agent's cards still waiting on `person` for this very change, now made another way (they said yes in words rather
+ * than tapping it): each ends as already so, and no line over the conversation asks for it any more.
+ */
+async function closeSameCards(
+  deps: { pubsub?: PubSub },
+  ctx: Pick<ToolContext, "db" | "orgId" | "agentId">,
+  person: string,
+  a: WorkspaceAction,
+  input: Input,
+) {
+  const { db, orgId } = ctx;
+  const open = await db
+    .select({ id: sql<string>`${notifications.source}->>'messageId'` })
+    .from(notifications)
+    .where(
+      and(
+        eq(notifications.orgId, orgId),
+        eq(notifications.userId, person),
+        eq(notifications.kind, "change_request"),
+        isNull(notifications.doneAt),
+        like(notifications.groupKey, `${ACTION_ASK_GROUP}%`),
+        sql`${notifications.source}->>'action' = ${a.id}`,
+        sql`${notifications.source}->>'agentId' = ${ctx.agentId}`,
+      ),
+    );
+  for (const { id } of open) {
+    const message = await getMessage(db, orgId, id);
+    const card = message && cardOf(message.meta);
+    if (!card || !Bun.deepEquals(card.params.input, input)) continue;
+    const over = await endAsAlreadySo(db, orgId, id, card, person);
+    if (!over) continue;
+    await resolveNotifications({ db, pubsub: deps.pubsub }, orgId, { groupKey: `${ACTION_ASK_GROUP}${id}` });
+    await announceCard({ db, pubsub: deps.pubsub }, message, over);
   }
 }
 
@@ -2926,8 +2966,6 @@ const cardOf = (meta: Record<string, unknown> | null | undefined) => {
   return c?.kind === "workspace_action" && c.params && typeof c.params.action === "string" ? c : null;
 };
 
-const ASK_GROUP = "change_request:action:";
-
 /** The card behind `messageId` for someone who reads its conversation, or whom it was sent to (and may). */
 async function cardMessage(db: Database, userId: string, orgId: string, messageId: string) {
   const message = await getMessage(db, orgId, messageId);
@@ -2959,6 +2997,35 @@ async function announceCard(
     messageId: message.id,
     card: card as unknown as Record<string, unknown>,
   });
+}
+
+/** Ends a card still open for a change that is already made, saying so. Null when someone decided it meanwhile. */
+async function endAsAlreadySo(
+  db: Database,
+  orgId: string,
+  messageId: string,
+  card: WorkspaceActionCard,
+  userId: string,
+): Promise<WorkspaceActionCard | null> {
+  const stale: WorkspaceActionCard = {
+    ...card,
+    params: { ...card.params, stale: true },
+    state: "dismissed",
+    decidedByUserId: userId,
+    decidedAt: new Date().toISOString(),
+  };
+  const [row] = await db
+    .update(messages)
+    .set({ meta: sql`jsonb_set(${messages.meta}, '{actionCard}', ${JSON.stringify(stale)}::jsonb)` })
+    .where(
+      and(
+        eq(messages.orgId, orgId),
+        eq(messages.id, messageId),
+        sql`${messages.meta}->'actionCard'->>'state' = 'pending'`,
+      ),
+    )
+    .returning({ id: messages.id });
+  return row ? stale : null;
 }
 
 /**
@@ -3053,25 +3120,8 @@ export async function decideWorkspaceAction(
   const next = await deciding.catch(async (error: unknown) => {
     // Already that way (done by hand, or by another card): the card ends there, saying so, with nothing done.
     if (error instanceof AlreadySoError && decision === "apply") {
-      const stale: WorkspaceActionCard = {
-        ...found.card,
-        params: { ...found.card.params, stale: true },
-        state: "dismissed",
-        decidedByUserId: userId,
-        decidedAt: new Date().toISOString(),
-      };
-      const [row] = await deps.db
-        .update(messages)
-        .set({ meta: sql`jsonb_set(${messages.meta}, '{actionCard}', ${JSON.stringify(stale)}::jsonb)` })
-        .where(
-          and(
-            eq(messages.orgId, orgId),
-            eq(messages.id, messageId),
-            sql`${messages.meta}->'actionCard'->>'state' = 'pending'`,
-          ),
-        )
-        .returning({ id: messages.id });
-      if (!row) throw decided();
+      const stale = await endAsAlreadySo(deps.db, orgId, messageId, found.card, userId);
+      if (!stale) throw decided();
       return stale;
     }
     // A hold on the workspace or the agent refuses everyone alike and lifts: no reason to send the card on.
@@ -3107,7 +3157,7 @@ export async function decideWorkspaceAction(
     throw cardRefusal(error);
   });
   await events.flush();
-  await resolveNotifications(deps, orgId, { groupKey: `${ASK_GROUP}${messageId}` }).catch(() => 0);
+  await resolveNotifications(deps, orgId, { groupKey: `${ACTION_ASK_GROUP}${messageId}` }).catch(() => 0);
   await announceCard(deps, { ...found.message }, next);
   if (decision === "apply") await publishMessageActions(deps, orgId, messageId);
   if (next.state === "applied")
@@ -3146,7 +3196,9 @@ export async function askWorkspaceAction(deps: ActionDeps, userId: string, orgId
     .returning({ id: messages.id });
   if (!row) throw new ConflictError("It was already sent", "action_card.asked");
   // It waits on whoever may now, no longer on who sent it.
-  await resolveNotifications(deps, orgId, { groupKey: `${ASK_GROUP}${messageId}`, userIds: [userId] }).catch(() => 0);
+  await resolveNotifications(deps, orgId, { groupKey: `${ACTION_ASK_GROUP}${messageId}`, userIds: [userId] }).catch(
+    () => 0,
+  );
   // A card that must be read says all of it in the inbox too (every address and role), in no language's own words.
   // By key: the stored card keeps no order, and this puts an invite's addresses before its roles.
   const all = a.mustBeRead
@@ -3169,7 +3221,7 @@ export async function askWorkspaceAction(deps: ActionDeps, userId: string, orgId
     orgId,
     userIds: deciders.map((d) => d.userId).filter((id) => id !== userId),
     kind: "change_request",
-    groupKey: `${ASK_GROUP}${message.id}`,
+    groupKey: `${ACTION_ASK_GROUP}${message.id}`,
     waiting: true,
     actor: { type: "user", id: userId },
     source: {

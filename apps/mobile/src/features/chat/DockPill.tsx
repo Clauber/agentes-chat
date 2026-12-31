@@ -31,8 +31,11 @@ export function DockPill({
   label: string;
   hint?: string;
   role?: "button" | "link";
-  /** Where it leads: on to what waits, or up, a card out of the pill (felt, as its folding was). */
-  toward?: "right" | "up";
+  /**
+   * Where it leads: on to what waits, or up, a card out of the pill (felt, as its folding was). Null leaves the room to
+   * its words: the only mark past them is what puts it away.
+   */
+  toward?: "right" | "up" | null;
   onPress: () => void;
   end?: ReactNode;
   /** Its words, on one line: the first gives way ("…"), the others stay whole. */
@@ -65,9 +68,11 @@ export function DockPill({
     <>
       <View style={styles.mark}>{mark}</View>
       <View style={styles.words}>{children}</View>
-      <View style={up ? styles.up : null}>
-        <Icon name={up ? "chev" : "right"} size={14} color={colors.muted} />
-      </View>
+      {toward ? (
+        <View style={up ? styles.up : null}>
+          <Icon name={up ? "chev" : "right"} size={14} color={colors.muted} />
+        </View>
+      ) : null}
     </>,
     styles.line,
   );
@@ -76,7 +81,7 @@ export function DockPill({
       {end ? (
         <View style={[styles.pill, styles.split, surface]}>
           {back}
-          <PressScale {...press} style={styles.shrink} contentStyle={styles.main}>
+          <PressScale {...press} style={styles.shrink} contentStyle={[styles.main, styles.before]}>
             {words}
           </PressScale>
           {over(
@@ -140,6 +145,8 @@ const styles = StyleSheet.create({
   pill: { height: TOUCH, borderRadius: TOUCH / 2, borderCurve: "continuous" },
   split: { flexDirection: "row", alignItems: "center" },
   main: { height: TOUCH, borderRadius: TOUCH / 2, justifyContent: "center", paddingLeft: ROOM, paddingRight: SPACE[3] },
+  // The rule stands as far from the words as from what is past it.
+  before: { paddingRight: SPACE[2] },
   line: { flexDirection: "row", alignItems: "center", gap: SPACE[2] },
   end: { flexDirection: "row", alignItems: "center" },
   mark: { width: PILL_MARK, height: PILL_MARK, alignItems: "center", justifyContent: "center" },

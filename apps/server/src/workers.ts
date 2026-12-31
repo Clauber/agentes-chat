@@ -102,6 +102,7 @@ import {
   type SiteIcons,
   settleAgentAiAsks,
   settleAllUnanswered,
+  settleMissedConnectCards,
   settlePlanNearLimits,
   stopHeldTurn,
   sweepBrowserDevices,
@@ -784,9 +785,10 @@ export function startWorkers(deps: WorkerDeps) {
     const expired = await expireConsultations({ db, pubsub: deps.pubsub, judge: deps.context?.judge });
     if (expired > 0) log.info("agent consultations expired", { expired });
     const asks =
+      (await settleMissedConnectCards({ db, pubsub: deps.pubsub })) +
       (await expireAgentProposalAsks({ db, pubsub: deps.pubsub })) +
       (await expireCardAsks({ db, pubsub: deps.pubsub }));
-    if (asks > 0) log.info("expired cards left the inbox", { asks });
+    if (asks > 0) log.info("expired or answered cards left the inbox", { asks });
   });
 
   every("folderRequests", WORKER_INTERVALS_MS.approvals, async () => {

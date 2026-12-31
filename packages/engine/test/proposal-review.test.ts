@@ -7,10 +7,12 @@ import {
   ConflictError,
   consolidateItem,
   createAgent,
+  expireCardAsks,
   getAgent,
   insertMessage,
   listNotifications,
   listProposals,
+  listWaiting,
   type MachineCaller,
   type MachineStatus,
   MissingCredentialError,
@@ -24,6 +26,7 @@ import { reviewLanguage, reviewLine, settleProposals } from "../src/context/prop
 import {
   askedWords,
   askProposal,
+  awaitPerson,
   decideProposal,
   leftOutByReview,
   NO_CHANNEL_REASON,
@@ -479,6 +482,21 @@ describe("with no model for the review (a workspace on plans, a server with no p
       (n) => n.kind === "change_request" && n.source.proposalId === second.p.id,
     );
     expect(notices).toHaveLength(1);
+  });
+
+  test("a change decided at the very moment its request is written doesn't go on asking for a decision", async () => {
+    f = await setup();
+    const { p } = await ask(f);
+    expect((await awaitPerson({ db: f.db }, p))?.askedAt).not.toBeNull();
+    const asked = async () => (await listWaiting({ db: f.db }, f.owner.id, f.org.id)).items.map((w) => w.source);
+    expect(await expireCardAsks({ db: f.db })).toBe(0);
+    expect(await asked()).toMatchObject([{ proposalId: p.id }]);
+    await f.db
+      .update(schema.contextProposals)
+      .set({ status: "accepted", decidedAt: new Date() })
+      .where(eq(schema.contextProposals.id, p.id));
+    expect(await expireCardAsks({ db: f.db })).toBe(1);
+    expect(await asked()).toEqual([]);
   });
 
   test("a busy plan retries within 90 seconds and hands the change to a person after that", async () => {

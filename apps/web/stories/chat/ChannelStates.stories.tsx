@@ -2,7 +2,8 @@ import type { Message } from "@agenteschat/client";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, within } from "storybook/test";
 import type { FakeState } from "../../test/fake-api";
-import { ADA_ID, ATLAS_ID, ENG_ID, GENERAL_ID, ORG_ID, screen } from "../app";
+import { notification } from "../../test/fakes/notifications";
+import { ADA_ID, ATLAS_ID, ENG_ID, GENERAL_ID, NOW, ORG_ID, screen } from "../app";
 import { onPage } from "../plays";
 import { said } from "./said";
 import { listStill } from "./still";
@@ -20,6 +21,7 @@ const meta = {
         "components/MessageMore.tsx",
         "components/ConversationMenu.tsx",
         "components/TalkAsks.tsx",
+        "components/WaitingLine.tsx",
       ],
     },
   },
@@ -56,6 +58,26 @@ const questionCard = (over: Record<string, unknown>): Message =>
     meta: { question: question(over) },
   } as never);
 
+/** Two cards Ada offered further up than the loaded messages: the line over the box names each, and × puts it away. */
+const offered = (why: string, app: string) => (s: FakeState) => {
+  const card = (id: string, minutes: number, source: object, text: string) =>
+    notification({
+      id,
+      kind: "change_request",
+      waiting: true,
+      actors: [{ type: "agent", id: ADA_ID }],
+      source: { channelId: ENG_ID, messageId: `msg-${id}`, agentId: ADA_ID, ...source },
+      latest: { text },
+      createdAt: new Date(NOW.getTime() - minutes * 60_000).toISOString(),
+      updatedAt: new Date(NOW.getTime() - minutes * 60_000).toISOString(),
+    });
+  s.notifications = [
+    card("n-change", 300, { action: "create_role" }, why),
+    card("n-app", 200, { action: "connect_app", label: app }, "To read the issues each release closes"),
+  ];
+  return s;
+};
+
 /** A channel nobody has written in. */
 export const Empty: StoryObj = screen(`/org/${ORG_ID}/c/${GENERAL_ID}`);
 
@@ -71,6 +93,27 @@ export const OpenQuestion: StoryObj = screen(ENG, {
     await expect(await page().findByRole("group", { name: "Question from Ada" }, { timeout: 5000 })).toBeVisible();
   },
 });
+
+export const OffersFurtherUp: StoryObj = screen(ENG, {
+  state: offered("A role for whoever answers customers", "Linear"),
+  play: async () => {
+    await expect(await page().findByRole("button", { name: "Dismiss" }, { timeout: 5000 })).toBeVisible();
+  },
+});
+
+/** The next of the two, with names and words that leave the line no room. */
+export const OffersFurtherUpLongNames: StoryObj = {
+  ...screen(ENG, {
+    state: (s) => {
+      for (const a of s.agents) if (a.id === ADA_ID) a.name = "Ada the performance and accessibility reviewer";
+      return offered(UNBROKEN, "Acme Quarterly Reporting for Regional Teams")(s);
+    },
+    play: async () => {
+      await userEvent.click(await onPage(".channel__composer .ac-typing__more"));
+    },
+  }),
+  tags: ["long-text"],
+};
 
 export const AnsweredQuestionWithLongAnswer: StoryObj = {
   ...screen(ENG, {

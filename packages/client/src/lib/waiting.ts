@@ -134,8 +134,20 @@ export const waitingNotification = (item: WaitingItem): AppNotification => ({
   updatedAt: item.since,
 });
 
-/** The words the line above the composer has for a request out of view (`ask.bar.*`), by the waiting item's kind. */
-export type WaitingBarKind = "approval" | "question" | "secret" | "browser";
+/**
+ * What a request out of view is, for the line above the composer (`waitingBarWords`). The first four stop their agent
+ * until they are answered. The rest are cards that offer a step, which stop nobody (`mayPutAway`).
+ */
+export type WaitingBarKind =
+  | "approval"
+  | "question"
+  | "secret"
+  | "browser"
+  | "proposal"
+  | "agent"
+  | "team"
+  | "app"
+  | "skill";
 
 const BAR_KINDS: Partial<Record<NotificationKind, WaitingBarKind>> = {
   approval: "approval",
@@ -144,16 +156,62 @@ const BAR_KINDS: Partial<Record<NotificationKind, WaitingBarKind>> = {
   browser_handoff: "browser",
 };
 
+/** A card's own kind, where its row names it (`source.action`). Any other action is a change in the workspace. */
+const CARD_KINDS: Partial<Record<string, WaitingBarKind>> = {
+  team_proposal: "team",
+  connect_app: "app",
+  install_skill: "skill",
+};
+
+function barKindOf({ kind, source }: WaitingItem): WaitingBarKind | undefined {
+  if (kind !== "change_request") return BAR_KINDS[kind];
+  if (source.action) return CARD_KINDS[source.action] ?? "proposal";
+  return source.proposalId ? "proposal" : "agent";
+}
+
+export interface WaitingBar {
+  kind: WaitingBarKind;
+  agentId: string;
+  /** What was asked, in its own words. */
+  what: string;
+  /** The app or the skill the card is about. */
+  about?: string;
+}
+
 /**
  * What the line above the composer says of a waiting item whose card isn't on screen: who asks and for what ("Sol is
  * waiting for your approval · Post the Reel"), as it says of a card out of view, instead of only counting it. Null
  * when no agent asks or its kind has no such words: the line counts it.
  */
-export function waitingBarOf(item: WaitingItem): { kind: WaitingBarKind; agentId: string; what: string } | null {
-  const kind = BAR_KINDS[item.kind];
+export function waitingBarOf(item: WaitingItem): WaitingBar | null {
+  const kind = barKindOf(item);
   if (!kind || item.asker?.type !== "agent") return null;
-  return { kind, agentId: item.asker.id, what: item.question.replace(/\s+/g, " ").trim() };
+  const about = kind === "app" || kind === "skill" ? item.source.label : undefined;
+  return {
+    kind,
+    agentId: item.asker.id,
+    what: item.question.replace(/\s+/g, " ").trim(),
+    ...(about ? { about } : {}),
+  };
 }
+
+/** The line's sentence, its agent called `name` (bold, `<b>`): the inbox's own for an app and a skill, which it names. */
+export function waitingBarWords({ kind, about = "" }: WaitingBar, name: string) {
+  if (kind === "app")
+    return {
+      key: "notifications.what.adminAskConnector",
+      values: { names: name, count: 1, service: about },
+    } as const;
+  if (kind === "skill")
+    return { key: "notifications.what.changeRequestSkill", values: { name, skill: about } } as const;
+  return { key: `ask.bar.${kind}`, values: { name } } as const;
+}
+
+/**
+ * Whether the person may put it away from the line itself: a card that only offers a step, which its agent went on
+ * without. It stays in the conversation, still theirs to answer. An agent stopped on a request keeps its line.
+ */
+export const mayPutAway = (item: Pick<WaitingItem, "kind">) => item.kind === "change_request";
 
 /** The kinds whose card is a message of the conversation: "See" opens that message, never the kind's own page. */
 const AT_MESSAGE = new Set<NotificationKind>(["approval", "agent_question", "secret_request", "change_request"]);
