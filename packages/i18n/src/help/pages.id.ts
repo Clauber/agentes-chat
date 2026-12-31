@@ -1199,7 +1199,8 @@ export const helpId: Partial<Record<HelpSlug, HelpDocument>> = {
             list: [
               "**Memakai paket yang sudah kamu bayar**: jika ruang kerjamu yang punya paket sudah dihapus, buat yang lain, atau buka yang kamu kelola dan belum punya paket. Di web, di tempat ruang kerja meminta paket, tertulis apa yang sudah kamu bayar: pilih **Pakai di sini**. Tidak ada tagihan saat itu, dan paket mempertahankan tanggal yang sudah dibayar serta perpanjangannya.",
               "**Membatalkan paket**: orang yang membayarnya membuka halaman penagihan dari **Pengaturan\u00a0›\u00a0Paket dan tagihan** dan membatalkannya di sana. Paket berlaku sampai akhir periode yang sudah dibayar.",
-              "**Membatalkan tanpa ruang kerja**: buka https://billing.agentes.chat/refund, ketik email yang kamu pakai untuk membayar dan kode yang dikirim ke sana.",
+              "**Melihat pembayaranmu, atau membatalkan tanpa ruang kerja**: buka https://billing.agentes.chat/refund, ketik email yang kamu pakai untuk membayar dan kode yang dikirim ke sana. Halaman itu menampilkan paketmu, termasuk paket ruang kerja yang sudah dihapus, dengan **Batalkan perpanjangan** pada setiap paket yang diperpanjang, dan pembelianmu dalam 60 hari terakhir.",
+              "**Pengembalian dana**: pembelian bersifat final, kecuali jika hukum negara tempat kamu tinggal memberi konsumen hak untuk membatalkan. Halaman yang sama menjelaskan pembelian mana yang bisa kamu batalkan, sampai kapan, dan apa pengaruhnya pada paketmu.",
             ],
           },
         ],

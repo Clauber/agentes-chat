@@ -1191,7 +1191,8 @@ export const helpPl: Partial<Record<HelpSlug, HelpDocument>> = {
             list: [
               "**Użycie opłaconego planu**: gdy Twoja przestrzeń robocza z planem została usunięta, utwórz nową albo otwórz taką, którą zarządzasz i która nie ma planu. Tam, gdzie w przeglądarce prosi o plan, widać, co już jest opłacone: wybierz **Użyj tutaj**. W tym momencie nic nie zostanie pobrane, a plan zachowuje opłaconą datę i odnawianie.",
               "**Anulowanie planu**: osoba, która za niego płaci, otwiera stronę płatności w **Ustawienia\u00a0›\u00a0Plan i płatności** i tam anuluje. Plan działa do końca opłaconego okresu.",
-              "**Anulowanie bez przestrzeni roboczej**: otwórz https://billing.agentes.chat/refund, wpisz e-mail użyty przy płatności i kod, który na niego przyjdzie.",
+              "**Sprawdzenie płatności albo anulowanie bez przestrzeni roboczej**: otwórz https://billing.agentes.chat/refund, wpisz e-mail użyty przy płatności i kod, który na niego przyjdzie. Strona pokazuje Twoje plany, także plan usuniętej przestrzeni roboczej, z przyciskiem **Anuluj odnawianie** przy każdym, który się odnawia, oraz Twoje zakupy z ostatnich 60 dni.",
+              "**Zwroty**: zakupy są ostateczne, chyba że prawo kraju, w którym mieszkasz, daje konsumentom prawo odstąpienia. Ta sama strona mówi, od którego zakupu możesz odstąpić, do kiedy i co to zmieni w Twoim planie.",
             ],
           },
         ],

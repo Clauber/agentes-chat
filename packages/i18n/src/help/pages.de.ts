@@ -1201,7 +1201,8 @@ export const helpDe: Partial<Record<HelpSlug, HelpDocument>> = {
             list: [
               "**Einen bereits bezahlten Tarif nutzen**: Wurde ein Workspace von dir mit Tarif gelöscht, erstelle einen neuen oder öffne einen, den du verwaltest und der keinen Tarif hat. Wo er im Web nach einem Tarif fragt, steht, was du schon bezahlt hast: Wähle **Hier nutzen**. Dabei wird nichts berechnet, und der Tarif behält sein bezahltes Datum und seine Verlängerung.",
               "**Einen Tarif kündigen**: Wer dafür bezahlt, öffnet die Abrechnungsseite unter **Einstellungen\u00a0›\u00a0Tarif und Abrechnung** und kündigt dort. Der Tarif gilt bis zum Ende des bezahlten Zeitraums.",
-              "**Ohne Workspace kündigen**: Öffne https://billing.agentes.chat/refund, gib die E-Mail-Adresse ein, mit der du bezahlt hast, und den Code, der dorthin geschickt wird.",
+              "**Deine Zahlungen ansehen oder ohne Workspace kündigen**: Öffne https://billing.agentes.chat/refund, gib die E-Mail-Adresse ein, mit der du bezahlt hast, und den Code, der dorthin geschickt wird. Die Seite zeigt deine Tarife, auch den eines gelöschten Workspace, mit **Verlängerung kündigen** bei jedem, der sich verlängert, und deine Käufe der letzten 60 Tage.",
+              "**Erstattungen**: Käufe sind endgültig, außer wo das Recht des Landes, in dem du lebst, Verbrauchern ein Widerrufsrecht gibt. Dieselbe Seite sagt, welchen Kauf du widerrufen kannst, bis wann und was das an deinem Tarif ändert.",
             ],
           },
         ],

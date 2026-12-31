@@ -1190,7 +1190,8 @@ export const helpEn: Record<HelpSlug, HelpDocument> = {
             list: [
               "**Use a plan you already paid for**: when a workspace of yours that had a plan was deleted, create another, or open one you run that has no plan. Where it asks for a plan, on the web, it says what you already paid for: choose **Use it here**. Nothing is charged at that moment, and the plan keeps its paid date and its renewal.",
               "**Cancel a plan**: whoever pays for it opens the billing page from **Settings\u00a0›\u00a0Plan and billing** and cancels there. The plan works until the end of the period already paid.",
-              "**Cancel with no workspace left**: open https://billing.agentes.chat/refund, type the email you paid with and the code sent to it.",
+              "**See your payments, or cancel with no workspace left**: open https://billing.agentes.chat/refund, type the email you paid with and the code sent to it. The page lists your plans, a deleted workspace's too, with **Cancel the renewal** on each one that renews, and your purchases from the last 60 days.",
+              "**Refunds, or getting your money back**: purchases are final, except where the law of the country you live in gives consumers the right to withdraw. The same page says which purchase you can withdraw, until when, and what that does to your plan.",
             ],
           },
         ],

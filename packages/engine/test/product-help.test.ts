@@ -66,6 +66,31 @@ describe("product_help: the help pages for agents", () => {
     );
   });
 
+  test("a refund, past payments and a plan with no workspace left are answered with the payments page", () => {
+    const asked = {
+      en: [
+        "how do I get a refund",
+        "I want my money back",
+        "see my payments",
+        "cancel the plan of a deleted workspace",
+      ],
+      "pt-BR": [
+        "quero reembolso",
+        "quero meu dinheiro de volta",
+        "ver meus pagamentos",
+        "cancelar o plano de um workspace apagado",
+      ],
+    };
+    for (const [locale, questions] of Object.entries(asked) as [keyof typeof asked, string[]][])
+      for (const question of questions)
+        expect({ question, answer: productHelp(question, locale, "cloud") }).toEqual({
+          question,
+          answer: expect.stringContaining(
+            `https://billing.agentes.chat/${locale === "pt-BR" ? "reembolso, " : "refund, "}`,
+          ),
+        });
+  });
+
   test("how to share a personal skill and how to ask for a team skill in chat", () => {
     const pt = productHelp("como compartilhar minha skill pessoal com o time pelo chat?", "pt-BR", "cloud");
     expect(links(pt)[0]).toBe("https://agentes.chat/pt/docs/overview#skills");

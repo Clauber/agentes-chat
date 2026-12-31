@@ -1203,7 +1203,8 @@ export const helpFr: Partial<Record<HelpSlug, HelpDocument>> = {
             list: [
               "**Utiliser un abonnement déjà payé** : quand un de vos espaces de travail avec abonnement a été supprimé, créez-en un autre, ou ouvrez-en un que vous gérez et qui n'a pas d'abonnement. Là où il demande un abonnement, sur le web, il indique ce que vous avez déjà payé : choisissez **Utiliser ici**. Rien n'est facturé à ce moment, et l'abonnement garde sa date payée et son renouvellement.",
               "**Résilier un abonnement** : la personne qui le paie ouvre la page de facturation dans **Paramètres\u00a0›\u00a0Abonnement et facturation** et résilie là. L'abonnement fonctionne jusqu'à la fin de la période déjà payée.",
-              "**Résilier sans espace de travail** : ouvrez https://billing.agentes.chat/refund, saisissez l'adresse e-mail avec laquelle vous avez payé et le code qui y est envoyé.",
+              "**Voir vos paiements, ou résilier sans espace de travail** : ouvrez https://billing.agentes.chat/refund, saisissez l'adresse e-mail avec laquelle vous avez payé et le code qui y est envoyé. La page affiche vos abonnements, y compris celui d'un espace de travail supprimé, avec **Annuler le renouvellement** pour chaque abonnement qui se renouvelle, et vos achats des 60 derniers jours.",
+              "**Remboursements** : les achats sont définitifs, sauf là où la loi du pays où vous vivez donne aux consommateurs un droit de rétractation. La même page indique de quel achat vous pouvez vous rétracter, jusqu'à quand, et ce que cela change pour votre abonnement.",
             ],
           },
         ],

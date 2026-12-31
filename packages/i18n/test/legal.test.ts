@@ -41,6 +41,18 @@ test("the privacy policy's contact names the legal representative in Brazil in e
   }
 });
 
+test("the Terms link the payments page to cancel a renewal and to withdraw, in every language", () => {
+  for (const [code, terms] of Object.entries(legalDocuments.terms)) {
+    const page = `https://billing.agentes.chat/${code === "pt-BR" ? "reembolso" : "refund"}`;
+    const linked = (doc: LegalDocument, id: string) =>
+      doc.sections
+        .filter((s) => s.id === id)
+        .flatMap((s) => s.blocks.flatMap((b) => (typeof b === "string" ? [b] : b.list)))
+        .flatMap((line) => legalInline(line).filter((part) => part.kind === "link" && part.href === page)).length;
+    expect({ code, terms: linked(terms, "fees") }).toEqual({ code, terms: 2 });
+  }
+});
+
 test("the legal pages cover calls on a self-hosted server, mining, and what our servers measure", () => {
   const terms = JSON.stringify(legalDocuments.terms.en);
   expect(terms).toContain("We may turn calls on for a server you host yourself");

@@ -1192,7 +1192,8 @@ export const helpPtBR: Record<HelpSlug, HelpDocument> = {
             list: [
               "**Usar um plano que você já pagou**: quando um workspace seu que tinha plano foi apagado, crie outro, ou abra um que você administra e que não tenha plano. Onde ele pede um plano, na web, aparece o que você já pagou: escolha **Usar aqui**. Nada é cobrado nessa hora, e o plano mantém a data paga e a renovação.",
               "**Cancelar um plano**: quem paga abre a página de cobrança em **Configurações\u00a0›\u00a0Plano e cobrança** e cancela por lá. O plano funciona até o fim do período já pago.",
-              "**Cancelar sem nenhum workspace**: abra https://billing.agentes.chat/reembolso, digite o e-mail com que você pagou e o código enviado para ele.",
+              "**Ver seus pagamentos, ou cancelar sem nenhum workspace**: abra https://billing.agentes.chat/reembolso, digite o e-mail com que você pagou e o código enviado para ele. A página mostra seus planos, inclusive o de um workspace apagado, com **Cancelar a renovação** em cada um que renova, e suas compras dos últimos 60 dias.",
+              "**Reembolso, ou seu dinheiro de volta**: as compras são definitivas, exceto onde a lei do país em que você mora dá ao consumidor o direito de desistir. A mesma página diz de qual compra você pode desistir, até quando, e o que isso muda no seu plano.",
             ],
           },
         ],

@@ -1202,7 +1202,8 @@ export const helpEs: Partial<Record<HelpSlug, HelpDocument>> = {
             list: [
               "**Usar un plan que ya pagaste**: si se eliminó un espacio de trabajo tuyo que tenía plan, crea otro o abre uno que administres y que no tenga plan. Donde pide un plan, en la web, aparece lo que ya pagaste: elige **Usar aquí**. En ese momento no se cobra nada, y el plan conserva su fecha pagada y su renovación.",
               "**Cancelar un plan**: quien lo paga abre la página de facturación en **Configuración\u00a0›\u00a0Plan y facturación** y cancela allí. El plan funciona hasta el final del periodo ya pagado.",
-              "**Cancelar sin ningún espacio de trabajo**: abre https://billing.agentes.chat/refund, escribe el correo con el que pagaste y el código que se envía a él.",
+              "**Ver tus pagos, o cancelar sin ningún espacio de trabajo**: abre https://billing.agentes.chat/refund, escribe el correo con el que pagaste y el código que se envía a él. La página muestra tus planes, también el de un espacio de trabajo eliminado, con **Cancelar la renovación** en cada uno que se renueva, y tus compras de los últimos 60 días.",
+              "**Reembolsos**: las compras son definitivas, salvo donde la ley del país en que vives da a los consumidores el derecho a desistir. La misma página dice de qué compra puedes desistir, hasta cuándo y qué cambia eso en tu plan.",
             ],
           },
         ],

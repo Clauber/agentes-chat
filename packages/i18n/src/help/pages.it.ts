@@ -1198,7 +1198,8 @@ export const helpIt: Partial<Record<HelpSlug, HelpDocument>> = {
             list: [
               "**Usare un piano già pagato**: quando un tuo spazio di lavoro con un piano è stato eliminato, creane un altro, o apri uno che gestisci e che non ha un piano. Dove chiede un piano, sul web, trovi quello che hai già pagato: scegli **Usa qui**. In quel momento non viene addebitato nulla, e il piano mantiene la data pagata e il rinnovo.",
               "**Disdire un piano**: chi lo paga apre la pagina di fatturazione da **Impostazioni\u00a0›\u00a0Piano e fatturazione** e disdice lì. Il piano funziona fino alla fine del periodo già pagato.",
-              "**Disdire senza più uno spazio di lavoro**: apri https://billing.agentes.chat/refund, scrivi l'email con cui hai pagato e il codice inviato a quell'indirizzo.",
+              "**Vedere i tuoi pagamenti, o disdire senza più uno spazio di lavoro**: apri https://billing.agentes.chat/refund, scrivi l'email con cui hai pagato e il codice inviato a quell'indirizzo. La pagina mostra i tuoi piani, anche quello di uno spazio di lavoro eliminato, con **Disdici il rinnovo** su ognuno che si rinnova, e i tuoi acquisti degli ultimi 60 giorni.",
+              "**Rimborsi**: gli acquisti sono definitivi, tranne dove la legge del paese in cui vivi dà ai consumatori il diritto di recesso. La stessa pagina dice da quale acquisto puoi recedere, fino a quando e che cosa cambia nel tuo piano.",
             ],
           },
         ],
