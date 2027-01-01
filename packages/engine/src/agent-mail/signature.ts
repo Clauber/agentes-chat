@@ -22,7 +22,7 @@ export type AgentMailPicture = schema.AgentMailPicture;
 
 const { agentMailItems } = schema;
 
-/** What every agent signs with until somebody chooses. */
+/** What an agent signs with until somebody chooses. */
 const MADE: AgentSignature = { kind: "made", background: "color", logo: true, line: null };
 /** The lines a signature of words alone has, its name and the last one aside. */
 const TEXT_LINES = 2;
@@ -33,19 +33,14 @@ export function signaturesOn(orgId: string): boolean {
   return Boolean(server && (!server.orgs || server.orgs.includes(orgId)));
 }
 
-/** As the workspace's settings hold it; null: it has no row of them. */
-export interface WorkspaceSignature {
-  signature: AgentSignature | null;
-  own: boolean | null;
-}
+/** What the workspace's agents sign with; null: nobody chose yet. */
+export const workspaceDefault = (workspace: AgentSignature | null): AgentSignature => workspace ?? MADE;
 
-export const workspaceDefault = (workspace: WorkspaceSignature | null): AgentSignature => workspace?.signature ?? MADE;
-
-/** `used`: what an agent's emails have. `locked`: the workspace keeps one for every agent. */
-export function signatureSettings(own: AgentSignature | null, workspace: WorkspaceSignature | null) {
-  const locked = workspace?.own === false;
-  return { own, used: (!locked && own) || workspaceDefault(workspace), locked };
-}
+/** `used`: what an agent's emails have. */
+export const signatureSettings = (own: AgentSignature | null, workspace: AgentSignature | null) => ({
+  own,
+  used: own ?? workspaceDefault(workspace),
+});
 
 /** The person's own words in it, a line each. */
 export const ownLines = (signature: AgentSignature | null): string[] =>

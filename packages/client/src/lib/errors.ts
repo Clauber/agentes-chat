@@ -829,7 +829,6 @@ const KNOWN = {
   "agent_mail.file_too_large": "errors.agentEmail.fileTooLarge",
   "agent_mail.service_down": "errors.agentEmail.serviceDown",
   "agent_mail.signature_unchecked": "errors.agentEmail.signatureUnchecked",
-  "agent_mail.signature_locked": "errors.agentEmail.signatureLocked",
   "agent_mail.signature_picture_gone": "errors.said.gone",
   // The workspace's own domain for its agents' email (ADR 0333).
   "agent_mail.no_domain": "errors.said.gone",

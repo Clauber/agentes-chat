@@ -189,10 +189,10 @@ export function AgentEmailSettingsScreen({ id }: { id: string }) {
   );
 }
 
-/** What stands under its emails, which opens to be changed unless the workspace uses one for every agent. */
+/** What stands under its emails, which opens to be changed. */
 function SignatureRow({
   agent,
-  signature: { own, used, locked },
+  signature: { own, used },
 }: {
   agent: Agent;
   signature: NonNullable<AgentEmailSettings["signature"]>;
@@ -207,15 +207,14 @@ function SignatureRow({
           icon="pen"
           label={t("agentEmail.signature.title")}
           sub={
-            locked
-              ? t("agentEmail.signature.locked")
-              : used.kind === "made"
-                ? madeFor(t, agent.name)
-                : t(own ? `agentEmail.signature.${used.kind}` : "agentEmail.signature.workspaces")
+            used.kind === "made"
+              ? madeFor(t, agent.name)
+              : t(own ? `agentEmail.signature.${used.kind}` : "agentEmail.signature.workspaces")
           }
           subLines={0}
           valueLeading={<SignatureThumb of={of} agent={agent.name} signature={used} />}
-          {...(locked ? {} : { chevron: true, onPress: () => openAgentSignature(agent.id) })}
+          chevron
+          onPress={() => openAgentSignature(agent.id)}
         />
       </GroupedList>
     </>

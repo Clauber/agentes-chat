@@ -4889,14 +4889,14 @@
       "ai": "Agent AI w {{workspace}}",
       "title": "Podpis",
       "of": "Podpis agenta {{name}}",
-      "everyones": "Podpis wszystkich agentów",
+      "everyones": "Podpis domyślny",
+      "everyonesHelp": "Aby zmienić podpis tylko jednego agenta, otwórz E-mail na jego stronie, a potem Ustawienia e-maila.",
       "made": "Dla agenta {{name}}",
       "madeOne": "Dla agenta",
       "madeEach": "Dla każdego agenta",
       "picture": "Twój obraz",
       "text": "Tylko tekst",
       "workspaces": "Z przestrzeni roboczej",
-      "locked": "Przestrzeń robocza używa jednego dla wszystkich agentów",
       "sample": "Czwartek o 10:00 nam pasuje. Krzesła przyjadą dzień wcześniej.",
       "sky": {
         "color": "Kolor agenta",
@@ -4916,9 +4916,7 @@
       "use": "Użyj tego obrazu",
       "follow": "Użyj podpisu przestrzeni roboczej",
       "follows": "{{name}} podpisuje się teraz jak przestrzeń robocza",
-      "everyone": "Wszyscy agenci podpisują się przez",
-      "madeForIt": "Obraz zrobiony dla każdego agenta",
-      "ownAllowed": "Agent może mieć własny"
+      "madeForIt": "Obraz zrobiony dla każdego agenta"
     },
     "addressStays": "Adres e-mail agenta {{name}} to nadal {{address}}.",
     "workspace": {
@@ -20665,8 +20663,7 @@
         "link": "Podpis nie może zawierać adresu strony, adresu e-mail, numeru telefonu ani kodu QR. Usuń to, aby zapisać.",
         "unsafe": "To może kogoś urazić lub mu zaszkodzić, więc nie może być w podpisie. Zmień to, aby zapisać."
       },
-      "signatureUnchecked": "Nie udało się tego teraz sprawdzić, więc nic się nie zmieniło. Spróbuj ponownie za minutę.",
-      "signatureLocked": "Ta przestrzeń robocza używa jednego podpisu dla wszystkich agentów."
+      "signatureUnchecked": "Nie udało się tego teraz sprawdzić, więc nic się nie zmieniło. Spróbuj ponownie za minutę."
     },
     "emailDomain": {
       "invalid": "Wpisz własną domenę, na przykład example.com.",

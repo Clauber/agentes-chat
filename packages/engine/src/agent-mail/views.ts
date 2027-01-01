@@ -17,7 +17,7 @@ import { listApprovals } from "../approvals";
 import { ACCESS_COLUMNS, editsAgent, hidesAgentPage, listsAgentTo } from "../audience";
 import { recordAudit } from "../audit";
 import { decodeCursor, encodeCursor } from "../cursor";
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../errors";
+import { ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { publishAgentsChanged } from "../events";
 import { base64Bytes, pgSafeText } from "../format";
 import { fileAt } from "../mail/preview";
@@ -718,7 +718,7 @@ const workspaceSettings = async (db: Executor, orgId: string) => {
       slug: organizationSettings.mailSlug,
       newAgents: organizationSettings.mailNewAgents,
       own: agentMailDomains.domain,
-      signature: { signature: organizationSettings.mailSignature, own: organizationSettings.mailSignatureOwn },
+      signature: organizationSettings.mailSignature,
     })
     .from(organizationSettings)
     .leftJoin(agentMailDomains, newAgentsDomain)
@@ -971,9 +971,6 @@ async function agentSignature(db: Database, agent: Agent, chosen: AgentSignature
   const { orgId, id: agentId } = agent;
   requireSignatures(orgId);
   if (!chosen) return null;
-  const { signature: workspace } = await workspaceSettings(db, orgId);
-  if (signatureSettings(null, workspace).locked)
-    throw new ConflictError("The workspace keeps one signature for every agent", "agent_mail.signature_locked");
   const before = (await currentOf(db, orgId, agentId))?.signature ?? null;
   return chosenSignature(db, checks, { orgId, agentId }, chosen, before);
 }
@@ -987,8 +984,8 @@ export interface WorkspaceEmail {
   newAgents: boolean;
   agents: { agentId: string; address: string | null; enabled: boolean; state: AgentEmailState }[];
   health: AgentEmailHealth;
-  /** What every agent signs with, and whether one may have its own. Absent where they sign with their name alone. */
-  signature?: { default: AgentSignature; own: boolean };
+  /** What an agent signs with until it has its own. Absent where they sign with their name alone. */
+  signature?: { default: AgentSignature };
 }
 
 export interface WorkspaceEmailInput {
@@ -997,7 +994,6 @@ export interface WorkspaceEmailInput {
   agentIds?: string[] | "all";
   enabled?: boolean;
   signature?: AgentSignature;
-  signatureOwn?: boolean;
 }
 
 /** The agents not archived that this person sees, each with its current address. */
@@ -1047,14 +1043,14 @@ export async function getWorkspaceEmail(db: Database, actorId: string, orgId: st
     })),
     health,
     ...(signaturesOn(orgId) && {
-      signature: { default: workspaceDefault(signature), own: signature?.own ?? true },
+      signature: { default: workspaceDefault(signature) },
     }),
   };
 }
 
 /**
- * Whether new agents get an address that is on, what every agent signs with and whether one may have its own, and the
- * switch of several agents at once. `all` is every agent there
+ * Whether new agents get an address that is on, what agents sign with until they have their own, and the switch of
+ * several agents at once. `all` is every agent there
  * is, archived ones and those this person doesn't see too: it is the workspace's switch, and email to an archived agent
  * is still kept. Named, only ones they see, unless `unseen`: what puts a switch back. `changed`: the agents whose
  * switch moved, for that; not for the person to read.
@@ -1070,29 +1066,22 @@ export async function updateWorkspaceEmail(
 ): Promise<WorkspaceEmail & { changed: string[] }> {
   const membership = await requirePermission(db, actorId, orgId, "configure");
   requireAgentMail(orgId);
-  const { newAgents, agentIds, enabled, signatureOwn } = input;
+  const { newAgents, agentIds, enabled } = input;
   if ((agentIds === undefined) !== (enabled === undefined))
     throw new ValidationError("`agentIds` and `enabled` go together");
   if (Object.values(input).every((v) => v === undefined))
     return { ...(await getWorkspaceEmail(db, actorId, orgId)), changed: [] };
-  if (input.signature || signatureOwn !== undefined) requireSignatures(orgId);
+  if (input.signature) requireSignatures(orgId);
   const signature =
     input.signature &&
-    (await chosenSignature(
-      db,
-      checks,
-      { orgId },
-      input.signature,
-      (await workspaceSettings(db, orgId)).signature?.signature ?? null,
-    ));
+    (await chosenSignature(db, checks, { orgId }, input.signature, (await workspaceSettings(db, orgId)).signature));
   const changed = await db.transaction(async (raw) => {
     const tx = raw as unknown as Database;
     const before = await workspaceSettings(tx, orgId);
-    if (newAgents !== undefined || signature || signatureOwn !== undefined) {
+    if (newAgents !== undefined || signature) {
       const values = {
         mailNewAgents: newAgents,
         mailSignature: signature,
-        mailSignatureOwn: signatureOwn,
         updatedAt: new Date(),
       };
       await tx
@@ -1124,7 +1113,6 @@ export async function updateWorkspaceEmail(
       details: {
         ...(newAgents !== undefined ? { newAgents } : {}),
         ...(signature ? { signature } : {}),
-        ...(signatureOwn !== undefined ? { signatureOwn } : {}),
         ...(enabled !== undefined ? { enabled, agentIds: agentIds === "all" ? "all" : moved } : {}),
       },
     });

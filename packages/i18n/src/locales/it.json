@@ -4729,14 +4729,14 @@
       "ai": "Agente IA presso {{workspace}}",
       "title": "Firma",
       "of": "Firma di {{name}}",
-      "everyones": "Firma di tutti gli agenti",
+      "everyones": "Firma predefinita",
+      "everyonesHelp": "Per cambiare solo quella di un agente, apri Email nella sua pagina, poi Impostazioni email.",
       "made": "Fatta per {{name}}",
       "madeOne": "Fatta per l'agente",
       "madeEach": "Fatta per ogni agente",
       "picture": "La tua immagine",
       "text": "Solo testo",
       "workspaces": "Quella dello spazio di lavoro",
-      "locked": "Lo spazio di lavoro ne usa una per tutti gli agenti",
       "sample": "Giovedì alle 10:00 per noi va bene. Le sedie arrivano il giorno prima.",
       "sky": {
         "color": "Il colore dell'agente",
@@ -4756,9 +4756,7 @@
       "use": "Usa questa immagine",
       "follow": "Usa quella dello spazio di lavoro",
       "follows": "{{name}} firma come lo spazio di lavoro",
-      "everyone": "Tutti gli agenti firmano con",
-      "madeForIt": "Un'immagine fatta per ogni agente",
-      "ownAllowed": "Un agente può avere la sua"
+      "madeForIt": "Un'immagine fatta per ogni agente"
     },
     "addressStays": "L'indirizzo email di {{name}} resta {{address}}.",
     "workspace": {
@@ -19981,8 +19979,7 @@
         "link": "Una firma non può avere un indirizzo web, un indirizzo email, un numero di telefono o un codice QR. Toglilo per salvare.",
         "unsafe": "Potrebbe offendere o danneggiare qualcuno, quindi non può stare in una firma. Modificala per salvare."
       },
-      "signatureUnchecked": "Ora non siamo riusciti a controllare, quindi non è cambiato nulla. Riprova tra un minuto.",
-      "signatureLocked": "Questo spazio di lavoro usa una sola firma per tutti gli agenti."
+      "signatureUnchecked": "Ora non siamo riusciti a controllare, quindi non è cambiato nulla. Riprova tra un minuto."
     },
     "emailDomain": {
       "invalid": "Scrivi un tuo dominio, come example.com.",

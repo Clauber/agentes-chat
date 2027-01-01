@@ -7,12 +7,12 @@ export const AI = "AI agent at Acme";
 
 /** The agents sign their emails as the workspace does. `own`: Ada's own instead. `refuses`: nothing new is saved. */
 export const signing =
-  ({ own, locked = false, refuses = false }: { own?: AgentSignature; locked?: boolean; refuses?: boolean } = {}) =>
+  ({ own, refuses = false }: { own?: AgentSignature; refuses?: boolean } = {}) =>
   (api: ApiClient) => {
     const mail = fakeAgentEmailOf.get(api);
     if (!mail) return;
     mail.on();
-    mail.signature = { default: MADE, own: !locked };
+    mail.signature = { default: MADE };
     if (own) mail.signatures.set(ADA_ID, own);
     if (refuses) mail.refuse = new ApiError(422, "agent_mail.signature_refused", "", { reason: "money" });
     // A sent email with it, at `/agent-email-thread/<Ada>?thread=signed&folder=sent`.

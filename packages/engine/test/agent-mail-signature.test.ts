@@ -261,17 +261,14 @@ describe("the email as HTML", () => {
 });
 
 describe("the settings", () => {
-  test("an agent follows the workspace until it has its own, and always when the workspace keeps one", async () => {
+  test("an agent follows the workspace until it has its own", async () => {
     await world();
-    expect((await settings()).signature).toEqual({ own: null, used: MADE, locked: false });
+    expect((await settings()).signature).toEqual({ own: null, used: MADE });
     await everyones({ signature: text("Customer care") });
-    expect((await settings()).signature).toEqual({ own: null, used: text("Customer care"), locked: false });
+    expect((await settings()).signature).toEqual({ own: null, used: text("Customer care") });
     await saves(text("Orders"));
-    await everyones({ signatureOwn: false });
-    expect((await settings()).signature).toEqual({ own: text("Orders"), used: text("Customer care"), locked: true });
-    expect(await refusal(saves(text("Accounts")))).toBe("agent_mail.signature_locked");
-    expect((await answers("Hi.")).sent?.text).toBe("Hi.\n\nDev\nCustomer care\nAI agent at Acme");
-    expect((await everyones({ signatureOwn: true })).signature).toEqual({ default: text("Customer care"), own: true });
+    expect((await settings()).signature).toEqual({ own: text("Orders"), used: text("Orders") });
+    expect((await answers("Hi.")).sent?.text).toBe("Hi.\n\nDev\nOrders\nAI agent at Acme");
     expect((await saves(null)).signature?.own).toBeNull();
     // What else is changed there leaves it alone.
     await everyones({ newAgents: false });

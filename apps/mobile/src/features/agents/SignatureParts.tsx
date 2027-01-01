@@ -109,7 +109,7 @@ export const SignatureThumb = (props: Omit<SmallProps, "width">) => <SmallSignat
 const SAMPLES = 3;
 const SAMPLE = 240;
 
-/** What every agent signs with, on a few of them side by side: on one where they all have the same picture. */
+/** The workspace's default signature, on a few agents side by side: on one where they all have the same picture. */
 export function SignatureSamples({ signature, agents }: { signature: AgentSignature; agents: readonly Agent[] }) {
   const { t } = useTranslation();
   if (signature.kind === "text") return null;

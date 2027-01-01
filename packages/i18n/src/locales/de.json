@@ -4566,14 +4566,14 @@
       "ai": "KI-Agent bei {{workspace}}",
       "title": "Signatur",
       "of": "Signatur von {{name}}",
-      "everyones": "Signatur aller Agenten",
+      "everyones": "Standardsignatur",
+      "everyonesHelp": "Um nur die Signatur eines einzelnen Agenten zu ändern, öffne auf seiner Seite E-Mail und dann E-Mail-Einstellungen.",
       "made": "Für {{name}}",
       "madeOne": "Für den Agenten",
       "madeEach": "Für jeden Agenten",
       "picture": "Dein Bild",
       "text": "Nur Text",
       "workspaces": "Die des Workspace",
-      "locked": "Der Workspace nutzt eine für alle Agenten",
       "sample": "Donnerstag um 10:00 Uhr passt uns. Die Stühle kommen am Tag davor.",
       "sky": {
         "color": "Die Farbe des Agenten",
@@ -4593,9 +4593,7 @@
       "use": "Dieses Bild verwenden",
       "follow": "Die des Workspace verwenden",
       "follows": "{{name}} signiert jetzt wie der Workspace",
-      "everyone": "Alle Agenten signieren mit",
-      "madeForIt": "Einem Bild für jeden Agenten",
-      "ownAllowed": "Ein Agent darf eine eigene haben"
+      "madeForIt": "Für jeden Agenten ein eigenes Bild"
     },
     "addressStays": "Die E-Mail-Adresse von {{name}} bleibt {{address}}.",
     "workspace": {
@@ -19293,8 +19291,7 @@
         "link": "Eine Signatur darf keine Webadresse, E-Mail-Adresse, Telefonnummer und keinen QR-Code enthalten. Entferne das, um zu speichern.",
         "unsafe": "Das könnte jemanden beleidigen oder ihm schaden und darf deshalb nicht in eine Signatur. Ändere es, um zu speichern."
       },
-      "signatureUnchecked": "Wir konnten das gerade nicht prüfen, deshalb hat sich nichts geändert. Versuche es in einer Minute noch einmal.",
-      "signatureLocked": "Dieser Workspace nutzt eine Signatur für alle Agenten."
+      "signatureUnchecked": "Wir konnten das gerade nicht prüfen, deshalb hat sich nichts geändert. Versuche es in einer Minute noch einmal."
     },
     "emailDomain": {
       "invalid": "Gib eine eigene Domain ein, zum Beispiel example.com.",

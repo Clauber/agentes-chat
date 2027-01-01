@@ -445,10 +445,9 @@ export const SAMPLES: Record<string, Sample> = {
   /** `/agent-email-settings/<Ada>`, `/agent-email-signature/<Ada>`, `/settings/email`, `/settings/email-signature`:
    * what stands under the agents' emails, where the workspace has a logo. */
   signature: { state: withLogo, server: signing() },
-  /** The same places with one of Ada's own, with one for every agent, and where the words typed are refused. */
+  /** The same places with one of Ada's own, and where the words typed are refused. */
   "signature-text": { server: signing({ own: { kind: "text", text: "Orders and deliveries\nMonday to Friday" } }) },
   "signature-picture": { server: signing({ own: { kind: "picture", picture: "banner", line: null } }) },
-  "signature-locked": { server: signing({ locked: true }) },
   "signature-refused": { server: signing({ refuses: true }) },
   /** `/new-agent/import`, then Paste: who will be able to use each agent, who isn't here yet and what stays behind. */
   "import-access": { server: () => replyToPaste(true) },

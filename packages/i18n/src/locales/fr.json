@@ -4720,14 +4720,14 @@
       "ai": "Agent IA chez {{workspace}}",
       "title": "Signature",
       "of": "Signature de {{name}}",
-      "everyones": "Signature de tous les agents",
+      "everyones": "Signature par défaut",
+      "everyonesHelp": "Pour changer celle d'un seul agent, ouvrez E-mail sur sa page, puis Paramètres de l'e-mail.",
       "made": "Faite pour {{name}}",
       "madeOne": "Faite pour l'agent",
       "madeEach": "Faite pour chaque agent",
       "picture": "Votre image",
       "text": "Texte seul",
       "workspaces": "Celle de l'espace de travail",
-      "locked": "L'espace de travail utilise la même pour tous les agents",
       "sample": "Jeudi à 10 h nous convient. Les chaises arrivent la veille.",
       "sky": {
         "color": "La couleur de l'agent",
@@ -4747,9 +4747,7 @@
       "use": "Utiliser cette image",
       "follow": "Utiliser celle de l'espace de travail",
       "follows": "{{name}} signe comme l'espace de travail",
-      "everyone": "Tous les agents signent avec",
-      "madeForIt": "Une image faite pour chaque agent",
-      "ownAllowed": "Un agent peut avoir la sienne"
+      "madeForIt": "Une image faite pour chaque agent"
     },
     "addressStays": "L'adresse e-mail de {{name}} reste {{address}}.",
     "workspace": {
@@ -19958,8 +19956,7 @@
         "link": "Une signature ne peut pas contenir d'adresse web, d'adresse e-mail, de numéro de téléphone ni de code QR. Retirez-le pour enregistrer.",
         "unsafe": "Ceci pourrait offenser ou nuire à quelqu'un et ne peut donc pas figurer dans une signature. Modifiez-le pour enregistrer."
       },
-      "signatureUnchecked": "Nous n'avons pas pu vérifier ceci pour le moment, donc rien n'a changé. Réessayez dans une minute.",
-      "signatureLocked": "Cet espace de travail utilise la même signature pour tous les agents."
+      "signatureUnchecked": "Nous n'avons pas pu vérifier ceci pour le moment, donc rien n'a changé. Réessayez dans une minute."
     },
     "emailDomain": {
       "invalid": "Saisissez un domaine à vous, comme example.com.",

@@ -131,13 +131,11 @@ export function AgentEmailDialog({
                     id="agent-email-signature"
                     title={t("agentEmail.signature.title")}
                     status={
-                      signature.locked
-                        ? t("agentEmail.signature.locked")
-                        : used.kind === "made"
-                          ? t("agentEmail.signature.made", g)
-                          : signature.own
-                            ? t(`agentEmail.signature.${used.kind}`)
-                            : t("agentEmail.signature.workspaces")
+                      used.kind === "made"
+                        ? t("agentEmail.signature.made", g)
+                        : signature.own
+                          ? t(`agentEmail.signature.${used.kind}`)
+                          : t("agentEmail.signature.workspaces")
                     }
                   >
                     <SignatureSample
@@ -146,11 +144,9 @@ export function AgentEmailDialog({
                       name={agent.name}
                       signature={used}
                     />
-                    {!signature.locked && (
-                      <Button size="sm" aria-describedby="agent-email-signature-status" onClick={() => setSigns(true)}>
-                        {t("approvalsLevel.edit")}
-                      </Button>
-                    )}
+                    <Button size="sm" aria-describedby="agent-email-signature-status" onClick={() => setSigns(true)}>
+                      {t("approvalsLevel.edit")}
+                    </Button>
                   </SettingRow>
                 )}
               </SettingRows>

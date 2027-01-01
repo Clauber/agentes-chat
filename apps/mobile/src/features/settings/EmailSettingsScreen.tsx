@@ -105,7 +105,6 @@ export function EmailSettingsScreen() {
   const newAgents = saving?.newAgents ?? email.data.newAgents;
   const signers = sampleSigners(dir.agents, agents);
   const signs = email.data.signature;
-  const ownAllowed = saving?.signatureOwn ?? signs?.own ?? true;
   const all = agents.length > 0 && agents.every(isOn);
   const setAll = (enabled: boolean) => update.mutate({ agentIds: "all", enabled }, { onError: failed });
   return (
@@ -145,26 +144,25 @@ export function EmailSettingsScreen() {
         )}
         {signs && signers.length > 0 ? (
           <>
-            <GroupedHeader>{t("agentEmail.signature.title")}</GroupedHeader>
+            <GroupedHeader
+              hint={{
+                name: t("common.about", { label: t("agentEmail.signature.everyones") }),
+                text: t("agentEmail.signature.everyonesHelp"),
+              }}
+            >
+              {t("agentEmail.signature.everyones")}
+            </GroupedHeader>
             <SignatureSamples signature={signs.default} agents={signers} />
             <GroupedList>
               <GroupedRow
-                label={t("agentEmail.signature.everyone")}
-                labelLines={0}
-                sub={t(
+                label={t(
                   signs.default.kind === "made"
                     ? "agentEmail.signature.madeForIt"
                     : `agentEmail.signature.${signs.default.kind}`,
                 )}
-                subLines={0}
+                labelLines={0}
                 chevron
                 onPress={openWorkspaceSignature}
-              />
-              <GroupedRow
-                label={t("agentEmail.signature.ownAllowed")}
-                labelLines={0}
-                toggle={ownAllowed}
-                onPress={() => update.mutate({ signatureOwn: !ownAllowed }, { onError: failed })}
               />
             </GroupedList>
           </>

@@ -246,7 +246,7 @@ export function useAgentEmailMutations(orgId: string, { silent = false }: { sile
         qc.setQueryData(keys.workspaceEmail(orgId), saved);
         // Whether new agents get one is in `GET /me` (`OrgSummary.agentMail`), and so in "Create agent".
         if (input.newAgents !== undefined) void qc.invalidateQueries({ queryKey: keys.me });
-        if (input.enabled === undefined && !input.signature && input.signatureOwn === undefined) return;
+        if (input.enabled === undefined && !input.signature) return;
         // Every agent's: the switch of them all, and what they sign with, reach ones this list leaves out.
         void qc.invalidateQueries({ queryKey: keys.agentsEmail(orgId) });
         if (input.enabled !== undefined) refreshAgents();

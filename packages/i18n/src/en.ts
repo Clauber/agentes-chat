@@ -5329,8 +5329,10 @@ export const en = {
       ai: "AI agent at {{workspace}}",
       title: "Signature",
       of: "{{name}}'s signature",
-      /** The same for all of the workspace's agents at once. */
-      everyones: "Every agent's signature",
+      /** What an agent signs with until it has its own: a card of the workspace's settings, and the editor it opens. */
+      everyones: "Default signature",
+      /** Behind its ⓘ: where one agent's is, `agentPage.tabs.email` then `agentEmail.settings`. */
+      everyonesHelp: "To change just one agent's signature, open Email on their page, then Email settings.",
       /** Which of the three it is: three tabs side by side, and a line in the settings. */
       made: "Made for {{name}}",
       /** The first tab again: for an agent whose name is too long to stand in it, and for all of them at once. */
@@ -5338,9 +5340,8 @@ export const en = {
       madeEach: "Made for each agent",
       picture: "Your picture",
       text: "Text only",
-      /** The same line when the agent has none of its own, and when the workspace lets none have one. */
+      /** The same line when the agent has none of its own. */
       workspaces: "The workspace's",
-      locked: "The workspace uses one for every agent",
       /** The end of a made-up email the signature is shown under. */
       sample: "Thursday at 10:00 works for us. The chairs arrive the day before.",
       /** What is behind the agent in the picture made for it. */
@@ -5361,10 +5362,8 @@ export const en = {
       /** Leaves the agent's own for the workspace's, then what the toast says. */
       follow: "Use the workspace's",
       follows: "{{name}} signs as the workspace does",
-      /** Settings, Workspace, Agents' email: what comes after is `madeForIt`, `picture` or `text`. */
-      everyone: "Every agent signs with",
+      /** The phone's row under `everyones`, where the web's card has only its pictures; or `picture` or `text`. */
       madeForIt: "A picture made for each agent",
-      ownAllowed: "Agents can have their own",
     },
     /** After the agent's @ changed. */
     addressStays: "{{name}}'s email address stays {{address}}.",
@@ -20810,7 +20809,6 @@ export const en = {
         unsafe: "This could offend or harm someone, so it can't be in a signature. Change it to save.",
       },
       signatureUnchecked: "We couldn't check this right now, so nothing changed. Try again in a minute.",
-      signatureLocked: "This workspace uses one signature for every agent.",
     },
     /** A workspace's own domain for its agents' email (ADR 0333). */
     emailDomain: {

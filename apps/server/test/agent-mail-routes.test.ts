@@ -254,8 +254,8 @@ describe("routes", () => {
     setAgentMailServer(ms.mail, null, null, true, { orgs: [orgId], blobs: t.adapters.platformBlobs });
 
     const made = { kind: "made", background: "color", logo: true, line: null };
-    expect((await as(settings)).body.signature).toEqual({ own: null, used: made, locked: false });
-    expect((await as("/email")).body.signature).toEqual({ default: made, own: true });
+    expect((await as(settings)).body.signature).toEqual({ own: null, used: made });
+    expect((await as("/email")).body.signature).toEqual({ default: made });
     const data = expect.stringMatching(/^data:image\/png;base64,/);
     const shown = { picture: data, lines: [], ai: "Agente de IA da Acme" };
     const one = `/agents/${agentId}/email/signature`;
@@ -281,12 +281,6 @@ describe("routes", () => {
     });
     expect((everyones.body.error as { params?: unknown }).params).toEqual({ reason: "link" });
     expect((await saves({ kind: "text", text: "x".repeat(121) })).status).toBe(400);
-    expect((await as("/email", { method: "PATCH", json: { signatureOwn: false } })).body.signature).toEqual({
-      default: made,
-      own: false,
-    });
-    const locked = await saves(own);
-    expect([locked.status, code(locked)]).toEqual([409, "agent_mail.signature_locked"]);
 
     const threadId = await conversation(agentId);
     await t.db

@@ -4542,14 +4542,14 @@
       "ai": "{{workspace}} yapay zeka ajanı",
       "title": "İmza",
       "of": "{{name}} imzası",
-      "everyones": "Tüm ajanların imzası",
+      "everyones": "Varsayılan imza",
+      "everyonesHelp": "Yalnızca bir ajanın imzasını değiştirmek için sayfasında E-posta'yı, ardından E-posta ayarları'nı açın.",
       "made": "{{name}} için",
       "madeOne": "Ajan için",
       "madeEach": "Her ajan için",
       "picture": "Sizin resminiz",
       "text": "Yalnızca metin",
       "workspaces": "Çalışma alanınınki",
-      "locked": "Çalışma alanı tüm ajanlar için tek imza kullanıyor",
       "sample": "Perşembe 10.00 bize uyar. Sandalyeler bir gün önce geliyor.",
       "sky": {
         "color": "Ajanın rengi",
@@ -4569,9 +4569,7 @@
       "use": "Bu resmi kullan",
       "follow": "Çalışma alanınınkini kullan",
       "follows": "{{name}} artık çalışma alanının imzasını kullanıyor",
-      "everyone": "Tüm ajanların imzası",
-      "madeForIt": "Her ajan için yapılmış bir resim",
-      "ownAllowed": "Bir ajanın kendi imzası olabilir"
+      "madeForIt": "Her ajan için yapılmış bir resim"
     },
     "addressStays": "{{name}} e-posta adresi {{address}} olarak kalır.",
     "workspace": {
@@ -19218,8 +19216,7 @@
         "link": "İmzada web adresi, e-posta adresi, telefon numarası veya QR kodu olamaz. Kaydetmek için çıkarın.",
         "unsafe": "Bu, birini kırabilir veya ona zarar verebilir, bu yüzden imzada yer alamaz. Kaydetmek için değiştirin."
       },
-      "signatureUnchecked": "Bunu şu anda denetleyemedik, bu yüzden hiçbir şey değişmedi. Bir dakika sonra yeniden deneyin.",
-      "signatureLocked": "Bu çalışma alanı tüm ajanlar için tek imza kullanıyor."
+      "signatureUnchecked": "Bunu şu anda denetleyemedik, bu yüzden hiçbir şey değişmedi. Bir dakika sonra yeniden deneyin."
     },
     "emailDomain": {
       "invalid": "Kendine ait bir alan adı yaz, örneğin example.com.",

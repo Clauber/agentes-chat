@@ -4564,14 +4564,14 @@
       "ai": "AI-agent bij {{workspace}}",
       "title": "Handtekening",
       "of": "Handtekening van {{name}}",
-      "everyones": "Handtekening van alle agents",
+      "everyones": "Standaardhandtekening",
+      "everyonesHelp": "Wil je alleen de handtekening van één agent wijzigen? Open dan E-mail op zijn pagina en daarna E-mailinstellingen.",
       "made": "Gemaakt voor {{name}}",
       "madeOne": "Gemaakt voor de agent",
       "madeEach": "Gemaakt voor elke agent",
       "picture": "Je eigen afbeelding",
       "text": "Alleen tekst",
       "workspaces": "Die van de werkruimte",
-      "locked": "De werkruimte gebruikt er één voor alle agents",
       "sample": "Donderdag om 10:00 uur komt ons goed uit. De stoelen komen de dag ervoor.",
       "sky": {
         "color": "De kleur van de agent",
@@ -4591,9 +4591,7 @@
       "use": "Deze afbeelding gebruiken",
       "follow": "Die van de werkruimte gebruiken",
       "follows": "{{name}} ondertekent zoals de werkruimte",
-      "everyone": "Alle agents ondertekenen met",
-      "madeForIt": "Een afbeelding voor elke agent",
-      "ownAllowed": "Een agent mag een eigen handtekening hebben"
+      "madeForIt": "Voor elke agent een eigen afbeelding"
     },
     "addressStays": "Het e-mailadres van {{name}} blijft {{address}}.",
     "workspace": {
@@ -19355,8 +19353,7 @@
         "link": "In een handtekening kan geen webadres, e-mailadres, telefoonnummer of QR-code. Haal het weg om op te slaan.",
         "unsafe": "Dit kan iemand kwetsen of schaden, dus het kan niet in een handtekening. Wijzig het om op te slaan."
       },
-      "signatureUnchecked": "We konden dit nu niet controleren, dus er is niets gewijzigd. Probeer het over een minuut opnieuw.",
-      "signatureLocked": "Deze werkruimte gebruikt één handtekening voor alle agents."
+      "signatureUnchecked": "We konden dit nu niet controleren, dus er is niets gewijzigd. Probeer het over een minuut opnieuw."
     },
     "emailDomain": {
       "invalid": "Typ een domein van jezelf, zoals example.com.",

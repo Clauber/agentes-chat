@@ -48,7 +48,7 @@ const signs =
     if (!fake) throw new Error("this fake server has no agents' email");
     fake.on();
     sampleAgentEmail(fake, ADA_ID);
-    fake.signature = { default: MADE, own: true };
+    fake.signature = { default: MADE };
     if (own) fake.signatures.set(ADA_ID, own);
     change?.(fake, api);
   };
@@ -97,13 +97,6 @@ const refusal = (code: string, status: number, reason?: string) =>
 
 /** The row in the agent's email settings: the picture in small and which one it is. */
 export const Row: StoryObj = editor({}, undefined, { row: true });
-/** The workspace keeps one for every agent: said, with nothing to change. */
-export const RowLocked: StoryObj = editor(
-  { change: (fake) => void Object.assign(fake.signature ?? {}, { own: false }) },
-  undefined,
-  { row: true },
-);
-
 /** The picture made for the agent, on its own color: what everybody starts with. */
 export const Made: StoryObj = { ...editor({}), tags: ["long-text"] };
 /** Another background, with a line of the person's own under it. */
@@ -202,7 +195,7 @@ export const PreviewFailed: StoryObj = editor({
 });
 
 const SETTINGS = `/org/${ORG_ID}/settings/email`;
-/** Settings › Workspace › Agents' email: what every agent signs with, on three of them. */
+/** Settings › Workspace › Agents' email: what an agent signs with until it has its own, on three of them. */
 export const Workspace: StoryObj = {
   ...settingsScreen(SETTINGS, { state: seeded({}), prepare: signs({}) }),
   tags: ["long-text"],
@@ -212,12 +205,12 @@ export const WorkspaceEditor: StoryObj = settingsScreen(SETTINGS, {
   state: seeded({}),
   prepare: signs({
     change: (fake) => {
-      fake.signature = { default: { kind: "text", text: "Orders and deliveries" }, own: false };
+      fake.signature = { default: { kind: "text", text: "Orders and deliveries" } };
     },
   }),
   play: async () => {
     await press("Change");
-    await dialogOpen("Every agent's signature");
+    await dialogOpen("Default signature");
   },
 });
 

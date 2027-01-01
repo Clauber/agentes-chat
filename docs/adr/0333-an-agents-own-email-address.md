@@ -274,8 +274,9 @@ address is on for every agent.
 30. **An agent signs with a picture, once a conversation.** `AGENT_MAIL_SIGNATURE_ORGS` says for which workspaces. By
     default the server draws the agent on a sky of its own color, with its name, the workspace's and its logo, which
     whoever gets the email then sees too. A person may pick another ground or a photo, a picture of theirs, or words
-    alone, with a line or two of their own. The workspace sets what every agent starts with, and whether one may have
-    its own. The agent has no tool for it and isn't told of it: an email could ask it to change what stands under the next.
+    alone, with a line or two of their own. The workspace sets what an agent signs with until it has its own, which it
+    may always have: whoever edits it chooses. The agent has no tool for it and isn't told of it: an email could ask it
+    to change what stands under the next.
     The picture goes with the first email of the agent's in a conversation. Open spam filters count one against a short
     email, and a chain of them is hard to read. The words are in the text of every email, so whatever reads or compares
     one needs nothing else. It is a part of the email (`cid:`), never at an address: it shows where linked pictures are
@@ -364,8 +365,10 @@ address is on for every agent.
 - An app from before `mail_unanswered` shows the server's sentence in `latest.text`, the phone the agent's name too, and
   opens nothing.
 - Migration 0565 adds `signature` to `agent_addresses` and `agent_mail_items`, and `mail_signature` and
-  `mail_signature_own` to `organization_settings`. The pictures are in the platform's storage under the workspace's
-  folder until it is deleted, those nothing uses any more too.
+  `mail_signature_own` to `organization_settings`. The last one is unused: where it was off, an agent's own signature
+  that waited is used again. Queries still name it, so it leaves the schema a release before the column is dropped. The
+  pictures are in the platform's storage under the workspace's folder until it is deleted, those nothing uses any more
+  too.
 - The mailbox's list has `waits` beside `asks`: an app from before questions opens a request by its id, so `asks` goes on
   counting approvals alone. Such an app still shows the clock on a conversation that waits for an answer.
 

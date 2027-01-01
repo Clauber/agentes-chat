@@ -138,7 +138,7 @@ function EmailSettings({ mail }: { mail: OrgAgentMail }) {
   );
 }
 
-/** What every agent signs its emails with, shown on a few of them, and whether one can have its own. */
+/** What an agent signs its emails with until it has its own, shown on a few of them. */
 function SignatureCard({
   signature,
   agents,
@@ -150,16 +150,24 @@ function SignatureCard({
   const { t } = useTranslation();
   const { org } = useOrg();
   const dir = useDirectory(org.id);
-  const { updateWorkspace } = useAgentEmailMutations(org.id);
   const [open, setOpen] = useState(false);
   const shown = agents.flatMap((id) => dir.agentById.get(id) ?? []).slice(0, SAMPLES);
   const first = shown[0];
   if (!first) return null;
   const { default: every } = signature;
-  const pending = updateWorkspace.isPending ? updateWorkspace.variables.signatureOwn : undefined;
+  const title = t("agentEmail.signature.everyones");
   return (
     <Card aria-labelledby="email-signature">
-      <CardHeader id="email-signature" title={t("agentEmail.signature.title")} />
+      <CardHeader
+        id="email-signature"
+        title={title}
+        hint={{ name: t("common.about", { label: title }), text: t("agentEmail.signature.everyonesHelp") }}
+        action={
+          <Button size="sm" aria-describedby="email-signature" onClick={() => setOpen(true)}>
+            {t("approvalsLevel.edit")}
+          </Button>
+        }
+      />
       <div className="email-sign__samples">
         {shown.map((agent) => (
           <SignatureSample
@@ -170,26 +178,6 @@ function SignatureCard({
           />
         ))}
       </div>
-      <Locked when={updateWorkspace.isPending}>
-        <SettingRows>
-          <SettingRow
-            id="email-signature-every"
-            title={t("agentEmail.signature.everyone")}
-            status={t(every.kind === "made" ? "agentEmail.signature.madeForIt" : `agentEmail.signature.${every.kind}`)}
-          >
-            <Button size="sm" aria-describedby="email-signature-every-status" onClick={() => setOpen(true)}>
-              {t("approvalsLevel.edit")}
-            </Button>
-          </SettingRow>
-          <SettingRow title={t("agentEmail.signature.ownAllowed")}>
-            <Switch
-              checked={pending ?? signature.own}
-              aria-label={t("agentEmail.signature.ownAllowed")}
-              onCheckedChange={(signatureOwn) => updateWorkspace.mutate({ signatureOwn })}
-            />
-          </SettingRow>
-        </SettingRows>
-      </Locked>
       <EmailSignatureDialog everyone agent={first} signature={every} open={open} onOpenChange={setOpen} />
     </Card>
   );

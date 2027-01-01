@@ -4394,14 +4394,14 @@
       "ai": "Agen AI di {{workspace}}",
       "title": "Tanda tangan",
       "of": "Tanda tangan {{name}}",
-      "everyones": "Tanda tangan semua agen",
+      "everyones": "Tanda tangan bawaan",
+      "everyonesHelp": "Untuk mengubah tanda tangan satu agen saja, buka Email di halamannya, lalu Pengaturan email.",
       "made": "Dibuat untuk {{name}}",
       "madeOne": "Dibuat untuk agen",
       "madeEach": "Dibuat untuk setiap agen",
       "picture": "Gambarmu",
       "text": "Hanya teks",
       "workspaces": "Milik ruang kerja",
-      "locked": "Ruang kerja memakai satu untuk semua agen",
       "sample": "Kamis pukul 10.00 cocok untuk kami. Kursinya tiba sehari sebelumnya.",
       "sky": {
         "color": "Warna agen",
@@ -4421,9 +4421,7 @@
       "use": "Gunakan gambar ini",
       "follow": "Pakai milik ruang kerja",
       "follows": "{{name}} kini memakai tanda tangan ruang kerja",
-      "everyone": "Semua agen memakai",
-      "madeForIt": "Gambar yang dibuat untuk setiap agen",
-      "ownAllowed": "Agen boleh punya sendiri"
+      "madeForIt": "Gambar yang dibuat untuk setiap agen"
     },
     "addressStays": "Alamat email {{name}} tetap {{address}}.",
     "workspace": {
@@ -18619,8 +18617,7 @@
         "link": "Tanda tangan tidak boleh berisi alamat web, alamat email, nomor telepon, atau kode QR. Hapus untuk menyimpan.",
         "unsafe": "Ini bisa menyinggung atau merugikan seseorang, jadi tidak bisa ada di tanda tangan. Ubah untuk menyimpan."
       },
-      "signatureUnchecked": "Kami belum bisa memeriksanya sekarang, jadi tidak ada yang berubah. Coba lagi sebentar lagi.",
-      "signatureLocked": "Ruang kerja ini memakai satu tanda tangan untuk semua agen."
+      "signatureUnchecked": "Kami belum bisa memeriksanya sekarang, jadi tidak ada yang berubah. Coba lagi sebentar lagi."
     },
     "emailDomain": {
       "invalid": "Ketik domain milikmu, seperti example.com.",

@@ -32,7 +32,7 @@ async function open(
   if (!fake) throw new Error("no fake");
   fake.on();
   sampleAgentEmail(fake, ADA_ID);
-  fake.signature = { default: MADE, own: true };
+  fake.signature = { default: MADE };
   change?.(fake);
   englishAnswers(api);
   const app = await renderApp(`/org/${ORG_ID}${path}`, { api });
@@ -102,7 +102,7 @@ test("a server with no signatures shows none, on the agent and in Settings", asy
   await open("/settings/email", (fake) => {
     fake.signature = undefined;
   });
-  expect(screen().queryByText("Every agent signs with")).toBeNull();
+  expect(screen().queryByRole("heading", { name: "Default signature" })).toBeNull();
 });
 
 test("a background is shown as it is chosen, and saved for the agent alone", async () => {
@@ -277,20 +277,11 @@ test("the agent's own is left for the workspace's in one press, with the way bac
   expect(fake.signatures.get(ADA_ID)).toEqual(own);
 });
 
-test("where the workspace keeps one for every agent, the agent's settings say so and change none", async () => {
-  await open(TAB, (fake) => {
-    fake.signature = { default: { kind: "text", text: null }, own: false };
-  });
-  await press("Email settings");
-  expect(within(dialog()).getByText("The workspace uses one for every agent")).toBeTruthy();
-  expect(within(dialog()).queryByRole("button", { name: "Change" })).toBeNull();
-});
-
 test("Settings shows it on three agents, and saves it for all of them", async () => {
   const { sent } = await open("/settings/email");
   expect(document.querySelectorAll(".email-sign__samples img")).toHaveLength(3);
-  await click(screen().getByRole("switch", { name: "Agents can have their own" }));
-  expect(sent("updateWorkspace").at(-1)).toEqual([ORG_ID, { signatureOwn: false }]);
+  await press("About Default signature");
+  expect(screen().getByRole("tooltip").textContent).toContain("To change just one agent's");
   await press("Change");
   await press("Light");
   await press("Save");

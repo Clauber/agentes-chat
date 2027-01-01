@@ -220,7 +220,7 @@ export function createAgentMailToolSource({
           look: agents.appearance,
           workspace: organizations.name,
           accent: organizations.accent,
-          everyone: { signature: organizationSettings.mailSignature, own: organizationSettings.mailSignatureOwn },
+          everyone: organizationSettings.mailSignature,
         })
         .from(agentAddresses)
         .innerJoin(agents, eq(agents.id, agentAddresses.agentId))

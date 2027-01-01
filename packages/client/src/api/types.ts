@@ -12001,10 +12001,10 @@ export interface AgentEmailSettings {
   /** As on its page. Absent: a server that answers nobody outside such an agent's audience, whoever wrote first. */
   notice?: AgentEmailPage["notice"];
   /**
-   * `own`: the agent's, null while it follows the workspace's. `used`: the one its emails have. `locked`: the workspace
-   * keeps one for every agent. Absent from a server without signatures.
+   * `own`: the agent's, null while it follows the workspace's. `used`: the one its emails have. Absent from a server
+   * without signatures.
    */
-  signature?: { own: AgentSignature | null; used: AgentSignature; locked: boolean };
+  signature?: { own: AgentSignature | null; used: AgentSignature };
 }
 
 /** Behind the agent of a picture made for it: a sky in its color, a light one, day, night, or an uploaded photo's id. */
@@ -12027,7 +12027,7 @@ export interface SignatureShown {
   ai: string;
 }
 
-/** Whose signature it is: one agent's, or every agent's (`everyone`), shown as `agentId` has it. */
+/** Whose signature it is: one agent's, or the workspace's default (`everyone`), shown as `agentId` has it. */
 export interface SignatureOf {
   agentId: string;
   everyone: boolean;
@@ -12050,8 +12050,8 @@ export type AgentEmailInput = Partial<Pick<AgentEmailSettings, "enabled" | "writ
 export interface WorkspaceEmail extends Omit<OrgAgentMail, "ownDomain"> {
   health?: AgentEmailHealth;
   agents: { agentId: string; address: string | null; enabled: boolean; state: AgentEmailState }[];
-  /** What every agent signs with, and whether one can have its own. Absent from a server without signatures. */
-  signature?: { default: AgentSignature; own: boolean };
+  /** What an agent signs with until it has its own. Absent from a server without signatures. */
+  signature?: { default: AgentSignature };
 }
 
 /** `agentIds` and `enabled` go together: the switch of those agents, or of all. */
@@ -12060,7 +12060,6 @@ export interface WorkspaceEmailInput {
   agentIds?: string[] | "all";
   enabled?: boolean;
   signature?: AgentSignature;
-  signatureOwn?: boolean;
 }
 
 /** My two-step sign-in (ADR 0352): `offAt`, when it goes off unless I keep it on. */

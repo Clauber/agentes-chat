@@ -70,7 +70,7 @@ type Signer = Pick<Agent, "id" | "name" | "appearance">;
 
 /**
  * What stands under an agent's emails: one the server draws of the agent, a picture of the person's own, or words
- * alone, with the end of an email over the choices as it would leave. `everyone`: every agent's, shown on `agent`.
+ * alone, with the end of an email over the choices as it would leave. `everyone`: the default, shown on `agent`.
  * `own`: the agent has one of its own, which it can leave for the workspace's.
  */
 export function EmailSignatureDialog({

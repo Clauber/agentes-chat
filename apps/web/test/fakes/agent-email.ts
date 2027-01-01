@@ -46,7 +46,7 @@ export interface FakeAgentEmail {
   question: AgentEmailQuestion | null;
   /** What "Not spam", a file and a signature fail with, until it is null again. */
   refuse: ApiError | null;
-  /** What every agent signs with, and each one's own; undefined: a server without signatures. */
+  /** What an agent signs with until it has its own, and each one's own; undefined: a server without signatures. */
   signature: WorkspaceEmail["signature"];
   signatures: Map<string, AgentSignature>;
   /** The pictures uploaded for signatures, by their id: an address of each. */
@@ -151,8 +151,7 @@ export function createFakeAgentEmail(
   const signatureOf = (agentId: string) => {
     if (!fake.signature) return {};
     const own = fake.signatures.get(agentId) ?? null;
-    const locked = !fake.signature.own;
-    return { signature: { own, used: (!locked && own) || fake.signature.default, locked } };
+    return { signature: { own, used: own ?? fake.signature.default } };
   };
   /** An agent's settings as the server answers them. */
   const said = (agentId: string) =>
@@ -341,7 +340,6 @@ export function createFakeAgentEmail(
             if (input.agentIds === "all" || input.agentIds?.includes(agentId)) turn(s, input.enabled);
         if (input.signature && fake.refuse) throw fake.refuse;
         if (fake.signature && input.signature) fake.signature.default = input.signature;
-        if (fake.signature && input.signatureOwn !== undefined) fake.signature.own = input.signatureOwn;
         return clone(workspace());
       },
       signaturePreview: async (orgId, of, signature) => {

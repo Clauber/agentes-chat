@@ -11106,7 +11106,10 @@
     "value": "{{name}}'s signature"
   },
   "agentEmail.signature.everyones": {
-    "value": "Every agent's signature"
+    "value": "Default signature"
+  },
+  "agentEmail.signature.everyonesHelp": {
+    "value": "To change just one agent's signature, open Email on their page, then Email settings."
   },
   "agentEmail.signature.made": {
     "value": "Made for {{name}}"
@@ -11125,9 +11128,6 @@
   },
   "agentEmail.signature.workspaces": {
     "value": "The workspace's"
-  },
-  "agentEmail.signature.locked": {
-    "value": "The workspace uses one for every agent"
   },
   "agentEmail.signature.sample": {
     "value": "Thursday at 10:00 works for us. The chairs arrive the day before."
@@ -11180,14 +11180,8 @@
   "agentEmail.signature.follows": {
     "value": "{{name}} signs as the workspace does"
   },
-  "agentEmail.signature.everyone": {
-    "value": "Every agent signs with"
-  },
   "agentEmail.signature.madeForIt": {
     "value": "A picture made for each agent"
-  },
-  "agentEmail.signature.ownAllowed": {
-    "value": "Agents can have their own"
   },
   "agentEmail.addressStays": {
     "value": "{{name}}'s email address stays {{address}}."
@@ -47191,9 +47185,6 @@
   },
   "errors.agentEmail.signatureUnchecked": {
     "value": "We couldn't check this right now, so nothing changed. Try again in a minute."
-  },
-  "errors.agentEmail.signatureLocked": {
-    "value": "This workspace uses one signature for every agent."
   },
   "errors.emailDomain.invalid": {
     "value": "Type a domain of yours, like example.com."

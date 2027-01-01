@@ -63,16 +63,12 @@ const pictureOf = (name: string) => on().queryByRole("img", { name })?.getAttrib
 const signing =
   (
     own: AgentSignature | null = null,
-    {
-      locked = false,
-      everyones = MADE,
-      more,
-    }: { locked?: boolean; everyones?: AgentSignature; more?: ((mail: Mail) => void) | undefined } = {},
+    { everyones = MADE, more }: { everyones?: AgentSignature; more?: ((mail: Mail) => void) | undefined } = {},
   ) =>
   (api: ApiClient) => {
     const mail = fakeAgentEmailOf.get(api) as Mail;
     mail.on();
-    mail.signature = { default: everyones, own: !locked };
+    mail.signature = { default: everyones };
     if (own) mail.signatures.set(ADA_ID, own);
     more?.(mail);
   };
@@ -108,14 +104,6 @@ describe("in the agent's email settings", () => {
     expect(pressable("Signature")?.getAttribute("aria-label")).toBe("Signature, Text only");
     await open(signing(null, { everyones: { kind: "text", text: null } }));
     expect(pressable("Signature")?.getAttribute("aria-label")).toBe("Signature, The workspace's");
-  });
-
-  test("where the workspace uses one for all it says so, and nobody changes it there or by its link", async () => {
-    await open(signing(null, { locked: true }));
-    expect(words()).toContain("The workspace uses one for every agent");
-    expect(pressable("Signature")).toBeNull();
-    await show(<AgentSignatureScreen id={ADA_ID} />, { server: signing(null, { locked: true }) });
-    expect(words()).toContain("This isn't here anymore");
   });
 
   test("a server without signatures shows none", async () => {
@@ -175,13 +163,13 @@ describe("the editor", () => {
     await open(
       signing(null, {
         more: (mail) => {
-          mail.refuse = new ApiError(409, "agent_mail.signature_locked", "no");
+          mail.refuse = new ApiError(404, "agent_mail.signature_picture_gone", "no");
         },
       }),
     );
     await type("Your own line", "Accounts");
     await press("Save");
-    expect(on().getByRole("alert").textContent).toContain("This workspace uses one signature for every agent");
+    expect(on().getByRole("alert").textContent).toContain("This isn't here anymore");
     expect(field("Your own line").value).toBe("Accounts");
     expect(pressable("Save")).not.toBeNull();
     expect(phone.back).toBe(0);
@@ -295,13 +283,13 @@ describe("the editor", () => {
 });
 
 describe("the workspace's", () => {
-  test("its settings show it on a few agents, open it, and say whether an agent can have its own", async () => {
-    const { state } = await show(<EmailSettingsScreen />, { server: signing() });
+  test("its settings show it on a few agents, open it, and say where one agent's is", async () => {
+    await show(<EmailSettingsScreen />, { server: signing() });
     expect(on().getAllByRole("img", { name: /, Acme$/ }).length).toBeGreaterThan(1);
-    expect(pressable("Every agent signs with")).not.toBeNull();
-    await press("Agents can have their own");
-    expect(saved(state, "agentEmail.updateWorkspace")).toEqual({ signatureOwn: false });
-    await press("Every agent signs with");
+    expect(words()).not.toContain("To change just one agent's");
+    await press("About Default signature");
+    expect(words()).toContain("To change just one agent's signature, open Email on their page, then Email settings.");
+    await press("A picture made for each agent");
     expect(phone.opened.at(-1)).toBe("/settings/email-signature");
   });
 
@@ -311,7 +299,7 @@ describe("the workspace's", () => {
       mail.client.signaturePreview = async (...sent) => ({ ...(await drawn(...sent)), picture: null });
     };
     await show(<EmailSettingsScreen />, { server: signing(null, { more: none }) });
-    const strip = on().getByLabelText("Every agent's signature");
+    const strip = on().getByLabelText("Default signature");
     expect([...strip.querySelectorAll("*")].filter((el) => styleOf(el).aspectRatio)).toHaveLength(0);
     await show(<AgentSignatureScreen id={ADA_ID} />, { server: signing(null, { more: none }) });
     expect(words()).toContain(`Ada${AI}`);

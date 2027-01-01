@@ -241,7 +241,6 @@ const Settings = z
       .object({
         own: Signature.nullable().openapi({ description: "The agent's; null while it follows the workspace's." }),
         used: Signature.openapi({ description: "The one its emails have." }),
-        locked: z.boolean().openapi({ description: "The workspace keeps one for every agent." }),
       })
       .optional()
       .openapi({ description: "Absent where agents sign with their name alone." }),
@@ -257,9 +256,8 @@ const Workspace = z
       z.object({ agentId: z.uuid(), address: z.string().nullable(), enabled: z.boolean(), state: State }),
     ),
     health: Health,
-    signature: z.object({ default: Signature, own: z.boolean() }).optional().openapi({
-      description:
-        "What every agent signs with, and whether one may have its own. Absent where they sign with their name alone.",
+    signature: z.object({ default: Signature }).optional().openapi({
+      description: "What an agent signs with until it has its own. Absent where they sign with their name alone.",
     }),
   })
   .openapi("WorkspaceEmail");
@@ -544,7 +542,7 @@ export function agentMailRoutes(deps: AppDeps) {
       tags,
       security,
       summary: "Turn an agent's email on or off, say who may write to it and what it signs with",
-      description: `What is left out stays. It holds for every address the agent has. Off keeps the address; on again, email from before stays out. \`enabled: true\` on a \`failed\` address tries again. Of a signature: ${CHECKED} 409 \`agent_mail.signature_locked\` while the workspace keeps one for every agent. Audited as \`agent.email_changed\`. ${WHO}`,
+      description: `What is left out stays. It holds for every address the agent has. Off keeps the address; on again, email from before stays out. \`enabled: true\` on a \`failed\` address tries again. Of a signature: ${CHECKED} Audited as \`agent.email_changed\`. ${WHO}`,
       request: {
         params: AgentParams,
         body: body(
@@ -601,7 +599,7 @@ export function agentMailRoutes(deps: AppDeps) {
       tags,
       security,
       summary: "Whether new agents get an email address, what agents sign with, and several agents' switch at once",
-      description: `\`agentIds\` (or \`all\`) and \`enabled\` go together. \`all\` is every agent of the workspace, archived ones and private ones the answer leaves out too. \`signatureOwn\`: whether an agent may have a signature of its own; off, those there are wait. ${CHECKED} Audited as \`workspace.email_changed\`. Needs \`configure\`. ${OFF}`,
+      description: `\`agentIds\` (or \`all\`) and \`enabled\` go together. \`all\` is every agent of the workspace, archived ones and private ones the answer leaves out too. ${CHECKED} Audited as \`workspace.email_changed\`. Needs \`configure\`. ${OFF}`,
       request: {
         params: OrgParams,
         body: body(
@@ -610,7 +608,6 @@ export function agentMailRoutes(deps: AppDeps) {
             agentIds: z.union([z.literal("all"), z.array(z.uuid()).min(1).max(1000)]).optional(),
             enabled: z.boolean().optional(),
             signature: Signature.optional(),
-            signatureOwn: z.boolean().optional(),
           }),
         ),
       },
@@ -674,7 +671,7 @@ export function agentMailRoutes(deps: AppDeps) {
       path: "/organizations/{orgId}/email/signature/preview",
       tags,
       security,
-      summary: "Every agent's signature as it would leave, drawn for one of them",
+      summary: "The workspace's default signature as it would leave, drawn for one agent",
       description: `As an agent's own. Needs \`configure\`. ${OFF}`,
       request: { params: OrgParams, body: body(z.object({ signature: Signature, agentId: z.uuid() })) },
       responses: { 200: json(SignatureShown), ...errors, ...tooMany },
@@ -712,7 +709,7 @@ export function agentMailRoutes(deps: AppDeps) {
       path: "/organizations/{orgId}/email/signature/pictures",
       tags,
       security,
-      summary: "The same for every agent's signature",
+      summary: "The same for the workspace's default signature",
       description: `${CHECKED} Needs \`configure\`. ${OFF}`,
       request: { params: OrgParams, body: PictureBody },
       responses: { 200: json(z.object({ id: PictureId })), ...errors, ...checked, ...tooMany },
