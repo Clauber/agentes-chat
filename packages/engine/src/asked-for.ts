@@ -202,8 +202,10 @@ export async function tellOpened(
     .from(contextItems)
     .where(and(eq(contextItems.orgId, ctx.orgId), inArray(contextItems.id, ids)));
   const more = items.filter(mayCoverMore).map((i) => i.id);
-  const says = sql`m.agent_run_id as run_id, m.meta->'quotes' as quotes`;
-  const mayTell = sql`(m.agent_run_id is not null or m.meta->'quotes' is not null)`;
+  // No other agent opens anything by name (`openedFor`): the steps of their runs, most of a busy channel's, go unread.
+  const own = sql`case when m.author_agent_id = ${ctx.agentId}::uuid then m.agent_run_id end`;
+  const says = sql`${own} as run_id, m.meta->'quotes' as quotes`;
+  const mayTell = sql`(${own} is not null or m.meta->'quotes' is not null)`;
   const read = rowsOf<{ id: string; run_id: string | null; quotes: QuoteRef[] | null }>(
     await ctx.db.execute(sql`select m.id, ${says} from ${messages} m
       where m.org_id = ${ctx.orgId}::uuid and m.id = any(${uuidArray(ids)}) and ${mayTell}
@@ -213,8 +215,9 @@ export async function tellOpened(
       union select i.id, ${says} from ${contextItems} i
         join ${messages} m on m.org_id = i.org_id and m.channel_id = any(i.channel_ids) and ${mayTell}
           and m.created_at <= i.covers_until
-          and case when i.kind = 'thread_summary' then coalesce(m.thread_id, m.id)::text = i.scope_id
-            else m.created_at >= i.created_at - make_interval(days => ${PERIOD_SUMMARY_READS_DAYS}) end
+          and m.created_at >= case when i.kind = 'thread_summary' then '-infinity'::timestamptz
+            else i.created_at - make_interval(days => ${PERIOD_SUMMARY_READS_DAYS}) end
+          and (i.kind <> 'thread_summary' or coalesce(m.thread_id, m.id)::text = i.scope_id)
         where i.org_id = ${ctx.orgId}::uuid and i.id = any(${uuidArray(more)})`),
   );
   const quotedIn = (quotes: QuoteRef[] | null) =>

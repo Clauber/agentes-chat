@@ -34,6 +34,7 @@ import {
   retrieveForRun,
   type ToolContext,
 } from "../src";
+import { tellOpened } from "../src/asked-for";
 import { openRoutineRoom } from "../src/routine-room";
 import { addMember, type Fixture, setup } from "./fixtures";
 
@@ -608,6 +609,35 @@ describe("an administrator asks their right hand for it by name", () => {
     await learnRun(f.context, { orgId: f.org.id, runId: later.run.id });
     expect(JSON.stringify(f.provider.calls)).toContain("Nada de novo.");
     expect(JSON.stringify(f.provider.calls)).not.toContain("sigilosos");
+  });
+
+  test("only the right hand's own runs are looked at, and whoever quotes its answer still tells it", async () => {
+    f = await setup({ rightHand: true });
+    await biasOwn();
+    const first = await asked(f.owner.id, "o que decidiram no #folha?");
+    await first.use("read_conversation", { channel: "folha" });
+    const told = await first.answer("Falaram de cortes sigilosos nas férias.");
+    // Another agent's run, with the same steps as the one that opened the channel.
+    const { id: _, ...run } = first.run;
+    const [other] = await f.db
+      .insert(schema.agentRuns)
+      .values({ ...run, agentId: f.agent.id, status: "done" })
+      .returning();
+    const runId = other?.id ?? "";
+    const steps = await f.db.select().from(schema.agentRunSteps).where(eq(schema.agentRunSteps.runId, first.run.id));
+    expect(JSON.stringify(steps)).toContain("opened");
+    await f.db.insert(schema.agentRunSteps).values(steps.map(({ id: _, ...s }) => ({ ...s, runId })));
+    const said = (meta: Record<string, unknown>) =>
+      insertMessage(f.db, {
+        orgId: f.org.id,
+        channelId: f.general.id,
+        author: { type: "agent", agentId: f.agent.id, runId, hop: 1 },
+        body: "ok",
+        meta,
+      });
+    const plain = await said({});
+    const quoting = await said({ quotes: [{ text: "cortes", source: { kind: "message", messageId: told.id } }] });
+    expect(await tellOpened(first.ctx, [told.id, plain.id, quoting.id])).toEqual(new Set([told.id, quoting.id]));
   });
 
   test("nor a coding session opened from that conversation, a reply to it or a quote of it included", async () => {
