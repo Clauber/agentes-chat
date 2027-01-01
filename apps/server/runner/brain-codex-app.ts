@@ -27,10 +27,12 @@ import {
   CODEX_THREAD_HELD,
   CODEX_THREAD_HELD_EVERY_MS,
   CODEX_THREAD_HELD_MS,
+  type CodexAnswer,
   type CodexAppRunner,
   type CodexBrainEvent,
   type CodexTurnInput,
   type CodexTurnOptions,
+  codexAnswer,
   codexBridgeOverrides,
   codexCommandCall,
   codexContextOverride,
@@ -101,7 +103,7 @@ import type { Spawn } from "./scope-gate";
  *   streamed as text deltas (batched), a completed `commandExecution` /
  *   `fileChange` as an executed `tool_call`, `thread/tokenUsage/updated`
  *   (the thread's totals: the turn's usage is the difference) as `usage`,
- *   `turn/completed` as `done` (the last agent message) or the error.
+ *   `turn/completed` as `done` (its answer, `codexAnswer`) or the error.
  * - Our MCP bridge is the process's, not a run's: `mcp --run <process id>`
  *   with a local token; the turn's run and its server token are swapped in
  *   per turn (between turns its calls are refused quietly, as Claude's).
@@ -523,8 +525,8 @@ const usageDiff = (a: TokenUsageBreakdown, b: TokenUsageBreakdown): TokenUsageBr
  * "Parar e mandar") → the events `codex exec` gives for a turn.
  */
 export class CodexAppMapper {
-  /** The last agent message of the Codex turn running now. */
-  private answer?: string;
+  /** The answer of the Codex turn running now. */
+  private answer?: CodexAnswer;
   /** Agent messages already sent, streamed or whole (by item id): Codex may complete one twice. */
   private readonly sent = new Set<string>();
   /** Reasoning summaries as their deltas came (`item/reasoning/summaryTextDelta`), by item and part. */
@@ -663,7 +665,7 @@ export class CodexAppMapper {
       case "agentMessage": {
         const t = str(item.text);
         if (!t.trim()) return { events: [] };
-        this.answer = this.clean(t);
+        this.answer = codexAnswer(this.answer, this.clean(t), item.phase);
         if (this.sent.has(id)) return { events: [] };
         this.sent.add(id);
         return { events: [], text: this.textOf(id, t) };
@@ -722,7 +724,7 @@ export class CodexAppMapper {
 
   /** A Codex turn ended and another starts in the same `brain.turn` ("Parar e mandar"): its answer, if it had one. */
   nextTurn(): string | undefined {
-    const a = this.answer;
+    const a = this.answer?.text;
     this.answer = undefined;
     return a;
   }
@@ -748,7 +750,7 @@ export class CodexAppMapper {
   /** `turn/completed`: `usage` + `done` (held answers first), or how it failed. */
   end(turn: Turn, sessionId: string, held: string[]): CodexBrainEvent[] {
     if (turn.status === "completed") {
-      const answer = [...held, this.answer ?? ""].filter(Boolean).join("\n\n");
+      const answer = [...held, this.answer?.text ?? ""].filter(Boolean).join("\n\n");
       return [this.used(), { type: "done", text: answer, session: { id: sessionId } }];
     }
     const info = turn.error?.codexErrorInfo;

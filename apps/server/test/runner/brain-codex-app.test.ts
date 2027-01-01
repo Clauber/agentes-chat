@@ -1587,6 +1587,34 @@ test("an agent message completed twice is sent once", () => {
   expect(sent).toEqual(["Achei a chave."]);
 });
 
+test("a progress note after the answer never takes its place; with no phase the last message wins", () => {
+  const usage = expect.objectContaining({ type: "usage" });
+  const answerOf = (...messages: [phase: string | null | undefined, text: string][]) => {
+    const m = new CodexAppMapper({ cwd: "" });
+    for (const [i, [phase, text]] of messages.entries())
+      m.completed({ id: `msg_${i}`, type: "agentMessage", text, ...(phase === undefined ? {} : { phase }) });
+    const [used, done] = m.end({ id: "t", status: "completed" } as Parameters<typeof m.end>[0], SESSION, []);
+    expect(used).toEqual(usage);
+    return done?.type === "done" ? done.text : done;
+  };
+  expect(answerOf(["final_answer", "The report."], ["commentary", "Putting it together."])).toBe("The report.");
+  expect(answerOf(["partial_answer", "The report."], ["commentary", "Putting it together."])).toBe("The report.");
+  expect(answerOf(["commentary", "Looking."], ["final_answer", "The report."])).toBe("The report.");
+  expect(answerOf(["final_answer", "A draft."], ["final_answer", "The report."])).toBe("The report.");
+  // A turn of notes alone still says its last one.
+  expect(answerOf(["commentary", "Looking."], ["commentary", "Still looking."])).toBe("Still looking.");
+  expect(answerOf([undefined, "Looking."], [undefined, "The report."])).toBe("The report.");
+  expect(answerOf([null, "Looking."], [null, "The report."])).toBe("The report.");
+});
+
+test("the next Codex turn of a brain.turn starts with no answer: its note is its own", () => {
+  const m = new CodexAppMapper({ cwd: "" });
+  m.completed({ id: "a", type: "agentMessage", phase: "final_answer", text: "The report." });
+  expect(m.nextTurn()).toBe("The report.");
+  m.completed({ id: "b", type: "agentMessage", phase: "commentary", text: "Looking again." });
+  expect(m.nextTurn()).toBe("Looking again.");
+});
+
 test("two different messages that read alike are both sent", () => {
   const m = new CodexAppMapper({ cwd: "" });
   const sent: string[] = [];

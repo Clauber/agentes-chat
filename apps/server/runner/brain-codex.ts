@@ -86,9 +86,10 @@ import { turnZoneEnv } from "./turn-zone";
  *   the turn's own is the difference from the total the last turn reported,
  *   kept per thread in `<runner home>/brain/codex-usage.json`.
  * - Events: `agent_message` (exec has no deltas: the last completed one is
- *   the answer, sent whole as one `text_delta`, `last.txt` when the stream had
- *   none), `command_execution` / `file_change` (`tool_call` already executed,
- *   for the transcript), `turn.completed` usage (the plan's), `turn.failed`
+ *   the answer, a progress note aside (`codexAnswer`), sent whole as one
+ *   `text_delta`, `last.txt` when the stream had none), `command_execution` /
+ *   `file_change` (`tool_call` already executed, for the transcript),
+ *   `turn.completed` usage (the plan's), `turn.failed`
  *   (the error; a usage limit is `limit` first). `error` events alone don't
  *   end a turn (Codex retries after some); exit code and `turn.failed` decide.
  *   Our MCP bridge's tool calls are not repeated: the engine ran them.
@@ -827,13 +828,26 @@ export function codexProblem(problem: string, turnFailed: boolean, worked = fals
   return [{ type: "error", code: "codex_failed", message: problem, ...(turnFailed ? {} : { retryable: true }) }];
 }
 
+/** The message that is a Codex turn's answer so far, and whether Codex called it a progress note. */
+export type CodexAnswer = { text: string; note: boolean };
+
+/**
+ * The turn's answer once Codex finished another message: that one, except a progress note (phase `commentary`) after a
+ * message that isn't one, which would lose the answer already written. Not every model says a phase, and an older
+ * `codex exec` leaves it out: without one the last message wins.
+ */
+export const codexAnswer = (before: CodexAnswer | undefined, text: string, phase: unknown): CodexAnswer => {
+  const note = phase === "commentary";
+  return note && before && !before.note ? before : { text, note };
+};
+
 /**
  * `codex exec --json` lines → brain events, plus what the turn's end needs
  * (the thread, the last answer, whether it completed or failed).
  */
 export class CodexEventMapper {
   thread?: string;
-  answer?: string;
+  private answer?: CodexAnswer;
   completed = false;
   failed?: string;
   lastError?: string;
@@ -927,7 +941,7 @@ export class CodexEventMapper {
         switch (item.type) {
           case "agent_message": {
             const t = str(item.text);
-            if (t.trim()) this.answer = this.clean(t);
+            if (t.trim()) this.answer = codexAnswer(this.answer, this.clean(t), item.phase);
             return [];
           }
           case "reasoning":
@@ -973,7 +987,7 @@ export class CodexEventMapper {
             ? "Codex ended without finishing the turn"
             : `Codex exited with code ${input.exitCode ?? "?"}${input.stderr ? `: ${this.clean(input.stderr)}` : ""}`)));
     if (problem) return codexProblem(problem, this.failed !== undefined, this.worked);
-    const text = this.answer ?? this.clean(input.lastFile?.trim() ?? "");
+    const text = this.answer?.text ?? this.clean(input.lastFile?.trim() ?? "");
     return [
       ...(text ? [{ type: "text_delta" as const, text }] : []),
       { type: "done", text, session: { id: input.sessionId } },

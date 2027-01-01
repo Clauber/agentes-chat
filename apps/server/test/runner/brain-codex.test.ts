@@ -358,6 +358,32 @@ test("reasoning: its summary is a note (masked), the server keeps it; an empty o
   expect(m.line('{"type":"item.completed","item":{"id":"r2","type":"reasoning","text":"  "}}')).toEqual([]);
 });
 
+test("a progress note after the answer never takes its place; with no phase the last message wins", () => {
+  const answerOf = (...messages: [phase: string | undefined, text: string][]) => {
+    const m = new CodexEventMapper({ cwd: "/w" });
+    for (const [i, [phase, text]] of messages.entries())
+      m.event({
+        type: "item.completed",
+        item: { id: `item_${i}`, type: "agent_message", text, ...(phase && { phase }) },
+      });
+    m.event({ type: "turn.completed" });
+    return m.finish({ exitCode: 0, sessionId: SESSION });
+  };
+  const said = (text: string): CodexBrainEvent[] => [
+    { type: "text_delta", text },
+    { type: "done", text, session: { id: SESSION } },
+  ];
+  expect(answerOf(["final_answer", "The report."], ["commentary", "Putting it together."])).toEqual(
+    said("The report."),
+  );
+  expect(answerOf(["partial_answer", "The report."], ["commentary", "Putting it together."])).toEqual(
+    said("The report."),
+  );
+  expect(answerOf(["commentary", "Looking."], ["final_answer", "The report."])).toEqual(said("The report."));
+  expect(answerOf(["commentary", "Looking."], ["commentary", "Still looking."])).toEqual(said("Still looking."));
+  expect(answerOf([undefined, "Looking."], [undefined, "The report."])).toEqual(said("The report."));
+});
+
 test("turn end: failed turns, usage limits, a stream error with a bad exit, last.txt as the fallback answer", () => {
   const marks: string[] = [];
   const timed = new CodexEventMapper({ cwd: "/w", mark: (mark) => marks.push(mark) });
