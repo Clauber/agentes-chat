@@ -191,7 +191,7 @@ Beyond this, you can't. Never say you did or can do, offer or promise something 
             "type": "string",
           },
           "channel": {
-            "maxLength": 100,
+            "maxLength": 300,
             "type": "string",
           },
           "limit": {

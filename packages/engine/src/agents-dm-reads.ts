@@ -1,6 +1,7 @@
 import { and, type Database, type Executor, eq, inArray, ne, schema, sql } from "@agenteschat/db";
 import { feedingBrief, mailFed, messageRoot, type RunAuthority, runAuthorityById } from "./authority";
 import { getChannelCached } from "./context";
+import { mayCoverMore } from "./context/summary-sources";
 import { isAgentOnlyDm } from "./dms";
 import { routineCreatorOf } from "./requester";
 import { isMailRoomKey, isRoutineRoomKey } from "./routine-brief";
@@ -36,9 +37,6 @@ export async function readerOfMessage(db: Executor, orgId: string, messageId: st
 /** `readerOf` by run id; null without a run. */
 export const readerOfRun = async (db: Executor, orgId: string, runId: string | null | undefined) =>
   runId ? readerOf(await runAuthorityById(db, orgId, runId)) : null;
-
-/** Summaries keep only their last 200 source ids (`summaries.ts`), so one this long may cover more than it names. */
-const SUMMARY_SOURCES_KEPT = 200;
 
 /**
  * What a run in the agents' DM may read of that DM (ADR 0053 §9). Every person's consultations between two agents
@@ -106,17 +104,11 @@ export async function agentsDmReads(
     ofMessages,
     /**
      * A memory or summary from this DM only when every message it came from was; one from elsewhere passes. A
-     * summary or profile that may cover more messages than it names (a period's, a capped thread's, an entity's, which
-     * names those of its newest note) never does.
+     * summary or profile that may cover more messages than it names (`mayCoverMore`) never does.
      */
     item: (item: { kind: string; channelIds: string[]; sourceIds: string[] }) => {
       if (!item.channelIds.includes(channelId)) return Promise.resolve(true);
-      if (
-        item.kind === "period_summary" ||
-        item.kind === "entity_profile" ||
-        (item.kind === "thread_summary" && item.sourceIds.length >= SUMMARY_SOURCES_KEPT)
-      )
-        return Promise.resolve(false);
+      if (mayCoverMore(item)) return Promise.resolve(false);
       return ofMessages(item.sourceIds);
     },
     ofRun,

@@ -28,6 +28,7 @@ import { type Agent, getAgentCached } from "./agents";
 import { readerOf, readerOfMessage } from "./agents-dm-reads";
 import type { AiStatusDeps } from "./ai-status";
 import { aheadOf } from "./approvals";
+import { tellOpened } from "./asked-for";
 import { findsAgent, NO_PERSON, speakerFor, viaAgent } from "./audience";
 import { messageRoot, runAuthority, runPerson, UUID } from "./authority";
 import { type BlockSpecReader, blockStateNotes } from "./block-state";
@@ -1682,9 +1683,25 @@ async function runContext(db: Database, run: AgentRun, agent: Agent, options: Ru
   }
   const rangeCut = range !== null && (before.length < fetched || fetched >= Math.max(1, options.maxMessages - 1));
   const earlierCut = threadCut || (!range && fetched >= Math.max(1, options.maxMessages - 1));
+  // A session opened from its person's conversation with it starts without what they asked for there by name
+  // (`asked-for.ts`), also where a reply repeats the start of the message it answers.
+  const answered = (m: Message) => (m.meta.replyTo as ReplyRef | null | undefined)?.messageId ?? "";
+  const told =
+    range && range.channelId !== run.channelId
+      ? await tellOpened({ db, orgId: run.orgId, agentId: agent.id }, [
+          ...new Set(before.flatMap((m) => [m.id, answered(m)]).filter(Boolean)),
+        ])
+      : new Set<string>();
   const everything: Message[] = background
     ? [trigger]
-    : [...before.reverse(), ...(root ? [rangeRoot(root, range !== null)] : []), ...thread.reverse()];
+    : [
+        ...before
+          .filter((m) => !told.has(m.id))
+          .map((m) => (told.has(answered(m)) ? { ...m, meta: { ...m.meta, replyTo: null } } : m))
+          .reverse(),
+        ...(root ? [rangeRoot(root, range !== null)] : []),
+        ...thread.reverse(),
+      ];
   if (!everything.some((m) => m.id === trigger.id)) everything.push(trigger);
   // A confidential message (ADR 0190) is read whole only in its own thread, by a run the lock holds. Anywhere else
   // the stub stands in its place, with nothing of its meta: a card keeps what its agent typed there.
@@ -2761,6 +2778,7 @@ async function saidThere(
 ) {
   const rows = await db
     .select({
+      id: messages.id,
       body: messages.body,
       meta: messages.meta,
       authorUserId: messages.authorUserId,
@@ -2793,8 +2811,13 @@ async function saidThere(
     )
     .orderBy(desc(messages.createdAt), desc(messages.id))
     .limit(ROUTINE_DELIVER_HISTORY * 2);
+  // What its person asked the right hand for by name (`asked-for.ts`) goes in no routine.
+  const told = await tellOpened(
+    { db, orgId, agentId },
+    rows.map((m) => m.id),
+  );
   return rows
-    .filter((m) => !m.meta.notice && m.meta.background !== true && !routineBriefOf(m.meta))
+    .filter((m) => !told.has(m.id) && !m.meta.notice && m.meta.background !== true && !routineBriefOf(m.meta))
     .slice(0, ROUTINE_DELIVER_HISTORY)
     .reverse()
     .map((m) => {

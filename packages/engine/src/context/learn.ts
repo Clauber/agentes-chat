@@ -3,6 +3,7 @@ import { and, type Database, desc, type Executor, eq, inArray, isNull, lt, ne, o
 import { modelInfo } from "@agenteschat/providers";
 import { recordAgentActions } from "../agent-actions";
 import { handleOf } from "../agents";
+import { openedByRuns, tellOpened } from "../asked-for";
 import { othersEditAgent } from "../audience";
 import { mailFed, runAuthorityById, steeredByOthers } from "../authority";
 import { cliWorkCall, runCliWork } from "../cli-work";
@@ -510,7 +511,8 @@ export interface LearnResult {
     | "model_failed"
     | "right_hand"
     | "learning_off"
-    | "confidential";
+    | "confidential"
+    | "asked_for";
   saved: { id: string; action: string; trust: string; scopeType: string }[];
   rejected: { content: string; reason: "no_sources" | "secret" | "refused" }[];
   skills: { slug: string; action: string }[];
@@ -564,6 +566,9 @@ export async function learnRun(
   if (busy) return { ...out, skipped: "busy" };
   // Queued by a turn that ended before the thread turned confidential (ADR 0190): the job reads the whole run.
   if (await threadIsConfidential(db, run.orgId, run.threadRootId)) return { ...out, skipped: "confidential" };
+  // It read what its person takes no part in because they asked for it by name (`asked-for.ts`): a memory would bring
+  // it up unasked.
+  if ((await openedByRuns(db, run.orgId, [run.id])).size > 0) return { ...out, skipped: "asked_for" };
   const [agent] = await db.select().from(agents).where(eq(agents.id, run.agentId));
   if (!agent || agent.archivedAt) return { ...out, skipped: "missing" };
   // The right hand learns like every agent, but answers everyone: what it learns stays where it was said, and a person
@@ -940,7 +945,12 @@ async function conversationOf(db: Database, run: typeof agentRuns.$inferSelect) 
     )
     .orderBy(desc(messages.createdAt))
     .limit(LEARN_MESSAGES + 6);
-  const list = rows.reverse();
+  // An earlier answer with what was asked for by name (`asked-for.ts`) is no more to learn from than its own run.
+  const told = await tellOpened(
+    { db, orgId: run.orgId, agentId: run.agentId },
+    rows.map((m) => m.id),
+  );
+  const list = rows.filter((m) => !told.has(m.id)).reverse();
   const people = [...new Set(list.flatMap((m) => (m.authorUserId ? [m.authorUserId] : [])))];
   const team = [...new Set(list.flatMap((m) => (m.authorAgentId ? [m.authorAgentId] : [])))];
   const [names, handles] = await Promise.all([

@@ -15,7 +15,7 @@ export const AUDIENCE_MAX = 200;
 
 /** A row of `channels` an administrator reads without being in it (ADR 0151): every channel, never a DM. */
 export const adminChannelSql = (orgId: unknown, userId: unknown) =>
-  and(eq(channels.kind, "channel"), adminReadsSql(orgId, userId));
+  and(eq(channels.kind, "channel"), adminReadsSql(orgId, userId, sql`${channels.id}`));
 
 /**
  * Whether `userId` sees the `issues` row `alias` (ADR 0151): an administrator always; a limited task, who it names; else
@@ -26,9 +26,10 @@ export function taskSeenSql(alias: string, userId: SQL): SQL {
   const t = sql.raw(alias);
   // An administrator who limits a task to others isn't put on its list, since they always see it: read for by an agent
   // (`withOwnReach`), what they made is still theirs.
+  const admin = adminReadsSql(sql`${t}.org_id`, userId, sql`${t}.id`);
   const always = ownReachOnly()
-    ? sql`(${t}.created_by_type = 'person' and ${t}.created_by_id = ${userId})`
-    : adminReadsSql(sql`${t}.org_id`, userId);
+    ? sql`((${t}.created_by_type = 'person' and ${t}.created_by_id = ${userId}) or ${admin})`
+    : admin;
   return sql`(${always}
     or (${t}.restricted and ${userId} = any(${t}.audience_user_ids))
     or (not ${t}.restricted and (${t}.channel_id is null

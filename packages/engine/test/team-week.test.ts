@@ -1136,12 +1136,8 @@ describe("Resumo do dia", () => {
     // The owner administers and owns Dev. Dev failing in Bia's DM with it is hers to read, not theirs.
     const dm = await openPersonAgentDm(f.db, f.org.id, bia.id, f.agent.id);
     await ask(f, bia.id, new Date(NINE.getTime() - HOUR), "failed", { channelId: dm.id, error: "stuck" });
-    const own = (await cardOf(f, (await post(f, f.owner.id, NINE)) as string)).card;
-    // The private channel is an administrator's to read, the DM is not. No money on a day's card, and no budget row.
-    expect(own.moreRows).toEqual([
-      expect.objectContaining({ kind: "stuck", channelId: hidden?.id, agentId: mine?.id }),
-    ]);
-    expect(own.stats).toMatchObject({ stuck: 1, spentNanoUsd: 0, budgetNanoUsd: 0 });
+    // The private channel opens to an administrator in the app, and is no brief's to bring up (ADR 0151).
+    expect(await post(f, f.owner.id, NINE)).toBeNull();
     expect(await f.db.select().from(schema.contextProposals)).toEqual([]);
     const hers = (await cardOf(f, (await post(f, bia.id, NINE)) as string)).card;
     expect(hers.moreRows).toEqual([
@@ -1205,6 +1201,39 @@ describe("Resumo do dia", () => {
     );
     expect(JSON.stringify(card)).not.toContain("Payroll");
     expect(JSON.stringify(card)).not.toContain("Layoff");
+  });
+
+  test("an administrator's day leaves out a private channel they aren't in: its how-tos and its stuck work", async () => {
+    f = await setup({ rightHand: true });
+    await inZone(f);
+    const [hidden] = await f.db
+      .insert(schema.channels)
+      .values({ orgId: f.org.id, name: "diretoria", kind: "channel", visibility: "private" })
+      .returning();
+    await f.db.update(schema.agents).set({ ownerUserId: f.owner.id }).where(eq(schema.agents.id, f.agent.id));
+    const learned = (title: string, channelIds: string[]) =>
+      f.db.insert(schema.contextItems).values({
+        orgId: f.org.id,
+        agentId: f.agent.id,
+        kind: "note",
+        scopeType: "agent",
+        scopeId: f.agent.id,
+        subjectKey: `howto ${title}`,
+        title,
+        content: title,
+        channelIds,
+        trust: "low",
+        recurrence: 5,
+      });
+    await learned("Layoff list steps", [hidden?.id ?? ""]);
+    await learned("Name the files", []);
+    const bia = await addMember(f.db, f.org.id, "member", "bia");
+    await ask(f, bia.id, new Date(NINE.getTime() - HOUR), "failed", { channelId: hidden?.id });
+    await waits(f, f.owner.id, "question:1");
+    const { card } = await cardOf(f, (await post(f, f.owner.id, NINE)) as string);
+    expect(JSON.stringify(card)).toContain("Name the files");
+    expect(JSON.stringify(card)).not.toContain("Layoff");
+    expect(JSON.stringify(card)).not.toContain(hidden?.id ?? "");
   });
 
   test("three approvals or more are on the summary of approvals alone, for who has it on", async () => {

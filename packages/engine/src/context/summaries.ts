@@ -40,6 +40,7 @@ import type { ToolLabelWriter } from "../tool-label-words";
 import { asOneEntry, ENTRY_RULE, lastEntries, neutralizeUntrusted, speakerMark } from "../untrusted";
 import { isPersonalWorkspace } from "../workspace-mode";
 import { type ContextItem, insertContextItem, type MemoryJudging, requireAsRead, supersede } from "./items";
+import { PERIOD_SUMMARY_READS_DAYS, SUMMARY_SOURCES_KEPT } from "./summary-sources";
 
 const { messages, users, agents, channelMembers, contextItems, organizationSettings } = schema;
 
@@ -377,8 +378,7 @@ export const forgetSummariesOf = (
         eq(contextItems.kind, "period_summary"),
         eq(contextItems.scopeId, m.channelId),
         gte(contextItems.coversUntil, m.createdAt),
-        // A week's summary reads seven days back; one more for the night it is written.
-        lt(contextItems.createdAt, new Date(m.createdAt.getTime() + 8 * 86_400_000)),
+        lt(contextItems.createdAt, new Date(m.createdAt.getTime() + PERIOD_SUMMARY_READS_DAYS * 86_400_000)),
       ),
     ),
   );
@@ -519,7 +519,9 @@ async function summarizeThread(
     subject: `thread ${threadRootId}`,
     title: thread.root.body.slice(0, 80),
     content,
-    sourceIds: [...new Set([...(prior?.sourceIds ?? []), ...thread.messages.map((m) => m.id)])].slice(-200),
+    sourceIds: [...new Set([...(prior?.sourceIds ?? []), ...thread.messages.map((m) => m.id)])].slice(
+      -SUMMARY_SOURCES_KEPT,
+    ),
     channelIds: [thread.root.channelId],
     trust: prior?.trust !== "low" && thread.messages.every(isTrustedMessage) ? ("high" as const) : ("low" as const),
     coversUntil: last.createdAt,
@@ -778,7 +780,7 @@ export async function ensurePeriodSummary(
     subject: `period ${channelId}`,
     title: `${period.from.toISOString().slice(0, 10)} → ${period.to.toISOString().slice(0, 10)}`,
     content: result.text.trim(),
-    sourceIds: rows.map((m) => m.id).slice(-200),
+    sourceIds: rows.map((m) => m.id).slice(-SUMMARY_SOURCES_KEPT),
     channelIds: [channelId],
     trust: rows.every(isTrustedMessage) ? ("high" as const) : ("low" as const),
     coversUntil: last.createdAt,

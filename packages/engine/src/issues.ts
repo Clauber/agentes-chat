@@ -290,9 +290,9 @@ type AgentActor = { type: "agent"; agentId: string; channelId: string; runId?: s
 type IssueRow = typeof issues.$inferSelect;
 /** The columns that say who sees a task. */
 type TaskScope = Pick<IssueRow, "channelId" | "restricted" | "audienceUserIds"> &
-  Partial<Pick<IssueRow, "createdByType" | "createdById">>;
+  Partial<Pick<IssueRow, "id" | "createdByType" | "createdById">>;
 /** What an agent's reach also reads of a task: with its `id`, whether the agent is assigned to it. */
-type TaskRef = TaskScope & Partial<Pick<IssueRow, "id" | "conversationChannelId">>;
+type TaskRef = TaskScope & Partial<Pick<IssueRow, "conversationChannelId">>;
 
 const WORKSPACE_SCOPE: TaskScope = { channelId: null, restricted: false, audienceUserIds: [] };
 
@@ -476,7 +476,7 @@ async function inConversation(db: Database, userId: string, orgId: string, chann
 async function personSees(db: Database, userId: string, orgId: string, t: TaskScope) {
   if (t.restricted ? t.audienceUserIds.includes(userId) : !t.channelId) return true;
   const membership = await getMembership(db, userId, orgId);
-  if (membership && adminReads(membership)) return true;
+  if (membership && adminReads(membership, t.id)) return true;
   if (ownReachOnly() && t.createdByType === "person" && t.createdById === userId) return true;
   return !t.restricted && !!t.channelId && inConversation(db, userId, orgId, t.channelId);
 }

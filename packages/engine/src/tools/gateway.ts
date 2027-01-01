@@ -36,6 +36,7 @@ import {
   sqlReadsTarget,
 } from "../approval-rules";
 import { certificatesNamed, certificateTitle } from "../approvals";
+import { openedFor } from "../asked-for";
 import { type AgentOwnerFields, NO_OWNER, OWNER_COLUMNS } from "../audience";
 import {
   fedByRoutine,
@@ -1312,7 +1313,10 @@ export function createToolGateway(deps: {
     const done = startInFlight(`tool ${tool.name}`, ctx.runId);
     try {
       deps.beforeTool?.(tool, ctx, input);
-      const output = await withOwnReach(() => tool.execute(input, ctx));
+      const opened = await openedFor(tool, input, ctx);
+      const answer = await withOwnReach(() => tool.execute(input, ctx), opened);
+      // Kept with the step: a question that goes on from it needs no name again, and nothing learns from it.
+      const output = opened.length > 0 && !answer.isError ? { ...answer, data: { ...answer.data, opened } } : answer;
       if (!output.isError) deps.afterTool?.(tool, ctx, output);
       if (output.outcome) {
         await recordOutcome(ctx.db, {

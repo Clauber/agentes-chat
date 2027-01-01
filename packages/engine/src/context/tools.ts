@@ -23,6 +23,7 @@ import { recordAgentActions } from "../agent-actions";
 import { agentsByHandle, handleOf } from "../agents";
 import { type AgentsDmReads, agentsDmReads, readerOfMessage, readerOfRun } from "../agents-dm-reads";
 import { fileHitsForAgent, filesForEveryone } from "../artifacts";
+import { closedChannelsNote, idIn, tellOpened, tellOpenedElsewhere } from "../asked-for";
 import { runAuthorityById, UUID } from "../authority";
 import { caches } from "../cache";
 import { closedToRun } from "../calls/asked";
@@ -281,16 +282,22 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
         additionalProperties: false,
       },
       async execute(input, ctx) {
-        const [{ channels, own: ownScope, asker }, person, reader] = await Promise.all([
+        const named = str(input.channel).trim() ? await channelNamed(ctx, str(input.channel)) : null;
+        const [{ channels: recalled, own: ownScope, asker }, person, reader] = await Promise.all([
           recallScope(ctx),
           personRequester(ctx),
           ctx.everyMember ? null : rightHandReader(ctx),
         ]);
+        const only = named && recalled.includes(named) ? named : null;
+        if (str(input.channel).trim() && !only) return conversationNotFound;
+        const channels = only ? [only] : recalled;
         const dm = await agentsDmReads(ctx.db, ctx.orgId, ctx.channelId, () => readerOfCall(ctx));
         // Only where no person reads the answer: a channel never gets what someone said in their DM.
-        const theirDm = dm ? await dmWithRunPerson(ctx) : null;
-        const handed = !reader && !dm && person ? await handedReach(ctx, person) : [];
-        const asked = Array.isArray(input.kinds) ? (input.kinds as SearchKind[]) : undefined;
+        const theirDm = dm && !only ? await dmWithRunPerson(ctx) : null;
+        const handed = !only && !reader && !dm && person ? await handedReach(ctx, person) : [];
+        const wanted = Array.isArray(input.kinds) ? (input.kinds as SearchKind[]) : undefined;
+        // A task, a page or a memory of the whole workspace is in no channel.
+        const asked = only ? (["message"] satisfies SearchKind[]) : wanted;
         // What the team did outside and this agent's own steps come from any conversation (none asked for: every kind).
         const kinds = ctx.everyMember && !asked?.length ? EVERY_MEMBER_KINDS : asked;
         const limit = typeof input.limit === "number" ? input.limit : 8;
@@ -314,7 +321,13 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
               });
         };
         const openTo = async (hits: SearchHit[]) => {
-          const before = await saidBeforeThis(ctx, hits);
+          const said = await saidBeforeThis(ctx, hits);
+          // An answer with what its person asked for by name (`asked-for.ts`) is no result of any search.
+          const told = await tellOpened(
+            ctx,
+            said.filter((h) => h.kind === "message" || h.kind === "context_item").map((h) => h.sourceId),
+          );
+          const before = said.filter((h) => !told.has(h.sourceId));
           const pages = await wikiHitsForAgent(ctx.db, await wikiActorOfCall(ctx), before);
           const open = await fileHitsForAgent(ctx.db, ctx, pages);
           return ctx.everyMember ? hitsForEveryone(ctx, open, channels) : open;
@@ -334,7 +347,9 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
             : allWords;
         const usualIds = new Set(usual.map((h) => h.sourceId));
         const found = [...usual, ...handedHits.filter((h) => !usualIds.has(h.sourceId))];
-        if (found.length === 0 && steps.length === 0) return { content: "No results." };
+        const note = only || !reader || dm ? null : await closedChannelsNote(deps, ctx, str(input.query));
+        const none = { content: ["No results.", ...(note ? [note] : [])].join("\n") };
+        if (found.length === 0 && steps.length === 0) return none;
         const items = new Map(
           (
             await getContextItems(
@@ -407,13 +422,15 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
             const inside = item ? item.trust === "low" : m ? m.meta?.readOutside === true : h.kind !== "wiki";
             return { text, inside, message: m };
           });
-        if (shown.length === 0 && steps.length === 0) return { content: "No results." };
+        if (shown.length === 0 && steps.length === 0) return none;
         const own = shown.filter((l) => !l.inside).map((l) => neutralizeUntrusted(l.text));
         const outside = [...shown.filter((l) => l.inside).map((l) => l.text), ...steps];
         return {
-          content: [...own, ...(outside.length ? [untrustedBlock("workspace search", outside.join("\n"))] : [])].join(
-            "\n",
-          ),
+          content: [
+            ...own,
+            ...(outside.length ? [untrustedBlock("workspace search", outside.join("\n"))] : []),
+            ...(note ? [note] : []),
+          ].join("\n"),
           data: { hits: hits.length + steps.length },
           ...strangersIn(shown.flatMap((l) => l.message ?? [])),
         };
@@ -526,7 +543,7 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
           force: true,
           selectedModel: ctx.summaryFallback,
         });
-        return summary
+        return summary && !(await tellOpenedElsewhere(ctx, [summary.id])).size
           ? { content: `${from}${itemLabel(summary)} ${summary.content}` }
           : { content: "Nothing to summarize yet." };
       },
@@ -585,7 +602,7 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
           if (text !== null) return { content: text };
         }
         const { channels: allowed, asker } = await recallScope(ctx);
-        if (!/^[0-9a-f-]{36}$/i.test(id)) return nothingToExpand;
+        if (!/^[0-9a-f-]{36}$/i.test(id) || (await tellOpenedElsewhere(ctx, [id])).size > 0) return nothingToExpand;
         const from = (channelIds: string[]) =>
           asker && channelIds.includes(asker.channelId) ? `From ${privateFrom(asker.name)}:\n` : "";
         const [item] = await getContextItems(ctx.db, ctx.orgId, [id]);
@@ -681,7 +698,7 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
         type: "object",
         properties: {
           message: { type: "string", maxLength: 300 },
-          channel: { type: "string", maxLength: 100 },
+          channel: { type: "string", maxLength: 300 },
           thread_id: { type: "string", maxLength: 36 },
           around: { type: "string", maxLength: 40, description: "ISO date-time" },
           limit: { type: "integer", minimum: 1, maximum: CONVERSATION_MAX },
@@ -689,7 +706,7 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
         additionalProperties: false,
       },
       async execute(input, ctx) {
-        const notFound = { content: "Not found, or not a conversation you can read.", isError: true };
+        const notFound = conversationNotFound;
         /** A public channel's name is everyone's in the workspace, so only there the answer says what is missing. */
         const unreadable = async (channelId: string) => {
           // What to tell the people of a channel to join is no answer to whoever wrote from outside.
@@ -722,9 +739,11 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
         let place: { channelId: string; threadId: string | null } = { channelId: ctx.channelId, threadId: null };
         let pivot = around;
         let focus: string | null = null;
-        if (str(input.message)) {
-          const id = messageIdOf(str(input.message), ctx.orgId);
-          const [m] = id ? await describeMessages(ctx.db, ctx.orgId, [id]) : [];
+        const message = messageIdOf(str(input.message), ctx.orgId);
+        // A channel's own link names no message: it is read as the channel.
+        const channel = str(input.channel) || (message ? "" : str(input.message));
+        if (message) {
+          const [m] = await describeMessages(ctx.db, ctx.orgId, [message]);
           if (!m) return notFound;
           // The message this conversation's agent message was sent because of, read by the person it answers; the
           // conversation a code session was opened from, read around it by the session's agent (ADR 0215 §11).
@@ -736,21 +755,11 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
           place = { channelId: m.channelId, threadId: m.threadId };
           pivot = m.createdAt;
           focus = m.id;
-        } else if (str(input.channel)) {
-          const name = str(input.channel).trim().replace(/^#/, "").toLowerCase();
-          const [found] = await ctx.db
-            .select({ id: schema.channels.id })
-            .from(schema.channels)
-            .where(
-              and(
-                eq(schema.channels.orgId, ctx.orgId),
-                eq(schema.channels.name, name),
-                eq(schema.channels.kind, "channel"),
-              ),
-            );
+        } else if (channel) {
+          const found = await channelNamed(ctx, channel);
           if (!found) return notFound;
-          if (!allowed.includes(found.id)) return unreadable(found.id);
-          place = { channelId: found.id, threadId: null };
+          if (!allowed.includes(found)) return unreadable(found);
+          place = { channelId: found, threadId: null };
         } else if (str(input.thread_id)) {
           const id = str(input.thread_id).trim();
           const [root] = await describeMessages(
@@ -804,6 +813,11 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
           rows = rows.filter((_, i) => mine[i]);
         }
         if (ctx.everyMember) rows = rows.filter((m) => !isConfidential(m.meta));
+        const told = await tellOpenedElsewhere(
+          ctx,
+          rows.map((m) => m.id),
+        );
+        rows = rows.filter((m) => !told.has(m.id));
         // The asker's own DM, read from elsewhere: each line says it is private.
         if (asker && place.channelId === asker.channelId) {
           rows = rows.map((m) => ({ ...m, where: privateFrom(asker.name) }));
@@ -1297,9 +1311,34 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
   return {
     name: "context",
     serves: tools.map((t) => t.name),
-    tools: async (ctx) => inWorkspaceWords(ctx.db, ctx.orgId, tools, personalWords(tools)),
+    tools: async (ctx) => {
+      const listed = await inWorkspaceWords(ctx.db, ctx.orgId, tools, personalWords(tools));
+      return (await isRightHandId(ctx.db, ctx.orgId, ctx.agentId)) ? listed.map(inOneChannel) : listed;
+    },
   };
 }
+
+/**
+ * The right hand's `search_context` also takes a channel, which is how it searches one an administrator asked for by
+ * name (`asked-for.ts`). Every other agent's doesn't: its words would be in each of their prompts.
+ */
+const inOneChannel = (tool: ToolDefinition): ToolDefinition =>
+  tool.name !== "search_context"
+    ? tool
+    : {
+        ...tool,
+        inputSchema: {
+          ...tool.inputSchema,
+          properties: {
+            ...(tool.inputSchema.properties as Record<string, unknown>),
+            channel: {
+              type: "string",
+              maxLength: 300,
+              description: "Only this channel's messages, by its name, id or link",
+            },
+          },
+        },
+      };
 
 /** Memory tools only act on a person's request in the current turn (never on tool, webhook or document text). */
 /** The person behind the run (`authority.ts`); null for a routine's work and unattended runs. */
@@ -1308,6 +1347,24 @@ const personRequester = (ctx: ToolContext): Promise<string | null> => personBehi
 export const READ_CONVERSATION_TOOL = "read_conversation";
 export const GET_SUMMARY_TOOL = "get_summary";
 const CONVERSATION_MAX = 40;
+const conversationNotFound = { content: "Not found, or not a conversation you can read.", isError: true };
+
+/** The channel of this name ("#general" or "general"), id or link, whether or not the agent reads it. */
+async function channelNamed(ctx: ToolContext, name: string): Promise<string | null> {
+  const { channels } = schema;
+  const id = idIn(name, ctx.orgId);
+  const [found] = await ctx.db
+    .select({ id: channels.id })
+    .from(channels)
+    .where(
+      and(
+        eq(channels.orgId, ctx.orgId),
+        id ? eq(channels.id, id) : eq(channels.name, name.trim().replace(/^#/, "").toLowerCase()),
+        eq(channels.kind, "channel"),
+      ),
+    );
+  return found?.id ?? null;
+}
 const CONVERSATION_MESSAGE_CHARS = 1500;
 
 const CONVERSATION_CHARS = 16_000;
@@ -2240,8 +2297,13 @@ export async function retrieveForRun(
   const core = new Set([...team, ...pinned, ...personal, ...said].map((i) => i.id));
   const candidates = [...team, ...pinned, ...personal, ...said, ...searched, ...own, ...holders];
   const fromDm = dm ? await Promise.all(candidates.map((i) => dm.item(i))) : null;
+  // What the right hand opened when its person asked by name (`asked-for.ts`) is told in that conversation alone.
+  const told = await tellOpened(
+    { db, orgId: input.orgId, agentId: input.agentId },
+    [...candidates, ...often].filter((i) => !i.channelIds.includes(input.channelId)).map((i) => i.id),
+  );
   const picked = pickDistinct(
-    candidates.filter((_, i) => fromDm?.[i] !== false),
+    candidates.filter((c, i) => fromDm?.[i] !== false && !told.has(c.id)),
     input.known ?? "",
   );
   const matched = new Set(searched.map((i) => i.id));
@@ -2262,7 +2324,7 @@ export async function retrieveForRun(
     if (!saidIds.has(item.id)) used += line.length;
   }
   const rest = (dm ? await filterAsync(often, (i) => dm.item(i)) : often)
-    .filter((i) => !seen.has(i.id))
+    .filter((i) => !seen.has(i.id) && !told.has(i.id))
     .slice(0, ALSO_SHOWN);
   const also = rest.length
     ? `- Also in your memory, open with expand: ${rest.map((i) => `${quotedUntrusted(nameOf(i), 50)} (id ${i.id})`).join("; ")}`
@@ -2447,8 +2509,11 @@ async function ownPastSteps(
     failed: boolean | null;
     run_id: string;
     channel_id: string;
+    opened: boolean | string;
   }>(
     await db.execute(sql`select s.data, s.created_at, s.run_id, r.channel_id,
+        exists (select 1 from agent_run_steps o where o.run_id = s.run_id and o.kind = 'tool_result'
+          and o.data->'data' ? 'opened') as opened,
         case when s.kind = 'context' then not coalesce((s.data->'cliTool'->>'ok')::boolean, true)
           else (select (x.data->>'isError')::boolean from agent_run_steps x
             where x.run_id = s.run_id and x.kind = 'tool_result' and x.data->>'toolUseId' = s.data->>'toolUseId'
@@ -2482,15 +2547,20 @@ async function ownPastSteps(
   );
   // In the agents' DM, only the steps of runs for the same person.
   const kept = dm ? await Promise.all(rows.map((r) => r.channel_id !== dm.channelId || dm.ofRun(r.run_id))) : null;
-  return rows
-    .filter((_, i) => kept?.[i] !== false)
-    .slice(0, STEPS_SHOWN)
-    .map((r) => {
-      const day = new Date(r.created_at).toISOString().slice(0, 10);
-      const cli = cliStepOf(r.data);
-      const step = cli ? cliWorkLine(cli) : `${r.data.name ?? "?"} ${cutText(JSON.stringify(r.data.input ?? {}), 300)}`;
-      return `[your earlier step] (${day}) ${step} (${r.failed ? "error" : "ok"})`;
-    });
+  return (
+    rows
+      // What a person asked for by name (`asked-for.ts`) is that answer's alone: a later search shows no step of its run.
+      .filter((r, i) => kept?.[i] !== false && r.opened !== true && r.opened !== "t")
+      .slice(0, STEPS_SHOWN)
+      .map((r) => {
+        const day = new Date(r.created_at).toISOString().slice(0, 10);
+        const cli = cliStepOf(r.data);
+        const step = cli
+          ? cliWorkLine(cli)
+          : `${r.data.name ?? "?"} ${cutText(JSON.stringify(r.data.input ?? {}), 300)}`;
+        return `[your earlier step] (${day}) ${step} (${r.failed ? "error" : "ok"})`;
+      })
+  );
 }
 
 /** What `search_context` and `remember` say about a team, and the same for one person (ADR 0159). */
