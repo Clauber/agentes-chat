@@ -1,7 +1,8 @@
 import type { Approval } from "@agenteschat/client";
 import { useTranslation } from "react-i18next";
-import { StyleSheet, useWindowDimensions, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { PAGE_X, Pressable, Text, useFontScale } from "@/ui";
+import { useContentWidth } from "@/ui/area";
 import { SPACE } from "@/ui/rhythm";
 import { os } from "@/ui/Text";
 import { variantMetrics } from "@/ui/type-scale";
@@ -32,7 +33,7 @@ export function RequestLines({
 }) {
   const { t } = useTranslation();
   const scale = useFontScale();
-  const { width } = useWindowDimensions();
+  const width = useContentWidth();
   const words = writtenWords(approval);
   if (!words) return null;
   const { subject, kind, files, text, more: several } = words;

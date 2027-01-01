@@ -9,6 +9,7 @@ import {
   useSharedValue,
 } from "react-native-reanimated";
 import { useReducedMotion } from "@/ui";
+import { useContentWidth } from "@/ui/area";
 import { thrown } from "@/ui/scroll-physics";
 import { restsAt, wayTo, withWay } from "./cam-way";
 import {
@@ -265,7 +266,8 @@ export function usePlaneCamera({
   of: unknown;
   opens: () => WBox | null;
 }): PlaneCamera {
-  const { width, height } = useWindowDimensions();
+  const { height } = useWindowDimensions();
+  const width = useContentWidth();
   const makes = () => {
     const box = opens() ?? EMPTY;
     const at = fitCam(box, { width, height, over, under: under.get() });

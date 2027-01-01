@@ -33,7 +33,6 @@ import { hydrateSavedTab } from "@/lib/snapshot";
 import { useOrgId } from "@/providers/org";
 import { useRealtime } from "@/providers/realtime";
 import { haptics } from "@/ui/haptics";
-import { usePane } from "@/ui/pane";
 import { useToast } from "@/ui/Toast";
 import { useTheme } from "@/ui/theme";
 import { clockInSight } from "./beats";
@@ -406,12 +405,11 @@ type TransitionEvents = { addListener(event: "transitionEnd", listener: () => vo
 /**
  * False until the screen's push has ended (its stack's `transitionEnd`): what moves on it (a sky, a living face) starts
  * then, so the slide has the threads to itself. A screen shown without a slide, or outside a stack, starts after
- * `PUSH_END_MAX_MS` at the latest; one in a split's pane (ADR 0212), which nothing slides in, at once.
+ * `PUSH_END_MAX_MS` at the latest.
  */
 export function usePushEnded(): boolean {
   const navigation = useContext(NavigationContext) as unknown as TransitionEvents | undefined;
-  const inPane = usePane() !== null;
-  const [ended, setEnded] = useState(inPane);
+  const [ended, setEnded] = useState(false);
   useEffect(() => {
     if (ended) return;
     const end = () => setEnded(true);

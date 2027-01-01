@@ -539,6 +539,25 @@ test("the bar is over the pages while the call is on, which are laid out as unde
   expect([bar(), words().includes("top 59")]).toEqual([0, true]);
 });
 
+test("with a call on the clock is white over the bar's green, and as on any page where an iPhone Duo has it over one", async () => {
+  const { SafeAreaInsetsContext } = await import("react-native-safe-area-context");
+  for (const [right, clock] of [
+    [0, "light"],
+    [84, "dark"],
+  ] as const) {
+    const insets = { top: right ? 0 : 59, bottom: 34, left: 0, right };
+    await inCall(
+      undefined,
+      <SafeAreaInsetsContext.Provider value={insets}>
+        <CallTop inside>{null}</CallTop>
+      </SafeAreaInsetsContext.Provider>,
+    );
+    expect(phone.clock).toBe(clock);
+    await act(async () => void leaveCall());
+    await settle();
+  }
+});
+
 test("a microphone nobody hears says so with Try again, which opens it anew in the same call", async () => {
   await inCall();
   room?.onMicTrouble("silent");

@@ -94,12 +94,12 @@ import {
   useToast,
   weights,
 } from "@/ui";
+import { useReadableSide } from "@/ui/area";
 import { DRAG_DISMISS } from "@/ui/auth/AuthScaffold";
 import { BUTTON_SIZES } from "@/ui/Button";
 import { CoverParallax, useScrollFade } from "@/ui/cover";
 import { router } from "@/ui/navigation";
 import { PageFoot } from "@/ui/PageFoot";
-import { useReadableSide } from "@/ui/pane";
 import { SPACE } from "@/ui/rhythm";
 import { SCROLL_BARS } from "@/ui/scroll-bars";
 import { os } from "@/ui/Text";
@@ -576,10 +576,10 @@ function CardBody({ d, part }: { d: NewAgentDraft; part: CardPart }) {
   // The cover's sky lags behind the scroll and stretches on pull; the agent fades as it nears the bar, whose title is
   // its name once the bubble has gone under it.
   const { paper, onScroll } = usePaper();
-  const { y, bar, gone } = paper;
+  const { y, covers, gone } = paper;
   const page = useRef<KeyboardAwareScrollViewRef>(null);
   const [foot, setFoot] = useState<number>(BUTTON_SIZES.md.height);
-  const underBar = FACE_TOP - bar;
+  const underBar = FACE_TOP - covers;
   useEffect(() => gone.set(underBar + NAME_UNDER_BAR), [gone, underBar]);
   // On a large screen the card keeps to the readable column under its sky, which runs edge to edge (ADR 0212).
   const side = useReadableSide();

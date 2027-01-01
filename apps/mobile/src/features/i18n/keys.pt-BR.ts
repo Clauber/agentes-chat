@@ -138,6 +138,15 @@ export const featureKeysPtBR = {
     allWorkspaces: "Ver todos",
     unreadElsewhere: "Não lidas em outros workspaces",
   },
+  /** A large screen's two columns (the iPhone Duo open, a tablet): the app's places on the left, the open page beside. */
+  columns: {
+    /** The divider between the two, for a screen reader, and what a tap on it does next. */
+    width: "Largura da lista",
+    show: "Mostrar a lista",
+    hide: "Esconder a lista",
+    /** The page beside the list while nothing is open. */
+    empty: "O que você abrir aparece aqui.",
+  },
   home: {
     greeting: {
       morning: "Bom dia, {{name}}",
@@ -248,8 +257,6 @@ export const featureKeysPtBR = {
     },
     /** Under Recentes' first rows: the whole list. */
     seeAll: "Ver todas as conversas",
-    /** On a large screen (the iPhone Duo open), where the open chat stands beside the list while there is none yet. */
-    splitEmpty: "Suas conversas abrem aqui.",
     /** A row whose field still holds words I typed and didn't send, before them. */
     draft: "Rascunho:",
     wait: {
@@ -346,17 +353,13 @@ export const featureKeysPtBR = {
     channelPersonal: "Conversa em grupo",
     channelFinePersonal: "Para um assunto, com vários agentes.",
     chatSearch: "Buscar pessoa ou agente",
-    /** The field on top of the New sheet, as a new message's: whom it is for. */
-    to: "Para:",
     people: "Pessoas",
     search: "Pessoa ou agente",
     create: "Criar",
-    routineHint: "Um agente faz sozinho, no horário",
     wikiPage: "Página na wiki",
     event: "Evento",
     /** The strip of people and agents under what there is to start. */
     talk: "Conversar com alguém",
-    inviteHint: "Por e-mail ou link",
     agent: {
       question: "O que esse agente vai fazer?",
     },
@@ -375,7 +378,6 @@ export const featureKeysPtBR = {
   /** The line over the tab bar that goes with you while an agent does long work or waits on you. */
   along: {
     agent: "Um agente",
-    waits: "{{name}} · esperando você",
     on: "{{name}} · {{what}}",
     working: "{{name}} está trabalhando",
     more: "+{{count}}",
@@ -884,8 +886,6 @@ export const featureKeysPtBR = {
   },
   agents: {
     title: "Agentes",
-    /** On a large screen (the iPhone Duo open), where an agent's page stands beside the list while the team has none. */
-    splitEmpty: "As páginas dos seus agentes abrem aqui.",
     subtitle_one: "{{count}} na equipe · {{working}} trabalhando",
     subtitle_other: "{{count}} na equipe · {{working}} trabalhando",
     free: "Livre",
@@ -1163,7 +1163,6 @@ export const featureKeysPtBR = {
     title: "Buscar",
     short: "Buscar",
     recent: "Recentes",
-    placeholder: "Buscar pessoas, agentes, mensagens",
     actions: "Ações",
     /** The workspace's people whose name or handle has the words; a tap opens the DM with them. */
     people: "Pessoas",
@@ -1325,17 +1324,9 @@ export const featureKeysPtBR = {
     version: "agentes.chat · versão {{version}}",
     edit: "Editar",
     status: "Status",
-    workspace: "Workspace",
     help: "Ajuda",
     helpCenter: "Central de ajuda",
     whatsNew: "Novidades",
-    workspaceMore_one: "Mais {{count}}",
-    workspaceMore_other: "Mais {{count}}",
-    workspaceMoreElsewhere_one: "Mais {{count}}, em outro servidor",
-    workspaceMoreElsewhere_other: "Mais {{count}}, em outro servidor",
-    workspaceMoreServers_one: "Mais {{count}}, em outros servidores",
-    workspaceMoreServers_other: "Mais {{count}}, em outros servidores",
-    work: "Trabalho",
     dashboards: "Painéis",
     agentStyle: "Como os agentes falam",
     workspaces: "Workspaces",
@@ -1557,7 +1548,6 @@ export const featureKeysPtBR = {
   },
   drive: {
     title: "Drive",
-    search: "Buscar no Drive",
     type: {
       all: "Tudo",
       documents: "Docs",

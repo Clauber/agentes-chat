@@ -32,7 +32,7 @@ import {
   useTheme,
   useToast,
 } from "@/ui";
-import { useContentWidth } from "@/ui/pane";
+import { useContentWidth } from "@/ui/area";
 import { SPACE } from "@/ui/rhythm";
 import { AmountTextInput } from "../shared/AmountTextInput";
 import { AgentFace } from "../shared/Face";

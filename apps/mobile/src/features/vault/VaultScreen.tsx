@@ -191,7 +191,7 @@ export function VaultScreen() {
               ]
             : []),
           // Adding is one "+": a new item, keys pasted or read from a file, or a computer's import (on the web, open to
-          // everyone as before). Its choices in the app's sheet too, where a pane's bar calls onPress (pane.tsx).
+          // everyone as before).
           ...(addChoices.length > 0
             ? [
                 {

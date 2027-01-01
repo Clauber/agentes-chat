@@ -27,7 +27,7 @@ const INSET = 3;
 const PLATE_H = FLOAT - 2 * INSET;
 /** What the plate lacks of a finger's target, above and below it. */
 const SLOP = (TOUCH - PLATE_H) / 2;
-/** A list window wider than a phone's: the words don't drift apart across it. */
+/** In a window wider than a phone's the words don't drift apart across it: what ends the row stands at its own end. */
 const MOST = 440;
 const WORDS = systemText("subhead", weights.medium);
 /** The count's figures, a step under the word's. */
@@ -218,7 +218,7 @@ export function SlidingPlate({ at, color }: { at: TabBox; color: string }) {
 const VERTICAL_SLOP = { top: SLOP, bottom: SLOP };
 
 const styles = StyleSheet.create({
-  row: { flexDirection: "row", alignItems: "center", paddingHorizontal: PAGE_X },
+  row: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: PAGE_X },
   beside: { gap: SPACE[2] },
   bed: { flexGrow: 1, flexShrink: 1, flexBasis: 0, maxWidth: MOST, height: FLOAT },
   // Not clipped to its box: the shadow the system draws around its glass is what lifts it.

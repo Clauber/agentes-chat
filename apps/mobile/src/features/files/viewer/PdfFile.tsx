@@ -81,7 +81,7 @@ export function PdfFile({ detail }: { detail: ArtifactDetail }) {
   );
 
   // ── Where it stands ────────────────────────────────────────────────────────────────────────────────────────────
-  const { bar } = usePageBar();
+  const { bar, covers } = usePageBar();
   const head = useRef<HostInstance>(null);
   const [tall, setTall] = useState(0);
   // biome-ignore lint/correctness/useExhaustiveDependencies: measured as it is drawn, and again under another title.
@@ -90,7 +90,7 @@ export function PdfFile({ detail }: { detail: ArtifactDetail }) {
   }, [page.title]);
   const lead = tall > bar ? tall + UNDER_HEAD : 0;
   const [foot, setFoot] = useState(0);
-  const camera = usePdfCamera(sheets, { over: bar, lead, under: useDockRoom(foot) });
+  const camera = usePdfCamera(sheets, { over: covers, lead, under: useDockRoom(foot) });
   const { cam, lead: from, held: writes } = camera;
   const { paper } = usePaper(useDerivedValue(() => cam.get().y * cam.get().s + from.get(), [cam, from]));
   const [index, setIndex] = useState(0);

@@ -1,4 +1,5 @@
 import { createContext, type ReactNode, useContext } from "react";
+import { besideClock } from "./bar-size";
 
 /**
  * A tray (ADR 0339): one sheet, whose pages take each other's place. What opens from inside it is its next page, with
@@ -91,6 +92,13 @@ export interface Tray {
   held: () => boolean;
   /** Runs `go`, which takes the whole tray away, once every page that holds something let go. */
   leave: (go: () => void) => void;
+  /** Where the sheet's top stands, told as it opens and as it moves (`useSheetTop`). */
+  stands: (top: number) => void;
+  /**
+   * It went up beside a clock at the window's side (`besideClock`), and what it holds keeps clear of that side until it
+   * is gone: let down again by a finger, or by the keyboard, nothing in it is laid out once more.
+   */
+  tall: () => boolean;
   /** The first page again (the sheet starts over, or is gone from the screen). */
   clear: () => void;
   subscribe: (listener: () => void) => () => void;
@@ -101,6 +109,7 @@ let made = 0;
 export function createTray(): Tray {
   let pages: readonly TrayPage[] = [];
   let holds: readonly { page: string; ask: TrayHold }[] = [];
+  let tall = false;
   const leaves = new Map<string, () => void>();
   const listeners = new Set<() => void>();
   const tell = () => {
@@ -155,8 +164,18 @@ export function createTray(): Tray {
     },
     held: () => holds.length > 0,
     leave: (go) => letGo(go),
+    stands(top) {
+      // 0 is one the system hasn't laid out yet: a sheet never comes to the window's very top.
+      if (tall || top <= 0 || !besideClock(top)) return;
+      tall = true;
+      tell();
+    },
+    tall: () => tall,
     clear() {
+      const was = tall;
+      tall = false;
       if (pages.length > 0) keep([]);
+      else if (was) tell();
     },
     subscribe(listener) {
       listeners.add(listener);

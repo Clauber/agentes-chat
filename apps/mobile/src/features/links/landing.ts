@@ -37,8 +37,9 @@ export function namesPlace(href: string | { pathname?: string }): boolean {
 /** A pushed screen shown in place, without its slide (the start screen restored at launch, ADR 0108): its param. */
 export const STILL_PARAM = "still";
 
-/** `href` opened in place (`STILL_PARAM`), its other params kept. */
-export const stillHref = (href: string) => `${href}${href.includes("?") ? "&" : "?"}${STILL_PARAM}=1`;
+/** `href` opened in place (`STILL_PARAM`), its other params kept; one that is already stays as it is. */
+export const stillHref = (href: string) =>
+  new RegExp(`[?&]${STILL_PARAM}=1`).test(href) ? href : `${href}${href.includes("?") ? "&" : "?"}${STILL_PARAM}=1`;
 
 /** Whether a route's params say it was opened in place. */
 export const isStill = (params: unknown): boolean =>

@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
 import { EmptyState, SkeletonList, Text, useFontScale, useTheme } from "@/ui";
-import { useContentWidth } from "@/ui/pane";
+import { useContentWidth } from "@/ui/area";
 import { Gap, SettingsPage } from "../settings/parts";
 import { AgentFace } from "../shared/Face";
 import { LoadFailed } from "../shared/FirstUse";

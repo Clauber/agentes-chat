@@ -64,7 +64,6 @@ import { useColors, useDirectory, useMeId } from "../shared/hooks";
 import { PaperList } from "../shared/PaperList";
 import { goBack } from "../shared/parts";
 import { usePersonPhoto } from "../shared/photo";
-import { useLeavePage } from "../shared/SplitPanes";
 import { type AccountDraft, accountChanges, accountProblem, handleErrorKey } from "./logic";
 import { Page, refreshProfile, setAccountDraft, useAccountDraft, useChangePhoto } from "./parts";
 
@@ -130,8 +129,6 @@ export function AccountPage() {
   const shownProblem = changed && problem ? t(`mobile.me.account.${problem}`) : null;
   // Back with a changed name, @ or zone asks first; Fuso and E-mail open over this screen and keep the form.
   const leave = useUnsavedGuard(changed);
-  // Back where it was opened from; beside a list on a large screen (ADR 0212) it stays, drawn afresh.
-  const leavePage = useLeavePage();
 
   const save = async () => {
     if (saving) return;
@@ -147,7 +144,7 @@ export function AccountPage() {
       refreshProfile(qc, org.orgId);
       toast({ title: t("mobile.me.account.saved") });
       leave();
-      leavePage();
+      goBack();
     } catch (e) {
       const key = e instanceof ApiError ? handleErrorKey(e.code) : null;
       setError(key ? t(`mobile.me.account.${key}`) : t("mobile.app.failed"));

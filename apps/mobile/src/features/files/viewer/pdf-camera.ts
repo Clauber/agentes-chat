@@ -10,8 +10,8 @@ import {
 } from "react-native-reanimated";
 import { scheduleOnUI } from "react-native-worklets";
 import { useReducedMotion } from "@/ui";
+import { useContentWidth } from "@/ui/area";
 import { flat } from "@/ui/flat";
-import { useContentWidth } from "@/ui/pane";
 import { draggedBy, thrown } from "@/ui/scroll-physics";
 import { os } from "@/ui/Text";
 import { restsAt, wayTo, withWay } from "../../live-files/canvas/cam-way";

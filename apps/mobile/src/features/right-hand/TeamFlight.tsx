@@ -11,6 +11,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { AgentAvatar } from "@/agent/AgentAvatar";
 import { motion, SCREEN_X, useReducedMotion } from "@/ui";
+import { useContentWidth } from "@/ui/area";
 import { fullLook } from "../agents/edit";
 import { type TeamFlight as Flight, teamArrivals, useTeamFlight } from "./team-arrivals";
 
@@ -33,7 +34,8 @@ export function TeamFlight({ barHeight }: { barHeight: number }) {
 }
 
 function Faces({ flight, barHeight }: { flight: Flight; barHeight: number }) {
-  const { width, height } = useWindowDimensions();
+  const { height } = useWindowDimensions();
+  const width = useContentWidth();
   const from = { x: width / 2 - FACE / 2, y: height * 0.7 };
   const to = { x: SCREEN_X + 22 - FACE / 2, y: Math.max(0, barHeight - 22 - FACE / 2) };
   return (

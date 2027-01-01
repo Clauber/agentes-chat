@@ -1,10 +1,10 @@
 /**
- * What floats over a whole screen keeps clear of the iPhone Duo's fold (ADR 0212). Two panes split at the fold
- * themselves (`paneFrames`); outside them, while the device is folded like a book, a toast, a notice, a dock or a bar
+ * What floats over a whole screen keeps clear of the iPhone Duo's fold (ADR 0212). The window's columns part at the fold
+ * themselves (`columnsOf`); outside them, while the device is folded like a book, a toast, a notice, a dock or a bar
  * across the screen keeps to one side of the fold's division region, moved as little as it can be. Pure (no React
- * Native import), so it is unit-tested; `useWindowFold` and `useFoldRoom` (TwoPane.tsx) read it.
+ * Native import), so it is unit-tested; `useWindowFold` and `useFoldRoom` (WindowShape.tsx) read it.
  */
-import { type DuoRegions, type Fold, foldInside } from "./two-pane";
+import { type DuoRegions, type Fold, foldInside } from "./window-shape";
 
 /** The window's fold as `DuoProvider` reads it (`useWindowFold`), in the window's points. */
 export interface WindowFold {
@@ -89,19 +89,37 @@ export function insetPastFold(room: FoldRoom, side: number) {
 }
 
 /** Side insets (the safe area's) kept clear of the fold too: on each side, the safe area's or the room's, the larger. */
-export function sidesPastFold(sides: { left: number; right: number }, room: FoldRoom | null) {
+export function sidesPastFold(sides: { left: number; right: number }, room: Omit<FoldRoom, "side"> | null) {
   return room ? { left: Math.max(sides.left, room.left), right: Math.max(sides.right, room.right) } : sides;
+}
+
+/**
+ * The room as a page has it: a page is laid out clear of the system's sides (`useSideInsets`), which the window's room
+ * counts in.
+ */
+export function roomInPage(room: FoldRoom, system: { left: number; right: number }): FoldRoom {
+  return { ...room, left: Math.max(0, room.left - system.left), right: Math.max(0, room.right - system.right) };
+}
+
+/**
+ * How far from its page's sides what floats at the foot stands: `side` in from the readable column's (`margin` from the
+ * page's), or from the fold where that is further in, never from both. `room`: the page's (`roomInPage`).
+ */
+export function footSides(side: number, margin: number, room: FoldRoom | null): { left: number; right: number } {
+  const { left, right } = sidesPastFold({ left: margin, right: margin }, room);
+  return { left: side + left, right: side + right };
 }
 
 /** The toast's distance from the window's sides. */
 export const TOAST_SIDE = 12;
 
 /**
- * Where the toast's layer goes, as insets from the window's sides: `TOAST_SIDE` from each, the toast centered between
- * them and never wider. With an active fold dividing the window, the same inside the room past it: the toast stands in
- * the middle of that half, as wide as it allows at most, never across the curve.
+ * Where the toast's layer goes, as insets from the window's sides: `TOAST_SIDE` from each, or from what the system keeps
+ * there (`system`: an iPhone Duo's camera and clock, closed or on its side), the toast centered between them and never
+ * wider. With an active fold dividing the window, the same inside the room past it: the toast stands in the middle of
+ * that half, as wide as it allows at most, never across the curve.
  */
-export function toastInsets(width: number, fold: Fold | null): { left: number; right: number } {
-  const room = foldRoom(width, fold);
-  return { left: TOAST_SIDE + (room?.left ?? 0), right: TOAST_SIDE + (room?.right ?? 0) };
+export function toastInsets(width: number, fold: Fold | null, system: { left: number; right: number }) {
+  const { left, right } = sidesPastFold(system, foldRoom(width, fold));
+  return { left: TOAST_SIDE + left, right: TOAST_SIDE + right };
 }

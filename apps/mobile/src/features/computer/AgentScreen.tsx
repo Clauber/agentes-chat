@@ -425,7 +425,9 @@ export function AgentScreen({
   const dock = inControl ? (
     <>
       <DockIcon icon="keyboard" label={t("desktop.keyboard.label")} onPress={() => setTyping("screen")} />
-      <DockIcon icon="expand" label={t("agentComputer.phone.turn")} onPress={sideways.lieDown} />
+      {sideways.turns ? (
+        <DockIcon icon="expand" label={t("agentComputer.phone.turn")} onPress={sideways.lieDown} />
+      ) : null}
       {ask ? <DockIcon icon="x" label={t("mobile.browser.live.couldnt")} onPress={couldnt} /> : null}
       <DockIcon icon="compose" label={t("browser.inCard.addNote")} onPress={leaveNote} />
       <DockRule />

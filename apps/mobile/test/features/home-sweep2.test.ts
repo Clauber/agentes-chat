@@ -10,7 +10,6 @@ describe("the keyboard comes up only for a tap", () => {
     "features/wiki/WikiWrite.tsx",
     "features/wiki/MarkdownPage.tsx",
     "features/new/NewChannelForm.tsx",
-    "features/new/NewScreen.tsx",
     "features/new/NewChatPicker.tsx",
     "features/new/ChatTargets.tsx",
   ])("%s focuses no field as it opens", (file) => {

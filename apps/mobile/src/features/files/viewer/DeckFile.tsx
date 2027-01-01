@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import { StyleSheet, View } from "react-native";
 import { appHeaders, lastCookie } from "@/lib/auth";
 import { CHROME_MAX_SCALE, PAGE_X, Text } from "@/ui";
-import { useContentWidth, useReadableSide } from "@/ui/pane";
+import { useContentWidth, useReadableSide } from "@/ui/area";
 import { SPACE } from "@/ui/rhythm";
 import type { SketchPicture, SketchSlide } from "../../live-files/shared/LiveCover";
 import { slideHeight } from "../../live-files/slides/logic";

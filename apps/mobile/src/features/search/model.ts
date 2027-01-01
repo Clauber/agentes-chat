@@ -24,9 +24,8 @@ import { useRecentSearches, useSearchDirectory } from "./hooks";
 import { searchQueryRoot, typeSearch } from "./logic";
 
 /**
- * Where the search's words are typed: the field in the bar at the foot of the phone's tabs (`features/tabs`), or the
- * search screen's own, under a wide window's large title. The words and whether the search is on are kept by whoever
- * draws the field; the model reads and sets them through this.
+ * Where the search's words are typed: the field in the bar at the places' foot (`features/tabs`). The words and whether
+ * the search is on are kept by whoever draws the field; the model reads and sets them through this.
  */
 export interface SearchWords {
   q: string;

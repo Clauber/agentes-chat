@@ -653,10 +653,11 @@ places under it as icons alone. Here that field is the search.
 
 - **One bar on every phone** (`features/tabs`). The search's field, on the page's 20 from the sides and 48 tall like a
   conversation's, over four icons: Conversas, Drive, Agentes, Caixa. It replaces the iPhone's toolbar with its sheets,
-  UIKit's tab bar before iOS 26 and Material's bar on Android. A wide window (an iPad, an unfolded iPhone Duo) keeps the
-  system's own tab bar. Every place is a tab again, with a stack of its own and where it was left, and what opens from
-  the menu is an ordinary pushed screen. So every screen of the app has one route, where the sheets needed two, and
-  expo-router sorts half as many for each link.
+  UIKit's tab bar before iOS 26 and Material's bar on Android. A wide window (an iPad, an unfolded iPhone Duo) kept the
+  system's own tab bar until its places stood in a column with this same bar (ADR 0212, addendum of 2026-12-31). Every
+  place is a tab again, with a stack of its own and where it was left, and what opens from the menu is an ordinary
+  pushed screen. So every screen of the app has one route, where the sheets needed two, and expo-router sorts half as
+  many for each link.
 - **The field** is Liquid Glass on iOS 26, the rows passing behind its upper edge, and elsewhere the message field's own
   fill, edge and shadow. At its end stands the face of who is at work, in the aura that says so (it opens that work, or
   the task manager when there are several), then "+", the one mark in the ink. The "+" does what the place in front

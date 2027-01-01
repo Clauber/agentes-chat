@@ -72,7 +72,7 @@ function AiAndUsage({ opens, way }: { opens: AiUsageTab; way: UsageWay | undefin
     [reducedMotion],
   );
   // Opened for one list (a department's budget notice), which stands under the chart: the page comes down to it, once.
-  const { bar } = usePageBar();
+  const { covers } = usePageBar();
   const due = useRef(way !== undefined);
   const showWays = useCallback(
     (ways: ViewInstance) => {
@@ -80,10 +80,10 @@ function AiAndUsage({ opens, way }: { opens: AiUsageTab; way: UsageWay | undefin
       if (!due.current || !page) return;
       due.current = false;
       ways.measureLayout(page, (_x, y) =>
-        scroll.current?.scrollTo({ y: Math.max(0, y - bar - UNDER_BAR), animated: !reducedMotion }),
+        scroll.current?.scrollTo({ y: Math.max(0, y - covers - UNDER_BAR), animated: !reducedMotion }),
       );
     },
-    [bar, reducedMotion],
+    [covers, reducedMotion],
   );
   // A pull reads what the tab in view shows.
   const pull = usePullRefresh(() => {

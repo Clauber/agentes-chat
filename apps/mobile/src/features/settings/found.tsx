@@ -1,15 +1,16 @@
 import { useAuthConfig, useLinksShown, useMe, useSignIns, useTakesBlocks } from "@agenteschat/client";
 import { showsAbout } from "@agenteschat/client/lib/about";
 import { markTerms, searchTerms } from "@agenteschat/client/lib/search-filters";
+import type { Href } from "expo-router";
 import { Fragment, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/providers/org";
 import { GroupedHeader, GroupedList, GroupedRow } from "@/ui";
+import { router } from "@/ui/navigation";
 import { useAppIcon } from "../me/app-icon";
 import { useMePickers } from "../me/pickers";
 import { NoMatch } from "../shared/FirstUse";
 import { useLatest } from "../shared/parts";
-import { useOpenPage } from "../shared/SplitPanes";
 import { useBillingShown } from "./BillingScreen";
 import { usePersonalView } from "./hooks";
 import {
@@ -72,10 +73,9 @@ export function useFoundSettings(q: string): FoundSetting[] {
  */
 export function useOpenSetting(): (entry: SettingEntry) => void {
   const { pickTheme } = useMePickers();
-  const open = useOpenPage();
   return useLatest((entry: SettingEntry) => {
     if (entry.pick === "theme") pickTheme();
-    else if (entry.href) open(entry.href);
+    else if (entry.href) router.push(entry.href as Href);
   });
 }
 

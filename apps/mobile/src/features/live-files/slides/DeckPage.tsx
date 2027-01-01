@@ -24,9 +24,9 @@ import {
   useReducedMotion,
   useTheme,
 } from "@/ui";
+import { useContentWidth, useReadableSide } from "@/ui/area";
 import { MOVES_WITH } from "@/ui/entrances";
 import { router } from "@/ui/navigation";
-import { useContentWidth, useReadableSide } from "@/ui/pane";
 import { SPACE } from "@/ui/rhythm";
 import { SCROLL_BARS } from "@/ui/scroll-bars";
 import { os } from "@/ui/Text";

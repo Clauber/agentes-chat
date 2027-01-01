@@ -7,40 +7,32 @@ import { liquidHere } from "@/ui/Glass";
 import { AndroidTabsShown } from "@/ui/navigation";
 import { os } from "@/ui/Text";
 import { useToastAnchor } from "@/ui/Toast";
-import { useWide } from "@/ui/TwoPane";
 import { type Foot, TabFoot } from "@/ui/tab-foot";
 import { useTheme } from "@/ui/theme";
 import { MenuHost } from "../menu/MenuHost";
-import { AlongStrip, STRIP_HEIGHT } from "../work-along/WorkAlong";
 import { BottomBar } from "./BottomBar";
 import { BAR, barParts, barRoom } from "./bar";
 import { BarContext, type BarControl, createBarControl, useBarState } from "./control";
-import { ACCESSORY, SystemTabBar, showTab } from "./SystemTabBar";
+import { PlaceTabs, showTab } from "./PlaceTabs";
 import { SEARCH_MOVES, useBarMotion } from "./use-bar-motion";
 
 const ANDROID = Platform.OS === "android";
-/** Material's navigation bar, on a wide window: 80 over the system's navigation inset. */
-const NAVIGATION_BAR = 80;
 
 export interface AppTabsProps {
   /** Unread conversations, and what waits on you. */
   chats: number;
   waiting: number;
-  /** Long work goes with you across the tabs (`useHasWorkAlong`): a wide window has a line for it. */
-  along: boolean;
 }
 
 /**
- * The app's tabs and what stands around them. On a phone the bar at their foot is ours (`BottomBar`), over the system's
- * tabs with their own bar hidden: each place keeps its screen and its stack in them. A wide window (an iPad, an
- * unfolded iPhone Duo) keeps the system's tab bar, with the work line in its accessory or on a strip. Under them all is
- * the menu (`MenuHost`). One tree for both, so a window that turns wide mounts no tab again.
+ * The app's tabs and what stands around them: the bar at their foot is ours (`BottomBar`), over the system's tabs with
+ * their own bar hidden, which hold each place's screen and its stack (`PlaceTabs`). Under them all is the menu
+ * (`MenuHost`). The same on every screen: on a phone they are the window, on a large one its column (ADR 0212).
  *
  * What the bar shows reaches it as counts, and what moves it stays on the UI thread (`useBarMotion`): the tabs are
  * drawn again for neither.
  */
-export function AppTabs({ chats, waiting, along }: AppTabsProps) {
-  const wide = useWide();
+export function AppTabs({ chats, waiting }: AppTabsProps) {
   const { bottom } = useSafeAreaInsets();
   const glass = composerGlass(liquidHere, useTheme());
   const [control] = useState(createBarControl);
@@ -48,36 +40,18 @@ export function AppTabs({ chats, waiting, along }: AppTabsProps) {
   const motion = useBarMotion(control, parts, glass);
   const host = useRef<HostInstance>(null);
   useLayoutEffect(() => control.tabs.hand((route) => showTab(host.current, route)), [control]);
-  const strip = wide && along && !ACCESSORY;
-  const foot = useMemo<Foot | null>(() => {
-    if (wide) return strip ? { node: <AlongStrip />, height: STRIP_HEIGHT } : null;
-    return { node: null, height: barRoom(os, bottom, parts), bar: motion.foot };
-  }, [wide, strip, bottom, parts, motion.foot]);
-  // Hidden, the system's bar has nothing to say: a new count draws no tab again.
-  const tabs = (
-    <SystemTabBar
-      chats={wide ? chats : 0}
-      waiting={wide ? waiting : 0}
-      along={along && wide}
-      hidden={!wide}
-      host={host}
-    />
+  const foot = useMemo<Foot>(
+    () => ({ height: barRoom(os, bottom, parts), bar: motion.foot }),
+    [bottom, parts, motion.foot],
   );
+  const tabs = <PlaceTabs host={host} />;
   return (
-    <BarContext.Provider value={wide ? null : control}>
+    <BarContext.Provider value={control}>
       <TabFoot.Provider value={foot}>
-        {ANDROID ? (
-          <ToastRoom
-            control={control}
-            height={wide ? NAVIGATION_BAR + bottom + (strip ? STRIP_HEIGHT : 0) : parts.top}
-            lift={parts.field - BAR.gap}
-          />
-        ) : null}
+        {ANDROID ? <ToastRoom control={control} height={parts.top} lift={parts.field - BAR.gap} /> : null}
         <MenuHost>
           {ANDROID ? <Under control={control}>{tabs}</Under> : tabs}
-          {wide ? null : (
-            <BottomBar control={control} motion={motion} parts={parts} glass={glass} chats={chats} waiting={waiting} />
-          )}
+          <BottomBar control={control} motion={motion} parts={parts} glass={glass} chats={chats} waiting={waiting} />
         </MenuHost>
       </TabFoot.Provider>
     </BarContext.Provider>

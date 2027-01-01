@@ -38,7 +38,7 @@ export function WordFile({ detail }: { detail: ArtifactDetail }) {
   const look = useMemo(() => wordLook(c, scale, end), [c, scale, end]);
   return (
     <View style={[styles.fill, { backgroundColor: c.bg }]}>
-      <View style={[styles.fill, { marginTop: paper.bar }]}>
+      <View style={[styles.fill, { marginTop: paper.covers }]}>
         <IsolatedPage
           key={`${detail.id}@${detail.shownVersion}`}
           html={html}
@@ -48,7 +48,7 @@ export function WordFile({ detail }: { detail: ArtifactDetail }) {
           look={look}
         />
       </View>
-      <BarFade color={c.bg} bar={paper.bar} ownGround />
+      <BarFade color={c.bg} bar={paper.covers} ownGround />
       {foot ? (
         <PageFoot height={button} onHeight={setButton}>
           {foot}

@@ -51,7 +51,7 @@ export const BarFade = memo(function BarFade({
 });
 
 /** The scroll over which that ground comes in: whole before what stands first reaches the bar. */
-const GROUND_IN = 16;
+export const GROUND_IN = 16;
 
 /**
  * iOS: what a bar over a title drawn in the page stands on once the page goes under it (`y` from its rest), as a

@@ -34,7 +34,6 @@ import { useColors, useNow, usePullRefresh } from "../shared/hooks";
 import { PaperScreen } from "../shared/PaperScreen";
 import { showActionSheet } from "../shared/PickerSheet";
 import { copyText, type HeaderWordAction, MONO, successHaptic } from "../shared/parts";
-import { useSplitGuard } from "../shared/SplitPanes";
 
 /**
  * What the workspace's settings screens share (each one a screen pushed with the platform's push, as Você's): their
@@ -159,25 +158,21 @@ function FormPage({
 
 /**
  * Leaving a form with changes not saved asks first (back, the edge swipe, a replace), as editing an agent does: the
- * changes go only when the person says so. In a split's detail pane (ADR 0212) another row of the list replacing the
- * form asks the same (`useSplitGuard`). Returns `leave`, which a finished save calls before it goes on, so it isn't
+ * changes go only when the person says so. Returns `leave`, which a finished save calls before it goes on, so it isn't
  * asked about what it just saved.
  */
 export function useUnsavedGuard(dirty: boolean): () => void {
   const { t } = useTranslation();
   const leaving = useRef(false);
-  const ask = (repeat: () => void) =>
+  useHoldScreen(dirty, ({ repeat }) => {
+    if (leaving.current) return repeat();
     confirmAction({
       title: t("mobile.agentEdit.discardTitle"),
       text: t("mobile.agentEdit.discardText"),
       action: t("mobile.agentEdit.discard"),
       onConfirm: repeat,
     });
-  useHoldScreen(dirty, ({ repeat }) => {
-    if (leaving.current) return repeat();
-    ask(repeat);
   });
-  useSplitGuard(dirty ? (go) => (leaving.current ? go() : ask(go)) : null);
   return () => {
     leaving.current = true;
   };

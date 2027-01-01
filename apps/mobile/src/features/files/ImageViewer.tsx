@@ -238,7 +238,8 @@ function Viewer({
 
   return (
     <View style={styles.screen} onAccessibilityEscape={close}>
-      <StatusBar style="light" hidden={!chrome} animated />
+      {/* Over its own ground alone: on a page opened from it, a light clock would be white on white. */}
+      {focused ? <StatusBar style="light" hidden={!chrome} animated /> : null}
       {/* Black under the pages: a screen of the stack, nothing of the one under it shows through as it is pulled. */}
       <View style={[StyleSheet.absoluteFill, styles.black]} />
       <PagerView

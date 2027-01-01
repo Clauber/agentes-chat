@@ -93,6 +93,9 @@ export const chatHref = (channelId: string, threadId?: string | null, messageId?
   return params.length ? `/chat/${channelId}?${params.join("&")}` : `/chat/${channelId}`;
 };
 
+/** An agent's page. */
+export const agentHref = (agentId: string): AppHref => `/agent/${agentId}`;
+
 /**
  * A conversation opened at its latest message (`end=1`), whatever "Abrir em" says and whatever is unread above it:
  * where a tapped push lands. A push goes out only for the first message of a group (`notify`), so its message falls

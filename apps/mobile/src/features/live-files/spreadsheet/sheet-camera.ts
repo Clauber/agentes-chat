@@ -11,6 +11,7 @@ import {
 } from "react-native-reanimated";
 import { scheduleOnUI } from "react-native-worklets";
 import { motion } from "@/ui";
+import { useContentWidth } from "@/ui/area";
 import { afterLetGo, draggedBy, thrown } from "@/ui/scroll-physics";
 import { os } from "@/ui/Text";
 import { withScroll } from "@/ui/withScroll";
@@ -279,7 +280,8 @@ export interface GridPage {
  * when others put rows in before it, and each sheet opens where it was left.
  */
 export function useSheetCamera(layout: GridLayout, page?: GridPage): SheetCamera {
-  const { width, height, fontScale } = useWindowDimensions();
+  const { height, fontScale } = useWindowDimensions();
+  const width = useContentWidth();
   const lead = page?.lead ?? 0;
   const axes = useMemo(() => axesOf(layout), [layout]);
   const start = frozenSize(axes);

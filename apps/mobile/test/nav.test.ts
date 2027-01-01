@@ -1,11 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { androidTabLabels } from "../src/features/tabs/logic";
 import {
   AGAIN_MS,
   androidStackProps,
-  androidTabBadge,
   contrastRatio,
   endOnce,
   needsHeaderBlur,
@@ -13,23 +11,12 @@ import {
   pushAnimation,
   pushOnce,
   TAB_BADGE,
-  tabBadge,
 } from "../src/lib/nav";
 import { coverGone, coverTransform, PARALLAX, progress } from "../src/lib/parallax";
 import { ICONS } from "../src/ui/icons.data";
-import { appColors } from "../src/ui/palette";
-import { parseTabGlyphKey, TAB_GLYPHS, tabGlyphKey, tabGlyphSvg } from "../src/ui/tabGlyphs";
+import { TAB_GLYPHS, tabGlyphSvg } from "../src/ui/tabGlyphs";
 
 describe("native navigation helpers", () => {
-  test("tab badge: hidden at zero, the count, then 99+", () => {
-    expect(tabBadge(0)).toBeUndefined();
-    expect(tabBadge(-3)).toBeUndefined();
-    expect(tabBadge(Number.NaN)).toBeUndefined();
-    expect(tabBadge(1)).toBe("1");
-    expect(tabBadge(99)).toBe("99");
-    expect(tabBadge(100)).toBe("99+");
-  });
-
   test("header blur only on iOS before Liquid Glass (26)", () => {
     expect(needsHeaderBlur("ios", "18.4")).toBe(true);
     expect(needsHeaderBlur("ios", "26.0")).toBe(false);
@@ -54,38 +41,6 @@ describe("native navigation helpers", () => {
   test("tab badge colors: white text is legible on the badge (iOS draws it white)", () => {
     expect(TAB_BADGE.text).toBe("#ffffff");
     expect(contrastRatio(TAB_BADGE.background, TAB_BADGE.text)).toBeGreaterThanOrEqual(4.5);
-  });
-
-  test("Android's tab badge is Material's: the theme's error color, its text legible in both themes", () => {
-    for (const scheme of ["light", "dark"] as const) {
-      const colors = appColors(scheme);
-      const badge = androidTabBadge(scheme, colors);
-      expect(badge.background).toBe(colors.danger);
-      expect(contrastRatio(badge.background, badge.text)).toBeGreaterThanOrEqual(4.5);
-    }
-    expect(androidTabBadge("light", appColors("light")).text).toBe("#ffffff");
-    expect(androidTabBadge("dark", appColors("dark")).text).toBe(appColors("dark").bg);
-    // The bar hands it to Material's navigation bar on Android; iOS keeps its fixed red.
-    const bar = readFileSync(join(import.meta.dir, "../src/features/tabs/SystemTabBar.tsx"), "utf8");
-    expect(bar).toContain("badge: androidTabBadge(scheme, colors),");
-    expect(bar).toContain("badge: TAB_BADGE,");
-    expect(bar).toContain("badgeBackgroundColor={look.badge.background}");
-    expect(bar).toContain("badgeTextColor={look.badge.text}");
-  });
-
-  test("Android tab labels follow the user's size without running into the next tab", () => {
-    const colors = appColors("dark", "android");
-    for (const [width, scale, size] of [
-      [64, 0.9, 10.8],
-      [64, 2, 12],
-      [72, 1.1, 13.2],
-      [72, 2, 13.5],
-      [100, 2, 15.6],
-    ] as const) {
-      const labels = androidTabLabels(colors, width, scale);
-      expect(labels.default.fontSize * scale).toBeCloseTo(size);
-      expect(labels.selected.fontSize).toBe(labels.default.fontSize);
-    }
   });
 });
 
@@ -206,16 +161,6 @@ describe("tab glyphs", () => {
     expect(bold).not.toContain('fill="#000"');
     expect(outline).toContain('stroke-width="1.7"');
     expect(bold).toContain('stroke-width="2.3"');
-  });
-
-  test("glyph keys round-trip and reject unknown names", () => {
-    for (const glyph of TAB_GLYPHS) {
-      for (const selected of [false, true]) {
-        expect(parseTabGlyphKey(tabGlyphKey(glyph, selected))).toEqual({ glyph, selected });
-      }
-    }
-    expect(parseTabGlyphKey("house")).toBeNull();
-    expect(parseTabGlyphKey("house.selected")).toBeNull();
   });
 });
 

@@ -12,6 +12,7 @@ import {
   memo,
   type ReactNode,
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -44,6 +45,7 @@ import { chatOpenShown } from "@/lib/perf";
 import { chatShown, markChatOpening, noteChatOpening, noteChatOpeningValue, PERF_BENCH } from "@/lib/perf-bench";
 import { useScreenReaderOn } from "@/lib/screen-reader";
 import { Text } from "@/ui";
+import { AreaContext } from "@/ui/area";
 import { chatScrollAnchor } from "@/ui/EdgeBlur";
 import { ListGlide, useListGlide } from "@/ui/list-glide";
 import { SPACE } from "@/ui/rhythm";
@@ -258,6 +260,7 @@ export function useListPlacement({
 }) {
   // Measuring builds only: the opening is timed from the list's first render (`perf-bench`).
   useState(noteChatOpening);
+  const column = useContext(AreaContext)?.width;
   const { rows, rowsComplete, rowsCompleteRef, shownMessages } = rowData;
   const {
     aimed,
@@ -508,10 +511,12 @@ export function useListPlacement({
   // its end a second time with the conversation still hidden.
   const foresee = useLatest(() => {
     if (inPlace.current || !asks.hasWaiting()) return;
-    // The whole display, never less than this list has: what stands over the end there does here.
+    // The whole display, or its column, never less than this list has: what stands over the end there does here.
     const { width, height, fontScale } = Dimensions.get("screen");
     const room = height - (hasPin ? 0 : headerHeight) - dock.get();
-    asks.setHidden(asksOverEnd(asks.waiting(), shownRows, { room, width, fontScale, meId, look: rowLook }));
+    asks.setHidden(
+      asksOverEnd(asks.waiting(), shownRows, { room, width: column ?? width, fontScale, meId, look: rowLook }),
+    );
   });
   useLayoutEffect(() => {
     if (!showList || openFrom !== null || focusId) return;

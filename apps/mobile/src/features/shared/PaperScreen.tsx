@@ -10,7 +10,7 @@ import { dockRoom } from "@/ui/dock-shape";
 import { NavBarScrim } from "@/ui/navigation";
 import type { Grows } from "@/ui/near-end";
 import { PageFoot } from "@/ui/PageFoot";
-import { ReadableColumn } from "@/ui/pane";
+import { ReadableColumn } from "@/ui/ReadableColumn";
 import { SPACE } from "@/ui/rhythm";
 import { SCROLL_BARS } from "@/ui/scroll-bars";
 import { closeWaitingRows } from "@/ui/swipe-open";

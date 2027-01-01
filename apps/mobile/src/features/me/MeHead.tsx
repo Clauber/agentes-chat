@@ -22,6 +22,7 @@ import {
   useTheme,
 } from "@/ui";
 import { dockSurface } from "@/ui/field-surface";
+import { router } from "@/ui/navigation";
 import { SPACE } from "@/ui/rhythm";
 import { TextCap } from "@/ui/text-scale";
 import { CHROME_MAX_SCALE } from "@/ui/type-scale";
@@ -31,7 +32,6 @@ import { type ActionChoice, chooseAction, Uploading } from "../settings/parts";
 import { useDirectory, useErrorToast, useMeId, useOrgId } from "../shared/hooks";
 import { usePersonPhoto } from "../shared/photo";
 import { FEET, useStands } from "../shared/SkyPage";
-import { useOpenPage } from "../shared/SplitPanes";
 import { useMyPerson } from "../status/hooks";
 import { lineText } from "../status/logic";
 import { ASIDE, BUBBLE, PHOTO, SHRINKS } from "./head";
@@ -131,7 +131,6 @@ function Status() {
   const orgId = useOrgId();
   const meId = useMeId();
   const me = useMyPerson();
-  const open = useOpenPage();
   const failed = useErrorToast();
   const set = useSetMyStatus(orgId, meId ?? undefined);
   const presence = me?.presence ?? "offline";
@@ -150,7 +149,7 @@ function Status() {
       };
     });
     const written: ActionChoice[] = [
-      { label: t("mobile.status.write"), starts: true, onPress: () => open("/me/status") },
+      { label: t("mobile.status.write"), starts: true, onPress: () => router.push("/me/status") },
       ...(line ? [{ label: t("presence.clearStatus"), onPress: () => save({ status: null }) }] : []),
     ];
     chooseAction(t("mobile.me.status"), me ? [...ways, ...written] : written, t("mobile.common.cancel"));

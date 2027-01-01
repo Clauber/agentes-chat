@@ -5,7 +5,17 @@ import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { useOrg } from "@/providers/org";
-import { CardStrip, Icon, ListRow, PAGE_X, ROOMY_ROW, STRIP_GAP, StripButton, useFontScale, usePulse } from "@/ui";
+import {
+  CardStrip,
+  Icon,
+  ListRow,
+  ROOMY_ROW,
+  STRIP_GAP,
+  StripButton,
+  useFontScale,
+  usePulse,
+  useStripSides,
+} from "@/ui";
 import { router } from "@/ui/navigation";
 import { SPACE } from "@/ui/rhythm";
 import { boardChoices, HOME, newWidgetHref, SEEN_ICON, stripCardHeight, widgetsInOrder } from "../dashboards/logic";
@@ -152,10 +162,11 @@ function ChartTile() {
 function StripLoading() {
   const c = useColors();
   const pulse = usePulse();
+  const { box, edges } = useStripSides();
   const height = stripCardHeight(useFontScale());
   return (
     <Animated.View
-      style={[styles.loading, pulse]}
+      style={[styles.loading, box, edges, pulse]}
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
@@ -170,7 +181,6 @@ const styles = StyleSheet.create({
   loading: {
     flexDirection: "row",
     overflow: "hidden",
-    paddingHorizontal: PAGE_X,
     gap: STRIP_GAP,
     paddingTop: ROOM.top,
     paddingBottom: ROOM.bottom,

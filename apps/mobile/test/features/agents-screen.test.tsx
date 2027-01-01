@@ -331,18 +331,3 @@ test("the right hand is on the list once, right after who waits on me", async ()
   await press(faceIn(/^Lodi/));
   expect(phone.opened.at(-1)).toBe(`/agent/${LODI_ID}`);
 });
-
-test("on a large screen a row, a card's face and a menu open the agent's page beside the list, and nothing is pushed", async () => {
-  const state = team();
-  await show(<AgentsScreen />, { state, server: atWork(state), width: 1100 });
-  const page = () => controls().find((name) => name.startsWith("What they do, "));
-  expect(page()).toBe("What they do, Instruções de Ada.");
-  await press(/^Atlas, /);
-  expect(page()).toBe("What they do, Instruções de Atlas.");
-  await press(faceIn(/^Ada, now/));
-  expect(page()).toBe("What they do, Instruções de Ada.");
-  await press(/^Atlas, /, { hold: 500 });
-  await press("View profile");
-  expect(page()).toBe("What they do, Instruções de Atlas.");
-  expect(phone.opened).toEqual([]);
-});

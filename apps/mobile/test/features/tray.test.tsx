@@ -8,6 +8,7 @@ const { pickOne, showActionSheet } = await import("../../src/features/shared/Pic
 const { SheetHostProvider, useSheet } = await import("../../src/features/shared/SheetHost");
 const { useUnsavedGuard } = await import("../../src/features/settings/parts");
 const { Button, SearchField, Sheet, SheetFoot, SheetTitle, TextField, useSheetWay } = await import("../../src/ui");
+const { createTray } = await import("../../src/ui/tray");
 
 const sheets = () => on().queryAllByRole("dialog").length;
 
@@ -171,4 +172,33 @@ test("a search keeps what is typed while its owner is late to take it, and takes
   expect(field("Find").value).toBe("cos");
   await act(async () => clear());
   expect(field("Find").value).toBe("");
+});
+
+describe("beside the clock a closed iPhone Duo keeps down its side", () => {
+  /** Where the top of a sheet stands as it opens, and each place it goes to next: whether it keeps clear of that side. */
+  const goes = (...tops: number[]) => {
+    const tray = createTray();
+    const clear = tops.map((top) => {
+      tray.stands(top);
+      return tray.tall();
+    });
+    return { tray, clear };
+  };
+
+  test("a sheet as tall as the window keeps clear from the moment it opens, a short one never", () => {
+    expect(goes(8).clear).toEqual([true]);
+    expect(goes(420).clear).toEqual([false]);
+    expect(goes(190).clear).toEqual([false]);
+  });
+
+  test("one the keyboard lifts beside it stays clear as the keyboard goes, and starts over once closed", () => {
+    const { tray, clear } = goes(420, 60, 420);
+    expect(clear).toEqual([false, true, true]);
+    tray.clear();
+    expect(tray.tall()).toBe(false);
+  });
+
+  test("a sheet the system hasn't laid out yet is no tall one", () => {
+    expect(goes(0, 420).clear).toEqual([false, false]);
+  });
 });

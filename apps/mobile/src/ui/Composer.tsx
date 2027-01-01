@@ -65,8 +65,18 @@ import { scheduleOnRN } from "react-native-worklets";
 import { PixelStop } from "@/agent/PixelMarks";
 import { drafts } from "@/lib/drafts";
 import { readValueSync, STORED, writeValueSync } from "@/lib/storage";
+import { useContentWidth } from "./area";
 import { ComposerNote } from "./ComposerNote";
-import { composerLayout, hintFits, hintWords, noteHint, recordingHintInset } from "./composer-layout";
+import {
+  composerLayout,
+  hintFits,
+  hintRoomIn,
+  hintUnseen,
+  hintWords,
+  noteHint,
+  noteHintRoom,
+  recordingHintInset,
+} from "./composer-layout";
 import { PasteAnchor, type PastedImage } from "./EdgeBlur";
 import { FADE_OUT } from "./entrances";
 import { FIELD, FIELD_GAP, INSET, SEND, WORDS_IN } from "./field-columns";
@@ -852,7 +862,7 @@ export function Composer({
               <FieldHint
                 whole={placeholder}
                 short={compactPlaceholder ?? null}
-                large={fontScale > CHROME_MAX_SCALE}
+                scale={fontScale}
                 color={colors.faint}
               />
             ) : null}
@@ -1314,29 +1324,35 @@ export const oneLineIos = (fontScale: number) =>
 
 /**
  * What an empty field says: its whole hint ("Mensagem para Luma") where it fits the one line, else the short one
- * (`hintWords`). It finds out by laying the whole one out unseen in the same room, and says so by itself: the field, a
- * large part of the screen, is never drawn again for it.
+ * (`hintWords`). It finds out by the room it has and by the whole one laid out unseen, once, and says so by itself: the
+ * field, a large part of the screen, is never drawn again for it.
  */
 function FieldHint({
   whole,
   short,
-  large,
+  scale,
   color,
 }: {
   whole: string;
   short: string | null;
-  large: boolean;
+  scale: number;
   color: string;
 }) {
-  const [measured, setMeasured] = useState<{ hint: string; fits: boolean } | null>(null);
-  const fits = measured?.hint === whole ? measured.fits : hintFits(whole);
-  const words = hintWords(whole, short, { large, fits });
+  const area = useContentWidth();
+  const [room, setRoom] = useState(() => hintRoomIn(area));
+  const [, seen] = useState(0);
+  const large = scale > CHROME_MAX_SCALE;
+  const words = hintWords(whole, short, { large, fits: hintFits(whole, scale, room) });
   return (
     <View
       style={styles.placeholder}
       pointerEvents="none"
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
+      onLayout={({ nativeEvent: { layout } }) => {
+        noteHintRoom(area, layout.width);
+        setRoom(layout.width);
+      }}
     >
       <RNText
         numberOfLines={1}
@@ -1346,14 +1362,14 @@ function FieldHint({
       >
         {words}
       </RNText>
-      {short !== null && !large && fits !== false ? (
+      {short !== null && !large && hintUnseen(whole, scale) ? (
         <RNText
-          numberOfLines={2}
-          onTextLayout={(event) => {
-            const now = noteHint(whole, event.nativeEvent.lines.length);
-            if (now !== fits) setMeasured({ hint: whole, fits: now });
+          numberOfLines={1}
+          onTextLayout={({ nativeEvent: { lines } }) => {
+            noteHint(whole, scale, lines[0]?.width ?? 0);
+            seen((n) => n + 1);
           }}
-          style={[placeholderText, styles.hintRoom]}
+          style={[placeholderText, styles.wholeHint]}
         >
           {whole}
         </RNText>
@@ -1373,8 +1389,8 @@ export const placeholderText: TextStyle = {
 const styles = StyleSheet.create({
   guides: { marginBottom: 4 },
   measure: { position: "absolute", top: 0, opacity: 0 },
-  // The whole hint laid out unseen in the shown one's room: a second line says it doesn't fit (`noteHint`).
-  hintRoom: { position: "absolute", top: 0, left: 0, right: 0, opacity: 0 },
+  // The whole hint laid out unseen, with room for any name: how wide its words are says where it fits (`hintFits`).
+  wholeHint: { position: "absolute", top: 0, left: 0, width: 2000, opacity: 0 },
   // With flex: 1, Yoga can reuse wideInput's full width after sending or deleting a multiline draft.
   // Reset the width before growing into the space between the buttons.
   inputBox: { width: 0, flexGrow: 1, minWidth: 0 },

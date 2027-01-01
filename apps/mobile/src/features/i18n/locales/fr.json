@@ -134,6 +134,12 @@
     "allWorkspaces": "Tout voir",
     "unreadElsewhere": "Non lus dans d'autres espaces de travail"
   },
+  "columns": {
+    "width": "Largeur de la liste",
+    "show": "Afficher la liste",
+    "hide": "Masquer la liste",
+    "empty": "Ce que vous ouvrez s'affiche ici."
+  },
   "home": {
     "greeting": {
       "morning": "Bonjour, {{name}}",
@@ -232,7 +238,6 @@
       "channels": "Canaux"
     },
     "seeAll": "Voir toutes les discussions",
-    "splitEmpty": "Vos discussions s'ouvrent ici.",
     "draft": "Brouillon :",
     "wait": {
       "verb": {
@@ -323,15 +328,12 @@
     "channelPersonal": "Conversation de groupe",
     "channelFinePersonal": "Pour un sujet, avec plusieurs agents.",
     "chatSearch": "Chercher une personne ou un agent",
-    "to": "À :",
     "people": "Personnes",
     "search": "Personne ou agent",
     "create": "Créer",
-    "routineHint": "Un agent s'en charge seul, à l'heure prévue",
     "wikiPage": "Page du wiki",
     "event": "Événement",
     "talk": "Discuter avec quelqu'un",
-    "inviteHint": "Par e-mail ou lien",
     "agent": {
       "question": "Que va-t-il faire ?"
     },
@@ -349,7 +351,6 @@
   },
   "along": {
     "agent": "Un agent",
-    "waits": "{{name}} · vous attend",
     "on": "{{name}} · {{what}}",
     "working": "{{name}} travaille",
     "more": "+{{count}}"
@@ -860,7 +861,6 @@
   },
   "agents": {
     "title": "Agents",
-    "splitEmpty": "Les pages de vos agents s'ouvrent ici.",
     "subtitle_one": "{{count}} dans l'équipe · {{working}} au travail",
     "subtitle_many": "{{count}} dans l'équipe · {{working}} au travail",
     "subtitle_other": "{{count}} dans l'équipe · {{working}} au travail",
@@ -1178,7 +1178,6 @@
     "title": "Recherche",
     "short": "Rechercher",
     "recent": "Récents",
-    "placeholder": "Rechercher personnes, agents, messages",
     "actions": "Actions",
     "people": "Personnes",
     "agents": "Agents",
@@ -1330,17 +1329,9 @@
     "version": "agentes.chat · version {{version}}",
     "edit": "Modifier",
     "status": "Statut",
-    "workspace": "Espace de travail",
     "help": "Aide",
     "helpCenter": "Centre d'aide",
     "whatsNew": "Nouveautés",
-    "workspaceMore_one": "{{count}} de plus",
-    "workspaceMore_other": "{{count}} de plus",
-    "workspaceMoreElsewhere_one": "{{count}} de plus, sur un autre serveur",
-    "workspaceMoreElsewhere_other": "{{count}} de plus, sur un autre serveur",
-    "workspaceMoreServers_one": "{{count}} de plus, sur d'autres serveurs",
-    "workspaceMoreServers_other": "{{count}} de plus, sur d'autres serveurs",
-    "work": "Travail",
     "dashboards": "Tableaux de bord",
     "agentStyle": "Comment parlent les agents",
     "workspaces": "Espaces de travail",
@@ -1572,7 +1563,6 @@
   },
   "drive": {
     "title": "Drive",
-    "search": "Rechercher dans le Drive",
     "type": {
       "all": "Tout",
       "documents": "Documents",

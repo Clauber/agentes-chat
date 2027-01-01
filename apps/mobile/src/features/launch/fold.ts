@@ -4,7 +4,7 @@ import { makeMutable, type SharedValue } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import type { AgentLookInput } from "@/agent/looks";
 import { framedLayout } from "@/agent/poses";
-import { usePane } from "@/ui/pane";
+import { useInList } from "@/ui/area";
 import { FOLDED, foldTick, type Stand, UNFOLDED } from "./logic";
 
 /**
@@ -59,10 +59,10 @@ export function useTellsDrawn(): void {
   }, []);
 }
 
-/** The home's sky, for the view it is drawn in. Not one beside another screen (ADR 0212): the opening's lifts off that. */
+/** The home's sky, for the view it is drawn in. Not in the list's column (ADR 0212): the opening's lifts off that. */
 export function useTellsSky({ bar, head }: HomeSkyPlace): Node {
   const root = useRef<ComponentRef<typeof View>>(null);
-  const beside = usePane() !== null;
+  const beside = useInList();
   useLayoutEffect(() => {
     if (beside) return;
     const here = { place: { bar, head }, root };

@@ -1,6 +1,6 @@
 // biome-ignore lint/style/noRestrictedImports: the search's place sends the person on, also as the app starts there
 import { useNavigation, useRoute, useFocusEffect as useStartedFocusEffect } from "expo-router";
-import { CommonActions, useFocusEffect } from "expo-router/react-navigation";
+import { TabActions, useFocusEffect } from "expo-router/react-navigation";
 import { useCallback, useRef, useSyncExternalStore } from "react";
 import { useFocusTold } from "../shared/focus";
 import { BAR_ROUTE, type BarTab } from "./bar";
@@ -13,6 +13,8 @@ export { useBarControl };
  * press. A path through the app's router waits its turn in a queue and is read against every route there is, and the
  * place would come that much after the plate. The bar stands beside the tabs, so it names them (`target`: an action
  * only climbs, never goes down to them); a screen inside them has nothing under it to name, and its own climbs there.
+ * A jump, which moves the tabs alone: the page open beside their column stays (ADR 0212), where going to a place by its
+ * name closes what stands over them.
  */
 export function useGoToPlace(): (tab: BarTab) => void {
   const navigation = useNavigation();
@@ -20,7 +22,7 @@ export function useGoToPlace(): (tab: BarTab) => void {
   return useCallback(
     (tab) => {
       const under = navigation.getState()?.routes.find((route) => route.key === key)?.state?.key;
-      navigation.dispatchSync({ ...CommonActions.navigate(BAR_ROUTE[tab]), ...(under ? { target: under } : {}) });
+      navigation.dispatchSync({ ...TabActions.jumpTo(BAR_ROUTE[tab]), ...(under ? { target: under } : {}) });
     },
     [navigation, key],
   );
@@ -34,8 +36,8 @@ export function useBarTab(tab: BarTab) {
 
 /**
  * Whether a place is the one in front, also while something of its own stands over it (a tray, a screen it opened).
- * Under the system's own bar only its focus tells. A whole place reads this: a screen pushed over the tabs draws none
- * of them again (`useFocusTold`).
+ * With no bar only its focus tells. A whole place reads this: a screen pushed over the tabs draws none of them again
+ * (`useFocusTold`).
  */
 export function useInFront(tab: BarTab): boolean {
   const bar = useBarControl();
@@ -43,7 +45,7 @@ export function useInFront(tab: BarTab): boolean {
   return useSyncExternalStore((bar ?? focus).subscribe, () => (bar ? bar.get().tab === tab : focus.get()));
 }
 
-/** The search's own place, which a phone has none of: it opens over the conversations. */
+/** The search's own place, which only a link names: it opens over the conversations. */
 export function useSearchLanding() {
   const bar = useBarControl();
   const goTo = useGoToPlace();
@@ -58,12 +60,11 @@ export function useSearchLanding() {
 
 /**
  * Hands the root's own "New" to the bar while the root is in front: the one thing it makes (`onPress`), or `makes`, the
- * things the bar offers there in place of the app's. True where the bar took it, so the root's top bar leaves it out;
- * false with no bar of ours (a wide window, a sheet), and nothing is handed over.
+ * things the bar offers there in place of the app's.
  */
 export function useBarCreate(
   create: { label: string; disabled?: boolean; onPress: () => void; makes?: readonly MakeItem[] } | null,
-): boolean {
+): void {
   const bar = useBarControl();
   const own = useRef(create);
   own.current = create;
@@ -79,5 +80,4 @@ export function useBarCreate(
       );
     }, [bar, label, disabled, several]),
   );
-  return bar !== null;
 }

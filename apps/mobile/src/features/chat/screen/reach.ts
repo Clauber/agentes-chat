@@ -48,16 +48,16 @@ interface OpeningLayout {
   size: ListBox | null;
 }
 
-/** A plain iPhone push can mount the visible rows with the screen. A jump, preview or pane
- * waits for layout. Android always mounts the list with the screen and measures it itself. */
-export function initialListFrame(ios: boolean, fullPush: boolean, windowSize: () => ListBox): OpeningLayout {
+/** A plain iPhone push can mount the visible rows with the screen, whose box it knows. A jump or a preview waits for
+ * layout. Android always mounts the list with the screen and measures it itself. */
+export function initialListFrame(ios: boolean, fullPush: boolean, box: () => ListBox): OpeningLayout {
   if (!ios) return { listUp: true, size: null };
   const waiting = { listUp: false, size: null };
-  return fullPush ? firstListFrame(waiting, windowSize()) : waiting;
+  return fullPush ? firstListFrame(waiting, box()) : waiting;
 }
 
 /**
- * Give the list the first usable viewport from the full-screen window or the screen's layout, so the rows can
+ * Give the list the first usable viewport, from the box the screen fills or its own layout, so the rows can
  * start measuring without a second trip through native layout. A zero-size pass during navigation is provisional.
  * A missed layout (null) releases the list without a hint. Later resizes belong to the mounted list.
  */

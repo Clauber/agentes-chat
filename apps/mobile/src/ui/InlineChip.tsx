@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 import { Text as RNText, StyleSheet, View } from "react-native";
+import { useContentWidth } from "./area";
 import { InlineJoiner } from "./InlineIcon";
 import { Pressable } from "./Pressable";
-import { useContentWidth } from "./pane";
 import { READABLE_MAX } from "./readable";
 import { SPACE } from "./rhythm";
 import { os } from "./Text";
@@ -52,7 +52,7 @@ export function InlineChip({
   accessibilityLabel?: string;
 }) {
   const { cap, scale } = useLineCap(line.cap);
-  // The column the words run in: a pane's on a large screen, never past the readable width.
+  // The column the words run in: the page's, never past the readable width (ADR 0212).
   const width = Math.min(useContentWidth(), READABLE_MAX);
   const drawn = { fontSize: drawnAt(line.fontSize, scale), lineHeight: drawnAt(line.lineHeight, scale) };
   const box = inlineChipBox(drawn, width);

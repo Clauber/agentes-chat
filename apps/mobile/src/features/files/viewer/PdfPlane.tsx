@@ -15,7 +15,7 @@ import { PdfView } from "react-native-pdf-light";
 import Animated, { type SharedValue, useAnimatedReaction, useSharedValue } from "react-native-reanimated";
 import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
 import { corners, RADIUS, usePulse, useTheme } from "@/ui";
-import { useContentWidth } from "@/ui/pane";
+import { useContentWidth } from "@/ui/area";
 import { touchLanded } from "@/ui/touched";
 import { LaidOut } from "../../live-files/canvas/Placed";
 import { crisp } from "../../live-files/shared/crisp";

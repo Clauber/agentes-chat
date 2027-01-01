@@ -38,8 +38,8 @@ import {
   Text,
   weights,
 } from "@/ui";
+import { useContentWidth, useReadableSide } from "@/ui/area";
 import { router } from "@/ui/navigation";
-import { useContentWidth, useReadableSide } from "@/ui/pane";
 import { chatHref } from "../links/logic";
 import { AgentFace, Face } from "../shared/Face";
 import { LoadFailed } from "../shared/FirstUse";
@@ -324,7 +324,7 @@ function OrgChart({
 }) {
   const { t } = useTranslation();
   const c = useColors();
-  // The width they lay out in: the readable column on a large screen (ADR 0212), the pane's in a split.
+  // The width they lay out in: the page's, its readable column on a large screen (ADR 0212).
   const width = useContentWidth() - 2 * useReadableSide();
   const wide = columns.length > 2;
   // One person's column is the page's whole width, its head a row as the right hand's: a tree down one rail (the
@@ -497,7 +497,7 @@ function ChannelCard({
   const { t } = useTranslation();
   const c = useColors();
   const surface = useSurface();
-  // The width they lay out in: the readable column on a large screen (ADR 0212), the pane's in a split.
+  // The width they lay out in: the page's, its readable column on a large screen (ADR 0212).
   const width = useContentWidth() - 2 * useReadableSide();
   const more = agents.length - CHANNEL_FACES;
   return (

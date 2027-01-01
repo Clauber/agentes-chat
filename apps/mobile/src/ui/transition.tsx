@@ -4,7 +4,6 @@ import { useWindowDimensions, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { isStill } from "@/features/links/landing";
 import { FADE_IN } from "./entrances";
-import { usePane } from "./pane";
 import { TOUCH } from "./rhythm";
 import { useTheme } from "./theme";
 
@@ -56,7 +55,7 @@ function hasArrived(routeKey: string): boolean {
 
 /**
  * Whether nothing slides this screen in: a stack's first screen (a tab's root, drawn under the system's own tab
- * switch), a screen opened in place (`stillHref`), or one in a split's pane (ADR 0212).
+ * switch) or a screen opened in place (`stillHref`), as a page picked in the list beside it is (ADR 0212).
  */
 function arrivesStill(navigation: StackEvents | undefined, routeKey: string | undefined, params: unknown): boolean {
   if (!navigation || !routeKey) return true;
@@ -68,16 +67,15 @@ function arrivesStill(navigation: StackEvents | undefined, routeKey: string | un
 /**
  * False until the screen's push (or sheet) has ended, its stack's `transitionEnd`, then true for good: what is heavy to
  * draw, or moves, comes then, so the system's slide has the threads to itself. A screen that nothing slides in (a
- * stack's root, one opened in place, one in a pane) is done at once, as is a part that mounts once its screen is in;
+ * stack's root, one opened in place) is done at once, as is a part that mounts once its screen is in;
  * a lost end lets go after `TRANSITION_MAX_MS`.
  */
 export function useTransitionDone(): boolean {
   const navigation = useContext(NavigationContext) as unknown as StackEvents | undefined;
   const route = useContext(NavigationRouteContext);
-  const inPane = usePane() !== null;
   const key = route?.key;
   const [done, setDone] = useState(
-    () => inPane || arrivesStill(navigation, key, route?.params) || (key !== undefined && hasArrived(key)),
+    () => arrivesStill(navigation, key, route?.params) || (key !== undefined && hasArrived(key)),
   );
   useEffect(() => {
     if (done) return;

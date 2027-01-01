@@ -36,8 +36,8 @@ import {
   useTheme,
   useToast,
 } from "@/ui";
+import { useContentWidth, useReadableSide } from "@/ui/area";
 import { nearsEnd } from "@/ui/near-end";
-import { useContentWidth, useReadableSide } from "@/ui/pane";
 import { SPACE } from "@/ui/rhythm";
 import { SCROLL_BARS } from "@/ui/scroll-bars";
 import { os } from "@/ui/Text";

@@ -1,9 +1,13 @@
 import { type ErrorBoundaryProps, type NativeStackNavigationOptions, Stack } from "expo-router";
-import { type ReactElement, useMemo, useRef } from "react";
+import { type ComponentProps, type ReactElement, useMemo, useRef } from "react";
 import { Platform } from "react-native";
 import { slideListeners } from "@/agent/live";
 import { CallTop } from "@/features/calls/CallBar";
 import { CONVERSATION, conversationSlide } from "@/features/chats/home-push";
+import { Columns } from "@/features/columns/Columns";
+import { PlacesSeat } from "@/features/columns/Ground";
+import { takesWindow } from "@/features/columns/logic";
+import { columns, useColumns } from "@/features/columns/store";
 import { noteScreenMove } from "@/features/lightbox/screen";
 import { isStill, STILL_PARAM } from "@/features/links/landing";
 import { ScreenError } from "@/features/shared/ScreenError";
@@ -24,10 +28,11 @@ export function ErrorBoundary(props: ErrorBoundaryProps) {
 
 /**
  * The stack's listeners: the slide's hold on the shared clock (`slideListeners`), the lightbox told as a screen
- * starts to come or go (`noteScreenMove`: it comes back as the screen it opened over slides back in), and a screen
- * opened in place (`stillHref`) dropping that mark once it is up, so going back slides as from any pushed screen. A
- * conversation drops it itself too (`useSettleStill`); the pages a split pushes in place when an iPhone Duo closes
- * (ADR 0212: You's, the settings' sections, an agent's) and a start screen that isn't a conversation have only this.
+ * starts to come or go (`noteScreenMove`: it comes back as the screen it opened over slides back in), a large window's
+ * list told as the page beside it goes (`columns.leaves`), and a screen opened in place (`stillHref`) dropping that mark
+ * once it is up, so going back slides as from any pushed screen. A conversation drops it itself too (`useSettleStill`);
+ * any other page opened beside a large window's list (ADR 0212) and a start screen that isn't a conversation have only
+ * this.
  */
 const stackListeners = ({
   navigation,
@@ -40,8 +45,12 @@ const stackListeners = ({
     if (PERF_BENCH && !e.data?.closing && route.name === CONVERSATION) markChatOpening("transitionStart");
     slideListeners.transitionStart();
     noteScreenMove(route.key, e.data?.closing ? "disappear" : "appear");
+    columns.leaves(route.key, e.data?.closing === true);
   },
-  gestureCancel: () => noteScreenMove(route.key, "cancel"),
+  gestureCancel: () => {
+    noteScreenMove(route.key, "cancel");
+    columns.leaves(route.key, false);
+  },
   transitionEnd: (e: { data?: { closing?: boolean } }) => {
     slideListeners.transitionEnd();
     // What the screen holds back for its slide (`useTransitionDone`) comes at once from now on, even in a part that
@@ -71,8 +80,23 @@ const OWN_GROUND: ReadonlySet<string> = new Set([
 ]);
 
 /** Around each screen as the stack draws it (its bar, the system's own, is outside). */
-const screenLayout = ({ route, children }: { route: { name: string }; children: ReactElement }) =>
-  OWN_GROUND.has(route.name) ? children : <Paper>{children}</Paper>;
+const screenLayout = ({
+  route,
+  navigation,
+  children,
+}: {
+  route: { name: string };
+  navigation: object;
+  children: ReactElement;
+}) => {
+  if (route.name === "(tabs)") return <PlacesSeat navigation={navigation}>{children}</PlacesSeat>;
+  return OWN_GROUND.has(route.name) ? children : <Paper>{children}</Paper>;
+};
+
+/** The stack in the window's columns (ADR 0212), and there nothing of its own behind its screens: the places are. */
+const layout = (stack: ComponentProps<typeof Columns>) => <Columns {...stack} />;
+const NOTHING = { backgroundColor: "transparent" } as const;
+const SEEN_THROUGH = { nativeContainerStyle: NOTHING } as const;
 
 /**
  * The app's screens: the tabs, and the screens pushed over them and over the bar at their foot with the platform's push
@@ -86,6 +110,7 @@ const screenLayout = ({ route, children }: { route: { name: string }; children: 
  */
 export default function AppScreens() {
   const defaults = useScreenOptions();
+  const inColumns = useColumns((n) => n.kind !== "one");
   const tabsShown = useRef(false);
   const opaque = useRef(new Set<string>());
   const screenOptions = useMemo(() => {
@@ -109,7 +134,13 @@ export default function AppScreens() {
   return (
     <AndroidTabsShown.Provider value={tabsShown}>
       <CallTop inside>
-        <Stack screenOptions={screenOptions} screenListeners={stackListeners} screenLayout={screenLayout}>
+        <Stack
+          screenOptions={screenOptions}
+          screenListeners={stackListeners}
+          screenLayout={screenLayout}
+          layout={layout}
+          unstable_nativeProps={inColumns ? SEEN_THROUGH : undefined}
+        >
           <Stack.Screen name="(tabs)" />
         </Stack>
       </CallTop>
@@ -122,6 +153,9 @@ const iosVersion = Platform.OS === "ios" ? Number.parseInt(Platform.Version, 10)
 function useScreenOptions() {
   const { colors, reducedMotion } = useTheme();
   const pushed = usePushedOptions();
+  const inColumns = useColumns((n) => n.kind !== "one");
+  // The page a large window's divider took out of sight: it closes there.
+  const taken = useColumns((n) => (n.taken ? n.leaving : null));
   return useMemo(() => {
     const base: NativeStackNavigationOptions = {
       headerShown: false,
@@ -188,14 +222,20 @@ function useScreenOptions() {
       // A coding app's session (ADR 0320): its trace stays under an opaque bar, its field at the bottom.
       "session/[id]/index": solid,
     };
-    return ({ route }: { route: { name: string; params?: object } }): NativeStackNavigationOptions => {
+    return ({ route }: { route: NativeStackRoute }): NativeStackNavigationOptions => {
       const options = own[route.name] ?? page;
       if (isStill(route.params)) return { ...options, animation: "none" };
+      if (route.key === taken) return { ...options, animation: "none" };
+      // In a large window's columns the places stand under the stack, seen through its root.
+      if (inColumns && route.name === "(tabs)") return { ...options, contentStyle: NOTHING };
+      // A picture opened before the device was: the stack's own, which an iPhone squeezed into the page's part as it
+      // faded out. One opened in columns is no screen of the stack there (`Over`).
+      if (inColumns && Platform.OS === "ios" && takesWindow(route.name)) return { ...options, animation: "none" };
       if (route.name === CONVERSATION) {
         const slide = conversationSlide(iosVersion, reducedMotion, route.params);
         if (slide) return { ...options, ...slide };
       }
       return options;
     };
-  }, [colors, pushed, reducedMotion]);
+  }, [colors, pushed, reducedMotion, inColumns, taken]);
 }

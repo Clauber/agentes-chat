@@ -1,5 +1,5 @@
 import { space } from "@agenteschat/tokens";
-import { MATERIAL_PANE_BAR, materialCentredTitle, paneCapsuleWidth, paneTitleRoom } from "@/ui/pane-bar";
+import { MATERIAL_BAR } from "@/ui/bar-size";
 
 /**
  * The glass pill a conversation's title is on iOS (`HeaderPill`): as tall as the bar's own buttons, its face or its
@@ -67,11 +67,38 @@ export function centredRoom(screen: number, left: number, right: number, liquid 
 }
 
 /**
+ * An iPhone Duo's bar held upright, whose line ends at the clock (`clockOnBar`), measured: 16 from the window's side and
+ * from the clock, and the back button and "…" 49 wide. The title stands 8 from them beside the list, and on a page that
+ * has the whole window 20: any nearer, and it is laid by the back button.
+ */
+const DUO_BUTTON = 16 + 49;
+const DUO_GAP = { beside: 8, middle: 20 } as const;
+/** The least a title is given to stand in the middle of the page there. */
+const DUO_MIDDLE = 200;
+
+/**
+ * The same room there (`centredRoom`), one item on each side: the middle of a page that has the whole window; beside the
+ * list, where the clock leaves too little around the middle, all there is between the two. A title view any wider went
+ * under "…".
+ */
+export function duoRoom(screen: number, clock: number, back = 0): number {
+  const middle = screen - 2 * (clock + DUO_BUTTON + DUO_GAP.middle + CENTRED_AIR);
+  const between = screen - clock - back - 2 * (DUO_BUTTON + DUO_GAP.beside + CENTRED_AIR);
+  return middle >= DUO_MIDDLE ? middle : Math.max(0, between);
+}
+
+/**
+ * The same room where an iPhone Duo keeps the bar's buttons under the clock, at the window's side (closed, or on its
+ * side): all of the line but what the bar keeps before it (`start`). It keeps nothing after it, so what it sets in its
+ * middle stands half of `start` past the page's: the pill leaves that much at its end.
+ */
+export const asideRoom = (screen: number, start: number): number => Math.max(0, screen - start - 2 * CENTRED_AIR);
+
+/**
  * The conversation pill's room between the back button and the right buttons (`HeaderPill` on iOS): `extra` system
  * buttons besides "…" and `lead` points of our own views first in their group. `liquid`: iOS 26's glass bar; otherwise
  * 44-point buttons side by side (iOS before 26). Android's title has no pill to size: it takes the room its native bar
- * gives a title, from the back arrow to the buttons, as Material 3's does (in a pane, `materialPanePill`). Pure, so its
- * numbers are tested.
+ * gives a title, from the back arrow to the buttons, as Material 3's does. Pure, so its numbers are tested.
  */
 export function pillRoom(screen: number, extra: number, lead: number, liquid: boolean): number {
   if (liquid) {
@@ -86,25 +113,6 @@ export function pillRoom(screen: number, extra: number, lead: number, liquid: bo
 }
 
 /**
- * The pill's room in a pane's bar on iOS (ADR 0212: a conversation beside the list on the iPhone Duo's inner display):
- * centred on the pane, with no back button, kept clear on both sides of the capsule at its end ("…", `extra` buttons
- * besides it and `lead` points of our own views first). Never under the pill's face and a few letters.
- */
-export function panePillRoom(pane: number, extra: number, lead: number): number {
-  return Math.max(PILL_MIN, paneTitleRoom(pane, paneCapsuleWidth(extra + 1, lead)));
-}
-
-/**
- * The conversation's title in a pane's bar on Android (Material 3's small app bar, `BarTitle`): centred on the pane as
- * the pill is on iOS, with Material's numbers (the 16-point keyline, 48-point icon buttons: "…", `extra` buttons
- * besides it and `lead` points of our own views first). `room` is its box's width, `shift` how far past the keyline
- * the box starts; short of room it keeps clear of the buttons. Never under the face and a few letters.
- */
-export function materialPanePill(pane: number, extra: number, lead: number): { room: number; shift: number } {
-  return materialCentredTitle(pane, extra + 1, lead, PILL_MIN);
-}
-
-/**
  * Where the conversation's title starts on Android's own bar (the navigator's Material toolbar): right past the back
  * arrow's 56. The title is a view of ours, so the native title is empty and the toolbar drops its 72 inset for a title
  * after a navigation icon (react-native-screens' `isTitleEmpty`); Material 3's small app bar starts its title there too.
@@ -112,15 +120,15 @@ export function materialPanePill(pane: number, extra: number, lead: number): { r
 export const MATERIAL_BAR_TITLE_START = 56;
 
 /**
- * The conversation's title's room on Android's own bar (`HeaderPill`'s `BarTitle`, outside a pane): from where the bar
+ * The conversation's title's room on Android's own bar (`HeaderPill`'s `BarTitle`): from where the bar
  * starts a title (`MATERIAL_BAR_TITLE_START`) to its buttons at the end, as Material 3's small app bar lays them
- * (`MATERIAL_PANE_BAR`: "⋮" and `extra` 48-point icon buttons besides it, `lead` points of our own views first, 4 from
+ * (`MATERIAL_BAR`: "⋮" and `extra` 48-point icon buttons besides it, `lead` points of our own views first, 4 from
  * the edge, 4 of room before them). The native bar handed a long title (a thread's first words) the room under "⋮"
  * too. `screen` is the window's width less its side insets. Never under the face and a few letters. Pure, so its
  * numbers are tested.
  */
 export function materialBarTitleRoom(screen: number, extra: number, lead: number): number {
-  const { edge, titleGap, button } = MATERIAL_PANE_BAR;
+  const { edge, titleGap, button } = MATERIAL_BAR;
   const end = edge + (Math.max(0, extra) + 1) * button + Math.max(0, lead) + titleGap;
   return Math.max(PILL_MIN, screen - MATERIAL_BAR_TITLE_START - end);
 }

@@ -236,7 +236,10 @@ export function PhoneLive({ phone: p, host }: { phone: PhoneDevice; host: string
       >
         <KeyboardAvoidingView
           behavior={Platform.OS === "ios" ? "padding" : undefined}
-          style={[styles.full, { backgroundColor: c.bg, paddingTop: insets.top }]}
+          style={[
+            styles.full,
+            { backgroundColor: c.bg, paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right },
+          ]}
         >
           {/* The home indicator's room on a view of its own: with `padding`, the keyboard view replaces its own
               bottom padding, and the field and Send sat on the indicator. */}

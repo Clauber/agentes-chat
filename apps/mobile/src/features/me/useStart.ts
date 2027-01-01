@@ -8,8 +8,7 @@ import { readValue, STORED, writeValue } from "@/lib/storage";
 import { useOrg } from "@/providers/org";
 import { useToast } from "@/ui";
 import { router } from "@/ui/navigation";
-import { useOpenRecent } from "../chats/RecentPlaceRow";
-import { chatOfHref, useChatOpener } from "../chats/split";
+import { openRecent } from "../chats/RecentPlaceRow";
 import { isComing, markCame, markComing, useLaunched } from "../launch/launched";
 import { stillHref } from "../links/landing";
 import { recentHref } from "../links/logic";
@@ -46,9 +45,6 @@ export function useOpenStart(focused: boolean) {
   const { t } = useTranslation();
   const toast = useToast();
   const recents = useRecents(orgId, !started && Boolean(choice) && choice?.page !== "home");
-  const { open } = useOpenRecent();
-  // Beside the list on a large screen (ADR 0212) a conversation opens in the split's pane, not over the split.
-  const opener = useChatOpener();
   // biome-ignore lint/correctness/useExhaustiveDependencies: once, as Conversas is first drawn under the opening
   useLayoutEffect(() => {
     if (started || !focused || !choice || choice.page === "home") return;
@@ -73,9 +69,7 @@ export function useOpenStart(focused: boolean) {
     const newest = places?.[0] ? recentHref(places[0]) : null;
     void Promise.all([readValue(STORED.lastPlace), readValue(STORED.toldPlaces)]).then(([raw, toldRaw]) => {
       const href = startHref(choice, raw, orgId, mine, newest);
-      const chat = href && opener ? chatOfHref(href) : null;
-      if (opener && chat) opener.open(chat);
-      else if (href) router.push(stillHref(href) as never);
+      if (href) router.push(stillHref(href) as never);
       // Once the router has it on the stack.
       setTimeout(() => markCame("start"), 0);
       if (!href) return;
@@ -88,22 +82,9 @@ export function useOpenStart(focused: boolean) {
           title: wereAtText(t, p),
           subtitle: `${recentWhere(t, p)} · ${recentDid(t, p)}`,
           icon: "clock",
-          action: { label: t("recents.open"), onPress: () => open(p) },
+          action: { label: t("recents.open"), onPress: () => openRecent(p) },
         }),
       );
     });
-  }, [
-    launched,
-    focused,
-    choice,
-    channels.data,
-    dms.data,
-    recents.isLoading,
-    recents.data,
-    orgId,
-    opener,
-    t,
-    toast,
-    open,
-  ]);
+  }, [launched, focused, choice, channels.data, dms.data, recents.isLoading, recents.data, orgId, t, toast]);
 }

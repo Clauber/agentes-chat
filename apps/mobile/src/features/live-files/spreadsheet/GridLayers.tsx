@@ -4,6 +4,7 @@ import { StyleSheet, useWindowDimensions, View } from "react-native";
 import Animated, { useAnimatedReaction, useAnimatedStyle } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { useTheme } from "@/ui";
+import { useContentWidth } from "@/ui/area";
 import { flat } from "@/ui/flat";
 import { crisp, HAIR } from "../shared/crisp";
 import { HOLDER } from "../shared/holder";
@@ -23,7 +24,8 @@ import { axesOf, cameraAt, frameOf, type SheetCamera } from "./sheet-camera";
 
 /** The block of cells laid out: it follows the camera, a block at a time. */
 function useDrawnBox({ camera, layout, k }: { camera: SheetCamera; layout: GridLayout; k: number }): GridBox {
-  const { width, height } = useWindowDimensions();
+  const { height } = useWindowDimensions();
+  const width = useContentWidth();
   const [seen, setSeen] = useState<{ key: string | undefined; box: GridBox } | null>(null);
   useAnimatedReaction(
     () => {

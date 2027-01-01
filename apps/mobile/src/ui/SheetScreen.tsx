@@ -2,7 +2,7 @@ import { useTrueSheetNavigation } from "@lodev09/react-native-true-sheet/navigat
 import { type ReactNode, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Platform, type ScrollViewInstance, StyleSheet } from "react-native";
 import { goBack } from "./navigation";
-import { useRouteSheetEdges, useRouteSheetScrollable } from "./Sheet";
+import { useRouteSheetEdges, useRouteSheetScrollable, useRouteSheetTop } from "./Sheet";
 import { useTrayEdges } from "./SheetHead";
 import { TrayBody } from "./TrayBody";
 import { createTray, TraySlotsContext } from "./tray";
@@ -35,6 +35,7 @@ function RouteSheet({ children, fit = false }: SheetScreenProps) {
       goBack();
     });
   useRouteSheetEdges(useTrayEdges(tray, leave));
+  useRouteSheetTop(tray);
   const scroll = useRef<ScrollViewInstance>(null);
   useRouteSheetScrollable(scroll);
   const navigation = useTrueSheetNavigation();

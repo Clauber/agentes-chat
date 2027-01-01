@@ -38,8 +38,9 @@ export const who = (name: string, status: StatusWords) => {
 /** What every header pill of a conversation is handed: its presses keep their identity (`useLatest`). */
 interface PillHands {
   onPress: () => void;
-  /** Our counted views' width first in the bar's buttons (`pillRoom`, and a pane's bar's room). */
-  leadRoom: number;
+  /** The system's buttons beside "…", and our counted views' width first among them (`pillRoom`): none, unsaid. */
+  extraActions?: number;
+  leadRoom?: number;
   /**
    * The bar's items on each side (`HeaderPill`'s `sides`): iOS's own bar holds one a side, the back button and "…",
    * so it stands every conversation's pill in the middle of the screen.
@@ -59,7 +60,6 @@ interface ThreadWords extends PillHands {
   title: string;
   subtitle: string | undefined;
   label: string;
-  extraActions: number;
   /** Its mark: a thread's reply, a code session's code (ADR 0215), whose pill opens its code. */
   icon?: IconName;
 }
@@ -183,14 +183,12 @@ export const DmPill = memo(function DmPill({
   runs,
   consults,
   consultData,
-  extraActions,
   inView,
   aura,
   ...hands
 }: PillHands &
   DmWordsOf & {
     name: string;
-    extraActions: number;
     inView: boolean;
     /** Any of the agent's tasks at work here or elsewhere (ADR 0128): its face wears its aura, as at work here. */
     aura: boolean;
@@ -242,7 +240,6 @@ export const DmPill = memo(function DmPill({
       {...BIG_LEAD}
       title={name}
       subtitle={line}
-      extraActions={extraActions}
       label={t(agentId ? "mobile.chat.headerAgent" : "mobile.chat.headerChannel", { who: who(name, said ?? "") })}
       {...hands}
     />
@@ -261,7 +258,6 @@ export const ChannelPill = memo(function ChannelPill({
   face,
   runs,
   inView,
-  extraActions,
   locked = false,
   ...hands
 }: PillHands & {
@@ -273,7 +269,6 @@ export const ChannelPill = memo(function ChannelPill({
   /** Its agents at work here. */
   runs: LiveRun[];
   inView: boolean;
-  extraActions: number;
 }) {
   if (PERF_BENCH) markChatOpening("pill");
   const c = useColors();
@@ -296,7 +291,6 @@ export const ChannelPill = memo(function ChannelPill({
       {...(members ? BIG_LEAD : {})}
       title={title}
       mark={members && locked ? "lock" : undefined}
-      extraActions={extraActions}
       label={label}
       {...hands}
     />

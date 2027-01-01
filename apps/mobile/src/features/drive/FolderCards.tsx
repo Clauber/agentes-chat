@@ -6,9 +6,10 @@ import Animated, { LayoutAnimationConfig } from "react-native-reanimated";
 import { Button, Icon, PAGE_X, PressScale, Text, useReducedMotion } from "@/ui";
 import { AMONG_OTHERS } from "@/ui/entrances";
 import { SPACE } from "@/ui/rhythm";
+import { useOpenBeside } from "../columns/store";
 import { useColors } from "../shared/hooks";
 import { useCardGrid } from "./card-grid";
-import { openFolder } from "./folders";
+import { folderRoute, openFolder } from "./folders";
 import { foldersShown } from "./logic";
 
 /**
@@ -23,8 +24,7 @@ export function FolderCards({
   onHold: (folder: DriveFolder) => void;
 }) {
   const { t } = useTranslation();
-  const c = useColors();
-  const { width, gap } = useCardGrid();
+  const { width, gap, across } = useCardGrid("folder");
   const [whole, setWhole] = useState(false);
   const moves = useReducedMotion() ? null : AMONG_OTHERS;
   if (folders.length === 0) return null;
@@ -32,25 +32,10 @@ export function FolderCards({
   return (
     <LayoutAnimationConfig skipEntering skipExiting>
       <View collapsable={false} style={styles.folders}>
-        <View style={[styles.cards, { gap }]}>
+        <View style={[styles.cards, { gap, width: across }]}>
           {shown.map((folder) => (
             <Animated.View key={folder.id} {...moves} style={{ width }}>
-              <PressScale
-                haptic={false}
-                onPress={() => openFolder(folder.id)}
-                onLongPress={() => onHold(folder)}
-                accessibilityRole="button"
-                accessibilityLabel={folder.name}
-                accessibilityActions={[{ name: "menu", label: t("drive.folderMore", { name: folder.name }) }]}
-                onAccessibilityAction={() => onHold(folder)}
-                style={[styles.card, { backgroundColor: c.raised }]}
-                contentStyle={styles.inside}
-              >
-                <Icon name="drive" size={21} color={c.ink2} />
-                <Text variant="cardTitle" numberOfLines={2} style={styles.name}>
-                  {folder.name}
-                </Text>
-              </PressScale>
+              <FolderCard folder={folder} onHold={onHold} />
             </Animated.View>
           ))}
         </View>
@@ -66,6 +51,32 @@ export function FolderCards({
         ) : null}
       </View>
     </LayoutAnimationConfig>
+  );
+}
+
+/** One of them. The folder open beside the list (ADR 0212) has an edge in ink, as a file's card has. */
+function FolderCard({ folder, onHold }: { folder: DriveFolder; onHold: (folder: DriveFolder) => void }) {
+  const { t } = useTranslation();
+  const c = useColors();
+  const open = useOpenBeside(folderRoute(folder.id));
+  return (
+    <PressScale
+      haptic={false}
+      onPress={() => openFolder(folder.id)}
+      onLongPress={() => onHold(folder)}
+      accessibilityRole="button"
+      accessibilityLabel={folder.name}
+      accessibilityActions={[{ name: "menu", label: t("drive.folderMore", { name: folder.name }) }]}
+      onAccessibilityAction={() => onHold(folder)}
+      accessibilityState={{ selected: open }}
+      style={[styles.card, { backgroundColor: c.raised }, open ? { boxShadow: `0px 0px 0px 2px ${c.ink}` } : null]}
+      contentStyle={styles.inside}
+    >
+      <Icon name="drive" size={21} color={c.ink2} />
+      <Text variant="cardTitle" numberOfLines={2} style={styles.name}>
+        {folder.name}
+      </Text>
+    </PressScale>
   );
 }
 

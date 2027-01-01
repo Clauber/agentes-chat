@@ -120,6 +120,12 @@
     "allWorkspaces": "Lihat semua",
     "unreadElsewhere": "Belum dibaca di ruang kerja lain"
   },
+  "columns": {
+    "width": "Lebar daftar",
+    "show": "Tampilkan daftar",
+    "hide": "Sembunyikan daftar",
+    "empty": "Yang kamu buka muncul di sini."
+  },
   "home": {
     "greeting": {
       "morning": "Selamat pagi, {{name}}",
@@ -218,7 +224,6 @@
       "channels": "Kanal"
     },
     "seeAll": "Lihat semua obrolan",
-    "splitEmpty": "Obrolanmu terbuka di sini.",
     "draft": "Draf:",
     "wait": {
       "verb": {
@@ -305,15 +310,12 @@
     "channelPersonal": "Percakapan grup",
     "channelFinePersonal": "Untuk satu topik, dengan beberapa agen.",
     "chatSearch": "Cari orang atau agen",
-    "to": "Kepada:",
     "people": "Orang",
     "search": "Orang atau agen",
     "create": "Buat",
-    "routineHint": "Agen mengerjakannya sendiri, sesuai jadwal",
     "wikiPage": "Halaman wiki",
     "event": "Acara",
     "talk": "Mengobrol dengan seseorang",
-    "inviteHint": "Lewat email atau tautan",
     "agent": {
       "question": "Apa yang akan dikerjakannya?"
     },
@@ -331,7 +333,6 @@
   },
   "along": {
     "agent": "Seorang agen",
-    "waits": "{{name}} · menunggumu",
     "on": "{{name}} · {{what}}",
     "working": "{{name}} sedang bekerja",
     "more": "+{{count}}"
@@ -806,7 +807,6 @@
   },
   "agents": {
     "title": "Agen",
-    "splitEmpty": "Halaman agenmu terbuka di sini.",
     "subtitle_other": "{{count}} di tim · {{working}} sedang bekerja",
     "free": "Senggang",
     "new": "Agen baru",
@@ -998,7 +998,6 @@
     "title": "Cari",
     "short": "Cari",
     "recent": "Terbaru",
-    "placeholder": "Cari orang, agen, pesan",
     "actions": "Tindakan",
     "people": "Orang",
     "agents": "Agen",
@@ -1148,14 +1147,9 @@
     "version": "agentes.chat · versi {{version}}",
     "edit": "Ubah",
     "status": "Status",
-    "workspace": "Ruang kerja",
     "help": "Bantuan",
     "helpCenter": "Pusat bantuan",
     "whatsNew": "Yang baru",
-    "workspaceMore_other": "{{count}} lainnya",
-    "workspaceMoreElsewhere_other": "{{count}} lainnya, di server lain",
-    "workspaceMoreServers_other": "{{count}} lainnya, di beberapa server lain",
-    "work": "Pekerjaan",
     "dashboards": "Dasbor",
     "agentStyle": "Cara agen berbicara",
     "workspaces": "Ruang kerja",
@@ -1377,7 +1371,6 @@
   },
   "drive": {
     "title": "Drive",
-    "search": "Cari di Drive",
     "type": {
       "all": "Semua",
       "documents": "Dokumen",

@@ -120,6 +120,12 @@
     "allWorkspaces": "모두 보기",
     "unreadElsewhere": "다른 워크스페이스에 읽지 않은 메시지가 있음"
   },
+  "columns": {
+    "width": "목록 너비",
+    "show": "목록 보기",
+    "hide": "목록 숨기기",
+    "empty": "여는 화면이 여기에 나타나요."
+  },
   "home": {
     "greeting": {
       "morning": "좋은 아침이에요, {{name}}님",
@@ -218,7 +224,6 @@
       "channels": "채널"
     },
     "seeAll": "모든 채팅 보기",
-    "splitEmpty": "채팅이 여기에 열려요.",
     "draft": "임시 저장:",
     "wait": {
       "verb": {
@@ -305,15 +310,12 @@
     "channelPersonal": "그룹 대화",
     "channelFinePersonal": "한 주제를 여러 에이전트와 함께 이야기해요.",
     "chatSearch": "사람이나 에이전트 검색",
-    "to": "받는 사람:",
     "people": "사람",
     "search": "사람 또는 에이전트",
     "create": "만들기",
-    "routineHint": "에이전트가 일정에 맞춰 알아서 해요",
     "wikiPage": "Wiki 페이지",
     "event": "일정",
     "talk": "누군가와 대화하기",
-    "inviteHint": "이메일 또는 링크로",
     "agent": {
       "question": "어떤 일을 하나요?"
     },
@@ -331,7 +333,6 @@
   },
   "along": {
     "agent": "에이전트",
-    "waits": "{{name}} · 내 확인 대기",
     "on": "{{name}} · {{what}}",
     "working": "{{name}}이(가) 작업 중이에요",
     "more": "+{{count}}"
@@ -806,7 +807,6 @@
   },
   "agents": {
     "title": "에이전트",
-    "splitEmpty": "에이전트 페이지가 여기에 열려요.",
     "subtitle_other": "팀에 {{count}}명 · {{working}}명 작업 중",
     "free": "대기 중",
     "new": "새 에이전트",
@@ -998,7 +998,6 @@
     "title": "검색",
     "short": "검색",
     "recent": "최근",
-    "placeholder": "사람, 에이전트, 메시지 검색",
     "actions": "작업",
     "people": "사람",
     "agents": "에이전트",
@@ -1148,14 +1147,9 @@
     "version": "agentes.chat · 버전 {{version}}",
     "edit": "편집",
     "status": "상태",
-    "workspace": "워크스페이스",
     "help": "도움말",
     "helpCenter": "고객센터",
     "whatsNew": "새로운 기능",
-    "workspaceMore_other": "외 {{count}}개",
-    "workspaceMoreElsewhere_other": "외 {{count}}개, 다른 서버에 있어요",
-    "workspaceMoreServers_other": "외 {{count}}개, 여러 서버에 있어요",
-    "work": "업무",
     "dashboards": "대시보드",
     "agentStyle": "에이전트가 말하는 방식",
     "workspaces": "워크스페이스",
@@ -1377,7 +1371,6 @@
   },
   "drive": {
     "title": "Drive",
-    "search": "Drive 검색",
     "type": {
       "all": "전체",
       "documents": "문서",

@@ -27,17 +27,21 @@ test("the hint says who the message goes to, unless that would be cut or the typ
 
 test("before anyone knows whether it fits it says the short one: a long name is never shown cut, then taken away", () => {
   const whole = "Mensagem para Maria Fernanda";
-  expect(hintFits(whole)).toBeUndefined();
-  expect(hintWords(whole, "Mensagem", { large: false, fits: hintFits(whole) })).toBe("Mensagem");
+  expect(hintFits(whole, 1, 240)).toBeUndefined();
+  noteHint(whole, 1, 214);
+  expect(hintFits(whole, 1, undefined)).toBeUndefined();
+  expect(hintWords(whole, "Mensagem", { large: false, fits: undefined })).toBe("Mensagem");
   // Nothing shorter to say: the whole one, as it is.
   expect(hintWords(whole, null, { large: false, fits: undefined })).toBe(whole);
 });
 
-test("whether a hint fits is remembered: one line does, a second one is a cut", () => {
-  expect(noteHint("Mensagem em ideias", 1)).toBe(true);
-  expect(hintFits("Mensagem em ideias")).toBe(true);
-  expect(noteHint("Mensagem em fornecedores-de-embalagem", 2)).toBe(false);
-  expect(hintFits("Mensagem em fornecedores-de-embalagem")).toBe(false);
+test("a hint that was cut is whole again once its field has the room: the iPhone Duo turned, its list put away", () => {
+  const whole = "Mensagem em fornecedores-de-embalagem";
+  noteHint(whole, 1, 290);
+  expect(hintFits(whole, 1, 226)).toBe(false);
+  expect(hintFits(whole, 1, 520)).toBe(true);
+  // Larger type is another width, still to be seen.
+  expect(hintFits(whole, 1.2, 520)).toBeUndefined();
 });
 
 test("only a held recording on glass can put the hints over the field's last line, clear of the waveform", () => {

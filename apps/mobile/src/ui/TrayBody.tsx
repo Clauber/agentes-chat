@@ -25,7 +25,7 @@ import { FADE_OUT } from "./entrances";
 import { SheetLists } from "./Grouped";
 import { SOFT_BUTTON } from "./IconButton";
 import { SHEET_GAP, SHEET_TOP, SHEET_X } from "./rhythm";
-import { SheetContent, useSheetBody } from "./SheetContent";
+import { SheetContent, useSheetBody, useSheetSide } from "./SheetContent";
 import { useSays } from "./SheetHead";
 import { motion, useTheme } from "./theme";
 import {
@@ -140,7 +140,7 @@ export function TrayBody({
     </Page>
   );
   return (
-    <SheetContent fill={fill}>
+    <SheetContent fill={fill} side={useSheetSide(tray)}>
       <ScrollView
         ref={scroll}
         style={fill ? [styles.fill, scrollStyle] : scrollStyle}
@@ -184,8 +184,11 @@ export function TrayAlone({
     () => ({ close: () => latest.current(), hold: (ask) => tray.hold(FIRST_PAGE, ask) }),
     [tray],
   );
+  // One with no head of the sheet's draws its whole page (a call), and keeps clear of the system's sides by itself.
+  const side = useSheetSide(tray);
+  const headed = useSays(tray.slots.head);
   return (
-    <SheetContent fill={fill}>
+    <SheetContent fill={fill} side={headed ? side : 0}>
       <TraySlotsContext.Provider value={tray.slots}>
         <SheetWayContext.Provider value={way}>{children}</SheetWayContext.Provider>
       </TraySlotsContext.Provider>

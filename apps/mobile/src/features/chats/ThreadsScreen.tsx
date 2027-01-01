@@ -44,9 +44,9 @@ const NO_WORK: never[] = [];
  * faint line ("Thread · #produto") over the name and what waits on you there or its state in words, as Conversas says
  * it; what is closed sits at the end. A mission still open is one of them since missions were retired (ADR 0029; the
  * section Missões stays off). What waits on you is in Caixa, not repeated here. Loading: rows of its own shape. Empty:
- * the sky with the team, and the way to the conversations. One pane on every screen: a row pushes its thread, on a large
- * screen too (ADR 0212), where the list keeps to the readable column. With replies unread, the bar's "Marcar tudo como lido" reads every thread the count counts and
- * the tasks' conversations.
+ * the sky with the team, and the way to the conversations. On a large screen the list keeps to the readable column
+ * (ADR 0212). With replies unread, the bar's "Marcar tudo como lido" reads every thread the count counts and the tasks'
+ * conversations.
  *
  * Its glass asks the right hand what was left open, without leaving the page. "Selecionar" lists the open threads I may
  * close, each a check, and the glass holds what is picked: "Fechar" asks first whether to stop work still running, as

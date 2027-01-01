@@ -17,7 +17,7 @@ import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
 import { ChartAxis, haptics, Text, textLineOf, useFontScale } from "@/ui";
-import { useContentWidth } from "@/ui/pane";
+import { useContentWidth } from "@/ui/area";
 import { useColors } from "../shared/hooks";
 import { useChartCursor } from "./charts";
 import { compactUsage, hourUnder, shareColumns } from "./logic";

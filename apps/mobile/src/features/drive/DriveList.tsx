@@ -5,7 +5,7 @@ import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import Animated from "react-native-reanimated";
-import { PAGE_X, SectionHeader, STRIP_GAP, usePulse, useReducedMotion } from "@/ui";
+import { PAGE_X, SectionHeader, usePulse, useReducedMotion } from "@/ui";
 import { AMONG_OTHERS } from "@/ui/entrances";
 import { SPACE } from "@/ui/rhythm";
 import { useColors, useOverTime } from "../shared/hooks";
@@ -56,7 +56,7 @@ export function DriveList({
   const { t, i18n } = useTranslation();
   const today = useOverTime(dayOf, Object.is);
   const sections = useMemo(() => driveSections(files, order, new Date(today)), [files, order, today]);
-  const { width, gap } = useCardGrid(STRIP_GAP);
+  const { width, gap, across } = useCardGrid("file");
   const moves = useReducedMotion() ? null : AMONG_OTHERS;
   let place = 0;
   const motion = () => (place++ < MOVING ? moves : null);
@@ -84,7 +84,7 @@ export function DriveList({
           </Animated.View>
         ))
       : [
-          <Animated.View key={`cards ${key}`} {...motion()} style={[styles.cards, { gap }]}>
+          <Animated.View key={`cards ${key}`} {...motion()} style={[styles.cards, { gap, width: across }]}>
             {files.map((a) => (
               <Animated.View key={a.id} {...motion()}>
                 <FileCard
@@ -104,12 +104,12 @@ export function DriveList({
 /** The cards' shape while they load. */
 export function CardBones() {
   const c = useColors();
-  const { width, gap } = useCardGrid(STRIP_GAP);
+  const { width, gap, across } = useCardGrid("file");
   const pulse = usePulse();
   const bone = [styles.bone, { width, backgroundColor: c.plate }];
   return (
     <Animated.View
-      style={[styles.cards, { gap }, pulse]}
+      style={[styles.cards, { gap, width: across }, pulse]}
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
@@ -122,6 +122,6 @@ export function CardBones() {
 }
 
 const styles = StyleSheet.create({
-  cards: { flexDirection: "row", flexWrap: "wrap", paddingTop: SPACE[2], paddingHorizontal: PAGE_X },
+  cards: { flexDirection: "row", flexWrap: "wrap", marginTop: SPACE[2], marginHorizontal: PAGE_X },
   bone: { height: 180, borderRadius: 20, borderBottomLeftRadius: 6, borderCurve: "continuous" },
 });

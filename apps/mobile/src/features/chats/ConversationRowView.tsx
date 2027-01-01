@@ -20,20 +20,19 @@ import {
   useRowSize,
   useTheme,
 } from "@/ui";
+import { useInList } from "@/ui/area";
 import { router } from "@/ui/navigation";
-import { withAlpha } from "@/ui/palette";
 import type { RowAction } from "../channel-sectors/menus";
+import { useOpenBeside } from "../columns/store";
 import { chatHref } from "../links/logic";
 import { AgentFace, Face } from "../shared/Face";
 import { GroupFace } from "../shared/GroupFace";
 import { useColors, useOrgId } from "../shared/hooks";
 import { ChannelTile, PickMark } from "../shared/parts";
-import { CHOSEN_TINT } from "../shared/SplitPanes";
 import type { ConversationRow } from "./logic";
 import { chatPress, openChatRow, startChatPush } from "./push";
 import type { RowFacts } from "./rowFacts";
 import { SecondLine } from "./SecondLine";
-import { chatOfRow, useChatOpener, useIsChosen } from "./split";
 import { useOwnWords } from "./useOwnWords";
 
 /**
@@ -41,6 +40,10 @@ import { useOwnWords } from "./useOwnWords";
  * screen, which is what the system asks for by itself, a short one stood at the foot of an empty plate.
  */
 const PEEK_H = 440;
+
+/** Where a row leads: its conversation, a thread's or a mission's in it; null for an agent with none yet. */
+const hrefOf = (r: ConversationRow) =>
+  r.channelId ? chatHref(r.channelId, r.kind === "thread" || r.kind === "mission" ? r.threadId : null) : null;
 
 export interface ConversationItemProps {
   /** A row of a list of conversations (`ROOMY_ROW`); else its page's, among other kinds of results. */
@@ -109,14 +112,11 @@ export const ConversationItem = memo(function ConversationItem({
   picked = false,
 }: ConversationItemProps) {
   const { t } = useTranslation();
-  const c = useColors();
   const size = useRowSize(asked);
   const { avatar } = size;
   const roomy = size === ROOMY_ROW;
-  // Beside the list (ADR 0212) the open conversation's row stays lit, and a press opens it there: nothing is pushed.
-  // Conversas and Threads each light their own (the opener's split).
-  const opener = useChatOpener();
-  const chosen = useIsChosen(opener, chatOfRow(r));
+  // The conversation open beside the list (ADR 0212) keeps its row lit.
+  const lit = useOpenBeside(hrefOf(r));
   const facts = useOwnWords(r, read);
   const agentDm = r.kind === "dm" && r.with.type === "agent";
   // An agent's role (its Função, "Ops") beside its name as a tag, as the web's lists show it: read once for the list
@@ -191,13 +191,11 @@ export const ConversationItem = memo(function ConversationItem({
           accessibilityLabel={a11y}
           divider={divider}
           unread={r.unread > 0}
-          opens={!opener}
-          {...(chosen ? { background: withAlpha(c.ink, CHOSEN_TINT), accessibilityState: { selected: true } } : {})}
+          lit={lit && !onPick}
           {...(onPick
             ? {
                 onPress: () => onPick(r),
                 opens: false,
-                background: undefined,
                 accessibilityRole: "checkbox" as const,
                 accessibilityState: { checked: picked },
               }
@@ -299,19 +297,14 @@ export function OpensConversation({
 }) {
   const { t } = useTranslation();
   const orgId = useOrgId();
-  const opener = useChatOpener();
+  const beside = useInList();
   const starts = Boolean(onStart && r.kind === "dm");
-  const href = r.channelId
-    ? chatHref(r.channelId, r.kind === "thread" || r.kind === "mission" ? r.threadId : null)
-    : null;
+  const href = hrefOf(r);
   const open = () => {
     if (r.channelId) hydrateSavedChat(orgId, r.channelId);
     onOpen?.();
     if (onStart && r.kind === "dm") onStart(r.with.id);
-    else if (opener && r.channelId) {
-      const chat = chatOfRow(r);
-      if (chat) opener.open(chat);
-    } else if (href) {
+    else if (href) {
       // Android opens here. On iOS the native preview below owns this tap and its fallback link.
       if (Platform.OS === "android" && (r.kind === "dm" || r.kind === "channel"))
         return openChatRow(r.channelId, () => router.push(href));
@@ -326,7 +319,7 @@ export function OpensConversation({
   };
   const peekHref = starts && r.kind === "dm" ? (`/agent/${r.with.id}` as const) : href;
   // Beside the list (ADR 0212) the conversation opens next to it: no preview to peek at, the long press is the menu.
-  const peeks = Platform.OS === "ios" && peekHref !== null && !opener;
+  const peeks = Platform.OS === "ios" && peekHref !== null && !beside;
   // The menu is felt as the hold takes, as the system's own long press is (iOS's preview gives its own).
   const hold: HoldProps =
     onHold && !peeks

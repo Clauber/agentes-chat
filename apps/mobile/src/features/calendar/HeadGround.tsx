@@ -2,6 +2,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { memo, type ReactNode } from "react";
 import { StyleSheet, View, type ViewStyle } from "react-native";
 import Animated, { type AnimatedStyle, useSharedValue } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { PlaceSky } from "@/sky/PlaceSky";
 import { Text, useTheme } from "@/ui";
 import { PAGE_X } from "@/ui/page";
@@ -33,6 +34,7 @@ export const HeadGround = memo(function HeadGround({
   moves?: AnimatedStyle<ViewStyle>;
 }) {
   const { colors } = useTheme();
+  const { left, right } = useSafeAreaInsets();
   const y = useSharedValue(0);
   const head = useSharedValue(SKY_UNDER);
   // Drawn over what scrolls under the head, so none of it stands on what is read under the head's foot.
@@ -51,7 +53,8 @@ export const HeadGround = memo(function HeadGround({
           style={{ height: FOOT_FADE }}
         />
       </Animated.View>
-      <View pointerEvents="none" style={[styles.ground, styles.sky, { height: sky }]}>
+      {/* Under what the system keeps at the window's side too, which the page is laid out clear of. */}
+      <View pointerEvents="none" style={[styles.ground, styles.sky, { height: sky, left: -left, right: -right }]}>
         {/* As tall as it always is, and cut: the same sky stands behind both halves' heads. */}
         <View style={{ height: bar + SKY_UNDER }}>
           <PlaceSky at={{ y, bar, head }} head={SKY_UNDER} melt={SKY_MELTS} />

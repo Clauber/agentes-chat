@@ -2,35 +2,24 @@ import type { Agent, AgentGroup } from "@agenteschat/client";
 import { formatInt } from "@agenteschat/client/lib/format";
 import { can } from "@agenteschat/client/lib/permissions";
 import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
-import { Stack } from "expo-router";
 import { useFocusEffect } from "expo-router/react-navigation";
-import { type ReactNode, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { type ReactNode, useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { BackHandler, View } from "react-native";
-import Animated, { LayoutAnimationConfig } from "react-native-reanimated";
+import { LayoutAnimationConfig } from "react-native-reanimated";
 import type { Gaze } from "@/agent/AgentAvatar";
 import { hydrateSavedChat } from "@/lib/snapshot";
 import { readValueSync, STORED, writeValue } from "@/lib/storage";
 import { useOrg } from "@/providers/org";
-import {
-  type HeaderAction,
-  Locked,
-  SkeletonList,
-  SkeletonOver,
-  StepsAside,
-  TakesOver,
-  useFirstLoad,
-  useReducedMotion,
-  useWide,
-} from "@/ui";
-import { MOVES_WITH } from "@/ui/entrances";
+import { type HeaderAction, Locked, SkeletonList, SkeletonOver, StepsAside, TakesOver, useFirstLoad } from "@/ui";
 import { router } from "@/ui/navigation";
 import { openConnectAi } from "../ai/NoAiCard";
 import { CollapsibleSection, LandRow, useCollapsedSections } from "../chats/HomeSection";
 import { LIST_FIRST } from "../chats/logic";
 import { usePins } from "../chats/pins";
 import { startChatPush } from "../chats/push";
-import { chatHref } from "../links/logic";
+import { useOpenPage } from "../columns/store";
+import { agentHref, chatHref } from "../links/logic";
 import { useWarm } from "../links/warm";
 import { mayCreate } from "../new/logic";
 import { useOpenDm } from "../new/useOpenDm";
@@ -39,20 +28,18 @@ import { BackClears } from "../shared/BackClears";
 import { FirstUse, LoadFailed, NoneHere } from "../shared/FirstUse";
 import { useDirectory, useGrowingList, useOrgId, usePullRefresh, useSavedTab } from "../shared/hooks";
 import { PlaceScreen } from "../shared/PlaceScreen";
+import { PlaceTop } from "../shared/PlaceTop";
 import { useLatest } from "../shared/parts";
 import { SheetHostProvider } from "../shared/SheetHost";
 import { RetryLine } from "../shared/TeamSkyEmpty";
-import { tabCreateAction } from "../tabs/logic";
 import { useBarCreate } from "../tabs/use-bar";
 import { useSectorMenu } from "../team/SectorScreen";
 import { AgentRow, type RowDoors } from "./AgentRow";
 import { useAgentsChanges, usePickable } from "./AgentsBulk";
 import { AgentsFilters } from "./AgentsFilters";
-import { AgentsHandoff, AgentsSplit } from "./AgentsSplit";
 import { ArchivedAgents, useArchivedAgents, useBringBack } from "./ArchivedAgents";
 import { AtWorkStrip } from "./AtWorkStrip";
 import { ARRIVAL_LOOK_MS, clearArrived, useArrived } from "./arrival";
-import { agentHref, agentSplit, useAgentOpener } from "./split";
 import {
   firstRows,
   isAtWork,
@@ -71,9 +58,6 @@ import { useTeam } from "./useTeam";
 const LIVE_ROWS = 8;
 /** A list up to this long glides its rows to their new places, as Conversas'; a longer one jumps. */
 const MOVING_ROWS = 30;
-/** Said either way: a screen's options merge, so the bar the split hid stays hidden until it is shown again. */
-const SPLIT_OPTIONS = { headerShown: false };
-const LIST_OPTIONS = { headerShown: true };
 
 /**
  * Agentes (ADR 0339): the team, whoever is doing something first. Who is at work is at its top, a card each with what
@@ -82,23 +66,13 @@ const LIST_OPTIONS = { headerShown: true };
  * says one thing of its agent and a press opens it: our conversation, or where it waits on you; its face opens its page,
  * and a hold its menu. Several are picked from the words' menu, to change their AI, department or owner together, or
  * the archived ones to bring them back. The bar's "+" makes one. The list opens with a screen of rows and grows as its
- * end comes near. On a large screen (ADR 0212: the iPhone Duo's inner display) an agent's page opens beside the list
- * instead (`AgentsSplit`), each pane with its own bar: the tab's bar would stand over both. A compact window shows the
- * list alone.
+ * end comes near.
  */
 export function AgentsScreen() {
-  const wide = useWide();
-  const list = (
+  return (
     <SheetHostProvider>
       <AgentsList />
     </SheetHostProvider>
-  );
-  return (
-    <>
-      <Stack.Screen options={wide ? SPLIT_OPTIONS : LIST_OPTIONS} />
-      <AgentsHandoff wide={wide} />
-      {wide ? <AgentsSplit list={list} /> : list}
-    </>
   );
 }
 
@@ -148,23 +122,19 @@ function AgentsList() {
   const { changesOf, busy } = useAgentsChanges(groups);
   useBackEnds(allPicks !== null, end);
 
-  // Beside the list (ADR 0212) the first agent's page shows while none is chosen; before the frame is shown, so the
-  // pane doesn't say "nothing open" first.
-  const opener = useAgentOpener();
   const drawn = whole.sections.flatMap((s) => (s.group && closed(s.group.id) ? [] : s.agents.map((a) => a.id)));
-  const firstId = drawn[0] ?? null;
-  useLayoutEffect(() => {
-    if (opener) agentSplit.offer(opener.orgId, firstId);
-  }, [opener, firstId]);
+  // Beside the list (ADR 0212), whose page or conversation is open: its row stays lit.
+  const beside = useOpenPage();
+  const isOpen = ({ id }: Agent) =>
+    beside !== null && (beside === agentHref(id) || (dmOf.has(id) && beside === `/chat/${dmOf.get(id)}`));
 
   // What a press opens. One object for every row and card, so a memoized one isn't drawn again for it.
   const dir = useDirectory();
   const openDm = useOpenDm();
   const warmed = useWarm();
-  const page = useLatest((id: string) => (opener ? opener.open(id) : router.push(agentHref(id))));
+  const page = useLatest((id: string) => router.push(agentHref(id)));
   const menu = useAgentMenu({ pins, changesOf, page });
   const open = useLatest((agent: Agent) => {
-    if (opener) return opener.open(agent.id);
     const to = team.leadsTo(agent);
     if (to.kind === "at") return router.push(to.href);
     if (to.kind === "connect") return openConnectAi({ agentId: agent.id });
@@ -177,7 +147,7 @@ function AgentsList() {
   });
   const warm = useLatest((agent: Agent) => {
     const to = team.leadsTo(agent);
-    if (opener || to.kind === "page") return warmed(agentHref(agent.id));
+    if (to.kind === "page") return warmed(agentHref(agent.id));
     if (to.kind === "at") return warmed(to.href);
     const dm = to.kind === "talk" ? dmOf.get(agent.id) : undefined;
     if (!dm) return;
@@ -202,6 +172,7 @@ function AgentsList() {
         // The newcomer and the ones looking at it move while it comes in, wherever they are in the list.
         live={i < LIVE_ROWS || greeting !== null}
         pinned={pins.isPinned("agents", agent.id)}
+        lit={isOpen(agent)}
         arriving={greeting?.id !== agent.id ? null : greeting.here ? "here" : "due"}
         gaze={gaze}
         pick={!picks ? null : !mayPick.has(agent.id) ? "never" : picks.has(agent.id) ? "on" : "off"}
@@ -215,15 +186,14 @@ function AgentsList() {
     return came;
   });
   const load = useFirstLoad(team.loading);
-  const reduced = useReducedMotion();
   // A server without the task manager shows no way into it.
   const [noManager, setNoManager] = useState(false);
   const [folded, setFolded] = useState(true);
   const sectorMenu = useSectorMenu();
   const creates = mayCreate(org, "agent");
   const create = { label: t("mobile.agents.create"), onPress: () => router.push("/new-agent") };
-  // The "+" makes an agent here, never the generic New. On a phone it is the bar's at the foot (`useBarCreate`).
-  const atFoot = useBarCreate(creates ? create : null);
+  // The bar's "+" makes an agent here, never the generic New.
+  useBarCreate(creates ? create : null);
   // None on the team, or none I see: with nothing over the page but what the empty place says.
   const nobody = !team.loading && agents.length === 0;
   /** The bar while agents are picked: how many, and what may change on them. */
@@ -238,7 +208,6 @@ function AgentsList() {
       label: t("agentsBulk.change"),
       disabled: picked.length === 0 || busy,
       menu: changes,
-      // A pane's own bar has no menu of the system's: the same choices at the finger.
       onPress: () => chooseAction(title, changes, t("common.cancel")),
     };
     return { title, onClose: end, actions: [change] };
@@ -260,7 +229,6 @@ function AgentsList() {
   return (
     <PlaceScreen
       title={t("mobile.agents.title")}
-      create={creates && !atFoot ? [tabCreateAction(create)] : undefined}
       pull={pull}
       picking={back ? returning(back) : picks ? choice(picks) : null}
       shows={filter}
@@ -290,22 +258,22 @@ function AgentsList() {
           ) : null}
         </>
       ) : (
-        <>
-          {/* While agents are picked, only what is picked from answers. */}
-          <Locked when={allPicks !== null}>
-            <AtWorkStrip
-              key={orgId}
-              states={states}
-              work={team.work}
-              ready={team.ready}
-              afresh={pull.refreshing}
-              onMissing={setNoManager}
-              doors={doors}
-            />
-          </Locked>
-          {/* The words and their list go up as the last card over them leaves, and down as the first one comes. By time,
-              as in the inbox: what comes is timed to find its place free. */}
-          <Animated.View layout={reduced ? undefined : MOVES_WITH}>
+        <PlaceTop
+          cards={
+            // While agents are picked, only what is picked from answers.
+            <Locked when={allPicks !== null}>
+              <AtWorkStrip
+                key={orgId}
+                states={states}
+                work={team.work}
+                ready={team.ready}
+                afresh={pull.refreshing}
+                onMissing={setNoManager}
+                doors={doors}
+              />
+            </Locked>
+          }
+          words={
             <AgentsFilters
               value={filter}
               onChange={(next) => {
@@ -323,45 +291,46 @@ function AgentsList() {
               }
               archived={picks || archived.length === 0 ? null : archivedTitle}
             />
-            {team.failed ? <RetryLine onRetry={() => void team.refetch()} /> : null}
-            <View>
-              {load.skeleton ? (
-                <SkeletonOver leaving={load.landing}>
-                  <SkeletonList rows={6} />
-                </SkeletonOver>
-              ) : null}
-              {team.loading ? null : (
-                <StepsAside aside={listed !== "all"}>
-                  <TeamRows
-                    key={orgId}
-                    sections={whole.sections}
-                    land={load.landing}
-                    folded={folds.collapsed}
-                    onFold={folds.toggle}
-                    onHeld={can(org, "manage_agents") && !picks ? sectorMenu : undefined}
-                  >
-                    {rowOf}
-                  </TeamRows>
-                </StepsAside>
-              )}
-              {listed === "all" ? null : (
-                <TakesOver key={listed}>
-                  {!part ? (
-                    <Locked when={bringBack.busy}>
-                      <ArchivedAgents agents={archived.slice(0, some.rows)} picks={back} onPick={pick} />
-                    </Locked>
-                  ) : part.sections.length > 0 ? (
-                    <TeamRows sections={part.sections}>{rowOf}</TeamRows>
-                  ) : (
-                    <NoneHere
-                      title={t(listed === "working" ? "taskManager.empty.title" : "mobile.agents.filter.noneFree")}
-                    />
-                  )}
-                </TakesOver>
-              )}
-            </View>
-          </Animated.View>
-        </>
+          }
+        >
+          {team.failed ? <RetryLine onRetry={() => void team.refetch()} /> : null}
+          <View>
+            {load.skeleton ? (
+              <SkeletonOver leaving={load.landing}>
+                <SkeletonList rows={6} />
+              </SkeletonOver>
+            ) : null}
+            {team.loading ? null : (
+              <StepsAside aside={listed !== "all"}>
+                <TeamRows
+                  key={orgId}
+                  sections={whole.sections}
+                  land={load.landing}
+                  folded={folds.collapsed}
+                  onFold={folds.toggle}
+                  onHeld={can(org, "manage_agents") && !picks ? sectorMenu : undefined}
+                >
+                  {rowOf}
+                </TeamRows>
+              </StepsAside>
+            )}
+            {listed === "all" ? null : (
+              <TakesOver key={listed}>
+                {!part ? (
+                  <Locked when={bringBack.busy}>
+                    <ArchivedAgents agents={archived.slice(0, some.rows)} picks={back} onPick={pick} />
+                  </Locked>
+                ) : part.sections.length > 0 ? (
+                  <TeamRows sections={part.sections}>{rowOf}</TeamRows>
+                ) : (
+                  <NoneHere
+                    title={t(listed === "working" ? "taskManager.empty.title" : "mobile.agents.filter.noneFree")}
+                  />
+                )}
+              </TakesOver>
+            )}
+          </View>
+        </PlaceTop>
       )}
     </PlaceScreen>
   );

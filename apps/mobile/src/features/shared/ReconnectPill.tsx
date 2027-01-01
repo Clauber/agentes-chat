@@ -4,8 +4,9 @@ import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRealtime } from "@/providers/realtime";
-import { Button, Icon, Text } from "@/ui";
+import { Button, Icon, SCREEN_X, Text } from "@/ui";
 import { router } from "@/ui/navigation";
+import { SPACE } from "@/ui/rhythm";
 import { useCallBarRoom } from "../calls/bar";
 import { useColors } from "./hooks";
 
@@ -28,7 +29,13 @@ export function ReconnectPill() {
   const { cause, recheck } = useReconnectCause(status, () => reconnectCause(offline, () => api.account.me()));
   if (!cause) return null;
   return (
-    <View pointerEvents="box-none" style={[styles.place, { top: insets.top + call + 8 }]}>
+    <View
+      pointerEvents="box-none"
+      style={[
+        styles.place,
+        { top: insets.top + call + SPACE[2], left: insets.left + SCREEN_X, right: insets.right + SCREEN_X },
+      ]}
+    >
       <View accessibilityRole="alert" style={[styles.pill, { backgroundColor: c.raised, borderColor: c.line }]}>
         <Icon name={ICON[cause]} size={16} color={c.muted} />
         <Text variant="caption" tone="ink" style={styles.text}>
@@ -58,7 +65,7 @@ export function ReconnectPill() {
 }
 
 const styles = StyleSheet.create({
-  place: { position: "absolute", left: 16, right: 16, alignItems: "center" },
+  place: { position: "absolute", alignItems: "center" },
   pill: {
     flexDirection: "row",
     alignItems: "center",

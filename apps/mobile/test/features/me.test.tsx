@@ -43,14 +43,6 @@ test("the theme is picked by its picture", async () => {
   await press("Same as the phone");
 });
 
-test("the workspace and its places are in the menu under the tabs; only a large screen, which has none, lists them", async () => {
-  await show(<MeScreen />);
-  for (const name of ["Tasks", "Calendar", "Settings"])
-    expect({ name, row: pressable(name) }).toEqual({ name, row: null });
-  await show(<MeScreen />, { width: 1100 });
-  for (const name of ["Calendar", "Settings"]) expect(controls()).toContain(name);
-});
-
 test("what agents did under each reply is a row of Appearance; its switch is there", async () => {
   const state = seedState();
   await show(<AppearancePage />, { state });

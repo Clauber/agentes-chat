@@ -6,12 +6,6 @@ import { isStill } from "../features/links/landing";
  * unit tests can load them.
  */
 
-/** The text of a tab's badge: nothing at zero, the count up to 99, then "99+". */
-export function tabBadge(count: number): string | undefined {
-  if (!Number.isFinite(count) || count <= 0) return undefined;
-  return count > 99 ? "99+" : String(Math.floor(count));
-}
-
 /**
  * iOS before 26 has no Liquid Glass: a transparent native header needs a blur of its own there.
  * `version` is `Platform.Version` (a string like "18.4" on iOS, the API level number on Android).
@@ -77,21 +71,8 @@ export function androidStackProps(
 
 export { contrastRatio } from "@agenteschat/ui/sky/math";
 
-/**
- * The unread badge of the tab bar: a classic red with white text in both themes. iOS always draws badge
- * text in white (UIKit has no text color for tab badges), so the background must be dark enough for it;
- * the light theme's danger red is, and it stays legible on the dark bar too.
- */
+/** The count of what is new for you, in a list and on a button: a classic red with white text in both themes. */
 export const TAB_BADGE = { background: light.danger, text: "#ffffff" } as const;
-
-/**
- * Android's tab badge, Material's: the theme's error color with its on-error text (BadgeTokens), which Material's
- * navigation bar takes from us. The light theme's red keeps white text; the dark theme's lighter red takes the dark
- * page's color, as white on it couldn't be read.
- */
-export function androidTabBadge(scheme: "light" | "dark", colors: { danger: string; bg: string }) {
-  return { background: colors.danger, text: scheme === "dark" ? colors.bg : TAB_BADGE.text };
-}
 
 /** A quick double tap's two presses fall within this. */
 export const AGAIN_MS = 600;

@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Me, OrgSummary } from "@agenteschat/client";
-import { workspacesBeyond } from "../src/features/me/logic";
 import {
   isMine,
   meIn,
@@ -235,31 +234,6 @@ describe("what a workspace is called", () => {
     const second = { ...own, name: "Estudos" };
     const beside = [own, second];
     expect(beside.map((o) => workspaceLabel(o, beside, "Ana Prado"))).toEqual(["Personal", "Estudos"]);
-  });
-});
-
-describe("Você's workspace row", () => {
-  const group = (current: boolean, ids: string[], failed = false) => ({
-    current,
-    failed,
-    orgs: ids.map((id) => ({ id })),
-  });
-
-  test("how many more, and on how many other servers", () => {
-    // Only the one open: nothing more to say.
-    expect(workspacesBeyond([group(true, ["acme"])], "acme")).toEqual({ others: 0, servers: 0 });
-    // More on this server only.
-    expect(workspacesBeyond([group(true, ["acme", "loja"])], "acme")).toEqual({ others: 1, servers: 0 });
-    // On another server: counted, and that server counted once.
-    expect(workspacesBeyond([group(true, ["acme"]), group(false, ["nimbus", "sol"])], "acme")).toEqual({
-      others: 2,
-      servers: 1,
-    });
-    // A server that didn't answer still means there is more elsewhere.
-    expect(workspacesBeyond([group(true, ["acme"]), group(false, [], true)], "acme")).toEqual({
-      others: 0,
-      servers: 1,
-    });
   });
 });
 

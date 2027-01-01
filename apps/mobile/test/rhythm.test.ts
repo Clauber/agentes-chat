@@ -5,7 +5,7 @@ import { join, relative } from "node:path";
 import "./app-state";
 
 const { SPACE, TOUCH_OF } = await import("../src/ui/rhythm");
-const { MATERIAL_PANE_BAR } = await import("../src/ui/pane-bar");
+const { MATERIAL_BAR } = await import("../src/ui/bar-size");
 const { controlRadius, RADIUS } = await import("../src/ui/radius");
 const { BUTTON_SIZES_OF, evenHalves } = await import("../src/ui/button-sizes");
 const { bubbleCorners, REQUEST_RADIUS, requestCorners } = await import("../src/features/shared/bubble-part");
@@ -24,10 +24,10 @@ test("nothing sizes a button of its own past the kit's sizes", () => {
 });
 
 test("Android's pane bar sizes its title by its icon buttons' real width: the finger's target they are laid out in", () => {
-  // pane-bar.ts stays pure (no React Native), so its 48 is a number of its own: held to Android's target, which
-  // `IconButton` lays a bar's buttons out in there (`ICON_BUTTON_SIZE`). If either moved, the pane's title math would
+  // bar-size.ts stays pure (no React Native), so its 48 is a number of its own: held to Android's target, which
+  // `IconButton` lays a bar's buttons out in there (`ICON_BUTTON_SIZE`). If either moved, a title's math would
   // drift from the buttons beside it.
-  expect<number>(MATERIAL_PANE_BAR.button).toBe(TOUCH_OF.android);
+  expect<number>(MATERIAL_BAR.button).toBe(TOUCH_OF.android);
   expect(source("IconButton.tsx")).toContain("export const ICON_BUTTON_SIZE = ANDROID ? TOUCH : CIRCLE;");
 });
 

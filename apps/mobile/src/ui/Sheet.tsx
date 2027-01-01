@@ -16,6 +16,7 @@ import { Keyboard, Platform, type ScrollViewInstance, StyleSheet } from "react-n
 import { liquidHere } from "./Glass";
 import { hintBack } from "./hints";
 import { SHEET_GLASS, sheetColors } from "./palette";
+import { useSheetTop } from "./SheetContent";
 import { type TrayEdges, useTrayEdges } from "./SheetHead";
 import { closeWaitingRows } from "./swipe-open";
 import { TrayAlone, TrayBody } from "./TrayBody";
@@ -100,6 +101,7 @@ export function Sheet({ open, onClose, children, onGone, detents, tray: given, l
       ref={ref}
       {...props}
       {...edges}
+      {...useSheetTop(tray)}
       scrollableRef={list ?? scroll}
       dismissible={!held}
       onDismissAttempt={close}
@@ -222,6 +224,21 @@ export function useRouteSheetEdges({ header, footer }: TrayEdges) {
   useLayoutEffect(() => {
     navigation.setOptions({ header, footer } as never);
   }, [navigation, header, footer]);
+}
+
+/** A route sheet's tray told where the sheet stands (`useSheetTop`), by what its navigator says of it. */
+export function useRouteSheetTop(tray: Tray) {
+  const navigation = useNavigation();
+  const heard = useSheetTop(tray);
+  useEffect(() => {
+    if (!heard) return;
+    const stands = (e: { data?: { position?: number } }) => tray.stands(e.data?.position ?? Number.POSITIVE_INFINITY);
+    const on = (event: string) => navigation.addListener(event as never, stands as never);
+    const offs = [on("sheetWillPresent"), on("sheetPositionChange")];
+    return () => {
+      for (const off of offs) off();
+    };
+  }, [navigation, heard, tray]);
 }
 
 /**

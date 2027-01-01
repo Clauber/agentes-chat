@@ -1,7 +1,9 @@
 import { type ReactNode, useState } from "react";
 import { type LayoutChangeEvent, Platform, type PressableProps, StyleSheet, type TextStyle, View } from "react-native";
+import { useInList } from "./area";
 import { Icon } from "./Icon";
 import { LIST_ROW, listRowAccessories, listRowBand, pastTwoLines, ROOMY_ROW, timeUnderTitle } from "./list-row";
+import { withAlpha } from "./palette";
 import { useRowSize } from "./RoomyPage";
 import { Disclosure } from "./RowMarks";
 import { RowPressable } from "./RowPressable";
@@ -35,6 +37,9 @@ const TIME_VARIANT = IOS ? "footnote" : "caption";
 const ANDROID_TIME: TextStyle = { fontWeight: weights.medium };
 /** Line 1's name: the semibold headline on iOS; Material's list label on Android, body large at the regular weight. */
 export const TITLE_VARIANT = ANDROID ? "body" : "title";
+
+/** A marked row (`lit`): the ink this faint over the page, in both themes, as a grouped row's `selected`. */
+const LIT_TINT = 0.08;
 
 export interface ListRowProps extends Omit<PressableProps, "style" | "children"> {
   /**
@@ -93,6 +98,8 @@ export interface ListRowProps extends Omit<PressableProps, "style" | "children">
    * go. Android's row ripples under the finger instead, and none stays lit.
    */
   opens?: boolean;
+  /** What it opens is the page beside the list (ADR 0212), or it is the one someone came to see: it stays marked. */
+  lit?: boolean;
   /** Pinned on top: a small pin before the time, so what the person pinned reads as pinned. */
   pinned?: boolean;
   /** Out of reach among rows that aren't (one that can't be picked while others are): it steps back. */
@@ -132,11 +139,14 @@ export function ListRow({
   chevron = false,
   pinned = false,
   opens = true,
+  lit = false,
   dimmed = false,
   ...press
 }: ListRowProps) {
   const { colors: c } = useTheme();
   const { fontScale, fullWidth } = useRowType();
+  // Beside the page it opens (ADR 0212) nothing covers the list: it is let go of at once.
+  const beside = useInList();
   const size = useRowSize(asked);
   const roomy = size === ROOMY_ROW;
   const { showDivider, showChevron } = listRowAccessories(os, { fullWidth, chevron, divider: divider && !roomy });
@@ -187,11 +197,13 @@ export function ListRow({
   return (
     <RowPressable
       android_ripple={rippleOf(c.ripple)}
+      {...(lit ? { accessibilityState: { selected: true } } : {})}
       {...press}
-      hold={opens && !ANDROID}
+      hold={opens && !beside && !ANDROID}
       style={[
         styles.row,
         size.row,
+        lit ? { backgroundColor: withAlpha(c.ink, LIT_TINT) } : null,
         background ? { backgroundColor: background } : null,
         dimmed ? { opacity: DIMMED } : null,
       ]}

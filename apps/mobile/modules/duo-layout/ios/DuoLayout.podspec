@@ -1,4 +1,4 @@
-# The iPhone Duo's fold and size class for the app's two panes (ADR 0212): a local Expo module, linked by
+# The iPhone Duo's fold and size class for the app's columns (ADR 0212): a local Expo module, linked by
 # `expo prebuild` from apps/mobile/modules. iOS only: Android has no module, and the app reads the window's width there.
 Pod::Spec.new do |s|
   s.name           = 'DuoLayout'

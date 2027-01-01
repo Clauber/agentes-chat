@@ -15,6 +15,7 @@ import { Button, ListRow, ProviderLogo, SwipeRow, useToast } from "@/ui";
 import { useRowSize } from "@/ui/RoomyPage";
 import { SPACE } from "@/ui/rhythm";
 import { TalkRequestActions } from "../chat/TalkAsks";
+import { useOpenBeside } from "../columns/store";
 import { deviceNoticeOf, isDeviceNotice } from "../devices/logic";
 import { DeviceNoticeActions } from "../devices/notices";
 import { type AppHref, notificationWebPath } from "../links/logic";
@@ -42,6 +43,8 @@ export const ActivityRow = memo(function ActivityRow({
   act,
   warm,
   clock = false,
+  picked = false,
+  onPick,
 }: {
   item: AppNotification;
   /** An approval row's request, when it is known: the row says what the agent wants to do (ADR 0273). */
@@ -60,6 +63,9 @@ export const ActivityRow = memo(function ActivityRow({
   warm: (href: string | null) => void;
   /** Its section's header says its day ("Ontem"): the time alone, as the web's inbox. */
   clock?: boolean;
+  /** The last one opened: beside the list (ADR 0212), it stays lit while what it opened is there. */
+  picked?: boolean;
+  onPick?: (id: string) => void;
 }) {
   const { t, i18n } = useTranslation();
   const orgId = useOrgId();
@@ -71,6 +77,7 @@ export const ActivityRow = memo(function ActivityRow({
   // No screen of its own here (the workspace's billing hold): the page its web path opens, so a tap is never a dead end.
   const web = href ? null : notificationWebPath(n, orgId);
   const unread = n.readAt === null;
+  const lit = useOpenBeside(picked ? href : null);
 
   // Who did what, as the island says it too; a restriction or several agents' failures go under it.
   const { parts, names, title, restriction, failed } = useNoticeTitle(n);
@@ -141,6 +148,7 @@ export const ActivityRow = memo(function ActivityRow({
   const doneLabel = isDone ? t("mobile.activity.restore") : t("mobile.activity.done");
   const open = () => {
     if (unread) void act({ type: "read", item: n, read: true }).catch(() => {});
+    onPick?.(n.id);
     openActivityLink(href, web);
   };
   const faces = n.actors.slice(0, n.count > 1 ? 2 : 1);
@@ -202,6 +210,7 @@ export const ActivityRow = memo(function ActivityRow({
               { name: "done", label: doneLabel },
             ]}
             onAccessibilityAction={(e) => (e.nativeEvent.actionName === "read" ? toggleRead() : done())}
+            lit={lit}
             dot={unread}
             unread={unread}
             leading={leading}

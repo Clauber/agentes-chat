@@ -3,7 +3,7 @@ import { CLOUD_AFFILIATES_URL, showsAbout } from "@agenteschat/client/lib/about"
 import { isAppLocale, localeInfo } from "@agenteschat/i18n/locale";
 import { useMutation } from "@tanstack/react-query";
 import Constants from "expo-constants";
-import type { ReactNode } from "react";
+import type { Href } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { Platform, StyleSheet, View } from "react-native";
 import { signOut } from "@/features/account";
@@ -20,75 +20,34 @@ import {
   SCREEN_X,
   useToast,
 } from "@/ui";
-import { useWide } from "@/ui/TwoPane";
+import { router } from "@/ui/navigation";
 import { openPage } from "../ai/parts";
 import { useHelp } from "../menu/help";
 import { Gap } from "../settings/parts";
 import { FocusLive, goBack } from "../shared/parts";
 import { SkyPage } from "../shared/SkyPage";
-import { PageSplitScreen, type SplitPages, useLitPage, useOpenPage } from "../shared/SplitPanes";
-import { StatusScreen } from "../status/StatusScreen";
-import { AboutPage } from "./AboutPage";
-import { AccountPage } from "./AccountPage";
-import { AppearancePage } from "./AppearanceScreen";
 import { SKY, TAKES } from "./head";
 import { offersCloudAffiliates, offersReferrals } from "./logic";
 import { MeHead, MeHeadSmall, useMySky } from "./MeHead";
-import {
-  LanguagePage,
-  NotificationsPage,
-  StartPage,
-  usePushSwitch,
-  useSoundLabel,
-  useStartLabel,
-} from "./PreferencePages";
-import { SoundsPage } from "./SoundsPage";
-import { LinkedAccountsPage } from "./SurfaceLink";
-import { ME_FALLBACK, type MePageHref, meSplit } from "./split";
+import { usePushSwitch, useSoundLabel, useStartLabel } from "./PreferencePages";
 import { ThemeCards } from "./ThemeCards";
-import { WideRows } from "./WideRows";
-
-/**
- * Your own pages as their routes draw them (`app/(app)/(main)/me/*`), so each can stand beside this one on a large
- * screen (ADR 0212; `ME_PAGES` names them).
- */
-const ME_PAGE_VIEWS = {
-  "/me/status": () => <StatusScreen />,
-  "/me/notifications": () => <NotificationsPage />,
-  "/me/linked-accounts": () => <LinkedAccountsPage />,
-  "/me/start": () => <StartPage />,
-  "/me/appearance": () => <AppearancePage />,
-  "/me/sounds": () => <SoundsPage />,
-  "/me/language": () => <LanguagePage />,
-  "/me/about": () => <AboutPage />,
-  "/me/account": () => <AccountPage />,
-} satisfies SplitPages & Record<MePageHref, () => ReactNode>;
 
 /**
  * Você, pushed from your photo: you, large in your own sky with your status beside you (`MeHead`), then what is yours:
  * the app's look, picked by its picture, what you like of it, your account and who helps. What is the workspace's, and
- * the places, are in the menu under the tabs; a large screen (ADR 0212), which has none, lists them here (`WideRows`) and
- * keeps this page on the left with the page a row opens on the right, its row lit (`PageSplitScreen`).
+ * the places, are in the menu under the tabs.
  */
 export function MeScreen() {
   return (
     <FocusLive>
-      <PageSplitScreen
-        store={meSplit}
-        pages={ME_PAGE_VIEWS}
-        fallback={ME_FALLBACK}
-        list={<MePage />}
-        testID="me-split"
-      />
+      <MePage />
     </FocusLive>
   );
 }
 
 function MePage() {
   const { t } = useTranslation();
-  const open = useOpenPage();
   const look = useMySky();
-  const wide = useWide();
   return (
     <SkyPage
       look={look}
@@ -97,10 +56,9 @@ function MePage() {
       head={(at) => <MeHead at={at} />}
       small={<MeHeadSmall />}
       takes={TAKES}
-      actions={[{ icon: "pen", sf: "pencil", label: t("mobile.me.edit"), onPress: () => open("/me/account") }]}
+      actions={[{ icon: "pen", sf: "pencil", label: t("mobile.me.edit"), onPress: () => router.push("/me/account") }]}
     >
       <View style={styles.groups}>
-        {wide ? <WideRows /> : null}
         <GroupedHeader>{t("shell.theme")}</GroupedHeader>
         <ThemeCards />
         <Gap />
@@ -114,28 +72,22 @@ function MePage() {
   );
 }
 
-/** A row that opens one of your pages, lit while that page stands beside this one. */
-function usePageRow() {
-  const open = useOpenPage();
-  const lit = useLitPage();
-  return (href: string, icon: IconName, label: string, value?: string | undefined) => (
-    <GroupedRow
-      key={href}
-      icon={icon}
-      label={label}
-      {...(value ? { value } : {})}
-      {...lit(href)}
-      chevron
-      onPress={() => open(href)}
-    />
-  );
-}
+/** A row that opens one of your pages. */
+const row = (href: Href, icon: IconName, label: string, value?: string | undefined) => (
+  <GroupedRow
+    key={String(href)}
+    icon={icon}
+    label={label}
+    {...(value ? { value } : {})}
+    chevron
+    onPress={() => router.push(href)}
+  />
+);
 
 /** How the app looks, tells you things and opens, each with what it is now. */
 function Preferences() {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
-  const row = usePageRow();
   const push = usePushSwitch().on;
   const sounds = useSoundChoice();
   const soundLabel = useSoundLabel();
@@ -187,7 +139,6 @@ function SiriRow() {
 /** What is yours: the account, what is linked to it and your AIs. */
 function Yours() {
   const { t } = useTranslation();
-  const row = usePageRow();
   return (
     <GroupedList>
       {row("/me/account", "person", t("mobile.me.account.title"))}
@@ -202,7 +153,6 @@ function Yours() {
 function Rest() {
   const { t } = useTranslation();
   const { org } = useOrg();
-  const row = usePageRow();
   const help = useHelp();
   const server = useAuthConfig().data;
   const api = useApi();

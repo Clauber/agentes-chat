@@ -28,7 +28,6 @@ import { whenFree } from "@/features/launch/tab-root";
 import { Lightbox } from "@/features/lightbox/Lightbox";
 import { noteWorkspaceOnScreen } from "@/features/links/on-screen";
 import { LiveActivityWork } from "@/features/live-activity/LiveActivityWork";
-import { NEW_SHEET_DETENTS } from "@/features/new/sheet";
 import { PushFacesWork } from "@/features/push-faces/PushFacesWork";
 import { ShareInbox } from "@/features/share/ShareInbox";
 import { useConnection, useRememberAgentLooks } from "@/features/shared/hooks";
@@ -227,7 +226,6 @@ function AppSheets() {
     () => ({
       auto: sheet(["auto"]),
       full: sheet([1]),
-      newMessage: sheet(NEW_SHEET_DETENTS),
       shareTo: sheet([0.72, 1]),
       // A web view is no nested scroller on Android: a drag down its conversation would pull the sheet away.
       supportChat: Platform.OS === "android" ? { ...sheet([1]), draggable: false } : sheet([1]),
@@ -241,7 +239,6 @@ function AppSheets() {
       {/* Two agents' conversation, read only, over the one it was asked from (the web's dialog). */}
       <Sheet.Screen name="consultation/[id]" options={full} />
       {/* "New" over the tabs as the system's new message: two thirds at rest, the whole screen once typing. */}
-      <Sheet.Screen name="new" options={o.newMessage} />
       <Sheet.Screen name="share-to" options={o.shareTo} />
       {/* "Encaminhar" from a message's menu: the conversations a message goes to, found by typing. */}
       <Sheet.Screen name="forward" options={full} />

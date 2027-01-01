@@ -435,11 +435,22 @@ describe("drive", () => {
 
   test("two cards stand side by side on every phone, one where large text leaves no room for a name", () => {
     // From the page's margin to the other, on the narrowest phone and on a common one.
-    expect(cardColumns(320 - 40, 8, 1)).toBe(2);
-    expect(cardColumns(390 - 40, 8, 1.3)).toBe(2);
-    expect(cardColumns(390 - 40, 8, 2)).toBe(1);
-    expect(cardColumns(320 - 40, 8, 3)).toBe(1);
-    expect(cardColumns(660, 8, 2)).toBe(2);
+    expect(cardColumns("file", 320 - 40, 12, 1)).toBe(2);
+    expect(cardColumns("file", 390 - 40, 12, 1.3)).toBe(2);
+    expect(cardColumns("file", 390 - 40, 12, 2)).toBe(1);
+    expect(cardColumns("file", 320 - 40, 12, 3)).toBe(1);
+    expect(cardColumns("file", 660, 12, 2)).toBe(2);
+  });
+
+  test("a folder's card leaves its name's words whole, in a list of any width", () => {
+    // Its icon, and the air at its sides and between the two; "Campanhas" as an iPhone draws it.
+    const room = (width: number) => {
+      const columns = cardColumns("folder", width, 8, 1);
+      return { columns, holds: (width - 8 * (columns - 1)) / columns - 61 >= 85.5 };
+    };
+    for (let list = 284; list <= 669; list++) expect({ list, ...room(list - 40) }).toMatchObject({ holds: true });
+    // The narrowest list, two phones, half of an iPhone Duo folded like a book, and the whole of one.
+    expect([284, 360, 440, 455, 669].map((list) => room(list - 40).columns)).toEqual([1, 2, 2, 2, 4]);
   });
 });
 

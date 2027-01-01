@@ -5,7 +5,7 @@ import UIKit
 /// Duo's fold crosses it, in its own points (ADR 0212): `onRegions` with `{ wide, fold: { x, y, width, height, active }
 /// | null }`, sent only when something changed. The fold is the first division region taller than wide (the device
 /// folded like a book) that crosses the view, inactive ones included, so the app can tell a fold is there before the
-/// device bends; only an active one moves the panes.
+/// device bends; only an active one parts the columns.
 final class DuoRegionsView: ExpoView {
   let onRegions = EventDispatcher()
 

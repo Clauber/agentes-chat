@@ -162,7 +162,7 @@ async function runTour(conversation: string) {
     if (step.go === "chat") {
       openChatRow(conversation, () => router.push(`/chat/${conversation}` as never));
     } else if (step.go === "back") router.back();
-    // By the bar's own door; where the system's bar stands (a wide window), by the place's path.
+    // By the bar's own door, or by the place's path where no bar is drawn.
     else if (stage.place) stage.place(step.place);
     else router.navigate(barHref(step.place) as never);
   };

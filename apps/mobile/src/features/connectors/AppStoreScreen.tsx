@@ -21,8 +21,8 @@ import {
   Text,
   useFontScale,
 } from "@/ui";
+import { useContentWidth, useReadableSide } from "@/ui/area";
 import { router } from "@/ui/navigation";
-import { useContentWidth, useReadableSide } from "@/ui/pane";
 import { RoomyPage } from "@/ui/RoomyPage";
 import { SPACE } from "@/ui/rhythm";
 import { LoadFailed, NoResults } from "../shared/FirstUse";

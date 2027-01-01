@@ -5,6 +5,7 @@ import { StyleSheet, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { type HeaderAction, SCREEN_X, useTheme } from "@/ui";
+import { useBleed } from "@/ui/area";
 import { NavBarScrim } from "@/ui/navigation";
 import { SPACE } from "@/ui/rhythm";
 import { PaperBar, usePaper } from "../shared/PaperPage";
@@ -37,17 +38,19 @@ export function ConnectionCover({
   const { t } = useTranslation();
   const { colors: c } = useTheme();
   const insets = useSafeAreaInsets();
+  const bleed = useBleed();
   const { paper, onScroll } = usePaper();
   const name = item ? itemName(t, item) : "";
   const brand = item ? connectionBrand(item) : null;
   return (
     <View style={[styles.screen, { backgroundColor: c.bg }]}>
       <Animated.ScrollView
+        style={bleed.out}
         onScroll={onScroll}
         scrollEventThrottle={16}
         contentInsetAdjustmentBehavior="never"
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: insets.bottom + SPACE[6] }}
+        contentContainerStyle={[bleed.in, { paddingBottom: insets.bottom + SPACE[6] }]}
       >
         <BrandHero
           paper={paper}

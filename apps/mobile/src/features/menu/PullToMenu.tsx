@@ -1,18 +1,13 @@
 import { type ReactNode, useMemo } from "react";
 import { GestureDetector } from "react-native-gesture-handler";
-import { usePane } from "@/ui/pane";
 import { StartPullContext } from "@/ui/start-pull";
 import { type MenuControl, useMenu } from "./control";
 import { shelfPull, usePull } from "./usePull";
 
-/**
- * A place's frame (`LargeTitleScreen`'s `frame`): the screen inside the pull that uncovers the menu. None where there is
- * no menu under it: a wide window, a pane.
- */
+/** A place's frame (`LargeTitleScreen`'s `frame`): the screen inside the pull that uncovers the menu under it. */
 export function useMenuFrame(): ((screen: ReactNode) => ReactNode) | undefined {
   const menu = useMenu();
-  const under = usePane() === null ? menu : null;
-  return useMemo(() => (under ? (screen: ReactNode) => <Pull menu={under}>{screen}</Pull> : undefined), [under]);
+  return useMemo(() => (menu ? (screen: ReactNode) => <Pull menu={menu}>{screen}</Pull> : undefined), [menu]);
 }
 
 function Pull({ menu, children }: { menu: MenuControl; children: ReactNode }) {

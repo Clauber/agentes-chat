@@ -40,6 +40,8 @@ function watch(api: ApiClient) {
         };
   return asks;
 }
+/** What marking it read asks, on a time of its own: a busy machine gets to it in the middle of anything. */
+const MARKS_READ = new Set(["dms.markRead", "orgs.overview"]);
 /** How many times the conversation says an agent is thinking: a line on its way out no longer does. */
 const thinking = () =>
   on()
@@ -59,12 +61,13 @@ test("a message too big for its event is read with its own list, and nothing els
   const late = message({ body: "the long one" });
   state.messages.push(late);
   asks.length = 0;
+  const reads = () => asks.splice(0).filter((ask) => !MARKS_READ.has(ask));
   const event = { type: "message.created", channelId: ENG_ID, messageId: late.id } as ChannelEvent;
   await live(ENG_ID, event);
   expect(words()).toContain("the long one");
-  expect(asks.splice(0)).toEqual(["chat.messages"]);
+  expect(reads()).toEqual(["chat.messages"]);
   await live(ENG_ID, { ...event, threadId: "m-1" } as ChannelEvent);
-  expect(asks).toEqual(["threads.inChannel"]);
+  expect(reads()).toEqual(["threads.inChannel"]);
 });
 
 test("one that size in a thread is read with that thread alone", async () => {

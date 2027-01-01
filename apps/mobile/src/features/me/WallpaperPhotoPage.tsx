@@ -6,7 +6,6 @@ import type { AgentColorName } from "@agenteschat/ui/agent/engine";
 import { WALLPAPER_PAGE, wallpaperStrength } from "@agenteschat/ui/sky/wallpaper";
 import { Canvas, Fill, Image } from "@shopify/react-native-skia";
 import { Stack, useIsFocused } from "expo-router";
-import { useHeaderHeight } from "expo-router/react-navigation";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -22,7 +21,9 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 import { useOrg } from "@/providers/org";
 import { Button, Glass, haptics, Text, useTheme, useToast } from "@/ui";
+import { useBleed } from "@/ui/area";
 import { goBack } from "@/ui/navigation";
+import { useBarHeight } from "@/ui/useBarHeight";
 import { pickedWallpaperPhoto, rememberWallpaperPhoto, setPickedWallpaperPhoto } from "../chat/wallpaper-photo";
 import { useColors, useDirectory } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
@@ -145,7 +146,9 @@ function PhotoPreview({ photo }: { photo: NonNullable<ReturnType<typeof pickedWa
   const dark = scheme === "dark";
   const focused = useIsFocused();
   const insets = useSafeAreaInsets();
-  const headerHeight = useHeaderHeight();
+  // The photo runs from side to side, as behind a conversation, and what stands on it is where a conversation's is.
+  const bleed = useBleed();
+  const headerHeight = useBarHeight();
   const { orgId, org } = useOrg();
   const prefs = org?.chatPrefs;
   const upload = useUploadWallpaperPhoto(orgId);
@@ -204,7 +207,7 @@ function PhotoPreview({ photo }: { photo: NonNullable<ReturnType<typeof pickedWa
     </>
   );
   return (
-    <View style={[styles.fill, { backgroundColor: page }]}>
+    <View style={[styles.fill, bleed.out, { backgroundColor: page }]}>
       {focused ? <StatusBar style="light" /> : null}
       {ANDROID ? <Stack.Screen options={WHITE_BACK} /> : null}
       <PushedHeader
@@ -228,7 +231,7 @@ function PhotoPreview({ photo }: { photo: NonNullable<ReturnType<typeof pickedWa
             pointerEvents="none"
             accessibilityElementsHidden
             importantForAccessibility="no-hide-descendants"
-            style={[styles.rows, { top: headerHeight + 8, bottom: dockHeight + 16 }]}
+            style={[styles.rows, bleed.in, { top: headerHeight + 8, bottom: dockHeight + 16 }]}
           >
             <View style={[styles.day, { backgroundColor: colors.glass, borderColor: colors.line2 }]}>
               <Text variant="footnote" tone="muted" style={styles.semibold}>
@@ -243,14 +246,25 @@ function PhotoPreview({ photo }: { photo: NonNullable<ReturnType<typeof pickedWa
         // Android: Material 3's docked bar across the photo's foot (16 at its sides, 12 over it and under it, over the
         // navigation bar's inset), in the bars' tone, instead of a capsule floating over it.
         <View
-          style={[styles.docked, { paddingBottom: insets.bottom + 12, backgroundColor: colors.chrome }]}
+          style={[
+            styles.docked,
+            {
+              paddingLeft: 16 + insets.left,
+              paddingRight: 16 + insets.right,
+              paddingBottom: insets.bottom + 12,
+              backgroundColor: colors.chrome,
+            },
+          ]}
           onLayout={(e) => setDockHeight(e.nativeEvent.layout.height)}
         >
           {dock}
         </View>
       ) : (
         <View
-          style={[styles.dockAt, { bottom: Math.max(insets.bottom, 12) }]}
+          style={[
+            styles.dockAt,
+            { left: 12 + insets.left, right: 12 + insets.right, bottom: Math.max(insets.bottom, 12) },
+          ]}
           onLayout={(e) => setDockHeight(e.nativeEvent.layout.height + Math.max(insets.bottom, 12))}
         >
           <Glass liquid interactive={false} style={styles.dock}>
@@ -286,9 +300,9 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
   },
   semibold: { fontWeight: "600" },
-  dockAt: { position: "absolute", left: 12, right: 12 },
+  dockAt: { position: "absolute" },
   dock: { borderRadius: 28, padding: 16, gap: 14 },
-  docked: { position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: 16, paddingTop: 12, gap: 14 },
+  docked: { position: "absolute", left: 0, right: 0, bottom: 0, paddingTop: 12, gap: 14 },
   hint: { textAlign: "center" },
   dimHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", marginBottom: 4 },
   track: { height: 36, justifyContent: "center" },

@@ -12,11 +12,13 @@ import { orgValueName, setServer, signedInServers, usePlace } from "@/lib/server
 import { writeValue } from "@/lib/storage";
 import { useSession } from "@/providers/session";
 import { CHROME_MAX_SCALE, Icon, type IconName, Pressable, PressScale, Text, TextCap, useTheme, weights } from "@/ui";
+import { clockAtSide } from "@/ui/bar-size";
 import { closeToHome, router } from "@/ui/navigation";
 import { withAlpha } from "@/ui/palette";
 import { SPACE, TOOL_H } from "@/ui/rhythm";
 import { rippleOf } from "@/ui/ripple";
-import { useWide } from "@/ui/TwoPane";
+import { os } from "@/ui/Text";
+import { useWide } from "@/ui/WindowShape";
 import { leaveHeldScreens } from "../shared/hold-screen";
 import { useMeId } from "../shared/hooks";
 import { CALL_BAR, holdCallBar, useCallBarOff } from "./bar";
@@ -102,6 +104,8 @@ function CallBar({ inside }: { inside: boolean }) {
   const under = useCallPageCovers() && !wide;
   const { colors, scheme } = useTheme();
   if (!session) return null;
+  // The clock is read on the bar's green, but where it is over a page.
+  const overPage = under || clockAtSide(os, insets);
   const place = session.name || t("mobile.phoneCall.ongoing");
   // A dropped call says so in place of its clock: the bar never looks like a call going on as usual. Under the name,
   // where the words have the bar's whole width in every language.
@@ -116,7 +120,7 @@ function CallBar({ inside }: { inside: boolean }) {
         { paddingLeft: insets.left, paddingRight: insets.right + SPACE[2] },
       ]}
     >
-      <StatusBar style={under && scheme === "light" ? "dark" : "light"} animated />
+      <StatusBar style={overPage && scheme === "light" ? "dark" : "light"} animated />
       <TextCap max={drop ? Math.min(CHROME_MAX_SCALE, CALL_BAR / TWO_LINES) : CHROME_MAX_SCALE}>
         <Pressable
           onPress={open}

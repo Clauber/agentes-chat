@@ -1,5 +1,6 @@
 import { createContext, type ReactNode, useContext } from "react";
 import { PixelRatio, Platform, useWindowDimensions } from "react-native";
+import { useContentWidth } from "./area";
 import { APP_TEXT_SCALE, type AppTextSize, androidSp, capWithin, fullWidthRowText } from "./type-scale";
 
 /**
@@ -60,7 +61,7 @@ export function drawnAt(size: number, k: number): number {
 
 /** Use the same effective size for the item's line boxes and the space beside them. */
 export function useRowType() {
-  const { width } = useWindowDimensions();
+  const width = useContentWidth();
   const fontScale = useFontScale();
   return { width, fontScale, fullWidth: fullWidthRowText(width, fontScale) };
 }

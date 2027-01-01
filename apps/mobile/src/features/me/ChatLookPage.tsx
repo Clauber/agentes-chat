@@ -44,6 +44,7 @@ import {
   useTheme,
   useToast,
 } from "@/ui";
+import { useContentWidth } from "@/ui/area";
 import { router } from "@/ui/navigation";
 import { ChatWallpaper, useWallpaperName, WallpaperThumb } from "../chat/ChatWallpaper";
 import {
@@ -361,7 +362,7 @@ function StylePicker({
 }) {
   const c = useColors();
   const card = useCard();
-  const twoRows = useWindowDimensions().width < STYLES_TWO_ROWS_BELOW;
+  const twoRows = useContentWidth() < STYLES_TWO_ROWS_BELOW;
   return (
     <View style={[styles.card, styles.choices, card]} accessibilityRole="radiogroup">
       {CHAT_STYLES.map((s) => {

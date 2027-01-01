@@ -10,7 +10,6 @@ import { router } from "@/ui/navigation";
 import { SPACE, TOUCH, TOUCH_OF } from "@/ui/rhythm";
 import { useRowDirectory } from "../chat/row-data";
 import type { ConversationRow } from "../chats/logic";
-import { useChatOpener } from "../chats/split";
 import { foldClock, useTellsFace } from "../launch/fold";
 import { faceAt } from "../launch/logic";
 import { chatHref } from "../links/logic";
@@ -29,8 +28,6 @@ export function RightHandAsk({ row, onStart }: { row: ConversationRow; onStart: 
   const { t } = useTranslation();
   const theme = useTheme();
   const glass = composerGlass(liquidHere, theme);
-  // Beside the list (ADR 0212) its conversation opens in the split's pane.
-  const opener = useChatOpener();
   const dir = useRowDirectory();
   if (row.kind !== "dm") return null;
   const invite = t("mobile.chat.messageTo", { name: row.with.name });
@@ -43,7 +40,6 @@ export function RightHandAsk({ row, onStart }: { row: ConversationRow; onStart: 
   const words = theirs ? `${name}: ${theirs}` : invite;
   const open = () => {
     if (!row.channelId) onStart(row.with.id);
-    else if (opener) opener.open({ channelId: row.channelId, threadId: null });
     else router.push(chatHref(row.channelId));
   };
   return (

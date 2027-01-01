@@ -8,14 +8,15 @@ import { GestureDetector } from "react-native-gesture-handler";
 import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { PERF_BENCH } from "@/lib/perf-bench";
+import { useContentWidth, useInList } from "@/ui/area";
 import { displayCornerRadius } from "@/ui/display-corner";
 import { haptics } from "@/ui/haptics";
 import { withAlpha } from "@/ui/palette";
 import { closeWaitingRows } from "@/ui/swipe-open";
-import { useWide } from "@/ui/TwoPane";
 import { TextCap } from "@/ui/text-scale";
 import { Paper, useTheme } from "@/ui/theme";
 import { CONTENT_MAX_SCALE } from "@/ui/type-scale";
+import { columns } from "../columns/store";
 import { useAfterLaunch } from "../launch/after-launch";
 import { WORKSPACES_ACROSS } from "../me/WorkspacesPages";
 import { stage } from "../preview/stage";
@@ -28,8 +29,8 @@ import { type Home, settle } from "./settle";
 import { usePull } from "./usePull";
 
 const IOS = Platform.OS === "ios";
-/** The home's corners beside the menu: the phone's own on iOS, Material's largest container's on Android. */
-const ANDROID_CORNER = 28;
+/** The home's corners beside the menu: the iPhone's own; Material's largest container's on Android and in a column. */
+const LARGEST_CORNER = 28;
 const LEAST_CORNER = 12;
 /** The panel's views are made this long after the app is in view, a tap going first, so the first pull has them. */
 const DRAWN_AFTER_MS = 500;
@@ -43,10 +44,10 @@ const TABS_ROUTE = "(tabs)";
  * front or at a tap on its name; a strip of it stays in sight, and a tap on that, a pull to the left or Android's back
  * brings it over again.
  *
- * It holds the tabs in every layout, so they are never mounted again as a window turns wide, where there is no menu
- * (`control` null: the panes and the tab bar are in sight there). Its own state redraws the panel alone: the tabs keep
- * their elements. The home moves by a transform on the UI thread; its corners, edge and hush are the same frame's. The
- * panel is made a moment after the launch, hidden, and reads what it shows from the first touch that may open it.
+ * On a large window it lies under them in their column (ADR 0212), at the column's width, and a finger on the page beside
+ * closes it too. Its own state redraws the panel alone: the tabs keep their elements. The home moves by a transform on
+ * the UI thread; its corners, edge and hush are the same frame's. The panel is made a moment after the launch, hidden,
+ * and reads what it shows from the first touch that may open it.
  *
  * One view holds the tabs, moves and clips them: the iPhone's test tools (XCTest, and what stands on it) stop reading a
  * screen some 60 views deep, and Conversas' widgets are near it.
@@ -54,9 +55,10 @@ const TABS_ROUTE = "(tabs)";
 export function MenuHost({ children }: { children: ReactNode }) {
   const { t } = useTranslation();
   const { colors, scheme, reducedMotion } = useTheme();
-  const { width: screen, height } = useWindowDimensions();
+  const { height } = useWindowDimensions();
+  const screen = useContentWidth();
+  const inList = useInList();
   const insets = useSafeAreaInsets();
-  const wide = useWide();
   const orgId = useOrgId();
   const queries = useQueryClient();
   const navigation = useNavigation();
@@ -85,7 +87,7 @@ export function MenuHost({ children }: { children: ReactNode }) {
     settle(home, true, 0);
   }, [wake, home]);
   const close = useCallback(() => settle(home, false, 0), [home]);
-  /** Over its place at once, with nobody looking: another screen covers it, or the window turned wide. */
+  /** Over its place at once, with nobody looking: another screen covers it. */
   const rest = useCallback(() => {
     x.set(0);
     awake.set(false);
@@ -93,7 +95,7 @@ export function MenuHost({ children }: { children: ReactNode }) {
   }, [x, awake]);
 
   const menu = useMemo<MenuControl>(() => ({ ...home, open: openMenu, close, wake }), [home, openMenu, close, wake]);
-  const pan = usePull(menu, { opening: false, enabled: open && !wide });
+  const pan = usePull(menu, { opening: false, enabled: open });
 
   // A measuring build's preview opens it and closes it with nobody at the screen.
   useEffect(() => {
@@ -110,19 +112,17 @@ export function MenuHost({ children }: { children: ReactNode }) {
     return () => clearTimeout(timer);
   }, [launched, drawn]);
 
-  // The window changed under it open: the home stays at the menu's side, or takes the whole of a wide one.
+  // The window changed under it open: the home stays at the menu's side.
   const wasWidth = useRef(width);
   useEffect(() => {
     const changed = wasWidth.current !== width;
     wasWidth.current = width;
-    if (!open) return;
-    if (wide) rest();
-    else if (changed) x.set(width);
-  }, [open, wide, width, x, rest]);
+    if (open && changed) x.set(width);
+  }, [open, width, x]);
 
-  // Another screen pushed over the tabs (a place picked here, a notice tapped): the menu isn't what they come back to.
-  // A sheet over it leaves the tabs in front of their stack, and the menu as it was. Heard while it is open alone: a
-  // conversation opened over the tabs runs nothing here.
+  // Another screen pushed over the tabs (a place picked here, a notice tapped), or their column put away: the menu isn't
+  // what they come back to. A sheet over it leaves the tabs in front of their stack, and the menu as it was. Heard while
+  // it is open alone: a conversation opened over the tabs runs nothing here.
   useEffect(() => {
     if (!open) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -131,7 +131,7 @@ export function MenuHost({ children }: { children: ReactNode }) {
       stay();
       timer = setTimeout(() => {
         const stack = navigation.getState();
-        if (stack && stack.routes[stack.index]?.name !== TABS_ROUTE) rest();
+        if (inList || (stack && stack.routes[stack.index]?.name !== TABS_ROUTE)) rest();
       }, COVERED_MS);
     });
     const offFocus = navigation.addListener("focus", stay);
@@ -140,7 +140,7 @@ export function MenuHost({ children }: { children: ReactNode }) {
       offBlur();
       offFocus();
     };
-  }, [open, navigation, rest]);
+  }, [open, inList, navigation, rest]);
 
   // Another place than the one it was opened from, or the search, brought to the front from elsewhere (a notice, a
   // link): it comes whole over the menu.
@@ -155,6 +155,9 @@ export function MenuHost({ children }: { children: ReactNode }) {
       if (searching || tab !== from) close();
     });
   }, [open, bar, close]);
+
+  // Beside a page, a finger on that page goes on with it: the places come back over the menu meanwhile.
+  useEffect(() => (open && inList ? columns.onPage(close) : undefined), [open, inList, close]);
 
   useFocusEffect(
     useCallback(() => {
@@ -188,9 +191,8 @@ export function MenuHost({ children }: { children: ReactNode }) {
     return () => clearTimeout(timer);
   }, [orgId, close, queries]);
 
-  const corner = IOS
-    ? Math.max(LEAST_CORNER, displayCornerRadius("ios", screen, height, insets.bottom))
-    : ANDROID_CORNER;
+  const corner =
+    IOS && !inList ? Math.max(LEAST_CORNER, displayCornerRadius("ios", screen, height, insets.bottom)) : LARGEST_CORNER;
   const dark = scheme === "dark";
   const host = useAnimatedStyle(() => ({ opacity: shown.get() }));
   const under = useAnimatedStyle(() => ({ opacity: x.get() > 0 ? 1 : 0 }));
@@ -200,7 +202,7 @@ export function MenuHost({ children }: { children: ReactNode }) {
   const hush = useAnimatedStyle(() => ({ opacity: progress(x.get(), width) }));
 
   return (
-    <MenuContext.Provider value={wide ? null : menu}>
+    <MenuContext.Provider value={menu}>
       <GestureDetector gesture={pan}>
         <Animated.View collapsable={false} style={[styles.fill, { backgroundColor: colors.bg }, host]}>
           <Animated.View
@@ -210,7 +212,7 @@ export function MenuHost({ children }: { children: ReactNode }) {
             importantForAccessibility={open ? "auto" : "no-hide-descendants"}
             onAccessibilityEscape={close}
           >
-            {(drawn || live) && !wide ? (
+            {drawn || live ? (
               <TextCap max={CONTENT_MAX_SCALE}>
                 <Paper>
                   <MenuPanel

@@ -21,9 +21,9 @@ export interface Make {
 }
 
 /**
- * What this person may start of `wanted`, in its order: the tiles of the bar's "New" and the rows of its sheet on a wide
- * window. A personal workspace's channel is a group conversation (ADR 0159). A live file is made in the Drive at once
- * and opens on its own screen (ADR 0196 §9). `busy`: one is being made.
+ * What this person may start of `wanted`, in its order: the tiles of the bar's "New". A personal workspace's channel is
+ * a group conversation (ADR 0159). A live file is made in the Drive at once and opens on its own screen (ADR 0196 §9).
+ * `busy`: one is being made.
  */
 export function useMakes(wanted: readonly CreateItem[]): { makes: Make[]; busy: boolean } {
   const { t } = useTranslation();

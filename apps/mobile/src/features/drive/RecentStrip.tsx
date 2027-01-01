@@ -4,9 +4,9 @@ import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import Animated, { LayoutAnimationConfig } from "react-native-reanimated";
 import { useAppActive } from "@/lib/useAppActive";
-import { CardStrip, PAGE_X, STRIP_GAP, useFontScale, usePulse, useReducedMotion } from "@/ui";
+import { CardStrip, STRIP_GAP, useFontScale, usePulse, useReducedMotion, useStripSides } from "@/ui";
+import { useContentWidth, useReadableSide } from "@/ui/area";
 import { CLOSES_UP, FADE_IN, FADE_IN_LATE, LIFT_OUT } from "@/ui/entrances";
-import { useContentWidth, useReadableSide } from "@/ui/pane";
 import { SPACE } from "@/ui/rhythm";
 import { fillsPicture } from "../files/page";
 import { useFocusHeard } from "../shared/focus";
@@ -101,10 +101,11 @@ function useCardWidth(): (file: Artifact) => number {
 export function RecentBones() {
   const c = useColors();
   const pulse = usePulse();
+  const { box, edges } = useStripSides();
   const bone = [styles.bone, { width: CARD, backgroundColor: c.plate }];
   return (
     <Animated.View
-      style={[styles.bones, pulse]}
+      style={[styles.bones, box, edges, pulse]}
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
@@ -123,7 +124,6 @@ const styles = StyleSheet.create({
     gap: STRIP_GAP,
     paddingTop: SPACE[2],
     paddingBottom: SPACE[3],
-    paddingHorizontal: PAGE_X,
   },
   bone: { height: 180, flexShrink: 0, borderRadius: 20, borderBottomLeftRadius: 6, borderCurve: "continuous" },
 });

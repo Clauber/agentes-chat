@@ -25,6 +25,7 @@ import {
   useTheme,
   useToast,
 } from "@/ui";
+import { useContentWidth } from "@/ui/area";
 import { FADE_IN, FADE_OUT } from "@/ui/entrances";
 import { SPACE } from "@/ui/rhythm";
 import { os } from "@/ui/Text";
@@ -424,10 +425,10 @@ export function CanvasPage({ id, file }: { id: string; file: LiveFile }) {
   const shape = glass();
 
   // ── Where one looks ────────────────────────────────────────────────────────────────────────────────────────────
-  const { bar } = usePageBar();
+  const { covers } = usePageBar();
   const preview = detail?.content.kind === "canvas" ? detail.content.preview : undefined;
   const camera = usePlaneCamera({
-    over: bar + SPACE[2],
+    over: covers + SPACE[2],
     under: useDockRoom(shape.height),
     of: room ?? preview ?? null,
     opens: () => (room ? all : (preview?.bounds ?? null)),
@@ -479,7 +480,7 @@ export function CanvasPage({ id, file }: { id: string; file: LiveFile }) {
 
   // ── The page ───────────────────────────────────────────────────────────────────────────────────────────────────
   const insets = useSafeAreaInsets();
-  const window = useWindowDimensions();
+  const screen = { width: useContentWidth(), height: useWindowDimensions().height };
   const { paper } = usePaper(useSharedValue(SCROLLED));
   const ground = useLiveSelector(room, canvasBackground) ?? preview?.bg ?? "dots";
   const { skeleton, landing } = useFirstLoad(room === null);
@@ -547,7 +548,7 @@ export function CanvasPage({ id, file }: { id: string; file: LiveFile }) {
       {skeleton && bones ? (
         <View pointerEvents="none" style={StyleSheet.absoluteFill}>
           <SkeletonOver leaving={landing}>
-            <View style={{ width: window.width, height: window.height }}>
+            <View style={screen}>
               <CanvasBones preview={bones} camera={camera} picture={picture} />
             </View>
           </SkeletonOver>
@@ -558,7 +559,7 @@ export function CanvasPage({ id, file }: { id: string; file: LiveFile }) {
         <Animated.View
           {...(camera.still ? null : { entering: FADE_IN, exiting: FADE_OUT })}
           pointerEvents="none"
-          style={[styles.empty, { top: bar, bottom: dockRoom(os, insets.bottom) }]}
+          style={[styles.empty, { top: covers, bottom: dockRoom(os, insets.bottom) }]}
         >
           <EmptyState
             size="panel"
@@ -572,7 +573,7 @@ export function CanvasPage({ id, file }: { id: string; file: LiveFile }) {
         <WordsHeight of={thing} onHeight={(height) => fitWords(doc, thing.id, height)} />
       ) : null}
       <PaperBar paper={paper} title={title} actions={actions} always joined />
-      <FloatingChips top={bar + SPACE[2]} on={!cut}>
+      <FloatingChips top={covers + SPACE[2]} on={!cut}>
         <FileChips live={live} kind="canvas" detail={detail} leaves={leaves}>
           <ShowAll camera={camera} view={view} onPress={fitsAll} />
         </FileChips>

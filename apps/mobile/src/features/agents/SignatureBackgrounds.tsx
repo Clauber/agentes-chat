@@ -4,10 +4,11 @@ import { type AgentColorName, gradientOf } from "@agenteschat/ui/agent/engine";
 import { Image } from "expo-image";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { StyleSheet, useWindowDimensions, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { hasPixels, keepPixels, PixelPictureView } from "@/lib/app-perf";
 import { useOrg } from "@/providers/org";
 import { haptics, Icon, PictureTile, SCREEN_X, TOUCH } from "@/ui";
+import { useContentWidth } from "@/ui/area";
 import { SPACE } from "@/ui/rhythm";
 import { useColors } from "../shared/hooks";
 import { SIGNATURE_SKIES, type SignatureSky, signatureSky } from "./signature-sky";
@@ -68,7 +69,7 @@ export function SignatureBackgrounds({
 }) {
   const { t } = useTranslation();
   const c = useColors();
-  const { width: screen } = useWindowDimensions();
+  const screen = useContentWidth();
   const width = Math.min(WIDEST, Math.floor((screen - SCREEN_X * 2 - GAP * (TILES - 1)) / TILES));
   const size = { width, height: TOUCH };
   const pick = (next: SignatureBackground) => {

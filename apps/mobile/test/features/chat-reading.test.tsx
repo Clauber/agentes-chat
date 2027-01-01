@@ -7,6 +7,7 @@ import {
   above,
   Before,
   connect,
+  FIELD,
   flickDown,
   layOut,
   live,
@@ -18,7 +19,19 @@ import {
   sockets,
   toMe,
 } from "../chat";
-import { animate, chatList, given, keys, now, resizeChatList, screenFirst, scroll, styleOf, tell } from "../native";
+import {
+  animate,
+  chatList,
+  given,
+  keys,
+  now,
+  resizeChatList,
+  resizeWindow,
+  screenFirst,
+  scroll,
+  styleOf,
+  tell,
+} from "../native";
 import {
   asked,
   controls,
@@ -36,6 +49,7 @@ import {
   words,
 } from "../render";
 
+const { StyleSheet } = await import("react-native");
 const { frameClock } = await import("../../src/agent/clock");
 const { ChatScreen } = await import("../../src/features/chat/ChatScreen");
 const { listKeyboardRoom } = await import("../../src/features/chat/dock-height");
@@ -957,4 +971,28 @@ test("pulled past its last message, the agent peeks out from behind the dock and
   await show(null);
   await event("onScroll", 1380);
   expect(heard).toBe(0);
+});
+
+/** How far in from the page's start something stands, by the room all that holds it leaves there. */
+const startOf = (el: Element) =>
+  [...above(el)].reduce((sum, at) => {
+    const {
+      paddingHorizontal,
+      paddingLeft = paddingHorizontal,
+      marginHorizontal,
+      marginLeft = marginHorizontal,
+    } = styleOf(at);
+    return sum + (Number(paddingLeft) || 0) + (Number(marginLeft) || 0);
+  }, 0);
+
+test("as its page gets wider than the readable column, what is said and the field under it move in to it together", async () => {
+  await openChat();
+  const starts = () => {
+    const { paddingHorizontal: said } = StyleSheet.flatten(chatList.props.contentContainerStyle);
+    return { said, field: startOf(on().getByLabelText(FIELD, { selector: "textarea" })) };
+  };
+  const { said, field } = starts();
+  await act(async () => resizeWindow(1032));
+  // 720 points of it, in the middle.
+  expect(starts()).toEqual({ said: said + 156, field: field + 156 });
 });

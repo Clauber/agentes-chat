@@ -69,15 +69,15 @@ export function SheetPaper({
   const { colors: c } = useTheme();
   const reduced = useReducedMotion();
   const window = useWindowDimensions();
-  const { bar } = usePageBar();
+  const { covers } = usePageBar();
   const head = useRef<HostInstance>(null);
   const [headTall, setHeadTall] = useState(0);
   // biome-ignore lint/correctness/useExhaustiveDependencies: measured as it is drawn, and again under another title.
   useLayoutEffect(() => {
     head.current?.measure((_x, _y, _width, height) => setHeadTall(Math.round(height)));
   }, [title]);
-  const lead = headTall > bar ? headTall - bar + (named ? UNDER_HEAD : TO_LETTERS) : 0;
-  const stays = bar + (named ? NAMES_H : 0);
+  const lead = Math.max(0, headTall + (named ? UNDER_HEAD : TO_LETTERS) - covers);
+  const stays = covers + (named ? NAMES_H : 0);
   const camera = useSheetCamera(layout ?? EMPTY.layout, { lead, foot: useDockRoom(foot) });
   const { lead: from, drop } = camera;
   const { paper } = usePaper(useDerivedValue(() => from.get() - drop.get(), [from, drop]));
@@ -106,7 +106,7 @@ export function SheetPaper({
         ) : null}
       </View>
       {names ? (
-        <GoesWithSheet camera={camera} onMoved={onMoved} style={{ ...styles.names, top: bar + lead }}>
+        <GoesWithSheet camera={camera} onMoved={onMoved} style={{ ...styles.names, top: covers + lead }}>
           <Animated.View entering={landing && !reduced ? FADE_IN : undefined}>{names}</Animated.View>
         </GoesWithSheet>
       ) : null}

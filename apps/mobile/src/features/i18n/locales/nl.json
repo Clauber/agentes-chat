@@ -127,6 +127,12 @@
     "allWorkspaces": "Alles bekijken",
     "unreadElsewhere": "Ongelezen in andere werkruimtes"
   },
+  "columns": {
+    "width": "Breedte van de lijst",
+    "show": "Lijst tonen",
+    "hide": "Lijst verbergen",
+    "empty": "Wat je opent, verschijnt hier."
+  },
   "home": {
     "greeting": {
       "morning": "Goedemorgen, {{name}}",
@@ -225,7 +231,6 @@
       "channels": "Kanalen"
     },
     "seeAll": "Alle gesprekken bekijken",
-    "splitEmpty": "Je gesprekken openen hier.",
     "draft": "Concept:",
     "wait": {
       "verb": {
@@ -314,15 +319,12 @@
     "channelPersonal": "Groepsgesprek",
     "channelFinePersonal": "Voor één onderwerp, met meerdere agents.",
     "chatSearch": "Zoek een persoon of een agent",
-    "to": "Aan:",
     "people": "Mensen",
     "search": "Persoon of agent",
     "create": "Maken",
-    "routineHint": "Een agent doet het zelf, volgens schema",
     "wikiPage": "Wikipagina",
     "event": "Afspraak",
     "talk": "Met iemand chatten",
-    "inviteHint": "Via e-mail of link",
     "agent": {
       "question": "Wat gaat hij doen?"
     },
@@ -340,7 +342,6 @@
   },
   "along": {
     "agent": "Een agent",
-    "waits": "{{name}} · wacht op jou",
     "on": "{{name}} · {{what}}",
     "working": "{{name}} is aan het werk",
     "more": "+{{count}}"
@@ -833,7 +834,6 @@
   },
   "agents": {
     "title": "Agents",
-    "splitEmpty": "De pagina's van je agents openen hier.",
     "subtitle_one": "{{count}} in het team · {{working}} aan het werk",
     "subtitle_other": "{{count}} in het team · {{working}} aan het werk",
     "free": "Vrij",
@@ -1088,7 +1088,6 @@
     "title": "Zoeken",
     "short": "Zoeken",
     "recent": "Recent",
-    "placeholder": "Zoek mensen, agents, berichten",
     "actions": "Acties",
     "people": "Mensen",
     "agents": "Agents",
@@ -1239,17 +1238,9 @@
     "version": "agentes.chat · versie {{version}}",
     "edit": "Bewerken",
     "status": "Status",
-    "workspace": "Werkruimte",
     "help": "Help",
     "helpCenter": "Helpcentrum",
     "whatsNew": "Wat is er nieuw",
-    "workspaceMore_one": "Nog {{count}}",
-    "workspaceMore_other": "Nog {{count}}",
-    "workspaceMoreElsewhere_one": "Nog {{count}}, op een andere server",
-    "workspaceMoreElsewhere_other": "Nog {{count}}, op een andere server",
-    "workspaceMoreServers_one": "Nog {{count}}, op andere servers",
-    "workspaceMoreServers_other": "Nog {{count}}, op andere servers",
-    "work": "Werk",
     "dashboards": "Dashboards",
     "agentStyle": "Hoe agents praten",
     "workspaces": "Werkruimtes",
@@ -1476,7 +1467,6 @@
   },
   "drive": {
     "title": "Drive",
-    "search": "Zoeken in Drive",
     "type": {
       "all": "Alles",
       "documents": "Documenten",

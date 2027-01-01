@@ -13,7 +13,7 @@ export interface MenuControl extends Home {
   wake: () => void;
 }
 
-/** None where there is no menu to open: a wide window (its panes and its tab bar are in sight), a sheet, a preview. */
+/** None where there is no menu to open: outside the tabs, a sheet, a preview. */
 export const MenuContext = createContext<MenuControl | null>(null);
 
 export const useMenu = (): MenuControl | null => useContext(MenuContext);

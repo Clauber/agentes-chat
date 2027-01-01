@@ -5,7 +5,6 @@ import type { HeaderAction, HeaderMenuItem } from "@/ui";
 import { LIVE_ICON, LIVE_KINDS_MADE, LIVE_SF } from "../live-files/routes";
 import { useCreateLive } from "../live-files/shared/useCreateLive";
 import { chooseAction } from "../settings/parts";
-import { tabCreateAction } from "../tabs/logic";
 import { useDriveUpload } from "./useDriveUpload";
 
 /**
@@ -46,7 +45,7 @@ export function useDriveCreate({
         makes: items,
       }
     : null;
-  /** The same in a bar of the system's, whose button opens its own menu. */
-  const inBar: HeaderAction | null = create && tabCreateAction({ ...create, menu: items });
+  /** The same in a folder's bar, whose button opens the system's own menu. */
+  const inBar: HeaderAction | null = create && { icon: "plus", sf: "plus", ...create, menu: items };
   return { may, uploader, create, inBar };
 }

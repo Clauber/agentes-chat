@@ -4,7 +4,7 @@ import * as Clipboard from "expo-clipboard";
 import { type NativeStackNavigationOptions, Stack, useIsFocused } from "expo-router";
 import { memo, type ReactNode, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Platform, StyleSheet, type TextLayoutEvent, useWindowDimensions, View } from "react-native";
+import { Platform, StyleSheet, type TextLayoutEvent, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
 import { needsHeaderBlur, TAB_BADGE } from "@/lib/nav";
 import { useScreenReaderOn } from "@/lib/screen-reader";
@@ -35,14 +35,14 @@ import {
   useTheme,
   useToast,
 } from "@/ui";
+import { useContentWidth } from "@/ui/area";
 import { BAR_MAX_SCALE, BAR_SUBTITLE, BAR_TITLE } from "@/ui/cover";
 import { ROW_ICON, ROW_SMALL, useRowPlace } from "@/ui/Grouped";
-import { usePane, usePaneHeader } from "@/ui/pane";
-import { usePaneBack } from "@/ui/pane-back";
 import { SOFT_RADIUS } from "@/ui/radius";
 import { SWITCH_H } from "@/ui/Toggle";
 import { useFontScale } from "@/ui/text-scale";
 import { leadBox } from "@/ui/type-scale";
+import { columns } from "../columns/store";
 import { useBubblePart } from "./bubble-part";
 import { GroupFace } from "./GroupFace";
 import { useColors, useOrgId } from "./hooks";
@@ -282,6 +282,9 @@ export interface PushedHeaderProps {
   grouped?: boolean;
 }
 
+/** A bar with no title: a view with nothing in it, since with none the system draws the screen's own. */
+const NO_TITLE = () => <View />;
+
 /**
  * The bar of a pushed screen, as the native header (react-native-screens): the system back chevron with
  * the edge swipe, a title (the system's own when it is words: centred and shortened by it) with its line under it,
@@ -295,57 +298,8 @@ export interface PushedHeaderProps {
  * so no band shows above a grouped gray screen.
  * `action` is a word on the right that saves (Conta's "OK"): the system's bar button on iOS (prominent on
  * iOS 26), our small primary button on Android, before the icon buttons there so the overflow (⋮) ends the bar.
- * Inside a pane of a two-pane layout (ADR 0212: the iPhone Duo's inner display) the same title, line and buttons are
- * the pane's own bar (`PaneHeader`), and the navigator's options are left alone.
  */
-export function PushedHeader(props: PushedHeaderProps) {
-  return usePane() ? <PaneHeader {...props} /> : <NativeHeader {...props} />;
-}
-
-/**
- * `PushedHeader` in a pane (ADR 0212): its title, line and buttons in the pane's bar, our own views (`usePaneHeader`),
- * with no back button in a detail pane: the list it was opened from stands beside it. A pushed screen's list (You, the
- * workspace's settings) has the way back its hidden bar had (`usePaneBack`). Nothing of its own in the screen either. A
- * clear bar (`plate`: a cover, a conversation) floats over the screen, which keeps its room under it as under the
- * navigator's (`useHeaderHeight` is the pane bar's height); any other stands above the screen in its color, so content
- * that left its top room to the system's insets lays out below it.
- */
-function PaneHeader({
-  title,
-  right,
-  action,
-  plate = false,
-  grouped = false,
-  actions,
-  lead,
-  subtitle,
-  subtitleColor,
-}: PushedHeaderProps) {
-  const { colors } = useTheme();
-  const back = usePaneBack();
-  const leftActions: HeaderAction[] | undefined = back
-    ? [{ icon: "back", sf: "chevron.left", label: back.label, onPress: back.onPress }]
-    : undefined;
-  usePaneHeader({
-    title,
-    subtitle,
-    subtitleColor,
-    right,
-    lead,
-    actions,
-    word: action,
-    leftActions,
-    over: plate,
-    tone: grouped ? colors.grouped : colors.bg,
-  });
-  return null;
-}
-
-/** A bar with no title: a view with nothing in it, since with none the system draws the screen's own. */
-const NO_TITLE = () => <View />;
-
-/** `PushedHeader` as the navigator's bar: the screen's header options. */
-function NativeHeader({
+export function PushedHeader({
   title,
   name,
   right,
@@ -377,10 +331,15 @@ function NativeHeader({
   const hasRight = Boolean(right);
   const named = name !== undefined;
   // The action's press always reaches its latest handler; the options change only with its word and state.
-  const press = useRef(action?.onPress);
+  const act = useRef(action?.onPress);
   useLayoutEffect(() => {
-    press.current = action?.onPress;
+    act.current = action?.onPress;
   });
+  // The iPhone's own bar hears its button: what it opens is asked for by this page, not by the list beside it.
+  const press = useCallback(() => {
+    columns.touched("page");
+    act.current?.();
+  }, []);
   const word = action?.label ?? null;
   const wordOff = action?.disabled ?? false;
   const wordOpens = action?.opens ?? false;
@@ -416,7 +375,7 @@ function NativeHeader({
             )
           : text,
       ...(word !== null && IOS
-        ? { unstable_headerRightItems: () => [wordItem(word, wordOff, wordOpens, inks, () => press.current?.())] }
+        ? { unstable_headerRightItems: () => [wordItem(word, wordOff, wordOpens, inks, press)] }
         : // Said either way: a screen's options merge, so a bar that drops its system buttons for `right` would keep
           // them from the earlier options, and they hide `right` on iOS.
           IOS
@@ -441,14 +400,12 @@ function NativeHeader({
                   label={word}
                   disabled={wordOff}
                   loading={wordBusy}
-                  onPress={() => press.current?.()}
+                  onPress={press}
                 />
               </View>
             )
           : undefined,
-      ...(hasActions
-        ? withWord(actionOptions, word, wordOff, wordOpens, wordBusy, inks, () => press.current?.())
-        : null),
+      ...(hasActions ? withWord(actionOptions, word, wordOff, wordOpens, wordBusy, inks, press) : null),
     }),
     [
       hasActions,
@@ -473,6 +430,7 @@ function NativeHeader({
       wordOpens,
       wordBusy,
       inks,
+      press,
     ],
   );
   // Nothing of its own in the screen, only its options: the navigator finds a screen's list through its first
@@ -593,7 +551,7 @@ export interface HeaderWordAction {
  * the bar gives it: the navigator puts a drawn title in a view that already spans from the back arrow to the buttons,
  * and Material 3's title fills that span before it is cut (a width kept for iOS's centring cut it some 45 points early
  * there), less the 4 Material keeps after a title (TopAppBarHorizontalPadding): the bar ends 4 from the edge, so the
- * title ends 8 from it with nothing on its right and 4 before what is there, as the native title and a pane's do.
+ * title ends 8 from it with nothing on its right and 4 before what is there, as the native title does.
  */
 function HeaderTitle({
   text,
@@ -608,7 +566,7 @@ function HeaderTitle({
   lineColor?: string | undefined;
   side: number;
 }) {
-  const { width } = useWindowDimensions();
+  const width = useContentWidth();
   const c = useColors();
   return (
     <View style={[styles.headerTitle, IOS ? { maxWidth: width - 2 * side } : styles.titleEnd]}>

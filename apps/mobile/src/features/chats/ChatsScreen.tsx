@@ -5,7 +5,7 @@ import { isRightHand, rightHandOf } from "@agenteschat/client/lib/right-hand";
 import { WORKING_POLL_MS } from "@agenteschat/client/lib/working";
 import { isPersonal, modeKey } from "@agenteschat/client/lib/workspace-mode";
 import { useQueryClient } from "@tanstack/react-query";
-import { Stack, useIsFocused, useNavigation } from "expo-router";
+import { useIsFocused, useNavigation } from "expo-router";
 import { Fragment, type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Platform } from "react-native";
@@ -29,11 +29,10 @@ import {
   StepsAside,
   TakesOver,
   useFirstLoad,
-  useOwnFoot,
   useReducedMotion,
   useToast,
-  useWide,
 } from "@/ui";
+import { useInList } from "@/ui/area";
 import { router } from "@/ui/navigation";
 import { useFieldGlass } from "@/ui/useFieldSurface";
 import { useRowMenus } from "../channel-sectors/menus";
@@ -41,6 +40,7 @@ import { betweenGestures, prepareRecent, prepareScreen } from "../chat/prepare-s
 import { useRowMyHandle, useRowNamesComputers } from "../chat/row-data";
 import { useRowEnv } from "../chat/row-env";
 import { whenIdle } from "../chat/screen/reach";
+import { useOpenChat } from "../columns/store";
 import { foldClock, useTellsDrawn, useTellsSky } from "../launch/fold";
 import { pageAt } from "../launch/logic";
 import { chatHref } from "../links/logic";
@@ -57,11 +57,8 @@ import { useDirectory, useMeId, useOrgId, usePullRefresh } from "../shared/hooks
 import { ChannelTile } from "../shared/parts";
 import { useHiddenAgents, useWorkingNow } from "../shared/queries";
 import { SheetHostProvider } from "../shared/SheetHost";
-import { useTabHeader } from "../shared/tabHeader";
+import { You } from "../shared/tabHeader";
 import { useUnanswered } from "../shared/unanswered";
-import { alongInAccessory } from "../work-along/logic";
-import { useHasWorkAlong } from "../work-along/WorkAlong";
-import { ChatsSplit, OpenFirstChat, SplitHandoff } from "./ChatsSplit";
 import { DeletingNotice } from "./DeletingNotice";
 import { filterCounts, filterRows, type ListFilter } from "./filter";
 import { FirstAgentEmpty, Greeting } from "./Greeting";
@@ -102,7 +99,6 @@ import { type PinnedItem, PinnedStrip } from "./PinnedStrip";
 import { PullHand } from "./PullAgent";
 import { usePins } from "./pins";
 import { RecentPlaceRow } from "./RecentPlaceRow";
-import { chatSplit, firstChatOf, useChatOpener } from "./split";
 import { TeamPeek } from "./TeamPeek";
 import { teamPeekers } from "./team-peek";
 import { UnreadHint, UnreadRows, WORDS } from "./UnreadHint";
@@ -127,8 +123,6 @@ const MOVING_ROWS = 30;
  * Android's list stops at it (as in a conversation, `ChatPeek`).
  */
 const PEEK = Platform.OS === "ios";
-/** A wide window's tab bar holds the work line in its accessory (iOS 26), over the bar: the faces would rise behind it. */
-const ACCESSORY = alongInAccessory(Platform.OS, Platform.Version);
 /** No favorite of the person's own choosing. */
 const NO_FAVORITES: readonly string[] = [];
 /** The bar's title: the workspace you are in, which the list's scroll folds (one function, so the bar stays as it is). */
@@ -176,28 +170,14 @@ export function useHidesQuietGeneral(): boolean {
  * bar at the foot (iOS, `TeamPeek`); archived channels are in You › Work.
  */
 export function ChatsScreen() {
-  // On a large screen (ADR 0212: the iPhone Duo's inner display) the list and the open conversation side by side, each
-  // pane with its own bar: the tab's bar would stand over both.
-  const wide = useWide();
-  const home = (
+  return (
     <SheetHostProvider>
       <UnreadRows>
         <Home />
       </UnreadRows>
     </SheetHostProvider>
   );
-  return (
-    <>
-      <Stack.Screen options={wide ? SPLIT_OPTIONS : LIST_OPTIONS} />
-      <SplitHandoff wide={wide} />
-      {wide ? <ChatsSplit list={home} /> : home}
-    </>
-  );
 }
-
-/** Said either way: a screen's options merge, so the bar the split hid stays hidden until it is shown again. */
-const SPLIT_OPTIONS = { headerShown: false };
-const LIST_OPTIONS = { headerShown: true };
 
 /** Losing focus stops the poll and idle preparation without redrawing Home's rows. */
 function HomeFocus({ onFresh, recent }: { onFresh: (keys: ReadonlySet<string>) => void; recent: string }) {
@@ -205,10 +185,10 @@ function HomeFocus({ onFresh, recent }: { onFresh: (keys: ReadonlySet<string>) =
   const qc = useQueryClient();
   const focused = useIsFocused();
   const navigation = useNavigation();
-  const opener = useChatOpener();
+  const beside = useInList();
   useEffect(() => {
-    if (focused && !opener) return holdChatsHome(navigation);
-  }, [focused, opener, navigation]);
+    if (focused && !beside) return holdChatsHome(navigation);
+  }, [focused, beside, navigation]);
   const { t, language } = useRowEnv();
   const myHandle = useRowMyHandle();
   const names = useRowNamesComputers();
@@ -263,7 +243,6 @@ function Home() {
   const { org } = useOrg();
   const hideGeneral = useHidesQuietGeneral();
   const [fresh, setFresh] = useState<ReadonlySet<string>>(() => new Set());
-  const header = useTabHeader();
   // A pull to the right uncovers the menu under the home (ADR 0035); the workspace's name in the bar opens it too.
   const pullToMenu = useMenuFrame();
   const dir = useDirectory();
@@ -293,8 +272,6 @@ function Home() {
   const others = (useChannels(orgId).data ?? []).filter((c) => c.seenAsAdmin);
   // "Continuar de onde parou": the one place I was last, on any device (the web's card on Início shows three).
   const resume = useRecents(orgId).data?.[0];
-  // Beside the open conversation (ADR 0212) a conversation opens in the split's pane rather than pushed.
-  const opener = useChatOpener();
   const menus = useRowMenus();
 
   const outages = useMachineOutages();
@@ -334,8 +311,7 @@ function Home() {
   const waits = (r: ConversationRow) => waitsOf(r, stateOf(r));
   // The agents the person took off their list (ADR 0260's addendum) are on none of the home's parts, unless something
   // there is for them or it is the conversation open beside the list.
-  const beside = chatSplit.useShown(opener ? orgId : null)?.channelId ?? null;
-  const mine = onMyList(pinned.rows, offList, waits, beside);
+  const mine = onMyList(pinned.rows, offList, waits, useOpenChat());
   // The list by the person's sections, or by sector: only whole, a few of the conversations need no grouping.
   const grouped = views.view === "sectors";
   // Every conversation by its latest activity, Favoritos leading it, each with a small pin; with their strip turned on,
@@ -360,20 +336,15 @@ function Home() {
     const lead = pinsShown ? [] : pinnedRows(mine, starters, favorites);
     return sectorSections(withoutQuietGeneral(mine, hideGeneral), ownSections ?? [], views.sectors, lead, starters);
   }, [grouped, views.sectors, mine, hideGeneral, ownSections, pinsShown, starters, favorites]);
-  // In the split with nothing open yet, the most recent conversation opens beside the list (the right hand's after
-  // every row of Recentes: it is never one of them).
-  const first = opener ? firstChatOf(pinned.pin ? [...recent, pinned.pin] : recent) : null;
   // A list that failed to load isn't an empty workspace: it says the server didn't answer, through every new try until
   // it does. A #general left out of sight still counts: the home keeps the right hand's field.
   const failed = useUnanswered(list.reads, orgId) && list.rows.length === 0;
   // The kept rows weren't loaded again: their tries are over, or the person pulled for them and nothing came.
   const old = (list.stale || pull.missedAt > list.loadedAt) && !failed;
   // Who peeks past the end: the right hand in the middle, then the agents of the latest conversations (none hidden);
-  // nobody while the work line stands over a wide window's bar, or while the list isn't there.
-  const along = useHasWorkAlong();
-  const atFoot = useOwnFoot();
+  // nobody while the list isn't there.
   const peekers =
-    PEEK && !(ACCESSORY && along && !atFoot) && !list.loading && !failed
+    PEEK && !list.loading && !failed
       ? teamPeekers(rightHand && canTalk(rightHand) ? rightHand.id : null, recent, hidden).join(" ")
       : "";
   // Agents already in the team (in Agentes, a pinned one on the strip) leave out the invitation to make the first one:
@@ -599,7 +570,7 @@ function Home() {
   return (
     <LargeTitleScreen
       title={t("mobile.chats.title")}
-      {...header}
+      tail={<You />}
       barTitle={workspaceTitle}
       // The sky stands behind the bar and scrolls with the list: the title is drawn with it.
       drawnTitle
@@ -624,18 +595,13 @@ function Home() {
     >
       <HomeFocus
         onFresh={setFresh}
-        recent={
-          !opener
-            ? recent
-                .slice(0, RECENT_PREFETCH)
-                .filter((r) => r.channelId && (r.kind === "dm" || r.kind === "channel"))
-                .map((r) => r.channelId)
-                .join(" ")
-            : ""
-        }
+        recent={recent
+          .slice(0, RECENT_PREFETCH)
+          .filter((r) => r.channelId && (r.kind === "dm" || r.kind === "channel"))
+          .map((r) => r.channelId)
+          .join(" ")}
       />
       <BackClears filtered={filter !== "all"} onWhole={showAll} />
-      {opener ? <OpenFirstChat channelId={first?.channelId ?? null} threadId={first?.threadId ?? null} /> : null}
       {/* Being deleted, its line comes first and alone: its work stopped, nothing else is news (ADR 0088 §7). */}
       {org?.deletion ? <DeletingNotice /> : <HomeNotices />}
       {old ? <HomeServerNotice retry={list.refetch} /> : null}
@@ -676,10 +642,7 @@ function Home() {
                   {...(o.topic ? { sub: o.topic, subLines: 1 } : {})}
                   chevron
                   accessibilityRole="button"
-                  opens={!opener}
-                  onPress={() =>
-                    opener ? opener.open({ channelId: o.id, threadId: null }) : router.push(chatHref(o.id))
-                  }
+                  onPress={() => router.push(chatHref(o.id))}
                 />
               ))}
             </CollapsibleSection>

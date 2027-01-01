@@ -4,13 +4,16 @@ import { memo } from "react";
 import { StyleSheet, View } from "react-native";
 import { Icon, PressScale, Text, useTheme } from "@/ui";
 import { SPACE } from "@/ui/rhythm";
+import { useOpenBeside } from "../columns/store";
 import { PAGE_UNREAD, PageInside, PageShade, useFilePage } from "../files/FilePreview";
+import { fileRoute } from "../files/logic";
 import { fillsPicture } from "../files/page";
 import { PresentFaces } from "../live-files/shared/HereFaces";
 import { useDirectory } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
 import type { FileDoors } from "./DriveRow";
 import { useFileSays } from "./file-says";
+import { driveRef } from "./logic";
 
 /** How much of its page a card shows. */
 const PAGE = 120;
@@ -26,7 +29,7 @@ export const FileCard = memo(function FileCard({
   artifact: a,
   width,
   present,
-  marked = false,
+  marked: asked = false,
   doors,
 }: {
   artifact: Artifact;
@@ -42,6 +45,8 @@ export const FileCard = memo(function FileCard({
   const fills = fillsPicture(a, page);
   const writer = says.editing.find((one) => one.kind === "agent");
   const agent = useDirectory().anyAgent(writer?.id ?? "");
+  const open = useOpenBeside(fileRoute(driveRef(a)));
+  const marked = asked || open;
   const edge = marked ? `0px 0px 0px 2px ${c.ink}` : `0px 0px 0px 0.5px ${c.line2}`;
   return (
     <PressScale

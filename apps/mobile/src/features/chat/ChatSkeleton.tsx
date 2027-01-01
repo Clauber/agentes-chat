@@ -38,6 +38,8 @@ interface SkeletonProps {
   look: RowLook;
   top: number;
   bottom: number;
+  /** The margins of a wide page, where what is said keeps to the readable column. */
+  side?: number;
   /** The opacity of the list that comes in where the shapes stand. */
   shown?: SharedValue<number>;
 }
@@ -69,7 +71,7 @@ export function ChatSkeleton({
  * The skeleton's shapes and their pulse, mounted only once it shows: a conversation opens with it waiting, and its
  * pulse started in the opening's first frame for a skeleton that a conversation already held never shows.
  */
-function Bones({ look, top, bottom, shown }: SkeletonProps) {
+function Bones({ look, top, bottom, side = 0, shown }: SkeletonProps) {
   const { t } = useTranslation();
   const { colors } = useTheme();
   const reduced = useReducedMotion();
@@ -88,7 +90,11 @@ function Bones({ look, top, bottom, shown }: SkeletonProps) {
       accessible
       accessibilityRole="progressbar"
       accessibilityLabel={t("mobile.common.loading")}
-      style={[StyleSheet.absoluteFill, styles.frame, { paddingTop: top, paddingBottom: bottom + 8 }]}
+      style={[
+        StyleSheet.absoluteFill,
+        styles.frame,
+        { paddingTop: top, paddingBottom: bottom + 8, paddingHorizontal: side },
+      ]}
     >
       <Animated.View style={givesWay}>
         <Animated.View style={[{ gap: rhythm.turn }, pulse]}>

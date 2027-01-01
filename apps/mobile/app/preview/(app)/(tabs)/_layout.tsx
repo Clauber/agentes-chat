@@ -12,7 +12,7 @@ import { PreviewOrg } from "@/providers/org";
 import { LandOn, router } from "@/ui/navigation";
 
 /** What the bar says is waiting, in the preview. */
-const COUNTS = { chats: 3, waiting: 2, along: false };
+const COUNTS = { chats: 3, waiting: 2 };
 
 /** Where the preview's tabs stand. */
 const BASE = "/preview";
@@ -61,11 +61,8 @@ const TOURS: Record<string, TourStep[]> = {
     { name: "peek-held", ms: PEEK_STEP_MS },
     { name: "done", ms: 0 },
   ],
-  // The sheets' close side by side: "New" at its two thirds and "Share" (`SheetTitle`). Each rests long enough for its
-  // picture on a busy runner; one closes before the next opens, quietly (no picture of that).
+  // A sheet's close, on "Share" (`SheetTitle`), at rest long enough for its picture on a busy runner.
   close: [
-    { name: "cl-new", ms: SHEET_REST, run: () => router.push("/preview/new" as never) },
-    { name: "cl-new-closed", ms: 1500, run: () => router.back(), quiet: true },
     { name: "cl-share", ms: SHEET_REST, run: () => router.push("/preview/share" as never) },
     { name: "done", ms: 0 },
   ],

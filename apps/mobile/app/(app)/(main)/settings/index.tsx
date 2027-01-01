@@ -1,9 +1,6 @@
-import { SettingsScreen } from "@/features/settings/SettingsScreen";
+import { WorkspaceScreen } from "@/features/settings/WorkspaceScreen";
 
-/**
- * The workspace's settings: its sections, as the web's, under the workspace's sky (opened from Você); on a large screen
- * the open section beside them (ADR 0212).
- */
+/** The workspace's settings: its sections, as the web's, under the workspace's sky (opened from the menu). */
 export default function SettingsRoute() {
-  return <SettingsScreen />;
+  return <WorkspaceScreen />;
 }

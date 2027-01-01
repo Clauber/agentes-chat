@@ -299,6 +299,18 @@
   "menu.unreadElsewhere": {
     "value": "Unread in other workspaces"
   },
+  "columns.width": {
+    "value": "List width"
+  },
+  "columns.show": {
+    "value": "Show the list"
+  },
+  "columns.hide": {
+    "value": "Hide the list"
+  },
+  "columns.empty": {
+    "value": "What you open shows up here."
+  },
   "home.greeting.morning": {
     "value": "Good morning, {{name}}"
   },
@@ -536,9 +548,6 @@
   "chats.seeAll": {
     "value": "See all chats"
   },
-  "chats.splitEmpty": {
-    "value": "Your chats open here."
-  },
   "chats.draft": {
     "value": "Draft:"
   },
@@ -731,9 +740,6 @@
   "new.chatSearch": {
     "value": "Search for a person or an agent"
   },
-  "new.to": {
-    "value": "To:"
-  },
   "new.people": {
     "value": "People"
   },
@@ -743,9 +749,6 @@
   "new.create": {
     "value": "Create"
   },
-  "new.routineHint": {
-    "value": "An agent does it on their own, on a schedule"
-  },
   "new.wikiPage": {
     "value": "Wiki page"
   },
@@ -754,9 +757,6 @@
   },
   "new.talk": {
     "value": "Chat with someone"
-  },
-  "new.inviteHint": {
-    "value": "By email or link"
   },
   "new.agent.question": {
     "value": "What will this agent do?"
@@ -784,9 +784,6 @@
   },
   "along.agent": {
     "value": "An agent"
-  },
-  "along.waits": {
-    "value": "{{name}} · waiting for you"
   },
   "along.on": {
     "value": "{{name}} · {{what}}"
@@ -1957,9 +1954,6 @@
   "agents.title": {
     "value": "Agents"
   },
-  "agents.splitEmpty": {
-    "value": "Your agents' pages open here."
-  },
   "agents.subtitle": {
     "value": {
       "one": "{{count}} on the team · {{working}} working",
@@ -2630,9 +2624,6 @@
   "find.recent": {
     "value": "Recent"
   },
-  "find.placeholder": {
-    "value": "Search people, agents, messages"
-  },
   "find.actions": {
     "value": "Actions"
   },
@@ -3020,9 +3011,6 @@
   "me.status": {
     "value": "Status"
   },
-  "me.workspace": {
-    "value": "Workspace"
-  },
   "me.help": {
     "value": "Help"
   },
@@ -3031,27 +3019,6 @@
   },
   "me.whatsNew": {
     "value": "What's new"
-  },
-  "me.workspaceMore": {
-    "value": {
-      "one": "{{count}} more",
-      "other": "{{count}} more"
-    }
-  },
-  "me.workspaceMoreElsewhere": {
-    "value": {
-      "one": "{{count}} more, on another server",
-      "other": "{{count}} more, on another server"
-    }
-  },
-  "me.workspaceMoreServers": {
-    "value": {
-      "one": "{{count}} more, on other servers",
-      "other": "{{count}} more, on other servers"
-    }
-  },
-  "me.work": {
-    "value": "Work"
   },
   "me.dashboards": {
     "value": "Dashboards"
@@ -3610,9 +3577,6 @@
   },
   "drive.title": {
     "value": "Drive"
-  },
-  "drive.search": {
-    "value": "Search the Drive"
   },
   "drive.type.all": {
     "value": "All"

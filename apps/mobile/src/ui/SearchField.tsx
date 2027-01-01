@@ -54,8 +54,6 @@ export interface SearchFieldProps extends Omit<TextInputProps, "style"> {
   onCancel?: () => void;
   /** Forces the cancel button on or off; by default it shows while the field is focused or has words. */
   showCancel?: boolean;
-  /** The address field in a new message. iOS shows "To:" in place of the magnifier. */
-  recipientLabel?: string;
   /** What stands before the words of a field that takes more than a search (a link to paste). A magnifier with none. */
   icon?: IconName;
   /**
@@ -97,7 +95,6 @@ export function SearchField({
   ref,
   onCancel,
   showCancel,
-  recipientLabel,
   icon = "search",
   returnKeyType = "search",
   bare = false,
@@ -211,13 +208,7 @@ export function SearchField({
           ...surface,
         }}
       >
-        {recipientLabel ? (
-          <RNText maxFontSizeMultiplier={CHROME_MAX_SCALE} style={[systemText("body"), { color: colors.muted }]}>
-            {recipientLabel}
-          </RNText>
-        ) : (
-          <Icon name={icon} size={18} color={colors.faint} />
-        )}
+        <Icon name={icon} size={18} color={colors.faint} />
         {field}
         {value ? (
           <Pressable

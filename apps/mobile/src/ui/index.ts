@@ -19,7 +19,7 @@ export { ACT_LINE, LONE_LINE } from "./ActLine";
 export { AppMark } from "./AppMark";
 export { Button, type ButtonProps, type ButtonVariant, slopOf } from "./Button";
 export { Card, type CardProps } from "./Card";
-export { CardStrip, type CardStripProps, StripButton } from "./CardStrip";
+export { CardStrip, type CardStripProps, StripButton, useStripSides } from "./CardStrip";
 export { ChartAxis } from "./ChartAxis";
 export { Chip, type ChipProps } from "./Chip";
 export { CodeInput, type CodeInputProps } from "./CodeInput";
@@ -210,7 +210,7 @@ export {
   useRouteSheetScrollable,
   useSheetProps,
 } from "./Sheet";
-export { SheetContent, useSheetBody } from "./SheetContent";
+export { SheetContent, useSheetBody, useSheetTop } from "./SheetContent";
 export { SheetFoot, SheetTitle, useTrayEdges } from "./SheetHead";
 export { SheetScreen, type SheetScreenProps } from "./SheetScreen";
 export { SHEET_SKY_OVERLAP, SheetSky } from "./SheetSky";
@@ -247,8 +247,7 @@ export { ToastHost, type ToastInput, useToast } from "./Toast";
 export { ToggleSwitch } from "./Toggle";
 export { TOKEN_GAP, TOKEN_H, Token, type TokenProps, TokenWrap } from "./Token";
 export { TrayBody } from "./TrayBody";
-export { DuoProvider, TwoPane, useFoldRoom, useWide, useWindowFold } from "./TwoPane";
-export { TabFoot, useOwnFoot } from "./tab-foot";
+export { TabFoot } from "./tab-foot";
 export { TextCap, TextScaleProvider, useFontScale, useTextScale } from "./text-scale";
 export {
   type AppColors,
@@ -276,3 +275,4 @@ export { createTray, type Tray, trayInFront, useSheetWay } from "./tray";
 export { CHROME_MAX_SCALE, countStyle, type TypeStyle, typeScale } from "./type-scale";
 export { useChanges } from "./useChanges";
 export { useLeaving } from "./useLeaving";
+export { DuoProvider, useFoldRoom, usePageFoldRoom, useWide, useWindowFold } from "./WindowShape";

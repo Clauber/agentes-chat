@@ -10,21 +10,10 @@ import { scheduleOnRN } from "react-native-worklets";
 import { readValueSync, STORED, writeValueSync } from "@/lib/storage";
 import { useOrg } from "@/providers/org";
 import { WorkspaceSky } from "@/sky/Sky";
-import {
-  Button,
-  FacePile,
-  haptics,
-  Icon,
-  IconButton,
-  insetPastFold,
-  padPastFold,
-  Text,
-  useFoldRoom,
-  useReducedMotion,
-  useTheme,
-} from "@/ui";
+import { Button, FacePile, haptics, Icon, IconButton, Text, useReducedMotion, useTheme } from "@/ui";
 import { BUTTON_SIZES } from "@/ui/Button";
 import { router } from "@/ui/navigation";
+import { useFootSides } from "@/ui/WindowShape";
 import { useOpenDm } from "../new/useOpenDm";
 import { AgentFace, Face } from "../shared/Face";
 import { useDirectory, useOrgId } from "../shared/hooks";
@@ -234,9 +223,9 @@ export function ChannelWelcome({
     },
   });
   const style = useAnimatedStyle(() => ({ opacity: shown.get(), transform: [{ translateY: y.get() }] }));
-  // Over a whole window folded like a book (ADR 0212), the card and its buttons drop into the half past the fold, as
-  // what comes and goes does; in a pane it stays where it is.
-  const room = useFoldRoom();
+  // As wide as the field under it, or as what is said: in the readable column and, in a window folded like a book, in the
+  // half past the fold (ADR 0212).
+  const sides = useFootSides(DOCK_SIDE);
 
   if (!shows || !me) return null;
 
@@ -280,7 +269,7 @@ export function ChannelWelcome({
     return (
       <GestureDetector gesture={pan}>
         <Animated.View
-          style={[styles.onBox, room && padPastFold(room, DOCK_SIDE), style]}
+          style={[styles.onBox, { paddingLeft: sides.left, paddingRight: sides.right }, style]}
           onTouchStart={hold}
           onTouchEnd={lift}
           onTouchCancel={lift}
@@ -348,7 +337,7 @@ export function ChannelWelcome({
   return (
     <GestureDetector gesture={pan}>
       <Animated.View
-        style={[styles.at, { top }, room && insetPastFold(room, 16), style]}
+        style={[styles.at, { top, left: sides.left, right: sides.right }, style]}
         accessibilityRole="summary"
         accessibilityLabel={[title, lead].join(". ")}
         onTouchStart={hold}
@@ -410,9 +399,9 @@ export function ChannelWelcome({
 
 const styles = StyleSheet.create({
   // On the 16 margin, under the bar, over the conversation.
-  at: { position: "absolute", left: 16, right: 16, zIndex: 20 },
+  at: { position: "absolute", zIndex: 20 },
   // On the composer, in its dock: as wide as the box, 8 over it.
-  onBox: { paddingHorizontal: DOCK_SIDE, paddingBottom: 8 },
+  onBox: { paddingBottom: 8 },
   // The app's card (radius 20, raised, the lit top), the sky inside it.
   card: { borderRadius: 20, overflow: "hidden", padding: 16, gap: 8 },
   // The facts are rows, each 8 in from the card's sides as the web's: the head keeps the card's 16.

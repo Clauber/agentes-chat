@@ -6,6 +6,7 @@ import Animated, {
   useAnimatedStyle,
   useSharedValue,
 } from "react-native-reanimated";
+import { scheduleOnUI } from "react-native-worklets";
 import { needsHeaderBlur } from "@/lib/nav";
 import { coverTransform, progress } from "@/lib/parallax";
 import { CoverContext } from "@/sky/clock";
@@ -27,11 +28,22 @@ import { useReducedMotion, useTheme } from "./theme";
 export function useCoverScroll(rest = 0) {
   const y = useSharedValue(0);
   const restOffset = useSharedValue(rest);
+  const offset = useSharedValue(-rest);
+  // A bar measured late (the iPhone Duo's, open) moves where the list rests, and the list with it, which may say so
+  // before this does, or not at all: counted from the old place, a page at rest stayed "pulled" until the next scroll.
   useEffect(() => {
-    restOffset.value = rest;
-  }, [rest, restOffset]);
+    scheduleOnUI(() => {
+      "worklet";
+      const was = restOffset.get();
+      if (was === rest) return;
+      restOffset.set(rest);
+      if (Math.abs(offset.get() + was) < 1) offset.set(-rest);
+      y.set(offset.get() + rest);
+    });
+  }, [rest, restOffset, offset, y]);
   const onScroll = useAnimatedScrollHandler({
     onScroll: (e) => {
+      offset.value = e.contentOffset.y;
       y.value = e.contentOffset.y + restOffset.value;
     },
   });
@@ -83,8 +95,8 @@ export function useScrollFade(y: SharedValue<number>, from: number, to: number, 
 const ANDROID = Platform.OS === "android";
 
 /**
- * A title the app draws in a bar (one that fades in, a pane's): on Android Material 3's small app bar title (Title
- * Large: 22/28, regular), on iOS the system bar's semibold body.
+ * A title the app draws in a bar (one that fades in): on Android Material 3's small app bar title (Title Large: 22/28,
+ * regular), on iOS the system bar's semibold body.
  */
 export const BAR_TITLE: { variant: TextVariant; style: TextStyle } = ANDROID
   ? { variant: "title2", style: { fontWeight: "400" } }

@@ -3,12 +3,12 @@ import { type FlatListInstance, type FlatListProps, StyleSheet, View } from "rea
 import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { RefreshControl } from "@/ui";
+import { useReadableSide } from "@/ui/area";
 import { DRAG_DISMISS } from "@/ui/auth/AuthScaffold";
 import { BUTTON_SIZES } from "@/ui/Button";
 import { dockRoom } from "@/ui/dock-shape";
 import { NavBarScrim } from "@/ui/navigation";
 import { PageFoot } from "@/ui/PageFoot";
-import { useReadableSide } from "@/ui/pane";
 import { SPACE } from "@/ui/rhythm";
 import { SCROLL_BARS } from "@/ui/scroll-bars";
 import { closeWaitingRows } from "@/ui/swipe-open";

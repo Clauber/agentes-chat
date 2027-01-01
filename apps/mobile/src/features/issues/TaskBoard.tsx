@@ -5,8 +5,8 @@ import { useTranslation } from "react-i18next";
 import { ScrollView, type ScrollViewInstance, StyleSheet, View } from "react-native";
 import Animated, { FadeIn, FadeOut, LayoutAnimationConfig, LinearTransition } from "react-native-reanimated";
 import { SCREEN_X, Text, useReducedMotion } from "@/ui";
+import { useContentWidth, useReadableSide } from "@/ui/area";
 import { router } from "@/ui/navigation";
-import { useContentWidth, useReadableSide } from "@/ui/pane";
 import { SPACE } from "@/ui/rhythm";
 import type { BoardColumn } from "./logic";
 import { BoardCard, ColumnHeader, useColumnLabel } from "./parts";
@@ -47,8 +47,7 @@ export function TaskBoard({
   onStage: (stage: IssueStatus) => void;
   ref?: Ref<BoardPager>;
 }) {
-  // The width the pager lays out in: the readable column on a large screen (ADR 0212), the pane's in a split; the
-  // window's on a phone.
+  // The width the pager lays out in: the page's, its readable column on a large screen (ADR 0212).
   const width = useContentWidth() - 2 * useReadableSide() - SCREEN_X - PEEK - COLUMN_GAP;
   const step = width + COLUMN_GAP;
   const pager = useRef<ScrollViewInstance>(null);

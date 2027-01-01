@@ -21,7 +21,7 @@ import { IconButton, SOFT_BUTTON } from "./IconButton";
 import { InfoHint } from "./InfoHint";
 import { withAlpha } from "./palette";
 import { SHEET_GAP, SHEET_PICTURE, SHEET_TOP, SHEET_X } from "./rhythm";
-import { OnSheet, useSheetBody } from "./SheetContent";
+import { OnSheet, useSheetBody, useSheetSide } from "./SheetContent";
 import { TakesOver } from "./TakesOver";
 import { Text } from "./Text";
 import { useTheme } from "./theme";
@@ -182,7 +182,7 @@ export function useTrayEdges(tray: Tray, onClose: () => void): TrayEdges {
   const header = useMemo(() => {
     if (!headed) return undefined;
     return (
-      <TrayEdge>
+      <TrayEdge tray={tray}>
         <PinnedHead tray={tray} onClose={() => latest.current()} />
       </TrayEdge>
     );
@@ -190,7 +190,7 @@ export function useTrayEdges(tray: Tray, onClose: () => void): TrayEdges {
   const footer = useMemo(() => {
     if (!footed) return undefined;
     return (
-      <TrayEdge>
+      <TrayEdge tray={tray}>
         <PinnedFoot tray={tray} />
       </TrayEdge>
     );
@@ -204,8 +204,8 @@ export interface TrayEdges {
 }
 
 /** Outside the sheet's content, so with a gesture root of its own (a button held to approve stands in a foot). */
-const TrayEdge = ({ children }: { children: ReactNode }) => (
-  <GestureHandlerRootView style={styles.edge}>
+const TrayEdge = ({ tray, children }: { tray: Tray; children: ReactNode }) => (
+  <GestureHandlerRootView style={[styles.edge, { paddingRight: useSheetSide(tray) }]}>
     <OnSheet>{children}</OnSheet>
   </GestureHandlerRootView>
 );

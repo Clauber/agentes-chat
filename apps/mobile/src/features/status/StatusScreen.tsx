@@ -25,11 +25,11 @@ import {
   useTheme,
   useToast,
 } from "@/ui";
+import { goBack } from "@/ui/navigation";
 import { chooseAction, Gap, SettingsPage } from "../settings/parts";
 import { useErrorToast, useMeId, useOrgId } from "../shared/hooks";
 import { successHaptic, tapHaptic } from "../shared/parts";
 import { SheetHostProvider, useSheet } from "../shared/SheetHost";
-import { useLeavePage } from "../shared/SplitPanes";
 import { useMyPerson } from "./hooks";
 import { draftOf, inputOf, isSuggestion, STATUS_EMOJIS, type StatusDraft, type UntilPick } from "./logic";
 
@@ -61,8 +61,6 @@ function StatusEditor() {
   const failed = useErrorToast();
   const sheet = useSheet();
   const set = useSetMyStatus(orgId, meId ?? undefined);
-  // Back to Você; beside its list on a large screen (ADR 0212) the page stays, drawn afresh with what was saved.
-  const leavePage = useLeavePage();
   const [draft, setDraft] = useState<StatusDraft | null>(null);
   const d = draft ?? draftOf(me);
   const edit = (patch: Partial<StatusDraft>) => setDraft((prev) => ({ ...(prev ?? draftOf(me)), ...patch }));
@@ -76,7 +74,7 @@ function StatusEditor() {
       onSuccess: () => {
         successHaptic();
         toast({ title: done });
-        leavePage();
+        goBack();
       },
       onError: failed,
     });

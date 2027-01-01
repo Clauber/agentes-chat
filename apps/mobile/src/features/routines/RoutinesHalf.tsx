@@ -27,10 +27,11 @@ import {
   SkeletonList,
   Text,
 } from "@/ui";
+import { useReadableSide } from "@/ui/area";
 import { DRAG_DISMISS } from "@/ui/auth/AuthScaffold";
 import { DOCK, dockRoom } from "@/ui/dock-shape";
 import { router } from "@/ui/navigation";
-import { ReadableColumn, useReadableSide } from "@/ui/pane";
+import { ReadableColumn } from "@/ui/ReadableColumn";
 import { useRowSize } from "@/ui/RoomyPage";
 import { SPACE } from "@/ui/rhythm";
 import { SCROLL_BARS } from "@/ui/scroll-bars";
@@ -149,7 +150,7 @@ export const RoutinesHalf = memo(function RoutinesHalf({
       : []),
   ];
 
-  const { bar } = usePageBar();
+  const { bar } = usePageBar(true);
   const scale = Math.min(CHROME_MAX_SCALE, useFontScale());
   const shape = useMemo(() => headShape(bar, scale), [bar, scale]);
   const side = useReadableSide();

@@ -141,7 +141,7 @@ export async function moveTo(next: Parameters<typeof goTo>[0]) {
   await pass();
 }
 
-const FIELD = /^(Message|Reply)/;
+export const FIELD = /^(Message|Reply)/;
 /** Writes in the field and presses Send. */
 export async function say(text: string) {
   await type(FIELD, text);

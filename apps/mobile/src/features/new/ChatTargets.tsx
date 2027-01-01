@@ -6,11 +6,10 @@ import { View } from "react-native";
 import { useOrg } from "@/providers/org";
 import { GROUPED_ROW, GroupedHeader, GroupedList, GroupedRow } from "@/ui";
 import { router } from "@/ui/navigation";
-import type { ConversationRow } from "../chats/logic";
 import { AgentFace, Face } from "../shared/Face";
 import { FirstUse, NoMatch } from "../shared/FirstUse";
 import { useDirectory, useMeId } from "../shared/hooks";
-import { askTargets, chatDirectory, mayCreate, recipientPage } from "./logic";
+import { chatDirectory, mayCreate, recipientPage } from "./logic";
 
 /**
  * Who a conversation can start with, for the words typed: "Agents" and "People", each a grouped list under its
@@ -20,18 +19,11 @@ import { askTargets, chatDirectory, mayCreate, recipientPage } from "./logic";
  */
 export function ChatTargets({
   q,
-  recent,
-  busy,
-  invite = false,
   onAgent,
   onPerson,
   onClear,
 }: {
   q: string;
-  /** In New, show recent agents first and leave the create actions in charge of the empty state. */
-  recent?: readonly ConversationRow[];
-  busy?: ReadonlySet<string>;
-  invite?: boolean;
   onAgent: (agentId: string) => void;
   onPerson: (userId: string) => void;
   /** Empties the search (a search that found nobody offers it). */
@@ -46,11 +38,8 @@ export function ChatTargets({
   const dmAgents = useMemo(() => dir.agents.filter((a) => writesDm(org, a)), [dir.agents, org]);
   const find = useMemo(() => chatDirectory(dmAgents, dir.memberById.values(), meId), [dmAgents, dir.memberById, meId]);
   const found = useMemo(() => find(typed), [find, typed]);
-  const byRecency = useMemo(() => recent && askTargets(dmAgents, recent), [dmAgents, recent]);
-  const agents = !typed && byRecency ? byRecency : found.agents;
-  if (!agents.length && !found.people.length && !invite && !dir.loading) {
+  if (!found.agents.length && !found.people.length && !dir.loading) {
     if (typed) return <NoMatch q={typed} onClear={onClear} />;
-    if (recent) return null;
     return (
       <FirstUse
         place="people"
@@ -66,24 +55,18 @@ export function ChatTargets({
       <Recipients
         query={typed}
         title={t("mobile.find.agents")}
-        rows={agents}
-        renderRow={(a) => {
-          const working = busy?.has(a.id);
-          return (
-            <GroupedRow
-              key={a.id}
-              leading={
-                <AgentFace agentId={a.id} size={GROUPED_ROW.lead} mode={working ? "run" : "idle"} live={false} />
-              }
-              label={a.name}
-              {...(typed ? { labelParts: markTerms(a.name, [typed]) } : {})}
-              {...(a.role?.trim() ? { sub: a.role.trim() } : {})}
-              {...(working ? { value: t("taskManager.state.working") } : {})}
-              chevron
-              onPress={() => onAgent(a.id)}
-            />
-          );
-        }}
+        rows={found.agents}
+        renderRow={(a) => (
+          <GroupedRow
+            key={a.id}
+            leading={<AgentFace agentId={a.id} size={GROUPED_ROW.lead} live={false} />}
+            label={a.name}
+            {...(typed ? { labelParts: markTerms(a.name, [typed]) } : {})}
+            {...(a.role?.trim() ? { sub: a.role.trim() } : {})}
+            chevron
+            onPress={() => onAgent(a.id)}
+          />
+        )}
       />
       <Recipients
         query={typed}
@@ -99,17 +82,7 @@ export function ChatTargets({
             onPress={() => onPerson(p.userId)}
           />
         )}
-      >
-        {invite ? (
-          <GroupedRow
-            icon="members"
-            label={t("members.inviteTitle")}
-            sub={t("mobile.new.inviteHint")}
-            chevron
-            onPress={() => router.push("/invite-people")}
-          />
-        ) : null}
-      </Recipients>
+      />
     </>
   );
 }
@@ -120,13 +93,11 @@ function Recipients<T>({
   title,
   rows,
   renderRow,
-  children,
 }: {
   query: string;
   title: string;
   rows: readonly T[];
   renderRow: (row: T) => ReactNode;
-  children?: ReactNode;
 }) {
   const { t } = useTranslation();
   // Reset only the page limit. Keying the whole group by query remounts every matching face on each keystroke.
@@ -135,7 +106,7 @@ function Recipients<T>({
     setExpanded(null);
     return null;
   }
-  if (!rows.length && !children) return null;
+  if (!rows.length) return null;
   const pages = expanded?.pages ?? 1;
   const { shown, remaining } = recipientPage(rows, pages);
   return (
@@ -150,7 +121,6 @@ function Recipients<T>({
             onPress={() => setExpanded({ query, pages: pages + 1 })}
           />
         ) : null}
-        {children}
       </GroupedList>
     </View>
   );

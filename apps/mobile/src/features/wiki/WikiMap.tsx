@@ -11,7 +11,6 @@ import {
   wikiViewOf,
 } from "@agenteschat/client/lib/wiki-scene";
 import { Stack, useIsFocused } from "expo-router";
-import { useHeaderHeight } from "expo-router/react-navigation";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -20,9 +19,11 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { WebView } from "react-native-webview";
 import { serverUrl } from "@/lib/server";
 import { useOrg } from "@/providers/org";
-import { Button, Filters, Icon, IconButton, insetPastFold, Segmented, Text, useFoldRoom, useTheme } from "@/ui";
+import { Button, Filters, Icon, IconButton, insetPastFold, Segmented, Text, usePageFoldRoom, useTheme } from "@/ui";
+import { useBleed } from "@/ui/area";
 import { barTitleStyle } from "@/ui/navigation";
 import { ThemeSchemeOverride } from "@/ui/theme";
+import { useBarHeight } from "@/ui/useBarHeight";
 import { Constellation } from "../constellation/Constellation";
 import { linkCount, mostLinked, pagesMap, type StarMap } from "../constellation/logic";
 import { chooseAction } from "../settings/parts";
@@ -118,11 +119,15 @@ function NightMap() {
   const dir = useDirectory();
   const focused = useIsFocused();
   const insets = useSafeAreaInsets();
-  const headerHeight = useHeaderHeight();
+  // The night goes on under what the system keeps at the window's sides (the iPhone Duo's clock, white over it), and
+  // what is pressed or read stays clear of them.
+  const bleed = useBleed();
+  const sides = { paddingLeft: 16 + insets.left, paddingRight: 16 + insets.right };
+  const headerHeight = useBarHeight();
   const { height } = useWindowDimensions();
   // Folded like a book (ADR 0212), the line that opens the page (a button as wide as the screen) keeps to the half
   // past the fold; the night passes under it.
-  const foldSide = useFoldRoom();
+  const foldSide = usePageFoldRoom();
   const [filter, setFilter] = useState<MapFilter>("all");
   const [alone, setAlone] = useState(false);
   // Only while the map is on top: a page pushed over it keeps the system's back for itself.
@@ -175,7 +180,7 @@ function NightMap() {
       onPress={onPress}
       style={({ pressed }) => [
         styles.foot,
-        { paddingBottom: insets.bottom + 12 },
+        { ...sides, paddingBottom: insets.bottom + 12 },
         foldSide && insetPastFold(foldSide, 0),
         pressed && styles.pressed,
       ]}
@@ -193,7 +198,7 @@ function NightMap() {
   );
   const agentName = (id: string | null) => (id ? (dir.agentById.get(id)?.name ?? "") : "");
   return (
-    <View style={styles.fill}>
+    <View style={[styles.fill, bleed.out]}>
       {drawn ? (
         <SceneMap
           kind={view}
@@ -238,12 +243,12 @@ function NightMap() {
       {focused ? <StatusBar style="light" /> : null}
       {/* Right under the clear bar, wherever the system put its bottom edge (never a guessed height). */}
       {alone ? (
-        <View style={[styles.exit, { top: insets.top + 8 }]}>
+        <View style={[styles.exit, { top: insets.top + 8, right: 16 + insets.right }]}>
           <IconButton icon="x" plate label={t("common.exitFullScreen")} onPress={() => setAlone(false)} />
         </View>
       ) : null}
       {/* Hidden, not gone, in full screen: the filters come back scrolled where they were. */}
-      <View style={[styles.filters, { top: headerHeight + 8 }, alone && styles.gone]}>
+      <View style={[styles.filters, bleed.in, { top: headerHeight + 8 }, alone && styles.gone]}>
         <View style={styles.views}>
           <Segmented
             wide
@@ -273,9 +278,9 @@ function NightMap() {
           />
         ) : null}
       </View>
-      {graph.isLoading ? <ActivityIndicator color="#ffffff" style={styles.center} /> : null}
+      {graph.isLoading ? <ActivityIndicator color="#ffffff" style={[styles.center, bleed.in]} /> : null}
       {graph.isError && !graph.data ? (
-        <View style={styles.center}>
+        <View style={[styles.center, bleed.in]}>
           <Text variant="subhead" style={styles.dim} accessibilityLiveRegion="polite">
             {errorText(t, graph.error)}
           </Text>
@@ -289,7 +294,7 @@ function NightMap() {
         </View>
       ) : null}
       {(drawn ? scene.pages.length === 0 : map && map.stars.length === 0) ? (
-        <View style={styles.center}>
+        <View style={[styles.center, bleed.in]}>
           <Text variant="subhead" style={styles.dim}>
             {t(graph.data?.nodes.length ? "agentPage.activity.noneFilter" : "mobile.wiki.noPages")}
           </Text>
@@ -325,7 +330,7 @@ function NightMap() {
           onPress={() => openWikiPage(star.id)}
           style={({ pressed }) => [
             styles.foot,
-            { paddingBottom: insets.bottom + 12 },
+            { ...sides, paddingBottom: insets.bottom + 12 },
             foldSide && insetPastFold(foldSide, 0),
             pressed && styles.pressed,
           ]}
@@ -436,7 +441,7 @@ const styles = StyleSheet.create({
   fill: { flex: 1, backgroundColor: NIGHT },
   filters: { position: "absolute", left: 0, right: 0, gap: 8 },
   gone: { display: "none" },
-  exit: { position: "absolute", right: 16 },
+  exit: { position: "absolute" },
   views: { marginHorizontal: 16 },
   wait: { alignItems: "center", justifyContent: "center" },
   center: { position: "absolute", left: 16, right: 16, top: "45%", alignItems: "center", gap: 12 },
@@ -449,7 +454,6 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
-    paddingHorizontal: 16,
     paddingTop: 12,
     backgroundColor: "rgba(7,11,20,0.86)",
     borderTopWidth: StyleSheet.hairlineWidth,

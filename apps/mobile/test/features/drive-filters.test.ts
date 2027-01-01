@@ -3,7 +3,6 @@ import type { Artifact } from "@agenteschat/client";
 import {
   DRIVE_TYPES,
   driveBare,
-  driveFilters,
   driveKinds,
   driveListFilters,
   driveShows,
@@ -23,17 +22,13 @@ describe("the Drive's types", () => {
     expect(driveKinds("images")).toEqual(["file"]);
     expect(driveKinds("tables")).toEqual(["table", "file"]);
     expect(driveKinds("diffs")).toEqual(["diff"]);
-    expect(driveFilters("", "all")).toEqual({});
-    expect(driveFilters("plano", "all")).toEqual({ q: "plano" });
-    expect(driveFilters("plano", "documents")).toEqual({ q: "plano", kinds: ["document", "file"] });
   });
 
-  test("a screen lists its folder while browsing; words or a type look through the whole Drive", () => {
-    expect(driveListFilters("", "all", "f1")).toEqual({ folderId: "f1" });
-    expect(driveListFilters("plano", "all", "f1")).toEqual({ q: "plano" });
-    expect(driveListFilters("", "documents", "f1")).toEqual({ kinds: ["document", "file"] });
+  test("a screen lists its folder while browsing; a type looks through the whole Drive", () => {
+    expect(driveListFilters("all", "f1")).toEqual({ folderId: "f1" });
+    expect(driveListFilters("documents", "f1")).toEqual({ kinds: ["document", "file"] });
     // The top level, as the Drive opens.
-    expect(driveListFilters("", "all", null)).toEqual({ folderId: null });
+    expect(driveListFilters("all", null)).toEqual({ folderId: null });
   });
 
   test("the menu holds the types with no word over the list, only those the Drive has files of, and the one chosen", () => {

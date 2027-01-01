@@ -212,11 +212,10 @@ export function workRows(t: TFunction, things: readonly BarThing[], words: WorkW
  * "…" on iOS's bar, alone on its side. With something to list, the system's menu: `work` first (what has no room on
  * the bar), then the conversation's `options`, each list a section. With nothing (a person's DM, a thread: their
  * options stay in the app's sheet, which also says what a menu can't, a person's status among them), `onPress` opens
- * that sheet, as it does where the bar draws its own buttons (a pane, ADR 0212). While something waits on the reader
- * (`waiting`) it carries that count in amber, the system's badge (iOS 26; before it there is none, and the tasks' row
- * says it), and says it to a screen reader. Its `id` matches it across a push's or a pop's transition only: when the bar
- * is set again (what it says changed) react-native-screens makes new items, so what it lists leaves out what changes
- * with each reply (`workRows`).
+ * that sheet. While something waits on the reader (`waiting`) it carries that count in amber, the system's badge
+ * (iOS 26; before it there is none, and the tasks' row says it), and says it to a screen reader. Its `id` matches it
+ * across a push's or a pop's transition only: when the bar is set again (what it says changed) react-native-screens
+ * makes new items, so what it lists leaves out what changes with each reply (`workRows`).
  */
 export function moreMenu({
   t,

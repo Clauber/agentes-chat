@@ -20,7 +20,7 @@ import { blowSky, PixelPictureView, StaticAvatarView } from "@/lib/app-perf";
 import { cloudSize, FROM_LEFT, SkyCloud, useCloudPicture, useSkyLook, useSkyMoves } from "@/sky/PixelSky";
 import { placesOn, WIND_MARKS } from "@/sky/pixel-sky";
 import type { PullPlace } from "@/ui";
-import { useContentWidth } from "@/ui/pane";
+import { useAreaWidth } from "@/ui/area";
 import { useReducedMotion, useTheme } from "@/ui/theme";
 import { LOGO_LOOK } from "../launch/logic";
 import { whenFree } from "../launch/tab-root";
@@ -69,7 +69,7 @@ export function PullHand({ at, came }: { at: PullPlace; came: boolean }) {
  */
 const PullAgent = memo(function PullAgent({ at, look, came }: { at: PullPlace; look: AgentLookInput; came: boolean }) {
   const { y, bar, stage, held, armed, finger } = at;
-  const width = useContentWidth();
+  const width = useAreaWidth();
   const reduced = useReducedMotion();
   const sky = useSkyLook();
   const cloud = useCloudPicture("big", "hero", sky);

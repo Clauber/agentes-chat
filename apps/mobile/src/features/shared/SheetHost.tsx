@@ -11,7 +11,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { Keyboard, type ScrollViewInstance } from "react-native";
-import { createTray, type Tray, TrayBody, useSheetProps, useTrayEdges } from "@/ui";
+import { createTray, type Tray, TrayBody, useSheetProps, useSheetTop, useTrayEdges } from "@/ui";
 
 /**
  * One bottom sheet per screen, a tray (ADR 0339), opened from anywhere inside it (a card in a list row, a header
@@ -173,8 +173,17 @@ function HostedSheet({
   const edges = useTrayEdges(tray, close);
   const held = useSyncExternalStore(tray.subscribe, tray.held, tray.held);
   const props = useSheetProps({ open, onClose, onGone: () => onGone(up.key), ref, presentOnMount: true });
+  const top = useSheetTop(tray);
   return (
-    <TrueSheet ref={ref} {...props} {...edges} scrollableRef={scroll} dismissible={!held} onDismissAttempt={close}>
+    <TrueSheet
+      ref={ref}
+      {...props}
+      {...edges}
+      {...top}
+      scrollableRef={scroll}
+      dismissible={!held}
+      onDismissAttempt={close}
+    >
       <TrayBody tray={tray} onClose={close} leaving={() => !isOpen.current} scroll={scroll}>
         <Fragment key={up.turn}>{up.content}</Fragment>
       </TrayBody>

@@ -37,6 +37,8 @@ export interface BarState {
   create: BarCreate | null;
   /** What the "+" opened: all there is to start, or the one thing being written. */
   make: "all" | "write" | null;
+  /** Where the system's bar over the place in front ends, from the window's top; 0 until it says so. */
+  top: number;
 }
 
 /** The field, as whoever moves the focus knows it. */
@@ -70,7 +72,7 @@ function door<T>() {
 const AT_REST = { searching: false, folded: false, words: "", make: null } as const satisfies Partial<BarState>;
 
 export function createBarControl() {
-  let state: BarState = { tab: null, ...AT_REST, create: null };
+  let state: BarState = { tab: null, ...AT_REST, create: null, top: 0 };
   const listeners = new Set<() => void>();
   const set = (next: Partial<BarState>) => {
     const keys = Object.keys(next) as (keyof BarState)[];
@@ -145,6 +147,9 @@ export function createBarControl() {
     fold(folded: boolean) {
       set({ folded });
     },
+    tops(top: number) {
+      set({ top });
+    },
     /** The search wrote its own words (a filter taken out of them, a recent search picked). */
     say(words: string) {
       set({ words });
@@ -204,7 +209,7 @@ export function createBarControl() {
 
 export type BarControl = ReturnType<typeof createBarControl>;
 
-/** None where the system's own tab bar stands (a wide window), and outside the tabs. */
+/** None outside the tabs. */
 export const BarContext = createContext<BarControl | null>(null);
 
 /** One thing of what the bar holds: whoever reads it is drawn again only when that one changes. */

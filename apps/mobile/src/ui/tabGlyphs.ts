@@ -8,27 +8,12 @@ import { MATERIAL_VIEWBOX, materialTabPathOf } from "./icons.material";
  * geometry; Drive is the line icons' folder (`drive`), solid when selected; Agentes is our agent (the engine's body
  * with the cut bottom-left corner and two pill eyes); Caixa is an inbox's tray, its lower half solid when selected;
  * Buscar is the line icons' magnifier, bolder when selected (a filled lens reads as a dot, so it never fills, like the
- * system's search tab). The bar at the foot of a phone's tabs draws them as they are (`features/tabs/BarPlaces`), on
- * Android Google's symbol where it has one (`TAB_MATERIAL`). In the system's tab bar of a wide window they are template
- * images, one opaque color tinted by state: Android's as here, iOS's only for Agentes, the rest being the system's
- * (`TABS[].sf`). Pure: `tabIcons.ts` rasterizes them with Skia.
+ * system's search tab). The bar at the foot of the tabs draws them (`features/tabs/BarPlaces`), on Android Google's
+ * symbol where it has one (`TAB_MATERIAL`).
  */
 
 export const TAB_GLYPHS = ["chats", "drive", "agents", "activity", "search"] as const;
 export type TabGlyph = (typeof TAB_GLYPHS)[number];
-
-/** A glyph and its state, as one name (the icon "family" of the tab bar takes a single name). */
-export type TabGlyphKey = TabGlyph | `${TabGlyph}.selected`;
-
-export function tabGlyphKey(glyph: TabGlyph, selected: boolean): TabGlyphKey {
-  return selected ? `${glyph}.selected` : glyph;
-}
-
-export function parseTabGlyphKey(key: string): { glyph: TabGlyph; selected: boolean } | null {
-  const selected = key.endsWith(".selected");
-  const glyph = (selected ? key.slice(0, -".selected".length) : key) as TabGlyph;
-  return TAB_GLYPHS.includes(glyph) ? { glyph, selected } : null;
-}
 
 const STROKE = 1.7;
 const f = (n: number) => Number(n.toFixed(3));

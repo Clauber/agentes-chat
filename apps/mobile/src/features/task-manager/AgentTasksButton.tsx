@@ -25,9 +25,9 @@ const BAR_MARK = 23;
  * An agent's tasks in its DM's header (ADR 0128), beside its computer: the clock in ink while it works (the pill's
  * face, in its aura, says it works: ADR 0084 §26), the waiting mark while it only waits on you, and how many tasks it
  * has, with how many wait on you when some also work. A tap opens the agent's tasks, pushed, the way a thread opens.
- * Only a pane's bar shows it (ADR 0212; elsewhere the tasks are a row of "…"'s menu): on Android one of the bar's icon
- * buttons, the mark as its icon and the count in Material 3's badge on it (`BadgedBarButton`); how many wait on you is
- * said with its name.
+ * In the app the tasks are a row of "…"'s menu; this is the bar before it, which the kit's preview draws to compare
+ * (`today` in `chat/bar-layout.ts`): on Android one of the bar's icon buttons, the mark as its icon and the count in
+ * Material 3's badge on it (`BadgedBarButton`); how many wait on you is said with its name.
  */
 export function AgentTasksButton({
   agentId,

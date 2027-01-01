@@ -127,6 +127,12 @@
     "allWorkspaces": "Tümünü gör",
     "unreadElsewhere": "Diğer çalışma alanlarında okunmamış mesaj var"
   },
+  "columns": {
+    "width": "Liste genişliği",
+    "show": "Listeyi göster",
+    "hide": "Listeyi gizle",
+    "empty": "Açtıkların burada görünür."
+  },
   "home": {
     "greeting": {
       "morning": "Günaydın {{name}}",
@@ -225,7 +231,6 @@
       "channels": "Kanallar"
     },
     "seeAll": "Tüm sohbetleri gör",
-    "splitEmpty": "Sohbetlerin burada açılır.",
     "draft": "Taslak:",
     "wait": {
       "verb": {
@@ -314,15 +319,12 @@
     "channelPersonal": "Grup sohbeti",
     "channelFinePersonal": "Tek bir konu için, birkaç ajanla.",
     "chatSearch": "Bir kişi veya ajan arayın",
-    "to": "Kime:",
     "people": "Kişiler",
     "search": "Kişi veya ajan",
     "create": "Oluştur",
-    "routineHint": "Bir ajan bunu kendi başına, planlanan saatte yapar",
     "wikiPage": "Wiki sayfası",
     "event": "Etkinlik",
     "talk": "Biriyle sohbet et",
-    "inviteHint": "E-posta veya bağlantıyla",
     "agent": {
       "question": "Bu ajan ne yapacak?"
     },
@@ -340,7 +342,6 @@
   },
   "along": {
     "agent": "Bir ajan",
-    "waits": "{{name}} · sizi bekliyor",
     "on": "{{name}} · {{what}}",
     "working": "{{name}} çalışıyor",
     "more": "+{{count}}"
@@ -833,7 +834,6 @@
   },
   "agents": {
     "title": "Ajanlar",
-    "splitEmpty": "Ajanlarının sayfaları burada açılır.",
     "subtitle_one": "Ekipte {{count}} ajan · {{working}} çalışıyor",
     "subtitle_other": "Ekipte {{count}} ajan · {{working}} çalışıyor",
     "free": "Boşta",
@@ -1088,7 +1088,6 @@
     "title": "Ara",
     "short": "Ara",
     "recent": "Son kullanılanlar",
-    "placeholder": "Kişi, ajan, mesaj arayın",
     "actions": "İşlemler",
     "people": "Kişiler",
     "agents": "Ajanlar",
@@ -1239,17 +1238,9 @@
     "version": "agentes.chat · sürüm {{version}}",
     "edit": "Düzenle",
     "status": "Durum",
-    "workspace": "Çalışma alanı",
     "help": "Yardım",
     "helpCenter": "Yardım merkezi",
     "whatsNew": "Yenilikler",
-    "workspaceMore_one": "{{count}} tane daha",
-    "workspaceMore_other": "{{count}} tane daha",
-    "workspaceMoreElsewhere_one": "{{count}} tane daha, başka bir sunucuda",
-    "workspaceMoreElsewhere_other": "{{count}} tane daha, başka bir sunucuda",
-    "workspaceMoreServers_one": "{{count}} tane daha, başka sunucularda",
-    "workspaceMoreServers_other": "{{count}} tane daha, başka sunucularda",
-    "work": "İş",
     "dashboards": "Panolar",
     "agentStyle": "Ajanlar nasıl konuşur",
     "workspaces": "Çalışma alanları",
@@ -1476,7 +1467,6 @@
   },
   "drive": {
     "title": "Drive",
-    "search": "Drive'da ara",
     "type": {
       "all": "Tümü",
       "documents": "Belgeler",

@@ -37,9 +37,9 @@ import {
   useReducedMotion,
   useToast,
 } from "@/ui";
+import { useContentWidth, useReadableSide } from "@/ui/area";
 import { MOVES_WITH } from "@/ui/entrances";
 import { router } from "@/ui/navigation";
-import { useContentWidth, useReadableSide } from "@/ui/pane";
 import { SOFT_RADIUS } from "@/ui/radius";
 import { SPACE } from "@/ui/rhythm";
 import { KeptRunningList } from "../../computer/KeptRunning";

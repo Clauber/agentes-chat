@@ -2,6 +2,7 @@ import { useUsageOverview } from "@agenteschat/client";
 import { USAGE_PERIODS } from "@agenteschat/client/lib/person-usage";
 import { posterAlt } from "@agenteschat/client/lib/usage-parts";
 import { POSTER_SIZES, type PosterData, type PosterId, postersOf } from "@agenteschat/ui/usage/posters";
+import { useIsFocused } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -44,10 +45,11 @@ export function UsageRecap({ period: asked }: { period: string | undefined }) {
   const view = useUsageOverview(useOrgId(), period, null).data;
   const data = usePosterData(view);
   useNoCallBar(true);
+  const inFront = useIsFocused();
   const [sharing, setSharing] = useState<PosterId | null>(null);
   return (
     <View style={styles.screen}>
-      <StatusBar hidden animated style="light" />
+      {inFront ? <StatusBar hidden animated style="light" /> : null}
       {view && data ? (
         <>
           <ThemeSchemeOverride scheme="dark">
@@ -129,6 +131,8 @@ function Story({
     format === "tall"
       ? { width: window.width, height: window.height }
       : fitPoster(POSTER_SIZES.story, window.width, window.height);
+  // What turns it and leaves it is on the picture, which a large window has in its middle.
+  const beside = (window.width - box.width) / 2;
   return (
     <View style={styles.fill}>
       <View
@@ -157,7 +161,17 @@ function Story({
       </View>
       <Pressable style={[styles.side, styles.before]} onPress={() => go(at - 1)} aria-hidden />
       <Pressable style={[styles.side, styles.after]} onPress={() => go(at + 1)} aria-hidden />
-      <View style={[styles.top, { top: insets.top + SPACE[2] }]} pointerEvents="box-none">
+      <View
+        style={[
+          styles.top,
+          {
+            top: insets.top + SPACE[2],
+            left: Math.max(insets.left, beside) + SPACE[4],
+            right: Math.max(insets.right, beside) + SPACE[4],
+          },
+        ]}
+        pointerEvents="box-none"
+      >
         <View style={styles.bars} aria-hidden>
           {scenes.map((scene, i) => (
             <Bar key={scene} i={i} place={place} played={played} />
@@ -173,7 +187,14 @@ function Story({
           <IconButton icon="x" small label={t("mobile.common.close")} onPress={() => goBack()} />
         </View>
       </View>
-      <View style={[styles.foot, { bottom: insets.bottom + SPACE[4] }]} pointerEvents="box-none">
+      <View
+        style={[
+          styles.foot,
+          // Clear of our name, which the shorter picture has nearer its foot.
+          { bottom: format === "tall" ? insets.bottom + SPACE[4] : Math.max(SPACE[4], insets.bottom + SPACE[1]) },
+        ]}
+        pointerEvents="box-none"
+      >
         <View>
           <Button variant="primary" size="sm" label={t("usageShare.shareThis")} onPress={() => onShare(id)} />
         </View>
@@ -239,7 +260,7 @@ const styles = StyleSheet.create({
   side: { position: "absolute", top: 0, bottom: 0 },
   before: { left: 0, width: "36%" },
   after: { right: 0, width: "64%" },
-  top: { position: "absolute", left: 16, right: 16, gap: 8 },
+  top: { position: "absolute", gap: 8 },
   bars: { flexDirection: "row", gap: 4 },
   bar: { flex: 1, height: 3, backgroundColor: "rgba(255, 255, 255, 0.3)" },
   filled: { height: 3, backgroundColor: "#ffffff" },

@@ -141,6 +141,12 @@
     "allWorkspaces": "Показать все",
     "unreadElsewhere": "Непрочитанное в других рабочих пространствах"
   },
+  "columns": {
+    "width": "Ширина списка",
+    "show": "Показать список",
+    "hide": "Скрыть список",
+    "empty": "То, что вы откроете, появится здесь."
+  },
   "home": {
     "greeting": {
       "morning": "Доброе утро, {{name}}",
@@ -239,7 +245,6 @@
       "channels": "Каналы"
     },
     "seeAll": "Все чаты",
-    "splitEmpty": "Здесь открываются ваши чаты.",
     "draft": "Черновик:",
     "wait": {
       "verb": {
@@ -332,15 +337,12 @@
     "channelPersonal": "Групповая беседа",
     "channelFinePersonal": "Для одной темы, с несколькими агентами.",
     "chatSearch": "Найдите человека или агента",
-    "to": "Кому:",
     "people": "Люди",
     "search": "Человек или агент",
     "create": "Создать",
-    "routineHint": "Агент делает это сам, по расписанию",
     "wikiPage": "Страница в Wiki",
     "event": "Событие",
     "talk": "Написать кому-нибудь",
-    "inviteHint": "По почте или по ссылке",
     "agent": {
       "question": "Что он будет делать?"
     },
@@ -358,7 +360,6 @@
   },
   "along": {
     "agent": "Агент",
-    "waits": "{{name}} · ждёт вас",
     "on": "{{name}} · {{what}}",
     "working": "{{name}} работает",
     "more": "+{{count}}"
@@ -888,7 +889,6 @@
   },
   "agents": {
     "title": "Агенты",
-    "splitEmpty": "Здесь открываются страницы ваших агентов.",
     "subtitle_one": "{{count}} в команде · работают: {{working}}",
     "subtitle_few": "{{count}} в команде · работают: {{working}}",
     "subtitle_many": "{{count}} в команде · работают: {{working}}",
@@ -1269,7 +1269,6 @@
     "title": "Поиск",
     "short": "Поиск",
     "recent": "Недавние",
-    "placeholder": "Поиск людей, агентов, сообщений",
     "actions": "Действия",
     "people": "Люди",
     "agents": "Агенты",
@@ -1422,23 +1421,9 @@
     "version": "agentes.chat · версия {{version}}",
     "edit": "Изменить",
     "status": "Статус",
-    "workspace": "Рабочее пространство",
     "help": "Помощь",
     "helpCenter": "Справочный центр",
     "whatsNew": "Что нового",
-    "workspaceMore_one": "Ещё {{count}}",
-    "workspaceMore_few": "Ещё {{count}}",
-    "workspaceMore_many": "Ещё {{count}}",
-    "workspaceMore_other": "Ещё {{count}}",
-    "workspaceMoreElsewhere_one": "Ещё {{count}}, на другом сервере",
-    "workspaceMoreElsewhere_few": "Ещё {{count}}, на другом сервере",
-    "workspaceMoreElsewhere_many": "Ещё {{count}}, на другом сервере",
-    "workspaceMoreElsewhere_other": "Ещё {{count}}, на другом сервере",
-    "workspaceMoreServers_one": "Ещё {{count}}, на других серверах",
-    "workspaceMoreServers_few": "Ещё {{count}}, на других серверах",
-    "workspaceMoreServers_many": "Ещё {{count}}, на других серверах",
-    "workspaceMoreServers_other": "Ещё {{count}}, на других серверах",
-    "work": "Работа",
     "dashboards": "Дашборды",
     "agentStyle": "Как общаются агенты",
     "workspaces": "Рабочие пространства",
@@ -1675,7 +1660,6 @@
   },
   "drive": {
     "title": "Drive",
-    "search": "Поиск в Drive",
     "type": {
       "all": "Все",
       "documents": "Документы",

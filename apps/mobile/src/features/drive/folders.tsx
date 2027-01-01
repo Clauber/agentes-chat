@@ -22,14 +22,14 @@ const NO_FOLDERS: DriveFolder[] = [];
 const TOP = "top";
 
 /** A folder's own screen (`folder/[id]`): pushed over the tabs, so the system's back goes up the path. */
-export const openFolder = (id: string) => router.push({ pathname: "/folder/[id]", params: { id } });
+export const folderRoute = (id: string) => ({ pathname: "/folder/[id]", params: { id } }) as const;
+export const openFolder = (id: string) => router.push(folderRoute(id));
 
 /**
  * A step of the path: back to that folder's screen when it is in the stack, else to it; the top level is the Drive tab
  * (`/drive`), under every folder pushed over it.
  */
-export const backToFolder = (id: string | null) =>
-  router.dismissTo(id ? { pathname: "/folder/[id]", params: { id } } : { pathname: "/drive" });
+export const backToFolder = (id: string | null) => router.dismissTo(id ? folderRoute(id) : { pathname: "/drive" });
 
 /**
  * The phone's Drive arranging, as the web's: make and rename folders, move files and folders (a picker of the

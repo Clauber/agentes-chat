@@ -15,14 +15,26 @@ export function composerLayout(
   };
 }
 
-/** Whether each whole hint fitted its field on this phone, so a conversation opened again starts with the right one. */
-const hintsMeasured = new Map<string, boolean>();
-/** Whether the whole hint fits its field's one line; undefined before it is laid out there once. */
-export const hintFits = (hint: string) => hintsMeasured.get(hint);
-/** What the whole hint took of the field, laid out in its room: more than its one line is a hint cut. */
-export function noteHint(hint: string, lines: number): boolean {
-  hintsMeasured.set(hint, lines <= 1);
-  return lines <= 1;
+/**
+ * How wide each whole hint is on one line, by the text size and its words, and the room an empty field last had for its
+ * words in an area of a width: remembered, so a conversation opened again starts with the right hint. Apart from each
+ * other, as the room is another once the iPhone Duo is turned or its list called (ADR 0212).
+ */
+const hintWidths = new Map<string, number>();
+const hintRooms = new Map<number, number>();
+const sized = (hint: string, scale: number) => `${scale} ${hint}`;
+
+export const noteHint = (hint: string, scale: number, width: number) => void hintWidths.set(sized(hint, scale), width);
+export const noteHintRoom = (area: number, room: number) => void hintRooms.set(area, room);
+export const hintRoomIn = (area: number) => hintRooms.get(area);
+/** Whether the whole hint is still to be laid out once at this text size. */
+export const hintUnseen = (hint: string, scale: number) => !hintWidths.has(sized(hint, scale));
+
+/** Whether the whole hint fits the one line of a field with this room; undefined while either is still to be seen. */
+export function hintFits(hint: string, scale: number, room: number | undefined): boolean | undefined {
+  const width = hintWidths.get(sized(hint, scale));
+  // Half a point under what a line breaks at, for how each system rounds.
+  return width === undefined || room === undefined ? undefined : width <= room + 0.5;
 }
 
 /**

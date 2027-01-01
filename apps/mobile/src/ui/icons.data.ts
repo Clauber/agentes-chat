@@ -65,6 +65,8 @@ export const ICONS = {
   filter: [p("M4 7h16M7 12h10M10 17h4")],
   /** The menu at the screen's left: two lines from that side, the lower one shorter. */
   menu: [p("M4 8.5h16M4 15.5h10", 2)],
+  /** The column at a large screen's left, called and put away. */
+  sidebar: [r(3.5, 5, 17, 14, 3), p("M9.5 5v14")],
   /** Settings: the web's gear (kit `settings`) on this grid. */
   gear: [
     p(

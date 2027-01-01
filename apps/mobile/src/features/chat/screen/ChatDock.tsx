@@ -23,9 +23,7 @@ import {
   Locked,
   liquidHere,
   motion,
-  padPastFold,
   Text,
-  useFoldRoom,
   useLeaving,
   useReducedMotion,
   useTheme,
@@ -33,6 +31,7 @@ import {
 import { Composer, ComposerFloat, type ComposerFloatSlot } from "@/ui/Composer";
 import { chatDockAnchor, EDGE_BLUR, EdgeBlur } from "@/ui/EdgeBlur";
 import { composerGlass } from "@/ui/field-surface";
+import { useFootSides } from "@/ui/WindowShape";
 import { BlockedHere } from "../../moderation/BlockedHere";
 import { useErrorToast } from "../../shared/hooks";
 import { AskDock } from "../AskDock";
@@ -75,9 +74,9 @@ type AnimatedViewStyle = ComponentProps<typeof Animated.View>["style"];
 /**
  * The conversation's dock, riding the keyboard: the agent peeking from behind it, the way back to the latest messages,
  * the "@" picker, and the composer's box with what stands over the field (the connection, a missing AI, who won't
- * answer, a request out of view, who works while there is no conversation yet) or what stands in its place. A
- * conversation shown over the whole window folded like a book keeps the picker and what is in the box to the half past
- * the fold, the box's background still across the screen (ADR 0212); in a pane they stay as they are.
+ * answer, a request out of view, who works while there is no conversation yet) or what stands in its place. On a wide
+ * page the picker and what is in the box keep to the readable column, under what is said, and in a window folded like a
+ * book to the half past the fold (ADR 0212); the box's background runs across the page.
  */
 export function ChatDock({
   lift,
@@ -292,7 +291,8 @@ export function ChatDock({
     [onQuote],
   );
   const answered = useMemo(() => composerQuote(onQuote), [composerQuote, onQuote]);
-  const room = useFoldRoom();
+  const over = useFootSides(0);
+  const sides = useFootSides(DOCK_SIDE);
   const rise = useAnimatedStyle(() => ({
     transform: [{ translateY: -composerLift(keyboardAt.height.get(), keyboardAt.progress.get(), lift) }],
   }));
@@ -387,8 +387,8 @@ export function ChatDock({
       {greeting}
       {/* The "@" picker, right above the box and outside it: the box's height insets the list, and the picker
           comes and goes with each key typed. */}
-      {/* Its rest padding moves on the UI thread with the keyboard; the fold's room is added around it. */}
-      <View pointerEvents="box-none" style={[styles.overDock, room && padPastFold(room, 0)]}>
+      {/* Its rest padding moves on the UI thread with the keyboard; the page's own sides are added around it. */}
+      <View pointerEvents="box-none" style={[styles.overDock, { paddingLeft: over.left, paddingRight: over.right }]}>
         <Animated.View style={[styles.float, floatRest]} pointerEvents="box-none">
           <ComposerFloat slot={composerFloat} />
         </Animated.View>
@@ -399,7 +399,7 @@ export function ChatDock({
         bottomPad={bottomPad}
         lead={!lineAtEnd}
         hasField={replacement === null}
-        side={room && padPastFold(room, DOCK_SIDE)}
+        side={{ paddingLeft: sides.left, paddingRight: sides.right }}
         wall={walled && wallSize ? { ...backdrop, size: wallSize } : null}
         boxHeight={boxHeight}
         keyboardAt={keyboardAt}
@@ -563,7 +563,7 @@ export function DockBox({
   lead?: boolean;
   /** When false, a notice or a join button takes the place of the field. */
   hasField: boolean;
-  /** The box's sides past the fold (ADR 0212), when the conversation spans it. */
+  /** The box's sides where they aren't the page's (ADR 0212): the readable column's, or past the fold. */
   side?: StyleProp<ViewStyle>;
   /** The conversation's background and the screen's size it is painted at; null without one. */
   wall: { wallpaper: Wallpaper; strength: number; size: { width: number; height: number } } | null;

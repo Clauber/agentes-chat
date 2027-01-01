@@ -18,7 +18,7 @@ export interface RowEnv {
   language: string;
   /** Times as the lists say them (`useWhen`). */
   when: ReturnType<typeof whenOf>;
-  /** The window's width (a pane's is its own: `useLayoutKey`). */
+  /** The window's width (a column's is its own: `useLayoutKey`). */
   width: number;
   /** The system's text size. */
   fontScale: number;

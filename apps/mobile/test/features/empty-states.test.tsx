@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { ApiClient } from "@agenteschat/client";
 import type { ReactNode } from "react";
 import { fakeDashboardsOf, withRightHand } from "../../../web/test/fake-api";
+import { AtFoot } from "../foot";
 import { ADA_ID, controls, type FakeState, GENERAL_ID, meWithRole, press, seedState, show, words } from "../render";
 
 const { AgentsScreen } = await import("../../src/features/agents/AgentsScreen");
@@ -39,6 +40,8 @@ const nobody = (state: FakeState) => {
 };
 const asIs = () => {};
 const me = { type: "person" as const, id: "u-walter" };
+/** A place, whose "+" is in the bar at its foot. */
+const place = (screen: ReactNode) => <AtFoot>{screen}</AtFoot>;
 const targets = <ChatTargets q="" onAgent={() => {}} onPerson={() => {}} onClear={() => {}} />;
 
 /** What is offered of these, on screen now. */
@@ -46,9 +49,9 @@ const offered = (...names: string[]) => controls().filter((name) => names.includ
 
 describe("an empty place offers its first step, and its bar the +, only to who may take it", () => {
   test.each<[string, ReactNode, string[], string[], typeof nobody]>([
-    ["agents", <AgentsScreen key="" />, ["create_agents"], ["Create agent", "Create my first agent"], nobody],
+    ["agents", place(<AgentsScreen />), ["create_agents"], ["Create my first agent", "Create agent"], nobody],
     ["the chats with no agent", <FirstAgentEmpty key="" />, ["create_agents"], ["Create my first agent"], nobody],
-    ["Drive", <DriveScreen key="" />, ["upload_files"], ["Make a new file", "Upload file"], asIs],
+    ["Drive", place(<DriveScreen />), ["upload_files"], ["Upload file", "Make a new file"], asIs],
     ["tasks", <IssuesScreen key="" />, ["post"], ["New task", "New task"], asIs],
     [
       "routines",

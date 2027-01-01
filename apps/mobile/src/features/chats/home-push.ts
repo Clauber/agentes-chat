@@ -38,7 +38,7 @@ interface Navigator {
 
 let home: Navigator | undefined;
 
-/** Held only by the focused, single-pane Chats tab. */
+/** Held only by the focused Chats tab, on a phone's window: in columns a conversation opens beside it (`openBeside`). */
 export function holdChatsHome(navigation: Navigator) {
   home = navigation;
   return () => {

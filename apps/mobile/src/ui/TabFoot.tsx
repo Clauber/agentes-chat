@@ -10,7 +10,8 @@ import type { FootBar } from "./tab-foot";
 /**
  * Tells our bar how the root's list moves (`FootBar`) while the root is in front: on the UI thread, from the list's own
  * scroll events, so nothing renders as it scrolls. A leaf that draws nothing: a change of tab renders it alone.
- * `header` is how far under its top the list rests, `under` the room at the list's end that is not its content's.
+ * `header` is how far under its top the list rests, which is where the system's bar over it ends, `under` the room at
+ * the list's end that is not its content's.
  */
 export function FootFollow({
   bar,
@@ -32,7 +33,7 @@ export function FootFollow({
     top.set(header);
     foot.set(under);
   }, [header, under, top, foot]);
-  const { list: at, onTop } = bar;
+  const { list: at, onTop, tops } = bar;
   const handler = useEvent<NativeSyntheticEvent<NativeScrollEvent>>(
     (e) => {
       "worklet";
@@ -47,6 +48,9 @@ export function FootFollow({
   useEffect(() => {
     if (focused) return onTop(() => list.current?.scrollTo({ y: -rest.current, animated: true }));
   }, [focused, onTop, list]);
+  useEffect(() => {
+    if (focused) tops(header);
+  }, [focused, tops, header]);
   useListEvents(list, handler, focused);
   return null;
 }

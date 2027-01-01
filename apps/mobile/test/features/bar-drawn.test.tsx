@@ -2,18 +2,14 @@ import { beforeEach, expect, test } from "bun:test";
 import type { ReactNode } from "react";
 import { act } from "../../../../packages/ui/node_modules/@testing-library/react";
 import { above } from "../chat";
+import { AtFoot, type Foot } from "../foot";
 import { animate, goTo, motion as preference, pressBack, styleOf } from "../native";
-import { ADA_ID, controls, field, meWithRole, phone, press, seedState, settle, show, type, words } from "../render";
+import { ADA_ID, controls, field, meWithRole, on, phone, press, seedState, settle, show, type, words } from "../render";
 
 const { useAnimatedRef } = await import("react-native-reanimated");
 const { TeamPeek } = await import("../../src/features/chats/TeamPeek");
-const { BAR, barParts, barRoom } = await import("../../src/features/tabs/bar");
-const { BottomBar } = await import("../../src/features/tabs/BottomBar");
-const { createBarControl } = await import("../../src/features/tabs/control");
-const { useBarMotion } = await import("../../src/features/tabs/use-bar-motion");
+const { BAR } = await import("../../src/features/tabs/bar");
 const { router } = await import("../../src/ui/navigation");
-const { TabFoot } = await import("../../src/ui/tab-foot");
-const { BarContext } = await import("../../src/features/tabs/control");
 const { useBarCreate, useInFront } = await import("../../src/features/tabs/use-bar");
 const { useDriveCreate } = await import("../../src/features/drive/useDriveCreate");
 const { noteWorkspaceOnScreen } = await import("../../src/features/links/on-screen");
@@ -26,25 +22,16 @@ beforeEach(() => {
   preference.less = false;
 });
 
-/** The bar over Conversas, as the tabs hold it, on a phone with this inset under it, and what a root keeps with it. */
+/** The bar over Conversas on a phone with this inset under it, what of a root it hears, and what it holds. */
 async function overChats(root: ReactNode = null, inset = 34, given: Parameters<typeof show>[1] = {}) {
-  const parts = barParts("ios", inset);
-  const control = createBarControl();
-  control.arrive("chats");
-  const held: { motion?: ReturnType<typeof useBarMotion> } = {};
-  function Foot() {
-    held.motion = useBarMotion(control, parts, false);
-    return (
-      <BarContext.Provider value={control}>
-        <TabFoot.Provider value={{ node: null, height: barRoom("ios", inset, parts), bar: held.motion.foot }}>
-          {root}
-          <BottomBar control={control} motion={held.motion} parts={parts} glass={false} chats={0} waiting={0} />
-        </TabFoot.Provider>
-      </BarContext.Provider>
-    );
-  }
-  const shown = await show(<Foot />, given);
-  return { ...shown, control, motion: held.motion as ReturnType<typeof useBarMotion> };
+  const held: Partial<Foot> = {};
+  const shown = await show(
+    <AtFoot inset={inset} held={held}>
+      {root}
+    </AtFoot>,
+    given,
+  );
+  return { ...shown, ...(held as Foot) };
 }
 
 test("another workspace gives the four places back, wherever the list before it was read down to", async () => {
@@ -58,6 +45,22 @@ test("another workspace gives the four places back, wherever the list before it 
   expect(motion.fold.get()).toBe(1);
   await act(async () => control.close());
   expect({ fold: motion.fold.get(), folded: control.get().folded }).toEqual({ fold: 0, folded: false });
+});
+
+test("with an iPhone Duo's clock at one side, the four places stand under the middle of the field", async () => {
+  const { SafeAreaInsetsContext } = await import("react-native-safe-area-context");
+  const width = 466;
+  await show(
+    <SafeAreaInsetsContext.Provider value={{ top: 0, left: 0, right: 84, bottom: 34 }}>
+      <AtFoot />
+    </SafeAreaInsetsContext.Provider>,
+    { width, height: 678 },
+  );
+  const ends = ["Chats", "Inbox"].map((place) => {
+    const { left = 0, width: wide = 0 } = styleOf(on().getByRole("tab", { name: place }));
+    return left + wide / 2;
+  });
+  expect((ends[0] ?? 0) + (ends[1] ?? 0)).toBe(width);
 });
 
 test("a link to the place under the search shows that place; a screen opened from the search leaves it to come back to", async () => {

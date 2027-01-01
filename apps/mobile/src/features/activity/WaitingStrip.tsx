@@ -4,9 +4,9 @@ import { type ReactElement, useLayoutEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import Animated, { LayoutAnimationConfig } from "react-native-reanimated";
-import { CardStrip, PAGE_X, STRIP_GAP, StripButton, useFontScale, usePulse, useReducedMotion } from "@/ui";
+import { CardStrip, STRIP_GAP, StripButton, useFontScale, usePulse, useReducedMotion, useStripSides } from "@/ui";
+import { useContentWidth, useReadableSide } from "@/ui/area";
 import { CLOSES_UP, FADE_IN, LIFT_OUT } from "@/ui/entrances";
-import { useContentWidth, useReadableSide } from "@/ui/pane";
 import { SPACE } from "@/ui/rhythm";
 import { AllOfAgent } from "../approvals/AllOfAgent";
 import { isDeviceNotice } from "../devices/logic";
@@ -130,10 +130,11 @@ export function StripBones() {
   const c = useColors();
   const page = useContentWidth() - 2 * useReadableSide();
   const pulse = usePulse();
+  const { box, edges } = useStripSides();
   const bone = [styles.bone, { width: stripCardWidth(page, true), backgroundColor: c.plate }];
   return (
     <Animated.View
-      style={[styles.bones, pulse]}
+      style={[styles.bones, box, edges, pulse]}
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
@@ -154,7 +155,6 @@ const styles = StyleSheet.create({
     gap: STRIP_GAP,
     paddingTop: SPACE[2],
     paddingBottom: SPACE[3],
-    paddingHorizontal: PAGE_X,
   },
   // A request of a line's title and two of why.
   bone: { height: 172, flexShrink: 0, borderRadius: REQUEST_RADIUS, borderCurve: "continuous" },

@@ -12,8 +12,8 @@ import { createContext, type ReactNode, useCallback, useContext, useMemo, useSta
 import { type LayoutChangeEvent, type StyleProp, StyleSheet, type ViewStyle } from "react-native";
 import { useOrg } from "@/providers/org";
 import { type ChipLine, useTextScale, useTheme } from "@/ui";
+import { AreaContext } from "@/ui/area";
 import { cardEdge, type Scheme } from "@/ui/palette";
-import { usePane } from "@/ui/pane";
 import type { Corners } from "@/ui/radius";
 import { BUBBLE_X, SPACE } from "@/ui/rhythm";
 import { os, type TextVariant, variantStyle } from "@/ui/Text";
@@ -151,14 +151,13 @@ export const useRhythm = () => rhythmOf(useRowLook().style);
 
 /**
  * What a row's measured size depends on besides its content, for the sizes kept across the list's unmounts
- * (`kept-sizes.ts`): the width it lays out in (the window's, or its pane's), the system's text size, the person's
+ * (`kept-sizes.ts`): the width it lays out in (the window's, or its column's), the system's text size, the person's
  * Tamanho do texto and the conversation's look (its insets and faces).
  */
 export function useLayoutKey(): string {
-  // The window's, read once for every row (`RowEnv`); a conversation in a pane (ADR 0212) lays out at the pane's width.
+  // The window's, read once for every row (`RowEnv`); beside the list (ADR 0212) a conversation has its column's.
   const { width: windowWidth, fontScale } = useRowEnv();
-  const pane = usePane();
-  const width = pane ? pane.width : windowWidth;
+  const width = useContext(AreaContext)?.width ?? windowWidth;
   const { style, faces, text } = useRowLook();
   return `${Math.round(width)}:${fontScale}:${style}:${faces ? 1 : 0}:${text?.fontSize ?? 0}`;
 }

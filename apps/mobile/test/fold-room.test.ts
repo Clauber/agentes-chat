@@ -4,9 +4,11 @@ import {
   besideFold,
   FOLD_GAP,
   foldRoom,
+  footSides,
   insetPastFold,
   NO_FOLD,
   padPastFold,
+  roomInPage,
   sameWindowFold,
   sidesPastFold,
   TOAST_SIDE,
@@ -95,15 +97,41 @@ describe("what keeps clear of the fold (ADR 0212)", () => {
   });
 });
 
+describe("a page clear of the system's sides (ADR 0212)", () => {
+  // The clock and the bar's buttons take 100 at one side of the window, the page the rest.
+  const trailing = { left: 500, right: 0, side: "trailing" as const };
+  const leading = { left: 0, right: 260, side: "leading" as const };
+
+  test("the fold is as far from the page's side as from the window's, less what the system keeps there", () => {
+    expect(roomInPage(trailing, { left: 0, right: 100 })).toEqual(trailing);
+    expect(roomInPage(trailing, { left: 100, right: 0 })).toEqual({ ...trailing, left: 400 });
+    expect(roomInPage(leading, { left: 0, right: 100 })).toEqual({ ...leading, right: 160 });
+    // What the system keeps reaches past the fold: nothing left to clear.
+    expect(roomInPage(leading, { left: 0, right: 300 })).toEqual({ ...leading, right: 0 });
+  });
+
+  test("what floats at a page's foot starts at its column or at the fold, the further in, never past both", () => {
+    expect(footSides(20, 60, null)).toEqual({ left: 80, right: 80 });
+    expect(footSides(20, 60, trailing)).toEqual({ left: 520, right: 80 });
+    expect(footSides(20, 0, leading)).toEqual({ left: 20, right: 280 });
+  });
+});
+
 describe("a toast and the fold (ADR 0212)", () => {
+  const none = { left: 0, right: 0 };
+
   test("no fold: 12 from each side of the window, the toast centered between them", () => {
     expect(TOAST_SIDE).toBe(12);
-    expect(toastInsets(WIDTH, null)).toEqual({ left: 12, right: 12 });
-    expect(toastInsets(390, null)).toEqual({ left: 12, right: 12 });
+    expect(toastInsets(WIDTH, null, none)).toEqual({ left: 12, right: 12 });
+    expect(toastInsets(390, null, none)).toEqual({ left: 12, right: 12 });
+  });
+
+  test("an iPhone Duo's camera and clock at a side of the window: it ends before them, its action never under one", () => {
+    expect(toastInsets(466, null, { left: 0, right: 84 })).toEqual({ left: 12, right: 96 });
   });
 
   test("folded like a book: in the middle of the trailing half, never wider than it", () => {
-    const sides = toastInsets(WIDTH, FOLD);
+    const sides = toastInsets(WIDTH, FOLD, none);
     expect(sides).toEqual({ left: 512, right: 12 });
     // The layer's middle is the half's ((500 + 960) / 2), and it is the half less its sides wide at most.
     expect((sides.left + WIDTH - sides.right) / 2).toBe(730);
@@ -111,8 +139,8 @@ describe("a toast and the fold (ADR 0212)", () => {
   });
 
   test("a fold at an edge or past it leaves the toast where it was; one off the middle sends it to the wider side", () => {
-    expect(toastInsets(WIDTH, { x: 0, width: 40 })).toEqual({ left: 12, right: 12 });
-    expect(toastInsets(WIDTH, { x: 960, width: 40 })).toEqual({ left: 12, right: 12 });
-    expect(toastInsets(WIDTH, { x: 700, width: 40 })).toEqual({ left: 12, right: 272 });
+    expect(toastInsets(WIDTH, { x: 0, width: 40 }, none)).toEqual({ left: 12, right: 12 });
+    expect(toastInsets(WIDTH, { x: 960, width: 40 }, none)).toEqual({ left: 12, right: 12 });
+    expect(toastInsets(WIDTH, { x: 700, width: 40 }, none)).toEqual({ left: 12, right: 272 });
   });
 });

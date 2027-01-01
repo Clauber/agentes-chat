@@ -25,6 +25,7 @@ const { CollapsibleSection } = await import("../../src/features/chats/HomeSectio
 const { ConversationListScreen } = await import("../../src/features/chats/ConversationListScreen");
 const { DEFAULT_LAYOUT, setShown } = await import("../../src/features/chats/home-layout");
 const { setHomeLayout } = await import("../../src/features/chats/useHomeLayout");
+const { MenuHost } = await import("../../src/features/menu/MenuHost");
 const { noteLaunched } = await import("../../src/lib/after-launch");
 const { ActionList } = await import("../../src/features/shared/parts");
 const { Button } = await import("../../src/ui/Button");
@@ -75,20 +76,26 @@ test("back in the app after a while, the workspace's name says that another one 
   state.me?.organizations.push({ id: other, name: "Bento", role: "member", showActivity: true });
   noteLaunched();
   let unread = 0;
-  await show(<ChatsScreen />, {
+  // The name in the bar is the door to the menu, where the other workspaces are.
+  const home = (
+    <MenuHost>
+      <ChatsScreen />
+    </MenuHost>
+  );
+  await show(home, {
     state,
     server: (api) => {
       api.account.unread = async () => ({ organizations: [{ orgId: other, unread, waiting: 0 }] });
     },
   });
   const title = () => controls().find((c) => c.startsWith("Acme, "));
-  expect(title()).toBe("Acme, Workspaces");
+  expect(title()).toBe("Acme, Menu");
   unread = 2;
   focusManager.setFocused(false);
   setSystemTime(Date.now() + 60_000);
   focusManager.setFocused(true);
   await settle();
-  expect(title()).toBe("Acme, Workspaces, Unread in other workspaces");
+  expect(title()).toBe("Acme, Menu, Unread in other workspaces");
 });
 
 test("under a closed section, the last unread conversation is the very row it was as another one leaves", async () => {

@@ -39,7 +39,23 @@ export const BAR = {
   step: 80,
   /** Between the field and the places, and between the field and the keyboard. */
   gap: DOCK.keys.gap,
+  /** The most it takes of a large window, in its middle: a large phone's width, under two thumbs. */
+  most: 480,
 } as const;
+
+/** What holds the bar's parts: as wide as the screen, or as `BAR.most` in the middle of a wider one. */
+export const BAR_BOX = {
+  position: "absolute",
+  bottom: 0,
+  alignSelf: "center",
+  width: "100%",
+  maxWidth: BAR.most,
+} as const;
+/** How wide that is on a screen `width` wide. */
+export function barWidth(width: number): number {
+  "worklet";
+  return Math.min(width, BAR.most);
+}
 
 /** How far the field comes down once the places step aside: onto their own place. */
 export const TRAVEL = BAR.plate.height + BAR.gap;
@@ -62,6 +78,14 @@ export type BarParts = ReturnType<typeof barParts>;
 export const barRoom = (os: OS, inset: number, parts: BarParts): number =>
   os === "ios" ? parts.top - inset : parts.top;
 
+/**
+ * Where the search's bar, `height` tall, starts over a place, so that its name stands on the line of the place's own:
+ * the system's bar there ends at `end` (0: the place hasn't said) and goes on for `under` past its buttons. The top
+ * `inset` alone doesn't say it: an iPhone Duo has its bar within that inset, or further down than it.
+ */
+export const searchTop = (end: number, height: number, under: number, inset: number): number =>
+  end > 0 ? end - under - height : inset;
+
 /** Where the places stand across a screen: the first one's middle, and how far the next is. */
 export interface Places {
   first: number;
@@ -70,6 +94,7 @@ export interface Places {
 
 /** On a narrow screen they come closer, the outer ones never past the field's ends. */
 export function placesAcross(width: number): Places {
+  "worklet";
   const step = Math.min(BAR.step, (width - 2 * BAR.side - BAR.plate.width) / LAST);
   return { first: width / 2 - (step * LAST) / 2, step };
 }

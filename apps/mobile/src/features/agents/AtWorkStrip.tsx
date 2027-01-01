@@ -16,9 +16,9 @@ import {
   useReducedMotion,
   useTheme,
 } from "@/ui";
+import { useContentWidth, useReadableSide } from "@/ui/area";
 import { CLOSES_UP, FADE_IN, FADE_IN_LATE, LIFT_OUT } from "@/ui/entrances";
 import { router } from "@/ui/navigation";
-import { useContentWidth, useReadableSide } from "@/ui/pane";
 import { SPACE } from "@/ui/rhythm";
 import { AgentFace } from "../shared/Face";
 import { useFocusHeard } from "../shared/focus";

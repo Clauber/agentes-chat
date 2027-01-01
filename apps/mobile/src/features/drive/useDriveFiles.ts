@@ -7,30 +7,28 @@ import { useGrowingList, useNextPage, useOrgId } from "../shared/hooks";
 import { type DriveType, driveListFilters, driveShows, keepsLooking, matchesType } from "./logic";
 
 /**
- * The files of a Drive screen, whatever was asked of it: a folder's, or of the whole Drive those of a type or with some
- * words. It hides who does what. The server says which files there are, a hundred at a time; the phone keeps the ones
+ * The files of a Drive screen, whatever was asked of it: a folder's, or of the whole Drive those of a type. It hides who
+ * does what. The server says which files there are, a hundred at a time; the phone keeps the ones
  * whose name says they are of the type, and reads on by itself until it has a screen of them. The phone puts them in
  * order while it has read them all, at once and with no network too; with more on the server, the server does.
  */
 export function useDriveFiles({
-  q,
   type,
   folderId,
   order,
 }: {
-  q: string;
   type: DriveType;
   folderId: string | null;
   order: DriveSort;
 }) {
   const orgId = useOrgId();
   const { language } = useTranslation().i18n;
-  const filters = useMemo(() => driveListFilters(q, type, folderId), [q, type, folderId]);
+  const filters = useMemo(() => driveListFilters(type, folderId), [type, folderId]);
   const base = useArtifacts(orgId, filters);
   // The folder itself, kept read while a type is asked for: what is known of the type answers at once.
   const folder = useArtifacts(
     orgId,
-    useMemo(() => driveListFilters("", "all", folderId), [folderId]),
+    useMemo(() => driveListFilters("all", folderId), [folderId]),
   );
   const asks = order !== "recent" && !base.isPlaceholderData && Boolean(base.hasNextPage);
   const sorted = useArtifacts(
@@ -43,13 +41,13 @@ export function useDriveFiles({
   const list = inOrder ? sorted : base;
 
   const unread = base.artifacts === undefined || base.isPlaceholderData;
-  const known = unread && q === "" && type !== "all" ? folder.artifacts : list.artifacts;
+  const known = unread && type !== "all" ? folder.artifacts : list.artifacts;
   const files = useMemo(() => {
     const matches = (known ?? []).filter((a) => matchesType(a, type));
     return inOrder ? matches : sortArtifacts(matches, order, language);
   }, [known, type, inOrder, order, language]);
 
-  const of = [folderId, q, type, order].join("\n");
+  const of = [folderId, type, order].join("\n");
   const growing = useGrowingList(`${orgId}\n${of}`, LIST_FIRST);
   const hasNextPage = Boolean(list.hasNextPage) && !ordering;
   const { fetchNextPage } = list;
@@ -79,7 +77,7 @@ export function useDriveFiles({
       matched: files.length,
       hasNextPage,
       placeholder: base.isPlaceholderData,
-      filtered: q !== "" || type !== "all",
+      filtered: type !== "all",
     }),
     /** There is more than what is drawn. */
     goesOn: growing.rows < files.length || hasNextPage,

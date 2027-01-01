@@ -28,7 +28,7 @@ import {
   useFirstLoad,
   useReducedMotion,
 } from "@/ui";
-import { AMONG_OTHERS, FADE_IN_LATE, LIFT_OUT, MOVES_WITH } from "@/ui/entrances";
+import { AMONG_OTHERS, FADE_IN_LATE, LIFT_OUT } from "@/ui/entrances";
 import { router } from "@/ui/navigation";
 import { SPACE } from "@/ui/rhythm";
 import { LIST_FIRST } from "../chats/logic";
@@ -38,6 +38,7 @@ import { BackClears } from "../shared/BackClears";
 import { LoadFailed, NoneHere } from "../shared/FirstUse";
 import { useGrowingList, useNextPage, useNow, useOrgId, usePullRefresh, useSavedTab } from "../shared/hooks";
 import { PlaceScreen } from "../shared/PlaceScreen";
+import { PlaceTop } from "../shared/PlaceTop";
 import { useWaitingApprovals } from "../shared/queries";
 import { RetryLine } from "../shared/TeamSkyEmpty";
 import { useInFront } from "../tabs/use-bar";
@@ -154,32 +155,41 @@ export function ActivityScreen() {
       grows={{ of: `${orgId} ${drawn}`, more }}
     >
       <BackClears filtered={filter !== "all"} onWhole={whole} />
-      <View>
-        {top.skeleton ? (
-          <SkeletonOver leaving={top.landing}>
-            <StripBones />
-          </SkeletonOver>
-        ) : null}
-        {cards.length > 0 && drawn !== "waiting" ? (
-          <Animated.View key="strip" entering={comes} exiting={leaves}>
-            <WaitingStrip key={orgId} cards={cards} count={cards.length + elsewhere} doors={doors} afresh={afresh} />
-          </Animated.View>
-        ) : clear ? (
-          <NothingWaits key={orgId} cheer={cheer} />
-        ) : null}
-      </View>
-      {/* The words and their list go up as what is over them leaves, and down as it comes. By time and not on a spring,
-          which a slow frame holds back: what comes is timed to find its place free. */}
-      <Animated.View layout={reduced ? undefined : MOVES_WITH}>
-        <InboxFilters
-          value={filter}
-          onChange={choose}
-          mentions={mentions}
-          counts={listed?.pages[0]?.counts}
-          loaded={rows}
-          busy={busy}
-          summary={brief ? { line: briefCounts(t, brief), onPress: () => setSumming(true) } : null}
-        />
+      <PlaceTop
+        cards={
+          <View>
+            {top.skeleton ? (
+              <SkeletonOver leaving={top.landing}>
+                <StripBones />
+              </SkeletonOver>
+            ) : null}
+            {cards.length > 0 && drawn !== "waiting" ? (
+              <Animated.View key="strip" entering={comes} exiting={leaves}>
+                <WaitingStrip
+                  key={orgId}
+                  cards={cards}
+                  count={cards.length + elsewhere}
+                  doors={doors}
+                  afresh={afresh}
+                />
+              </Animated.View>
+            ) : clear ? (
+              <NothingWaits key={orgId} cheer={cheer} />
+            ) : null}
+          </View>
+        }
+        words={
+          <InboxFilters
+            value={filter}
+            onChange={choose}
+            mentions={mentions}
+            counts={listed?.pages[0]?.counts}
+            loaded={rows}
+            busy={busy}
+            summary={brief ? { line: briefCounts(t, brief), onPress: () => setSumming(true) } : null}
+          />
+        }
+      >
         <Refreshing busy={list.isPlaceholderData} label={t("common.loading")}>
           {under.skeleton ? (
             <SkeletonOver leaving={under.landing}>
@@ -241,7 +251,7 @@ export function ActivityScreen() {
             />
           </View>
         ) : null}
-      </Animated.View>
+      </PlaceTop>
       {brief ? (
         <ActivitySummary
           open={summing}
@@ -290,6 +300,7 @@ function Days({
   const { t } = useTranslation();
   // What comes in among them shows once they made room for it.
   const motion = useReducedMotion() ? null : AMONG_OTHERS;
+  const [picked, onPick] = useState<string | null>(null);
   return days.map(([day, group]) => (
     <Animated.View key={day} {...motion}>
       <SectionHeader title={t(`mobile.activity.day.${day}`)} />
@@ -304,6 +315,8 @@ function Days({
             act={act}
             warm={warm}
             clock={day === "yesterday"}
+            picked={picked === n.id}
+            onPick={onPick}
           />
         </Animated.View>
       ))}

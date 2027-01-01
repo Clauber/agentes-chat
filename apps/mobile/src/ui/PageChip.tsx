@@ -1,11 +1,11 @@
 import { createContext, type ReactElement, type ReactNode, useContext } from "react";
 import { StyleSheet, View } from "react-native";
 import Animated, { LayoutAnimationConfig } from "react-native-reanimated";
+import { useReadableSide } from "./area";
 import { AMONG_OTHERS, MOVES_WITH } from "./entrances";
 import { PressScale } from "./PressScale";
 import { PAGE_X } from "./page";
 import { solidOver } from "./palette";
-import { useReadableSide } from "./pane";
 import { SCREEN_X, SPACE, TOUCH } from "./rhythm";
 import { SideScroll } from "./SideScroll";
 import { Text } from "./Text";

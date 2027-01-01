@@ -50,7 +50,6 @@ describe("Google's symbols on Android", () => {
     expect(tabGlyphSvg("drive", true, "#000", true)).toContain(MATERIAL_PATHS.folder?.fill ?? "missing");
     // iOS (no `material`) keeps the glyphs it had.
     expect(tabGlyphSvg("chats", false, "#000")).toContain('viewBox="0 0 24 24"');
-    expect(src("src/ui/tabIcons.ts")).toContain('tabGlyphSvg(parsed.glyph, parsed.selected, "#000000", MATERIAL)');
   });
 
   test("Google's license travels with the paths", () => {

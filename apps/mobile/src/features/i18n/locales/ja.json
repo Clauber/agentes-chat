@@ -120,6 +120,12 @@
     "allWorkspaces": "すべて表示",
     "unreadElsewhere": "他のワークスペースに未読があります"
   },
+  "columns": {
+    "width": "リストの幅",
+    "show": "リストを表示",
+    "hide": "リストを隠す",
+    "empty": "開いたものはここに表示されます。"
+  },
   "home": {
     "greeting": {
       "morning": "おはようございます、{{name}}さん",
@@ -218,7 +224,6 @@
       "channels": "チャンネル"
     },
     "seeAll": "すべてのチャットを表示",
-    "splitEmpty": "チャットはここに表示されます。",
     "draft": "下書き：",
     "wait": {
       "verb": {
@@ -305,15 +310,12 @@
     "channelPersonal": "グループ会話",
     "channelFinePersonal": "ひとつの話題について、複数のエージェントと話せます。",
     "chatSearch": "人またはエージェントを検索",
-    "to": "宛先:",
     "people": "人",
     "search": "人またはエージェント",
     "create": "作成",
-    "routineHint": "エージェントが予定どおり自動で実行",
     "wikiPage": "Wikiページ",
     "event": "予定",
     "talk": "誰かと話す",
-    "inviteHint": "メールまたはリンクで",
     "agent": {
       "question": "何をしますか？"
     },
@@ -331,7 +333,6 @@
   },
   "along": {
     "agent": "エージェント",
-    "waits": "{{name}} · あなたの対応待ち",
     "on": "{{name}} · {{what}}",
     "working": "{{name}}が作業中",
     "more": "+{{count}}"
@@ -806,7 +807,6 @@
   },
   "agents": {
     "title": "エージェント",
-    "splitEmpty": "エージェントのページはここに表示されます。",
     "subtitle_other": "チームに{{count}}人 · {{working}}人が作業中",
     "free": "空き",
     "new": "新しいエージェント",
@@ -998,7 +998,6 @@
     "title": "検索",
     "short": "検索",
     "recent": "最近",
-    "placeholder": "メンバー、エージェント、メッセージを検索",
     "actions": "アクション",
     "people": "メンバー",
     "agents": "エージェント",
@@ -1148,14 +1147,9 @@
     "version": "agentes.chat · バージョン {{version}}",
     "edit": "編集",
     "status": "ステータス",
-    "workspace": "ワークスペース",
     "help": "ヘルプ",
     "helpCenter": "ヘルプセンター",
     "whatsNew": "新機能",
-    "workspaceMore_other": "ほか{{count}}個",
-    "workspaceMoreElsewhere_other": "ほか{{count}}個（別のサーバー）",
-    "workspaceMoreServers_other": "ほか{{count}}個（複数の別サーバー）",
-    "work": "仕事",
     "dashboards": "ダッシュボード",
     "agentStyle": "エージェントの話し方",
     "workspaces": "ワークスペース",
@@ -1377,7 +1371,6 @@
   },
   "drive": {
     "title": "Drive",
-    "search": "Driveを検索",
     "type": {
       "all": "すべて",
       "documents": "ドキュメント",

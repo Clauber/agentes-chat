@@ -10,7 +10,7 @@ import type { TFunction } from "i18next";
  */
 
 /**
- * Start in the computer's shape. Once we know the actual width (including in a pane), make its height a floor
+ * Start in the computer's shape. Once we know the actual width (a column's, on a large screen), make its height a floor
  * so the explanation and button can grow with the text and scroll with the page.
  */
 export function coverFrame(width: number) {

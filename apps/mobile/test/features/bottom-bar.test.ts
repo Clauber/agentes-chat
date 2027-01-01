@@ -20,6 +20,7 @@ import {
   placesAcross,
   placesShow,
   placeUnder,
+  searchTop,
   stretchAt,
   TRAVEL,
 } from "../../src/features/tabs/bar";
@@ -47,6 +48,16 @@ describe("where the bar's parts stand", () => {
     }
     const parts = barParts("android", 24);
     expect(barRoom("android", 24, parts)).toBe(parts.top);
+  });
+
+  test("the search's name stands on the line of the place's own, wherever the system put its bar", () => {
+    const onIPhone = (end: number, inset: number) => searchTop(end, 44, 10, inset);
+    expect(onIPhone(116, 62)).toBe(62);
+    // The iPhone Duo's: past the top inset open on its side, within it open upright.
+    expect(onIPhone(82, 0)).toBe(28);
+    expect(onIPhone(80, 82)).toBe(26);
+    // Android's lists don't say: its bar starts where the inset ends.
+    expect(searchTop(0, 64, 0, 24)).toBe(24);
   });
 
   test("the lists under a drawn title keep their own room under the iPhone's bar, so there the system adds none", () => {

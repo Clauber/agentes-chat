@@ -2228,6 +2228,9 @@ export function dayInView(
   return prev && next && dayKey(new Date(prev)) === dayKey(new Date(next)) ? prev : next;
 }
 
+/** A conversation, or one of its threads, in one word: what is kept for it on the phone goes by it. */
+export const conversationKey = (channelId: string, threadId: string | null) => `${channelId}:${threadId ?? ""}`;
+
 /**
  * What seeing the end of a conversation marks read. A thread view marks only its thread: the channel's own timeline
  * isn't on screen, and reading the channel would clear its unread and mentions unseen.

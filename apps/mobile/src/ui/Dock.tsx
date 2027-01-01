@@ -10,18 +10,18 @@ import Animated, {
   useSharedValue,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useContentWidth } from "./area";
 import { DOCK, dockCorner, dockLift, footGround, footOver } from "./dock-shape";
 import { composerGlass } from "./field-surface";
 import { liquidHere, useShown } from "./Glass";
 import { GlassShape } from "./GlassShape";
-import { useContentWidth, usePane, useReadableSide } from "./pane";
 import { FootGround } from "./TabFoot";
 import { os } from "./Text";
 import { ToastAnchorInView } from "./Toast";
-import { useFoldRoom } from "./TwoPane";
 import { motion, useTheme } from "./theme";
 import { LEAVES, Rises } from "./useFieldSurface";
 import { useLeaving } from "./useLeaving";
+import { useFootSides } from "./WindowShape";
 
 export interface DockShape {
   /** Names it: under the same name the glass only grows with what it holds, under another it turns into this one. */
@@ -73,15 +73,11 @@ function Floating({
   const theme = useTheme();
   const { colors } = theme;
   const insets = useSafeAreaInsets();
-  const below = usePane()?.below ?? 0;
   const width = useContentWidth();
-  const edge = (shape.side ?? DOCK.side) + useReadableSide();
-  const fold = useFoldRoom();
-  const left = edge + (fold?.left ?? 0);
-  const right = edge + (fold?.right ?? 0);
+  const { left, right } = useFootSides(shape.side ?? DOCK.side);
   const glass = composerGlass(liquidHere, theme);
   const rest = footOver(os, insets.bottom);
-  const lift = useFootRide(rest, below);
+  const lift = useFootRide(rest);
   const rides = useAnimatedStyle(() => ({ transform: [{ translateY: -lift.get() }] }), [lift]);
   const top = rest + DOCK.height;
   const bar = useMemo(() => ({ lift, ground: footGround(top, glass) }), [lift, top, glass]);
@@ -112,7 +108,7 @@ function Floating({
         </Fades>
       </Animated.View>
       {Platform.OS === "android" && on ? (
-        <ToastAnchorInView height={rest + shape.height} ridesKeyboard keyboardLift={rest - DOCK.keys.gap + below} />
+        <ToastAnchorInView height={rest + shape.height} ridesKeyboard keyboardLift={rest - DOCK.keys.gap} />
       ) : null}
     </>
   );
@@ -138,7 +134,7 @@ function Fades({ on, children }: { on: boolean; children: ReactNode }) {
  */
 export function useDockRoom(height: number): SharedValue<number> {
   const rest = footOver(os, useSafeAreaInsets().bottom);
-  const lift = useFootRide(rest, usePane()?.below ?? 0);
+  const lift = useFootRide(rest);
   return useDerivedValue(() => rest + lift.get() + height + DOCK.air, [rest, lift, height]);
 }
 
@@ -146,10 +142,9 @@ export function useDockRoom(height: number): SharedValue<number> {
  * How far what floats at a page's foot (`rest` over the screen's edge) stands over its place, as the keyboard goes.
  * Whose keyboard it is is settled while it is down: the page's in front. So a page that has another over it by the time
  * one comes up keeps its glass at its foot, and one that comes back while the other's keyboard still leaves doesn't jump
- * to meet it. `below`: how far the page's own edge is over the window's (a pane's). `bar`: what stands on the keyboard
- * itself (a form's ‹ › on iOS), which comes and goes with it.
+ * to meet it. `bar`: what stands on the keyboard itself (a form's ‹ › on iOS), which comes and goes with it.
  */
-export function useFootRide(rest: number, below: number, bar = 0): SharedValue<number> {
+export function useFootRide(rest: number, bar = 0): SharedValue<number> {
   const { height, progress } = useReanimatedKeyboardAnimation();
   const focused = useIsFocused();
   const front = useSharedValue(focused);
@@ -163,7 +158,7 @@ export function useFootRide(rest: number, below: number, bar = 0): SharedValue<n
     [height, front, mine],
   );
   return useDerivedValue(
-    () => (mine.get() ? dockLift(bar * progress.get() - height.get() - below, rest) : 0),
-    [height, progress, mine, below, rest, bar],
+    () => (mine.get() ? dockLift(bar * progress.get() - height.get(), rest) : 0),
+    [height, progress, mine, rest, bar],
   );
 }

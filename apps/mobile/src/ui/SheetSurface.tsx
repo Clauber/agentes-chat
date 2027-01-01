@@ -1,6 +1,6 @@
 import { type ReactNode, useState } from "react";
 import { goBack } from "./navigation";
-import { useRouteSheetEdges } from "./Sheet";
+import { useRouteSheetEdges, useRouteSheetTop } from "./Sheet";
 import { useTrayEdges } from "./SheetHead";
 import { TrayAlone } from "./TrayBody";
 import { createTray } from "./tray";
@@ -16,6 +16,7 @@ const leave = () => goBack();
 export function SheetSurface({ children, fit = false }: { children: ReactNode; fit?: boolean }) {
   const [tray] = useState(createTray);
   useRouteSheetEdges(useTrayEdges(tray, leave));
+  useRouteSheetTop(tray);
   return (
     <TrayAlone tray={tray} onClose={leave} fill={!fit}>
       {children}

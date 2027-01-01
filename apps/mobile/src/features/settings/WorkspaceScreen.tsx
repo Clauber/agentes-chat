@@ -12,6 +12,7 @@ import {
 import { computerEdition } from "@agenteschat/client/lib/computer";
 import { can } from "@agenteschat/client/lib/permissions";
 import { settingsSectionNameKey } from "@agenteschat/client/lib/personal-view";
+import type { Href } from "expo-router";
 import type { TFunction } from "i18next";
 import { Fragment, useRef } from "react";
 import { useTranslation } from "react-i18next";
@@ -22,7 +23,6 @@ import { router } from "@/ui/navigation";
 import { SPACE } from "@/ui/rhythm";
 import { OrgAvatar } from "../shared/OrgAvatar";
 import { useSearchDock } from "../shared/SearchDock";
-import { useLitPage, useOpenPage } from "../shared/SplitPanes";
 import { useBillingShown } from "./BillingScreen";
 import { FoundSettings } from "./found";
 import { usePersonalView } from "./hooks";
@@ -43,8 +43,7 @@ import { Gap, SettingsPage } from "./parts";
  * The workspace's settings (ADR 0339), a page named after it: the web's entries in the phone's groups, each thing once,
  * with a neutral tile and one short value (a count or a state); the area's own screen says the rest. Its glass finds
  * any of them by name, and the person's own too, in the place of the rows. A personal workspace gets its short list
- * instead (ADR 0159 §3, `PersonalRows`). On a large screen (ADR 0212) this is the left pane of `SettingsScreen`: a row
- * opens its screen beside the list (`useOpenPage`) and stays lit while it shows (`useLitPage`).
+ * instead (ADR 0159 §3, `PersonalRows`).
  */
 export function WorkspaceScreen() {
   const { t } = useTranslation();
@@ -93,9 +92,6 @@ function PersonalRows({ others }: { others: number | undefined }) {
   const { org } = useOrg();
   const { main } = personalSections(org, others, useBillingShown());
   const values = useAreaValues(main);
-  // Pushed as always; beside the list on a large screen (ADR 0212), lit while it shows.
-  const open = useOpenPage();
-  const lit = useLitPage();
   return (
     <>
       <Gap />
@@ -104,9 +100,8 @@ function PersonalRows({ others }: { others: number | undefined }) {
           key="account"
           icon="person"
           label={t("settings.section.account")}
-          {...lit("/me/account")}
           chevron
-          onPress={() => open("/me/account")}
+          onPress={() => router.push("/me/account")}
         />
         {main.map((s) => (
           <GroupedRow
@@ -114,9 +109,8 @@ function PersonalRows({ others }: { others: number | undefined }) {
             icon={PERSONAL_ICON[s.id] ?? s.icon}
             label={t(settingsSectionNameKey(org, s.id))}
             {...(values[s.id] ? { value: values[s.id], figure: FIGURE(s.id) } : {})}
-            {...lit(s.href)}
             chevron
-            onPress={() => open(s.href)}
+            onPress={() => router.push(s.href as Href)}
           />
         ))}
       </GroupedList>
@@ -126,9 +120,8 @@ function PersonalRows({ others }: { others: number | undefined }) {
           key="advanced"
           icon="list"
           label={t("settings.advanced")}
-          {...lit("/settings/advanced")}
           chevron
-          onPress={() => open("/settings/advanced")}
+          onPress={() => router.push("/settings/advanced")}
         />
       </GroupedList>
     </>
@@ -150,10 +143,6 @@ export function SectionGroups({
   const { t } = useTranslation();
   const { org } = useOrg();
   const values = useAreaValues(areas);
-  // Pushed as always (Advanced's own rows too); beside the settings' list on a large screen (ADR 0212), lit while it
-  // shows.
-  const open = useOpenPage();
-  const lit = useLitPage();
   return (
     <>
       {SETTINGS_GROUPS.map((group) => {
@@ -173,9 +162,8 @@ export function SectionGroups({
                     : { icon: s.icon })}
                   label={t(SECTION_SHORT[s.id] ?? `settings.section.${s.id}`)}
                   {...(values[s.id] ? { value: values[s.id], figure: FIGURE(s.id) } : {})}
-                  {...lit(s.href)}
                   chevron
-                  onPress={() => open(s.href)}
+                  onPress={() => router.push(s.href as Href)}
                 />
               ))}
             </GroupedList>

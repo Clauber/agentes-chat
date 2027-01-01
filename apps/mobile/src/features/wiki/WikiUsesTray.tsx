@@ -3,7 +3,7 @@ import { formatInt, relativeTime } from "@agenteschat/client/lib/format";
 import { useTranslation } from "react-i18next";
 import { GROUPED_ROW, GroupedFooter, GroupedList, GroupedRow, SheetTitle } from "@/ui";
 import { router } from "@/ui/navigation";
-import { agentHref } from "../agents/split";
+import { agentHref } from "../links/logic";
 import { AgentFace } from "../shared/Face";
 import { useDirectory } from "../shared/hooks";
 import { useSheet } from "../shared/SheetHost";
@@ -28,7 +28,7 @@ export function WikiUsesTray({ reads }: { reads: NonNullable<WikiPage["reads"]> 
               label={agent.name}
               value={formatInt(i18n.language, count)}
               chevron
-              onPress={() => sheet.close(() => router.push(agentHref(agentId) as never))}
+              onPress={() => sheet.close(() => router.push(agentHref(agentId)))}
             />
           ) : (
             []

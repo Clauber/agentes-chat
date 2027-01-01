@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { FlatList, StyleSheet, useWindowDimensions, View } from "react-native";
+import { FlatList, StyleSheet, View } from "react-native";
+import { useContentWidth } from "./area";
 import { IconButton } from "./IconButton";
 import { cardEdge } from "./palette";
 import { firstCarouselWidth, settledSlide, slideDraws } from "./picture-carousel";
@@ -42,8 +43,7 @@ export function PictureCarousel({
   aspect = 9 / 16,
 }: PictureCarouselProps) {
   const { colors, reducedMotion, scheme } = useTheme();
-  const screen = useWindowDimensions().width;
-  const [width, setWidth] = useState(firstCarouselWidth(screen));
+  const [width, setWidth] = useState(firstCarouselWidth(useContentWidth()));
   const height = Math.round(width * aspect);
   const list = useRef<FlatList<number>>(null);
   // The slide the list is on: a swipe moves it before `index` hears of it, so following `index` then is no scroll.

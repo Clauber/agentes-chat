@@ -1,4 +1,4 @@
-import { createContext, type ReactNode, useContext, useSyncExternalStore } from "react";
+import { createContext, useSyncExternalStore } from "react";
 import type { SharedValue } from "react-native-reanimated";
 
 /** The page's color at the foot of a list: a gradient this tall from the screen's bottom edge up, its stops top down. */
@@ -14,7 +14,7 @@ export interface ListAt {
   end: number;
 }
 
-/** What our bar at the foot of the tabs (`features/tabs`) and the root over it say to each other. */
+/** What the bar at the foot of the tabs (`features/tabs`) and the root over it say to each other. */
 export interface FootBar {
   /** How far over its place its field stands, in points (under it: negative). On the UI thread. */
   lift: SharedValue<number>;
@@ -24,25 +24,20 @@ export interface FootBar {
   covered: { get: () => boolean; subscribe: (listener: () => void) => () => void };
   /** Hands over how the list in front goes to its top (a tap on the place it is), and takes back what forgets it. */
   onTop: (run: () => void) => () => void;
+  /** Where the system's bar over the root in front ends, from the window's top. */
+  tops: (end: number) => void;
   /** What it stands on over a list, in the root's own color. */
   ground: GroundStops;
 }
 
-/**
- * What the tab roots keep at their foot. `node`: drawn over the system's tab bar (the work-along strip where the bar
- * has no accessory). `height`: the room their lists keep at their end, so no row stays under it. `bar`: ours stands in
- * the system tab bar's place, drawn by the tabs' layout: then the height is all of it, over the bottom safe area.
- */
+/** What the tab roots keep at their foot: the bar, and the room their lists leave for it at their end (`height`). */
 export interface Foot {
-  node: ReactNode;
   height: number;
-  bar?: FootBar | undefined;
+  bar: FootBar;
 }
 
+/** None outside the tabs. */
 export const TabFoot = createContext<Foot | null>(null);
-
-/** Whether this root stands over our bar, whose "+" and search are then the root's own. */
-export const useOwnFoot = (): boolean => useContext(TabFoot)?.bar !== undefined;
 
 const never = () => () => {};
 const no = () => false;

@@ -1,11 +1,11 @@
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Platform, StyleSheet, View } from "react-native";
+import { Platform, StyleSheet, View, type ViewStyle } from "react-native";
 import Animated, { type SharedValue, useAnimatedStyle } from "react-native-reanimated";
-import { FADE_OUT, Icon, PAGE_X, POP_IN, PressScale, useOwnFoot, useTheme } from "@/ui";
+import { FADE_OUT, Icon, PAGE_X, POP_IN, PressScale, useTheme } from "@/ui";
+import { useAreaNow, useBarRun, useBarSides, useGroundWidth, useInList } from "@/ui/area";
+import { barAir, photoRoom } from "@/ui/bar-size";
 import { router } from "@/ui/navigation";
-import { photoRoom } from "@/ui/page";
-import { useBarSide, useBarStart, useContentWidth, usePane } from "@/ui/pane";
 import { SPACE, TOUCH } from "@/ui/rhythm";
 import { systemText } from "@/ui/Text";
 import { scaleMetrics, weights } from "@/ui/type-scale";
@@ -20,15 +20,6 @@ export const GLYPH = 24;
 const GLYPH_AIR = 4;
 /** What waits past the menu's glyph, or past the title's arrow: a dot as the lists' own. */
 const DOT = 8;
-/**
- * What ends the bar, with the air before it: you, and beside you the "+" of a wide window. An iPhone, or an iPad, wants
- * some 16 points between the box of what starts a bar and that of what ends it, or it puts both away in a "…" of its own,
- * which opens nothing: here they are 18 apart.
- */
-const YOU = ANDROID ? 52 : 62;
-const YOU_AND_NEW = ANDROID ? 96 : 114;
-/** What a pane's bar, which is ours and puts nothing away, needs less of that air. */
-const IN_PANE = ANDROID ? 0 : 10;
 /** The hold that opens the workspaces as a sheet (ADR 0154). */
 const HOLD_MS = 350;
 
@@ -36,19 +27,50 @@ const LARGE = systemText("title1", weights.bold);
 /** A place's name in its bar: a step under a large title, as a mark beside it is a step under a row's picture. */
 export const BAR_NAME = { ...LARGE, ...scaleMetrics(LARGE.fontSize ?? 28, LARGE.lineHeight ?? 34, TITLE.size) };
 
+/** What leads the name: the glyph's box but the air at its side, and the gap after it. */
+const LEAD = GLYPH - GLYPH_AIR + SPACE[3];
+
 /**
- * The room of what names the bar: from over the list's pictures, whatever the bar keeps at its sides, or from past the
- * window's own buttons, to what ends it (you, unless said).
+ * How wide what names the bar may be (`bar`: from where it starts, `useBarStart`, to the air before what ends it, `end`
+ * wide, you unless said) and the name in it after what leads it (`BarName`), laid out at its whole size and drawn as small
+ * as a narrow list has it: it is given as many letters as fit then.
  */
-export function useBarRoom(end?: number): { marginLeft: number; maxWidth: number } {
-  const atFoot = useOwnFoot();
-  const side = useBarSide();
-  const start = useBarStart();
-  const begins = Math.max(PAGE_X, start);
-  const room = useContentWidth() - begins - side + (usePane() ? IN_PANE : 0);
-  // Where a bar keeps less at its end, your photo's room is more than a finger's.
-  const photo = ANDROID ? 0 : photoRoom(side).width - TOUCH;
-  return { marginLeft: begins - start, maxWidth: room - (end ?? (atFoot ? YOU : YOU_AND_NEW) + photo) };
+export function useBarRoom({ end, led = true }: { end?: number; led?: boolean } = {}) {
+  const { width, from, to, kept } = useBarRun();
+  const air = barAir(ANDROID ? "android" : "ios", width, useGroundWidth());
+  const bar = to - from - air - (end ?? (ANDROID ? TOUCH : photoRoom(kept).width));
+  return { bar, name: (bar - (led ? LEAD : 0)) / titleScale(0, useInList() ? width : undefined) };
+}
+
+/** What names the bar starts over the list's pictures, whatever the bar keeps at its side, or past a window's buttons. */
+export function useBarStart() {
+  const sides = useBarSides();
+  return useAnimatedStyle(() => ({ marginLeft: Math.max(0, PAGE_X - sides.get().start) }));
+}
+
+/** A place's name and what goes with it: they fold together, as the list goes under the bar and in a narrow list. */
+export function BarName({
+  y,
+  room,
+  style,
+  children,
+}: {
+  y: SharedValue<number>;
+  room: number;
+  style?: ViewStyle;
+  children: ReactNode;
+}) {
+  const inList = useInList();
+  const now = useAreaNow();
+  const folds = useAnimatedStyle(
+    () => ({ transform: [{ scale: titleScale(y.get(), inList ? now.get() : undefined) }] }),
+    [inList],
+  );
+  return (
+    <View style={barTitle.holds}>
+      <Animated.View style={[barTitle.place, { maxWidth: room }, style, folds]}>{children}</Animated.View>
+    </View>
+  );
 }
 
 const openWorkspaces = () => router.push("/workspaces-sheet");
@@ -68,20 +90,15 @@ export function UnreadDot() {
  * left, so its glyph stands there. Held, it opens the workspaces as a sheet. As the list goes under the bar the name
  * folds to about the size of a bar's own title; the glyph keeps its size and its place on every one of them. A dot over
  * the glyph says that something is unread in a workspace it leads to.
- *
- * Where there is no menu (a wide window) the title does what `without` says, or is only read.
  */
 export function BarTitle({
   y,
   said,
-  without,
   children,
 }: {
   y: SharedValue<number>;
   /** What a screen reader calls it. */
   said: string;
-  /** What it opens where there is no menu, and how a screen reader says that. */
-  without?: { said: string; open: () => void };
   /** The place's name, and what goes with it: they fold together. */
   children: ReactNode;
 }) {
@@ -89,34 +106,42 @@ export function BarTitle({
   const { colors } = useTheme();
   const menu = useMenu();
   const elsewhere = useUnreadElsewhere();
-  const room = useBarRoom();
-  const folds = useAnimatedStyle(() => ({ transform: [{ scale: titleScale(y.get()) }] }));
-  const name = <Animated.View style={[barTitle.place, folds]}>{children}</Animated.View>;
-  const opens = menu ? { said: t("mobile.menu.title"), open: menu.open } : without;
-  if (!opens)
+  const room = useBarRoom({ led: menu !== null });
+  const starts = useBarStart();
+  const name = (
+    <BarName y={y} room={room.name}>
+      {children}
+    </BarName>
+  );
+  // Outside the tabs there is no menu: it is only read.
+  if (!menu)
     return (
-      <View accessibilityRole="header" accessibilityLabel={said} style={[barTitle.press, barTitle.row, room]}>
+      <Animated.View
+        accessibilityRole="header"
+        accessibilityLabel={said}
+        style={[barTitle.press, barTitle.row, { maxWidth: room.bar }, starts]}
+      >
         {name}
-      </View>
+      </Animated.View>
     );
   return (
     <PressScale
       fill={false}
-      onPress={opens.open}
+      onPress={menu.open}
       onLongPress={openWorkspaces}
       delayLongPress={HOLD_MS}
       accessibilityRole="button"
-      accessibilityLabel={[said, opens.said, ...(elsewhere ? [t("mobile.menu.unreadElsewhere")] : [])].join(", ")}
+      accessibilityLabel={[said, t("mobile.menu.title"), ...(elsewhere ? [t("mobile.menu.unreadElsewhere")] : [])].join(
+        ", ",
+      )}
       accessibilityHint={t("mobile.me.workspacesHoldHint")}
-      style={[barTitle.press, room]}
+      style={[barTitle.press, { maxWidth: room.bar }, starts]}
     >
       <View style={barTitle.row}>
-        {menu ? (
-          <View style={barTitle.glyph}>
-            <Icon name="menu" size={GLYPH} color={colors.ink} />
-            {elsewhere ? <UnreadDot /> : null}
-          </View>
-        ) : null}
+        <View style={barTitle.glyph}>
+          <Icon name="menu" size={GLYPH} color={colors.ink} />
+          {elsewhere ? <UnreadDot /> : null}
+        </View>
         {name}
       </View>
     </PressScale>
@@ -129,8 +154,18 @@ export const barTitle = StyleSheet.create({
   row: { minHeight: TOUCH, flexDirection: "row", alignItems: "center", gap: SPACE[3] },
   // Its lines, not its box, stand over the list's pictures.
   glyph: { marginLeft: -GLYPH_AIR },
+  // A name drawn small is laid out wider than the bar it fits in, and a row measures what it holds no wider than itself,
+  // unless it scrolls: in this one the name is measured by its own most alone. It scrolls nowhere, and what it would cut
+  // is past the name at its whole size.
+  holds: {
+    alignSelf: "stretch",
+    flexDirection: "row",
+    alignItems: "center",
+    overflow: "scroll",
+    paddingRight: SPACE[8],
+    marginRight: -SPACE[8],
+  },
   place: {
-    flexShrink: 1,
     flexDirection: "row",
     alignItems: "center",
     gap: SPACE[3],

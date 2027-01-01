@@ -64,6 +64,7 @@ export function FirstDay({
   agent,
   topInset,
   bottomInset,
+  side,
   keyboardLift,
   onAsk,
   channelId,
@@ -73,6 +74,8 @@ export function FirstDay({
   topInset: number;
   /** Room for the composer floating over the bottom. */
   bottomInset: number;
+  /** The margins of a wide page, where its words keep to the readable column. */
+  side: number;
   /** How much of the composer's bottom padding hides behind the open keyboard. */
   keyboardLift: number;
   onAsk: (text: string) => void;
@@ -159,7 +162,10 @@ export function FirstDay({
     <Animated.View style={[styles.grow, ...above]}>
       <ScrollView
         style={styles.grow}
-        contentContainerStyle={[styles.content, { paddingTop: topInset + 8, paddingBottom: bottomInset + 16 }]}
+        contentContainerStyle={[
+          styles.content,
+          { paddingTop: topInset + 8, paddingBottom: bottomInset + 16, paddingHorizontal: side },
+        ]}
         scrollIndicatorInsets={{ top: topInset, bottom: bottomInset }}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive"

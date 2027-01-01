@@ -19,6 +19,7 @@ import {
   Text,
   useTheme,
 } from "@/ui";
+import { useBleed } from "@/ui/area";
 import { router } from "@/ui/navigation";
 import { AgentFace } from "../shared/Face";
 import { LoadFailed } from "../shared/FirstUse";
@@ -368,15 +369,16 @@ function ServiceLayout({
 }) {
   const { colors: c } = useTheme();
   const insets = useSafeAreaInsets();
+  const bleed = useBleed();
   const { paper, onScroll } = usePaper();
   return (
     <View style={[styles.fill, { backgroundColor: c.bg }]}>
       <Animated.ScrollView
-        style={styles.fill}
+        style={[styles.fill, bleed.out]}
         onScroll={onScroll}
         scrollEventThrottle={16}
         contentInsetAdjustmentBehavior="never"
-        contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
+        contentContainerStyle={[bleed.in, { paddingBottom: insets.bottom + 24 }]}
       >
         <BrandHero
           paper={paper}

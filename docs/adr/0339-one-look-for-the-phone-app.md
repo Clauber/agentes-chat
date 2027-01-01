@@ -124,8 +124,8 @@ routine) names its agent and is written to in one's own conversation with them.
 
 "New" is a shape of the same kind, at the foot of the four places: the search's glass grows upwards into a tile for each
 thing one may start (a task, an event, a live file, or what the place in front makes) and the faces one may talk to, the
-last ones first. The field stays where it was, and what is typed in it then finds a person or an agent. A wide window,
-which has no such bar, keeps the sheet with the same things as rows.
+last ones first. The field stays where it was, and what is typed in it then finds a person or an agent. On a large
+window it opens in the places' column, which has the same bar (ADR 0212, addendum of 2026-12-31).
 
 A task, an event or a routine is written there in one line, and at the foot of the tasks, the calendar or the agent's
 page one begins it on. Under the words stands what they make, a chip for each thing there is to say of it: who, the day,

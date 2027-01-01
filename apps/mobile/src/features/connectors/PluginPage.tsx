@@ -21,6 +21,7 @@ import {
   Text,
   useTheme,
 } from "@/ui";
+import { useBleed } from "@/ui/area";
 import { AgentFace } from "../shared/Face";
 import { LoadFailed } from "../shared/FirstUse";
 import { useDirectory, useOrgId } from "../shared/hooks";
@@ -103,15 +104,16 @@ function Page({ plugin, g }: { plugin: PluginTile; g: ReturnType<typeof useGalle
   };
   const install = () => agent && g.sheet.open(<PluginSheet plugin={recipe.id} agentId={agent.id} />);
   const { paper, onScroll } = usePaper();
+  const bleed = useBleed();
 
   return (
     <View style={[styles.fill, { backgroundColor: c.bg }]}>
       <Animated.ScrollView
-        style={styles.fill}
+        style={[styles.fill, bleed.out]}
         onScroll={onScroll}
         scrollEventThrottle={16}
         contentInsetAdjustmentBehavior="never"
-        contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
+        contentContainerStyle={[bleed.in, { paddingBottom: insets.bottom + 24 }]}
       >
         <BrandHero
           paper={paper}

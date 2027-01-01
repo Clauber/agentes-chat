@@ -1,5 +1,4 @@
 import { type NativeStackNavigationOptions, Stack, useIsFocused } from "expo-router";
-import { useHeaderHeight } from "expo-router/react-navigation";
 import { type ReactNode, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Platform, type ScrollEvent, StyleSheet, useWindowDimensions, View, type ViewStyle } from "react-native";
 import { useReanimatedKeyboardAnimation } from "react-native-keyboard-controller";
@@ -16,6 +15,7 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { frameClock } from "@/agent/clock";
 import { LivePause, useStillWhileScrolling } from "@/agent/live";
+import { useBleed } from "./area";
 import { BarGround } from "./BarFade";
 import { CoverBarBackdrop, FadingHeaderTitle } from "./cover";
 import { chatScrollAnchor } from "./EdgeBlur";
@@ -26,9 +26,9 @@ import { useScrollUnderPushedOptions } from "./navigation";
 import type { Grows } from "./near-end";
 import { PullDown, PulledContent, type PulledPage, useBouncePull, useFinger, usePulledPage } from "./PullDown";
 import { PullOrbit } from "./PullOrbit";
-import { ReadableColumn, usePane, usePaneHeader } from "./pane";
 import { PULL_HOLDS } from "./pull-down";
 import { type PullStage, usePullStage } from "./pull-stage";
+import { ReadableColumn } from "./ReadableColumn";
 import { RefreshControl } from "./RefreshControl";
 import { SCREEN_X } from "./rhythm";
 import { SCROLL_BARS } from "./scroll-bars";
@@ -40,6 +40,7 @@ import { TextCap } from "./text-scale";
 import { useTheme } from "./theme";
 import { systemHoldsTitle, titleFold } from "./title-snap";
 import { CONTENT_MAX_SCALE } from "./type-scale";
+import { useBarHeight } from "./useBarHeight";
 import { useNearEnd } from "./useNearEnd";
 import { useRestingBar } from "./useRestingBar";
 
@@ -141,12 +142,14 @@ export interface LargeTitleScreenProps {
 /**
  * Where a page is, for the art behind its bar (`backdrop`) and what that turns into once the page goes under it
  * (`barGround`): how far it has gone up from rest, under zero while it is pulled down; the bar's height with the status
- * bar's; and how tall what stands under the bar over the art is (`below`).
+ * bar's; and how tall what stands under the bar over the art is (`below`). `sooner`: by how many points of the page's way
+ * its bar takes what stands there before the page comes to it (`pageBarLines`, an iPhone Duo's).
  */
 export interface ArtPlace {
   y: SharedValue<number>;
   bar: number;
   head: SharedValue<number>;
+  sooner?: number;
 }
 
 /** And what its pull is at, for the art that tells it (`pullArt`). */
@@ -181,15 +184,15 @@ export interface ListSight {
  *
  * Its words grow with the system's text size as far as a conversation's (`CONTENT_MAX_SCALE`): a tab is a list, and
  * past it a row told three letters of each name.
+ *
+ * The list is as wide as the screen and what it holds keeps clear of the system's sides (an iPhone Duo's clock): the art
+ * behind the bar runs under them.
  */
 export function LargeTitleScreen(own: LargeTitleScreenProps) {
-  const inPane = usePane() !== null;
   // A frame draws the same screen inside it (`frame`).
   const { frame, ...props } = own;
   if (frame) return frame(<LargeTitleScreen {...props} />);
-  const Titled = systemHoldsTitle(os, { drawn: props.drawnTitle === true, inPane })
-    ? SystemTitleScreen
-    : DrawnTitleScreen;
+  const Titled = systemHoldsTitle(os, props.drawnTitle === true) ? SystemTitleScreen : DrawnTitleScreen;
   return (
     <TextCap max={CONTENT_MAX_SCALE}>
       <Titled {...props} />
@@ -263,12 +266,13 @@ function SystemTitleScreen({
 }: LargeTitleScreenProps) {
   const { colors } = useTheme();
   const safe = useSafeAreaInsets();
+  const sides = useBleed();
   const foot = useContext(TabFoot);
   const ownBar = foot?.bar;
   const covered = useCovered(ownBar);
   const barLook = useScrollUnderPushedOptions();
   const actionOptions = useHeaderActionOptions({ right: actions, tail, left, leftActions });
-  const { rest, hold, release } = useRestingBar(useHeaderHeight(), pull?.refreshing ?? false);
+  const { rest, hold, release } = useRestingBar(useBarHeight(), pull?.refreshing ?? false);
   const still = useStillList({
     onScrollBeginDrag: useCallback(() => {
       hold();
@@ -316,14 +320,14 @@ function SystemTitleScreen({
           keyboardShouldPersistTaps="handled"
           // Our bar takes it to its top, which the insets left to the system put over what React Native counts.
           scrollToOverflowEnabled={ownBar !== undefined}
-          contentContainerStyle={{ paddingBottom: bottomInset + (foot?.height ?? 0) }}
+          contentContainerStyle={[sides.in, { paddingBottom: bottomInset + (foot?.height ?? 0) }]}
         >
           {subtitle ? (
             <Text variant="small" tone="muted" style={styles.subtitle}>
               {subtitle}
             </Text>
           ) : null}
-          {below}
+          {below ? <ReadableColumn>{below}</ReadableColumn> : null}
           {/* What is there as the screen opens doesn't fade in: a list already read came in on an empty screen. On a
               large one the content keeps to the readable column (ADR 0212). */}
           <LayoutAnimationConfig skipEntering>
@@ -339,7 +343,6 @@ function SystemTitleScreen({
           <FootGround bar={ownBar} color={ground} />
         </>
       ) : null}
-      {foot?.node}
     </>
   );
 }
@@ -378,14 +381,14 @@ function DrawnTitleScreen({
   pastEnd,
 }: LargeTitleScreenProps) {
   const { colors } = useTheme();
-  const headerHeight = useHeaderHeight();
+  const headerHeight = useBarHeight();
   const safe = useSafeAreaInsets();
+  const sides = useBleed();
   const foot = useContext(TabFoot);
   const footRoom = foot?.height ?? 0;
   const ownBar = foot?.bar;
   const covered = useCovered(ownBar);
-  // The system tab bar's room, unless our bar stands in its place: then the foot's height is all of it.
-  const endInset = IOS ? safe.bottom + (ownBar ? 0 : TAB_BAR) + footRoom : 0;
+  const endInset = IOS ? safe.bottom + footRoom : 0;
   // On iOS the scroll view is inset by the clear bar ourselves (contentInset, resting at minus the header height), and
   // its tab leaves it alone (`keepsOwnInsets`), or the system adds the bar's height to that again. Android lays it out
   // from the top, under the bar. Folded away for a search or standing in the bar itself, there is no title to settle.
@@ -455,33 +458,15 @@ function DrawnTitleScreen({
     }),
     [actionOptions, collapsed, title, inBar, y, resizes],
   );
-  // In a pane (ADR 0212) the same bar is the pane's own, clear over the art: the title that fades in, the mark at its
-  // start, the buttons at its end. Outside one this sets nothing.
-  const pane = usePane();
-  const paneTitle = useMemo(
-    () =>
-      collapsed ? title : inBar ? null : <FadingHeaderTitle y={y} from={FOLD.barFrom} to={FOLD.barTo} text={title} />,
-    [collapsed, title, inBar, y],
-  );
-  usePaneHeader({
-    title: paneTitle,
-    left: lead,
-    leftActions,
-    actions,
-    tail,
-    over: true,
-    // Its material comes in as its title does, as the system's bar outside a pane.
-    scroll: { y, from: FOLD.barFrom, to: FOLD.barTo },
-  });
   const ground = grouped ? colors.grouped : colors.bg;
   const art = Boolean(backdrop) || told;
   const held = (
     <ListGlide.Provider value={glide}>
       {/* The bar's ground is ours (`BarGround`): the system's own edge under it is off while this list shows. */}
-      {pane ? null : chatScrollAnchor}
+      {chatScrollAnchor}
       {/* The art reaches up behind the clear bar and the status bar on both platforms (no band above it). */}
       <View
-        style={art ? { marginTop: -headerHeight, paddingTop: headerHeight } : undefined}
+        style={art ? [{ marginTop: -headerHeight, paddingTop: headerHeight }, sides.out, sides.in] : undefined}
         onLayout={backdrop ? (e) => head.set(e.nativeEvent.layout.height - headerHeight) : undefined}
       >
         {backdrop?.(at)}
@@ -489,13 +474,13 @@ function DrawnTitleScreen({
         {inBar ? null : (
           <LargeTitleHead y={y} title={title} subtitle={subtitle} collapsed={collapsed} tight={Boolean(below)} />
         )}
-        {below}
+        {below ? <ReadableColumn>{below}</ReadableColumn> : null}
       </View>
       <LayoutAnimationConfig skipEntering>
         <ReadableColumn {...(moves ? { moves } : {})}>{children}</ReadableColumn>
       </LayoutAnimationConfig>
       {/* Under the bar's search the keyboard is the search's, whose own list keeps the room. */}
-      {IOS || covered ? null : <KeyboardRoom under={ownBar ? footRoom : NAV_BAR + safe.bottom} />}
+      {IOS || covered ? null : <KeyboardRoom under={ownBar ? footRoom : safe.bottom} />}
       {pull && !told ? (
         // On iOS the content starts under the bar's inset: the gap opens above that.
         <View pointerEvents="none" style={[styles.pullMark, { top: -PULL_MARK - (IOS ? headerHeight : 0) }]}>
@@ -539,11 +524,14 @@ function DrawnTitleScreen({
         : {})}
       keyboardDismissMode="on-drag"
       keyboardShouldPersistTaps="handled"
-      contentContainerStyle={{
-        paddingTop: IOS || ownPull ? 0 : headerHeight,
-        paddingBottom: bottomInset + (IOS ? 0 : footRoom),
-        minHeight: least,
-      }}
+      contentContainerStyle={[
+        sides.in,
+        {
+          paddingTop: IOS || ownPull ? 0 : headerHeight,
+          paddingBottom: bottomInset + (IOS ? 0 : footRoom),
+          minHeight: least,
+        },
+      ]}
     >
       {ownPull ? (
         <PulledContent page={page} top={headerHeight}>
@@ -556,7 +544,7 @@ function DrawnTitleScreen({
   );
   return (
     <View style={[styles.screen, { backgroundColor: ground }]}>
-      {pane ? null : <Stack.Screen options={options} />}
+      <Stack.Screen options={options} />
       <TitleFocus covered={covered}>
         {pull && ownPull ? (
           <PullDown
@@ -589,14 +577,13 @@ function DrawnTitleScreen({
         bottom: IOS ? endInset : footRoom,
         lead: IOS ? 0 : headerHeight,
       })}
-      {backdrop && barGround && !pane ? (
+      {backdrop && barGround ? (
         <TitleFocus covered={covered}>{barGround(at)}</TitleFocus>
-      ) : IOS && !pane ? (
+      ) : IOS ? (
         <BarGround y={y} bar={headerHeight} color={ground} />
       ) : (
         <CoverBarBackdrop y={y} from={0} to={12} height={headerHeight} />
       )}
-      {foot?.node}
     </View>
   );
 }
@@ -707,10 +694,6 @@ const useArtY: (y: SharedValue<number>, page: PulledPage) => SharedValue<number>
 const NO_TITLE = () => <View />;
 /** How the large title folds into the bar on this system. */
 const FOLD = titleFold(os);
-/** Room for the system tab bar over the list's end (iOS; the floating bar and its margin), so the last row clears it. */
-const TAB_BAR = 76;
-/** Android's navigation bar under a tab's root: Material Components' bottom navigation, 80 over the system's inset. */
-const NAV_BAR = 80;
 
 /** The pull-down's gap, where the orbit sits (as much as the system's wheel takes). */
 const PULL_MARK = 56;

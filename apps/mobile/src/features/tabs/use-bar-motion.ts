@@ -190,6 +190,7 @@ export function useBarMotion(control: BarControl, parts: BarParts, glass: boolea
         list,
         covered: { get: () => control.get().searching, subscribe: control.subscribe },
         onTop: control.onTop,
+        tops: control.tops,
         ground,
       },
     }),

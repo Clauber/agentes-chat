@@ -120,6 +120,12 @@
     "allWorkspaces": "查看全部",
     "unreadElsewhere": "其他工作区有未读消息"
   },
+  "columns": {
+    "width": "列表宽度",
+    "show": "显示列表",
+    "hide": "隐藏列表",
+    "empty": "你打开的内容会显示在这里。"
+  },
   "home": {
     "greeting": {
       "morning": "早上好，{{name}}",
@@ -218,7 +224,6 @@
       "channels": "频道"
     },
     "seeAll": "查看所有聊天",
-    "splitEmpty": "你的聊天会在这里打开。",
     "draft": "草稿：",
     "wait": {
       "verb": {
@@ -305,15 +310,12 @@
     "channelPersonal": "群组对话",
     "channelFinePersonal": "围绕一个话题，和多个智能体一起。",
     "chatSearch": "搜索成员或智能体",
-    "to": "发给：",
     "people": "成员",
     "search": "成员或智能体",
     "create": "创建",
-    "routineHint": "智能体按计划自行完成",
     "wikiPage": "Wiki 页面",
     "event": "日程",
     "talk": "和某人聊天",
-    "inviteHint": "通过邮箱或链接",
     "agent": {
       "question": "它要做什么？"
     },
@@ -331,7 +333,6 @@
   },
   "along": {
     "agent": "一个智能体",
-    "waits": "{{name}} · 等你处理",
     "on": "{{name}} · {{what}}",
     "working": "{{name}} 正在工作",
     "more": "+{{count}}"
@@ -806,7 +807,6 @@
   },
   "agents": {
     "title": "智能体",
-    "splitEmpty": "你的智能体页面会在这里打开。",
     "subtitle_other": "团队中 {{count}} 个 · {{working}} 个工作中",
     "free": "空闲",
     "new": "新建智能体",
@@ -998,7 +998,6 @@
     "title": "搜索",
     "short": "搜索",
     "recent": "最近",
-    "placeholder": "搜索成员、智能体、消息",
     "actions": "操作",
     "people": "成员",
     "agents": "智能体",
@@ -1148,14 +1147,9 @@
     "version": "agentes.chat · 版本 {{version}}",
     "edit": "编辑",
     "status": "状态",
-    "workspace": "工作区",
     "help": "帮助",
     "helpCenter": "帮助中心",
     "whatsNew": "新功能",
-    "workspaceMore_other": "还有 {{count}} 个",
-    "workspaceMoreElsewhere_other": "还有 {{count}} 个，在另一台服务器上",
-    "workspaceMoreServers_other": "还有 {{count}} 个，在其他服务器上",
-    "work": "工作",
     "dashboards": "仪表盘",
     "agentStyle": "智能体的说话方式",
     "workspaces": "工作区",
@@ -1377,7 +1371,6 @@
   },
   "drive": {
     "title": "Drive",
-    "search": "搜索 Drive",
     "type": {
       "all": "全部",
       "documents": "文档",

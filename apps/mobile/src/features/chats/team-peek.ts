@@ -1,8 +1,7 @@
 /**
- * The team peeking up from behind the search's field at the foot (in a wide window, the tab bar) as Chats is pulled
- * past its last row (`TeamPeek`): the conversation's own peek (`../chat/peek.ts`) with a row of faces. Who peeks, where
- * the row stands, where each face stands in it and how it rises with the pull. Pure, so the pose runs on the UI thread
- * (a worklet) and in tests.
+ * The team peeking up from behind the search's field at the foot as Chats is pulled past its last row (`TeamPeek`):
+ * the conversation's own peek (`../chat/peek.ts`) with a row of faces. Who peeks, where the row stands, where each face
+ * stands in it and how it rises with the pull. Pure, so the pose runs on the UI thread (a worklet) and in tests.
  */
 import { agentLayout } from "@/agent/poses";
 import { PEEK_AT, PEEK_RISE, PEEK_SIZE } from "../chat/peek";

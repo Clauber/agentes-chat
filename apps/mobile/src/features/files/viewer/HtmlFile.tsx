@@ -34,7 +34,7 @@ export function HtmlFile({ detail }: { detail: ArtifactDetail }) {
       <View
         style={[
           styles.fill,
-          { marginTop: paper.bar },
+          { marginTop: paper.covers },
           glass && [styles.ends, { marginBottom: footOver(os, insets.bottom) + DOCK.height + SPACE[2] }],
         ]}
       >

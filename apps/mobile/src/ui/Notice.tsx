@@ -2,14 +2,15 @@ import type { ReactNode } from "react";
 import { type StyleProp, StyleSheet, View, type ViewStyle } from "react-native";
 import { FadeInDown, FadeOut } from "react-native-reanimated";
 import { ACT_LINE } from "./ActLine";
+import { useContentWidth } from "./area";
 import { BUTTON_SIZES, Button } from "./Button";
 import { Icon, type IconName } from "./Icon";
 import { LineIcon } from "./LineIcon";
 import { withAlpha } from "./palette";
 import { Text } from "./Text";
-import { useWide } from "./TwoPane";
 import { useReducedMotion, useTheme } from "./theme";
 import { OnGlass, Rises, useFieldSurface } from "./useFieldSurface";
+import { WIDE_MIN } from "./window-shape";
 
 /**
  * A notice and its way out (an agent with no AI and Connect above the box, a session that failed and Try again), as
@@ -47,7 +48,7 @@ export function Notice({
   const glass = floats && field.glass;
   const Words = glass ? OnGlass : View;
   const reduced = useReducedMotion();
-  const wide = useWide();
+  const wide = useContentWidth() >= WIDE_MIN;
   const aside = action?.aside ?? false;
   const beside = wide && action !== undefined && !aside;
   const danger = tone === "danger";

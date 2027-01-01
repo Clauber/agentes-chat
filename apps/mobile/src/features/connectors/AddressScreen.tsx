@@ -34,6 +34,7 @@ import {
   UnderGroup,
   useTheme,
 } from "@/ui";
+import { useBleed } from "@/ui/area";
 import { DRAG_DISMISS } from "@/ui/auth/AuthScaffold";
 import { BUTTON_SIZES } from "@/ui/Button";
 import { PageFoot } from "@/ui/PageFoot";
@@ -85,6 +86,7 @@ export function AddressScreen({
   const { org } = useOrg();
   const { colors: c } = useTheme();
   const insets = useSafeAreaInsets();
+  const bleed = useBleed();
   const { paper, onScroll } = usePaper();
   const orgId = useOrgId();
   const members = useMembers(orgId).data?.length ?? 0;
@@ -239,14 +241,17 @@ export function AddressScreen({
   return (
     <View style={[styles.fill, { backgroundColor: c.bg }]}>
       <KeyboardAwareScrollView
-        style={styles.fill}
+        style={[styles.fill, bleed.out]}
         onScroll={onScroll}
         contentInsetAdjustmentBehavior="never"
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode={DRAG_DISMISS}
         showsVerticalScrollIndicator={SCROLL_BARS}
         bottomOffset={(acts ? foot : 0) + SPACE[6]}
-        contentContainerStyle={{ paddingBottom: acts ? dockRoom(os, insets.bottom, foot) : insets.bottom + SPACE[8] }}
+        contentContainerStyle={[
+          bleed.in,
+          { paddingBottom: acts ? dockRoom(os, insets.bottom, foot) : insets.bottom + SPACE[8] },
+        ]}
       >
         <BrandHero
           paper={paper}
