@@ -373,7 +373,7 @@
     "apps/web/test/realtime-freshness.test.tsx": 7586,
     "apps/web/test/receipt-marks.test.tsx": 4094,
     "apps/web/test/recents.test.tsx": 3684,
-    "apps/web/test/reconnect-pill.test.tsx": 2049,
+    "apps/web/test/reconnect-band.test.tsx": 2049,
     "apps/web/test/recording-files.test.tsx": 5208,
     "apps/web/test/recording-view.test.tsx": 2618,
     "apps/web/test/recording-voice.test.tsx": 14687,

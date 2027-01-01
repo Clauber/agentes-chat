@@ -8,11 +8,11 @@ let leftFrom: readonly Element[] = [];
  * (`<body>` for a side pane, the dialog for one hanging inside it) with `data-leaving`, keeping where its lists were
  * scrolled, until the exit ends. Its CSS decides the exit: no `[data-leaving]` animation (reduced motion, a test's DOM
  * with no styles) and the copy goes at once. Call it from a layout effect's cleanup, while the element is still in the
- * page.
+ * page. `gone`: told once the copy has left.
  */
-export function leaveAnimated(nodes: (Element | null | undefined)[]) {
+export function leaveAnimated(nodes: (Element | null | undefined)[], gone?: () => void) {
   const live = nodes.filter((n): n is HTMLElement => n instanceof HTMLElement && n.isConnected);
-  if (live.length === 0) return;
+  if (live.length === 0) return gone?.();
   const copies = live.map((node) => {
     const scrolled: [number, number][] = [];
     node.querySelectorAll("*").forEach((el, i) => {
@@ -40,11 +40,12 @@ export function leaveAnimated(nodes: (Element | null | undefined)[]) {
   const done = () => {
     for (const c of copies) c.remove();
     if (leaving === done) leaving = null;
+    gone?.();
   };
   if (moving.length === 0) return done();
   leaving = done;
   leftFrom = live;
-  // The longest exit is --dur-base (180ms); a hidden copy (a phone's scrim) never fires animationend.
+  // The longest exit is --dur-panel (240ms); a hidden copy (a phone's scrim) never fires animationend.
   setTimeout(done, 400);
   queueMicrotask(() => {
     if (leaving === done) leaving = null;

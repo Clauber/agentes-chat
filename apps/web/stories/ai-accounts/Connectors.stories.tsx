@@ -33,7 +33,7 @@ const meta = {
         "components/ConnectionResources.tsx",
         "components/CodingModeRow.tsx",
         "components/ConnectedRow.tsx",
-        "components/ReconnectPill.tsx",
+        "components/ReconnectBand.tsx",
         "pages/settings-sections.ts",
       ],
     },

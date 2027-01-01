@@ -41,7 +41,7 @@ import { PushOpens } from "@/components/NotificationOpen";
 import { NotMember } from "@/components/NotMember";
 import { NewAgentProvider } from "@/components/new-agent/new-agent-context";
 import { OrgProvider } from "@/components/org-context";
-import { ReconnectPill } from "@/components/ReconnectPill";
+import { ReconnectBand } from "@/components/ReconnectBand";
 import { RemoveMemberProvider } from "@/components/RemoveMember";
 import { Sidebar } from "@/components/Sidebar";
 import { BootSplash } from "@/components/Sky";
@@ -216,7 +216,7 @@ function OrgLayout() {
                                 <CommandMenu />
                                 <LodiCursor />
                                 <LeaveChannelDialog />
-                                <ReconnectPill />
+                                <ReconnectBand />
                                 <CallOverlays />
                                 {!focused && (
                                   <>

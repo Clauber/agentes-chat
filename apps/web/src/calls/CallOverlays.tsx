@@ -27,7 +27,7 @@ import {
   footRoom,
   useFootRoom,
 } from "@agenteschat/ui";
-import { type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from "react";
+import { type PointerEvent as ReactPointerEvent, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar, PersonAvatar } from "@/components/AgentAvatar";
@@ -165,10 +165,26 @@ function useBackToCall() {
 }
 
 const page = () => ({ width: window.innerWidth, height: window.innerHeight });
-/** The page less the app's own title bar (`--window-top`) and what stands at its foot under the window at `box`. */
+/** `--window-top`. In a browser that is the reconnecting band's room, which glides: where it is going, not where it is. */
+function windowTop() {
+  const root = document.documentElement;
+  const top =
+    root.dataset.desktop === undefined
+      ? root.style.getPropertyValue("--reconnect-room")
+      : getComputedStyle(root).getPropertyValue("--window-top");
+  return Number.parseFloat(top) || 0;
+}
+/** Told as what makes `--window-top` changes: the app's zoom, the band that says the connection is down. */
+function onWindowTop(tell: () => void) {
+  const watch = new MutationObserver(tell);
+  watch.observe(document.documentElement, { attributes: true, attributeFilter: ["style", "data-reconnecting"] });
+  return () => watch.disconnect();
+}
+/** The page less the app's own title bar or that band (`--window-top`), and what stands at its foot under the window at
+ *  `box`. */
 const view = (box: MiniBox): MiniView => ({
   ...page(),
-  top: Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--window-top")) || 0,
+  top: windowTop(),
   foot: footRoom(box.x, box.x + box.w),
 });
 /** As far in from the window's right edge as the notices reach (`.ac-toasts`). */
@@ -219,6 +235,7 @@ function FloatingMini({ onPopOut }: { onPopOut?: () => void }) {
   const placed = (b: MiniBox, v = view(b)) => clampMini({ ...b, h: fitOf(b, v).h }, v);
   // What `view` reads for it, drawn again as that changes.
   useFootRoom(box.x, box.x + box.w);
+  useSyncExternalStore(onWindowTop, windowTop);
   // Held, it stays where the pointer took it from, whatever comes to stand at the foot meanwhile.
   const held = gesture.current;
   const shown = held?.kind === "move" ? held.from : placed(box, held?.view);

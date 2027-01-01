@@ -171,14 +171,65 @@ html[data-desktop] .shell {
 html[data-desktop] :is(.sidebar__collapse, .sidebar__head-collapse) {
   display: none;
 }
-/* What floats at the window's top middle (the notice island, the reconnecting line) stays in the bar's middle, as on a
-   Mac, and centred, as far from the window's left edge as from Windows' buttons: a small window zoomed in narrows it
-   before its end would go under them. */
+/* The notice island stays in the bar's middle, as on a Mac, and centred, as far from the window's left edge as from
+   Windows' buttons: a small window zoomed in narrows it before its end would go under them. */
 html[data-window-buttons]:not([data-system-bar], [data-fullscreen]) .ni-wrap {
   padding-inline: calc(var(--titlebar-buttons) + var(--space-2));
 }
-html[data-window-buttons]:not([data-system-bar], [data-fullscreen]) .reconnect-pill {
-  max-width: calc(100vw - 2 * (var(--titlebar-buttons) + var(--space-2)));
+/* The live connection down (ReconnectBand's `data-reconnecting`): the whole bar is the band, over whatever covers the
+   window. Its colour lies over the bar's ground and sky and under its buttons, and slides with the words (layout.css). */
+html[data-desktop][data-reconnecting] {
+  --window-top: var(--titlebar-h);
+}
+html[data-desktop][data-reconnecting] .titlebar {
+  z-index: var(--z-toast);
+}
+html[data-desktop][data-reconnecting] .titlebar::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: -1;
+  /* Over the hairline a narrow window's bar has at its foot. */
+  height: var(--titlebar-h);
+  background: var(--warn-soft);
+}
+/* Its words on one line, clear of the buttons at both ends: in the window's middle while that has the room, else as
+   near it as they can (the shorter end's spacer gives way first). `fitWords` takes away what still doesn't fit. */
+html[data-desktop] .reconnect-band {
+  /* The bar's three buttons, after a Mac's own. */
+  --start: calc(var(--titlebar-lights) + 3 * var(--control-h-sm) + 3 * var(--space-2));
+  --end: var(--space-4);
+  align-items: center;
+  height: var(--titlebar-h);
+  padding-block: 0;
+  padding-inline: var(--start) var(--end);
+  background: none;
+  white-space: nowrap;
+}
+html[data-window-buttons]:not([data-system-bar], [data-fullscreen]) .reconnect-band {
+  --end: calc(var(--titlebar-buttons) + var(--space-2));
+}
+html[data-desktop] .reconnect-band::before,
+html[data-desktop] .reconnect-band::after {
+  content: "";
+  flex: 0 1 max(0px, var(--end) - var(--start));
+}
+html[data-desktop] .reconnect-band::after {
+  flex-basis: max(0px, var(--start) - var(--end));
+}
+html[data-desktop] .reconnect-band__text {
+  flex: none;
+}
+/* The window floats with a call alone, 360 wide as it opens: no page to go back from, and the words take the room of
+   the bar's buttons. */
+html[data-desktop][data-reconnecting]:has(.call-mini--float) .titlebar__nav {
+  display: none;
+}
+html[data-desktop]:has(.call-mini--float) .reconnect-band {
+  --start: var(--space-2);
+}
+html[data-desktop="mac"]:has(.call-mini--float) .reconnect-band {
+  --start: calc(var(--titlebar-lights) + var(--space-2));
 }
 /* A new agent: the rail's logo starts under the window's bar, out of the strip that drags it (Linux keeps the system's
    title bar above the page). */

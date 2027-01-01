@@ -19,7 +19,7 @@ const meta = {
         "components/ConfirmEmail.tsx",
         "components/NoticeIsland.tsx",
         "components/NoticeStack.tsx",
-        "components/ReconnectPill.tsx",
+        "components/ReconnectBand.tsx",
       ],
     },
   },

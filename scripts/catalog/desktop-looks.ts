@@ -49,8 +49,28 @@ export const UNSEEN: Record<string, string> = {
     "the empty strip taken away: nothing is drawn either way",
   "css/(max-width: 760px) html[data-desktop=mac]:not([data-fullscreen]) .shell .sidebar":
     "a window narrower than 761 CSS px: the app's is 960 wide or more, so only zoomed in past 1.26, and the catalog pictures the app at 1280",
-  "css/html[data-window-buttons]:not([data-system-bar], [data-fullscreen]) .reconnect-pill":
-    "the live connection lost for two minutes before the pill shows: no story waits that long",
+  "css/html[data-desktop][data-reconnecting]":
+    "the live connection lost for two minutes before the band shows: no story waits that long",
+  "css/html[data-desktop][data-reconnecting] .titlebar":
+    "the live connection lost for two minutes before the band shows: no story waits that long",
+  "css/html[data-desktop][data-reconnecting] .titlebar::after":
+    "the live connection lost for two minutes before the band shows: no story waits that long",
+  "css/html[data-desktop] .reconnect-band":
+    "the live connection lost for two minutes before the band shows: no story waits that long",
+  "css/html[data-window-buttons]:not([data-system-bar], [data-fullscreen]) .reconnect-band":
+    "the live connection lost for two minutes before the band shows: no story waits that long",
+  "css/html[data-desktop] .reconnect-band::before, html[data-desktop] .reconnect-band::after":
+    "the live connection lost for two minutes before the band shows: no story waits that long",
+  "css/html[data-desktop] .reconnect-band::after":
+    "the live connection lost for two minutes before the band shows: no story waits that long",
+  "css/html[data-desktop] .reconnect-band__text":
+    "the live connection lost for two minutes before the band shows: no story waits that long",
+  "css/html[data-desktop][data-reconnecting]:has(.call-mini--float) .titlebar__nav":
+    "the live connection lost for two minutes before the band shows: no story waits that long",
+  "css/html[data-desktop]:has(.call-mini--float) .reconnect-band":
+    "the live connection lost for two minutes before the band shows: no story waits that long",
+  "css/html[data-desktop=mac]:has(.call-mini--float) .reconnect-band":
+    "the live connection lost for two minutes before the band shows: no story waits that long",
 };
 
 /** Properties that change nothing a picture shows: the pointer, selecting, dragging, scrolling past the end. */

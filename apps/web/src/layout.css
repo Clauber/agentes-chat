@@ -14139,25 +14139,38 @@ html:not([data-pointer]) .store-back:focus-visible {
   overflow-wrap: anywhere;
 }
 
-/* A live connection down for two minutes: one line over the page, on the window's own ground, its cause and one way out.
-   Everything starts under it (`--window-top`, `--shell-top`), as under the desktop app's title bar. */
-.reconnect-pill {
+/* A live connection down for two minutes: a band across the whole window's top, its cause and one way out in its middle.
+   Everything starts under it (`--window-top`, `--shell-top`), as under the desktop app's title bar. Its words let a
+   press through: in the desktop app the title bar is under them, and drags the window. */
+.reconnect-band {
   position: fixed;
   inset: 0 0 auto;
   z-index: var(--z-toast);
   display: flex;
   align-items: flex-start;
   justify-content: center;
-  gap: var(--space-3);
-  /* Under a tablet's status bar, whose height the page then starts under too. The page's sheet has its own 8 over it. */
-  padding: calc(env(safe-area-inset-top, 0px) + var(--space-2)) var(--space-4) 0;
-  background: var(--side);
+  /* Under a tablet's status bar, whose height the page then starts under too. */
+  padding: calc(env(safe-area-inset-top, 0px) + var(--space-2)) var(--space-4) var(--space-2);
+  background: var(--warn-soft);
   font-size: var(--text-sm);
   line-height: 18px;
-  color: var(--ink-muted);
+  color: var(--warn);
+  pointer-events: none;
 }
-.reconnect-pill__text {
+.reconnect-band__text {
   min-width: 0;
+  margin-inline-end: var(--space-3);
+}
+.reconnect-band__out {
+  color: inherit;
+  text-decoration-color: color-mix(in srgb, currentColor 50%, transparent);
+  pointer-events: auto;
+}
+/* A length the browser can move: the page, a side pane and a dialog, all placed by it, keep to the band's edge. */
+@property --reconnect-room {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
 }
 html:not([data-desktop]) {
   --window-top: var(--reconnect-room, 0px);
@@ -14166,46 +14179,38 @@ html:not([data-desktop]) {
 html:not([data-desktop]) .shell {
   padding-top: var(--window-top);
 }
-/* The desktop app's title bar has the room already, free in its middle. */
-html[data-desktop] .reconnect-pill {
-  align-items: center;
-  width: max-content;
-  height: var(--titlebar-h);
-  margin-inline: auto;
-  padding-block: 0;
-  background: none;
-}
 @media (max-width: 760px) {
-  /* The top of the workspace's bar, on its ground: the icon on the menu's line, the way out on the search's (the bar's
-     padding and the air in each one's box). */
-  html:not([data-desktop]) .reconnect-pill {
-    justify-content: space-between;
-    gap: var(--space-2);
-    padding: var(--space-2) calc(var(--space-2) + var(--space-3)) var(--space-1);
-    /* A border, so the room it is given (`clientHeight`) leaves the notch out: each header keeps clear of it by itself. */
+  /* A border, so the room it is given (`clientHeight`) leaves the notch out: each header keeps clear of it by itself. */
+  .reconnect-band {
+    padding: var(--space-2) var(--space-3);
     border-top: env(safe-area-inset-top, 0px) solid transparent;
-    background: var(--surface);
   }
-  /* A conversation has no such bar (responsive.css): its header's ground, and its last icon's line. */
-  html:not([data-desktop])
-    .shell:has(.shell__pages > :not([style*="display: none"]):not([style*="display:none"]) .channel__header)
-    > .reconnect-pill {
-    padding-right: calc(var(--space-3) + var(--space-half));
-    background: var(--pane);
+  .reconnect-band__text {
+    margin-inline-end: var(--space-2);
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  html:not([data-desktop]) .shell {
-    transition: padding-top var(--dur-panel) var(--out);
+  html:not([data-desktop]) {
+    transition: --reconnect-room var(--dur-panel) var(--out);
   }
-  .reconnect-pill {
-    animation: reconnect-pill-in 0.2s var(--out) both;
+  .reconnect-band,
+  html[data-desktop][data-reconnecting] .titlebar::after {
+    animation: reconnect-band-in var(--dur-panel) var(--out) both;
+  }
+  .reconnect-band[data-leaving],
+  html[data-desktop][data-reconnecting="leaving"] .titlebar::after {
+    animation-name: reconnect-band-out;
   }
 }
-@keyframes reconnect-pill-in {
+/* As the page under it goes down by as much, and back up. */
+@keyframes reconnect-band-in {
   from {
-    opacity: 0;
-    transform: translateY(-8px);
+    transform: translateY(-100%);
+  }
+}
+@keyframes reconnect-band-out {
+  to {
+    transform: translateY(-100%);
   }
 }
 
