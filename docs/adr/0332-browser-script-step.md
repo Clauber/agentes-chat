@@ -69,7 +69,7 @@ An agent whose browser tools aren't loaded ahead (no judge, or the judge didn't 
 `find_tools`, which cut every schema at 1,500 characters. The last field of a step, `code`, was gone, and the agent
 spent five calls on finding out what `page` has. So:
 
-- `find_tools` shows its best match whole (its description to 3,000 characters, its input to 9,000), the others cut as
+- `find_tools` shows its best match whole (its description to 3,000 characters, its input to 11,500), the others cut as
   before with a line that says how to see the rest, and a tool the query names in full comes first. The input a refused
   call is shown is whole too. Fifteen more tools had lost fields to the cut.
 - A script that reaches for `document`, `fetch` or a move `page` lacks is told everything `page` has.
@@ -117,6 +117,6 @@ click costs about 0.4 s, 0.3 s of it the page settling.
 - Three runs of one kind of task on made-up pages say little about a site that fights automation or loads as it
   scrolls. There the script stops with its error and the agent goes on in steps, as before.
 - The description of `browser_do` grows by about a thousand characters in every prompt that lists it, and an answer of
-  `find_tools` by up to 9,000, once.
+  `find_tools` by up to 11,500, once.
 - A control with an unusual name that the judge finds costly stops a script that was harmless. The agent clicks it in
   a step.

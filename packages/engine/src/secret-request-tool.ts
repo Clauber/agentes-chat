@@ -132,6 +132,10 @@ export function requestSecretTool(opts: {
     maxLength: MAX_SECRET_LABEL,
     description: "What the person reads, in their language (`Senha da Conta Google`). `name` stays yours.",
   } as const;
+  const person_said = {
+    type: "string",
+    description: "Only if an answer asks for it",
+  } as const;
   const purpose = {
     type: "string",
     minLength: 1,
@@ -189,6 +193,7 @@ export function requestSecretTool(opts: {
             username,
             code,
             items: logins,
+            person_said,
           },
           required: ["purpose"],
           additionalProperties: false,
@@ -205,6 +210,7 @@ export function requestSecretTool(opts: {
             username,
             code,
             items,
+            person_said,
           },
           required: ["purpose"],
           additionalProperties: false,

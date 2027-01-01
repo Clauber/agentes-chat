@@ -30,6 +30,7 @@ import { assertMayContinuePause, overrideUsagePause } from "../usage-pause";
 import { dashboardRights, requireWidget, viewerOf } from "./access";
 import { publishWidgetChanged, widgetEvent } from "./events";
 import { saveWidgetReading } from "./recipe-store";
+import { whyRefused } from "./refresh-context";
 import {
   mayContinueWidgetWait,
   rightHandWidgetsReady,
@@ -747,7 +748,7 @@ export async function applyWidgetUpdate(
   // widget's data goes over what people left first: a value the agent leaves out keeps their presses (ADR 0324 §5).
   const noteMax = noteLimitFor(widget.w);
   const check = validateWidgetSpec(withKeptData(update.spec, customOf(widget.spec)), { noteMax });
-  if (!check.ok) return refuseData(db, rr.id, check.error);
+  if (!check.ok) return refuseData(db, rr.id, whyRefused(check, update.spec));
   let spec = check.spec;
   const firstBuild = widget.spec === null || widget.kind === null;
   // Its look, from its agent only on a first build or a change request, never over a person's (ADR 0324 §2).

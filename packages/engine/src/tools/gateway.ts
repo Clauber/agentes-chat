@@ -79,7 +79,7 @@ import { errorNumber, failureWords, isForeignKeyViolation, isUnexpectedError, To
 import { publishMessageChanged, publishMessageCreated } from "../events";
 import { fitModelPictures } from "../file-reader";
 import { CANCEL_FOLLOW_UP_TOOL, FOLLOW_UP_TOOL } from "../follow-through";
-import { apartLinks, cutMarked, cutText, inertJson, inertLinks, pgSafeJson, pgSafeText } from "../format";
+import { apartLinks, cutMarked, cutText, inertJson, inertLinks, jsonObjectIn, pgSafeJson, pgSafeText } from "../format";
 import { gitVerbOf } from "../git/hosts/refs";
 import { mergeReposOfCall, recordMergeDone, reposOfGithubCall } from "../git/repos";
 import { appAuthorOf } from "../integrations/author";
@@ -641,12 +641,21 @@ function renamed(input: Record<string, unknown>, from: string, to: string) {
 /** Where `create_artifact` keeps the text of each kind; a table and a diff are no text. */
 const ARTIFACT_TEXT: Record<string, string> = { document: "markdown", html: "html", diagram: "mermaid" };
 
+/** `input` with its `data` as the object a model host sent as JSON text: some hand over a nested parameter unparsed. */
+function dataRead(input: Record<string, unknown>) {
+  const data = typeof input.data === "string" ? jsonObjectIn(input.data) : null;
+  return data ? { ...input, data: pgSafeJson(data) } : input;
+}
+
 /**
  * The names models guess for a field of our tools when a computer brain's harness held the schema back. Only these:
  * a call that also has the real field stays as it is, and any other mistake is refused with what the tool takes. A file's
  * text is the dear one: refused, the model writes the whole document a second time.
  */
 const INPUT_ALIASES = new Map<string, (input: Record<string, unknown>) => Record<string, unknown>>([
+  // Not a name: the same field, in the form it takes.
+  ["create_widget", dataRead],
+  ["update_widget", dataRead],
   ["create_artifact", (input) => renamed(input, "content", ARTIFACT_TEXT[String(input.kind)] ?? "content")],
   ["read_artifact", (input) => renamed(input, "id", "artifact_id")],
   ["create_routine", (input) => renamed(renamed(input, "name", "title"), "instructions", "prompt")],
@@ -667,6 +676,15 @@ const INPUT_ALIASES = new Map<string, (input: Record<string, unknown>) => Record
 ]);
 
 const schemaFields = (tool: ToolDefinition | undefined) => (tool?.inputSchema.properties ?? {}) as object;
+
+/** A tool's schema as the gateway holds a call to it: nothing asked of the fields the tool checks itself. */
+const checkedSchema = (tool: ToolDefinition) =>
+  tool.checksItself
+    ? {
+        ...tool.inputSchema,
+        properties: { ...schemaFields(tool), ...Object.fromEntries(tool.checksItself.map((name) => [name, {}])) },
+      }
+    : tool.inputSchema;
 
 /** Whether a call of this tool opens an approval card, by the policy's answer or the tool's own marks. */
 const needsApproval = (tool: ToolDefinition, decision: PolicyDecision) =>
@@ -2540,8 +2558,8 @@ export function createToolGateway(deps: {
         repeatWhy = typeof given === "string" ? given : null;
         call = { ...call, input: rest };
       }
-      // A key for a service we connect natively opens no card: the agent gets the way in. `person_said` is only ever
-      // offered by that answer, so the tool's schema doesn't carry it.
+      // A key for a service we connect natively opens no card: the agent gets the way in. `person_said` answers
+      // that, and the tool never sees it.
       if (tool.name === REQUEST_SECRET_TOOL && !tool.connectionId) {
         const { person_said: said, ...asked } = call.input;
         call = { ...call, input: asked };
@@ -2565,7 +2583,7 @@ export function createToolGateway(deps: {
       }
       // Read as this run may, too: a wrong value is answered with the ones the schema lists.
       const asRead = namedFor(authority, tool);
-      const problems = validateJson(asRead.inputSchema, call.input);
+      const problems = validateJson(checkedSchema(asRead), call.input);
       if (problems.length > 0) {
         // Through a directory the model never saw the schema up front: show it, so the next call can be right.
         const listed = asListed(asRead, decision, never);

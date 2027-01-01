@@ -381,11 +381,12 @@ Beyond this, you can't. Never say you did or can do, offer or promise something 
         "additionalProperties": false,
         "properties": {
           "arguments": {
-            "description": "The tool's input, as its schema says.",
+            "additionalProperties": true,
+            "description": "As its schema says.",
             "type": "object",
           },
           "tool": {
-            "description": "The tool's exact name.",
+            "description": "Its exact name.",
             "type": "string",
           },
         },

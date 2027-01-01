@@ -691,7 +691,11 @@ export function createBlockToolSource(deps: ArtifactDeps): ToolSource {
       properties: {
         title: { type: "string", minLength: 1, maxLength: 200, description: "What it is, in the person's language" },
         subtitle: { type: "string", maxLength: 120, description: "A short line: where the data comes from and when" },
-        spec: { type: "object", description: "The block: data, state, compute, parts and send (see the manual)" },
+        spec: {
+          type: "object",
+          description: "data, state, compute, parts and send",
+          additionalProperties: true,
+        },
         html: {
           type: "string",
           description: "Only when no part can show it: your own page, which runs only when a person presses it",

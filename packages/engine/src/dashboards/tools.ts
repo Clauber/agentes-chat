@@ -19,7 +19,6 @@ import {
   TALL_KINDS,
   validateWidgetSpec,
   WIDGET_FORMATS,
-  WIDGET_KINDS,
   WIDGET_SCHEDULES,
   WIDGET_SIZES,
   type WidgetFormat,
@@ -37,10 +36,11 @@ import { onlyTheirWords } from "../personal-use";
 import { authorityOfCall } from "../runs";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "../tools/types";
 import { dashboardRights, dashboardSeerSql, viewerOf } from "./access";
+import { WIDGET_DATA_FIELDS } from "./data-field";
 import { proposeDashboardAudience } from "./proposals";
 import { recipeSchema, type WidgetRecipeRequest } from "./recipe-field";
 import { applyWidgetUpdate, refreshWidgetNow, UPDATE_WIDGET_TOOL, WIDGET_SUMMARY_MAX } from "./refresh";
-import { WIDGET_KIND_MANUAL } from "./refresh-context";
+import { WIDGET_KIND_MANUAL, whyRefused } from "./refresh-context";
 import { widgetNeedsAi } from "./refresh-ledger";
 import {
   updateWidget as changeWidget,
@@ -264,10 +264,12 @@ const SCHEDULE_WORDS: Record<WidgetSchedule, string> = {
   manual: "only when someone asks",
 };
 
+const LOOK_WORDS = `A ground (${WIDGET_GROUNDS.join(", ")}), a voice for its big numbers and words (sans, the app's own; display, large and round; mono; dots, a dot-matrix face) and a texture (plain; dots, a fine dither from a corner). For a single number or countdown, choose an optional layout (${WIDGET_READING_LAYOUTS.join(", ")}). Use agent for a large portrait and note, score for a scoreboard or simple for plain type. Two stats without trend lines also support score and simple. null is the standard look.`;
+
 /** A widget's `look` as the tools take it (ADR 0324 §1): words of the palette, never colours. */
 const lookSchema = (description: string) => ({
   type: ["object", "null"],
-  description: `${description} A ground (${WIDGET_GROUNDS.join(", ")}), a voice for its big numbers and words (sans, the app's own; display, large and round; mono; dots, a dot-matrix face) and a texture (plain; dots, a fine dither from a corner). For a single number or countdown, choose an optional layout (${WIDGET_READING_LAYOUTS.join(", ")}). Use agent for a large portrait and note, score for a scoreboard or simple for plain type. Two stats without trend lines also support score and simple. null is the standard look.`,
+  description,
   properties: {
     ground: { type: "string", enum: [...WIDGET_GROUNDS] },
     layout: { type: "string", enum: [...WIDGET_READING_LAYOUTS] },
@@ -318,13 +320,6 @@ async function refreshCantUse(ctx: ToolContext): Promise<string[]> {
 
 export function createDashboardToolSource(deps: DashboardDeps): ToolSource {
   const depsOf = (ctx: ToolContext): DashboardDeps => ({ ...deps, db: ctx.db });
-  const dataSchema = {
-    type: "object",
-    description: `The widget's data now, when you already have it (it shows at once, no build run). One of:\n${WIDGET_KIND_MANUAL}`,
-    properties: { kind: { type: "string", enum: [...WIDGET_KINDS] } },
-    required: ["kind"],
-  };
-
   const listDashboards: ToolDefinition = {
     name: "list_dashboards",
     description:
@@ -477,6 +472,7 @@ export function createDashboardToolSource(deps: DashboardDeps): ToolSource {
     name: "create_widget",
     description: `Add a widget: one number, a few numbers side by side, a goal, a chart, a ranking, days, services' health, a funnel, parts of a whole, a list, a short summary, or a custom one of its own parts and buttons (a countdown, a counter people press, a checklist, who picks lunch: kind custom) that you keep up to date on a dashboard (or the person's Home), redone in place on a schedule by your own background run, which posts nothing in the chat. Use it when someone asks to "keep this updated", "pin this chart", "put it on my Home", "add to the dashboard", "acompanhar", "fixar", or for a number they want to look at every day. \`prompt\` is what to show, in their words (it is your instructions on every update). \`schedule\`: half (every 30 min, the most often), hour, day (08:00), week (Monday 08:00) or manual (only when asked). \`alert\`: a condition in their words ("drops 20% below yesterday"; "" = when something is off) when they want to hear it: you judge it on each update and it goes to their Waiting on you, never the chat. Give \`data\` when you already have the numbers (it shows at once), else your first update builds it soon. A custom widget is yours to design: give it a \`look\` that suits it; any other keeps the standard look unless they ask for colours. Without \`dashboard_id\` it goes on their Home.`,
     scope: "",
+    checksItself: ["data"],
     inputSchema: {
       type: "object",
       properties: {
@@ -500,8 +496,11 @@ export function createDashboardToolSource(deps: DashboardDeps): ToolSource {
           enum: [...WIDGET_SIZES],
           description: `Width x height in the board's cells (4x3: 4 wide, 3 rows tall). 2 wide is a quarter of the board, 4 half of it, 8 all of it; 2 to 4 rows tall. Default by kind: 2x2 for a kpi or goal, 4x3 for ${TALL_KINDS.join(", ")}, 4x2 for the rest`,
         },
-        look: lookSchema("How it looks: give one for a custom widget, or when they ask for colours."),
-        data: dataSchema,
+        look: lookSchema(`How it looks: give one for a custom widget, or when they ask for colours. ${LOOK_WORDS}`),
+        data: {
+          ...WIDGET_DATA_FIELDS,
+          description: `The widget's data now, when you already have it (it shows at once, no build run). One of:\n${WIDGET_KIND_MANUAL}`,
+        },
         sources: { type: "array", items: { type: "string", maxLength: 80 }, maxItems: 12 },
       },
       required: ["title", "prompt", "schedule"],
@@ -540,7 +539,9 @@ export function createDashboardToolSource(deps: DashboardDeps): ToolSource {
             : defaultSize(format !== "auto" ? format : isWidgetKind(dataKind) ? dataKind : null);
           const check = validateWidgetSpec(input.data, { noteMax: noteLimitFor(sizeToLayout(size).w) });
           if (!check.ok) {
-            return refusal(`The data isn't a widget's: ${check.error} Fix it and call create_widget again.`);
+            return refusal(
+              `The data isn't a widget's: ${whyRefused(check, input.data)} Fix it and call create_widget again.`,
+            );
           }
           if (format !== "auto" && check.spec.kind !== format) {
             return refusal(`\`kind\` is ${format} but \`data\` is a ${check.spec.kind}: send one kind.`);
@@ -689,18 +690,18 @@ export function createDashboardToolSource(deps: DashboardDeps): ToolSource {
 
   const updateWidget: ToolDefinition = {
     name: UPDATE_WIDGET_TOOL,
-    description:
-      "Redo the widget this run keeps up to date, in place: its new `data` (one kind's shape, as this run's instructions say; every `note` one short sentence on one line, as long as this run's instructions allow for the widget's width; a chart's or ranking's unit, like \"runs per day\", goes once in its `unit`, never in each value or label), a one-line `summary` of what changed for its history, and the `sources` you read. Set `alert` (one sentence for the person) only when its alert condition is met. `title` is required on its first build (a short name of at most 40 characters, sentence case, in the person's language, no period at the end, never the ask itself) and allowed only then or when a person asked for a change, never over a title a person gave it; `look` likewise, never over a look a person chose; `prompt` only on a change. If you couldn't get the data, give `failed` instead of `data`: why, in the person's language and your own words (never a tool's error as-is), with the one step that fixes it. Call it once; nothing goes to any chat.",
+    description: `Redo the widget this run keeps up to date, in place: its new \`data\` (one kind's shape, as this run's instructions say; every \`note\` one short sentence on one line, as long as this run's instructions allow for the widget's width; a chart's or ranking's unit, like "runs per day", goes once in its \`unit\`, never in each value or label), a one-line \`summary\` of what changed for its history, and the \`sources\` you read. Set \`alert\` (one sentence for the person) only when its alert condition is met. \`title\` is required on its first build (a short name of at most ${WIDGET_AGENT_TITLE_MAX} characters, sentence case, in the person's language, no period at the end, never the ask itself) and allowed only then or when a person asked for a change, never over a title a person gave it; \`look\` likewise, never over a look a person chose; \`prompt\` only on a change. If you couldn't get the data, give \`failed\` instead of \`data\`: why, in the person's language and your own words (never a tool's error as-is), with the one step that fixes it. Call it once; nothing goes to any chat.`,
     scope: "",
+    checksItself: ["data"],
     inputSchema: {
       type: "object",
       properties: {
-        data: { ...dataSchema, description: "The widget's new data (see this run's instructions)" },
+        data: { ...WIDGET_DATA_FIELDS, description: "The widget's new data (see this run's instructions)" },
         summary: { type: "string", maxLength: WIDGET_SUMMARY_MAX },
         recipe: recipeSchema,
         sources: { type: "array", items: { type: "string", maxLength: 80 }, maxItems: 12 },
         title: { type: "string", minLength: 1, maxLength: WIDGET_AGENT_TITLE_MAX },
-        look: lookSchema("How it looks, only as this run's instructions allow."),
+        look: lookSchema("How it looks, only as this run's instructions allow (they say what each word is)."),
         prompt: { type: "string", minLength: 1, maxLength: WIDGET_PROMPT_MAX },
         alert: { type: "string", maxLength: 280 },
         failed: { type: "string", minLength: 1, maxLength: 500 },
@@ -877,7 +878,7 @@ export function createDashboardToolSource(deps: DashboardDeps): ToolSource {
         prompt: { type: "string", minLength: 1, maxLength: WIDGET_PROMPT_MAX },
         schedule: { type: "string", enum: [...WIDGET_SCHEDULES] },
         alert: { type: ["string", "null"], maxLength: WIDGET_ALERT_CONDITION_MAX },
-        look: lookSchema("How it looks, as they asked."),
+        look: lookSchema(`How it looks, as they asked. ${LOOK_WORDS}`),
         take_over: { type: "boolean", description: "Make you the agent that keeps it" },
       },
       required: ["widget_id"],

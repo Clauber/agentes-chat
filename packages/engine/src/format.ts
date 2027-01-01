@@ -411,6 +411,16 @@ export const wholeIn = (value: unknown, min: number, max: number): number | null
 export const isJsonObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
+/** The JSON object a text writes, or null when it writes anything else. */
+export function jsonObjectIn(text: string): Record<string, unknown> | null {
+  try {
+    const value: unknown = JSON.parse(text);
+    return isJsonObject(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
 /** What sits at a dot path in a JSON value (`conversation.id`, `items.0.id`), else undefined. */
 export const valueAtPath = (value: unknown, path: string) =>
   path

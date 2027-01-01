@@ -412,6 +412,19 @@ describe("notes and text are never cut mid-word (ADR 0135 §17)", () => {
     expect(validateWidgetSpec({ kind: "kpi", value: 1, note: "x".repeat(WIDGET_LIMITS.note) }).ok).toBe(true);
   });
 
+  test("a refusal says when a note is only too long, never of another fault", () => {
+    expect(validateWidgetSpec({ kind: "goal", pct: 1, line: "x", note: long })).toMatchObject({
+      ok: false,
+      limit: true,
+    });
+    for (const data of [
+      { kind: "goal", note: long },
+      { kind: "list", rows: [] },
+      { kind: "bars", values: Array.from({ length: 200 }, () => 1) },
+    ])
+      expect(validateWidgetSpec(data)).not.toHaveProperty("limit");
+  });
+
   test("data read back, and a chat chart's subtitle, end at a whole word", () => {
     const spec = widgetSpecOf({ kind: "line", labels: ["a", "b"], values: [1, 2], note: long });
     const note = spec?.kind === "line" ? (spec.note ?? "") : "";

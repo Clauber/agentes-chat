@@ -1479,7 +1479,11 @@ export function createScheduleToolSource(
             description:
               "The exact name of the tool that does it (behind a big connector: its real name, from find_tools)",
           },
-          arguments: { type: "object", description: "Exactly what that tool takes, as its schema says" },
+          arguments: {
+            type: "object",
+            description: "Exactly what that tool takes, as its schema says",
+            additionalProperties: true,
+          },
           when: { type: "string", minLength: 1, maxLength: 120 },
           routine: { type: "string", minLength: 36, maxLength: 36, description: "Instead of `when`" },
           replaces: {

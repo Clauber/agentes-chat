@@ -361,7 +361,8 @@ export const phoneSpan = (w: number): 1 | 2 => (w >= 4 ? 2 : 1);
 
 // ── Checking a spec ──────────────────────────────────────────────────────────
 
-export type SpecCheck = { ok: true; spec: WidgetSpec } | { ok: false; error: string };
+/** `limit`: nothing is wrong with the shape, a note is only too long. */
+export type SpecCheck = { ok: true; spec: WidgetSpec } | { ok: false; error: string; limit?: true };
 
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 
@@ -388,6 +389,7 @@ function str(v: unknown, max: number): string | null {
 
 const noteTooLong = (max: number): SpecCheck => ({
   ok: false,
+  limit: true,
   error: `A \`note\` is one short sentence on one line, at most ${max} characters on this widget: write a shorter one.`,
 });
 

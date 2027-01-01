@@ -410,7 +410,55 @@ describe("create_widget", () => {
     );
     await ask("mostra a meta do mês");
     expect(results[0]).toContain("The data isn't a widget's");
+    expect(results[0]).toContain("The shape of goal");
     expect(await widgets()).toHaveLength(0);
+  });
+
+  test("where only a limit was passed, the refusal leaves the shape out", async () => {
+    const data = { kind: "kpi", value: 1, note: "a note far too long for one line ".repeat(4) };
+    const results = await setupAgent((req) =>
+      JSON.stringify(req.messages.at(-1)?.content).includes("vendas")
+        ? [{ name: "create_widget", input: { title: "Vendas", prompt: "Vendas", schedule: "manual", data } }]
+        : [],
+    );
+    await ask("mostra as vendas");
+    expect(results[0]).toContain("write a shorter one");
+    expect(results[0]).not.toContain("The shape of");
+  });
+
+  test("data is the widget's own check to judge, past its declared types, and may come as JSON text", async () => {
+    const given = [
+      JSON.stringify({
+        kind: "kpi",
+        value: 1,
+        prefix: null,
+        // With a character Postgres refuses.
+        suffix: "5\u0000",
+        delta: null,
+        note: 2024,
+        spark: null,
+        rows: null,
+      }),
+      { kind: "kpi", value: 1, prefix: null, suffix: 5, delta: null, note: 2024, spark: null, rows: null },
+      { kind: "bars", labels: [2024, 2025], values: [1, 2], alertIndex: "0", unit: null },
+      { kind: "goal", pct: 140, line: 5 },
+      { kind: "list", rows: ["Order 12", { text: "Order 13", meta: null, tone: "late" }] },
+      { kind: "status", rows: [{ label: "API", state: "ok", value: 99, checks: null }] },
+      { kind: "text", items: [1, "two"], mood: "calm" },
+    ];
+    await setupAgent((req) =>
+      JSON.stringify(req.messages.at(-1)?.content).includes("painel")
+        ? given.map((data, i) => ({
+            name: "create_widget",
+            input: { title: `W${i}`, prompt: "x", schedule: "manual", size: "4x2", data },
+          }))
+        : [],
+    );
+    await ask("monta o painel");
+    const made = new Map((await widgets()).map((w) => [w.title, w.spec]));
+    expect([...made.keys()].sort()).toEqual(given.map((_, i) => `W${i}`));
+    expect(made.get("W0")).toEqual({ kind: "kpi", value: 1, suffix: "5", note: "2024" });
+    expect(made.get("W1")).toEqual(made.get("W0"));
   });
 });
 

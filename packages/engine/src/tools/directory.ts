@@ -36,9 +36,16 @@ const SCHEMA_CHARS = 1_500;
  * that never saw them finds them out by failing (`browser_do`'s steps, 4,000 characters, took it five calls).
  */
 const BEST_SAID_CHARS = 3_000;
-export const WHOLE_SCHEMA_CHARS = 9_000;
+export const WHOLE_SCHEMA_CHARS = 11_500;
 /** Listed tools whose input an `EVERY_TOOL` search shows: the best matches only, so an answer stays small. */
 const EVERY_INPUTS = 3;
+
+/** Another tool's input. Declared open: some hosts that hold the model to the schema take a bare object as an empty one. */
+const TOOL_ARGUMENTS = {
+  type: "object",
+  description: "As its schema says.",
+  additionalProperties: true,
+};
 
 /** The directory a listed tool stands for (only on the two directory tools). */
 export interface DirectoryRole {
@@ -279,7 +286,7 @@ function directoryTools(
       type: "object",
       properties: {
         tool: { type: "string", description: `The tool's name, e.g. ${tools[0]?.name ?? `${prefix}_…`}.` },
-        arguments: { type: "object", description: "The tool's input, as its schema says." },
+        arguments: TOOL_ARGUMENTS,
       },
       required: ["tool", "arguments"],
       additionalProperties: false,
@@ -735,8 +742,8 @@ function onDemandTools(
     inputSchema: {
       type: "object",
       properties: {
-        tool: { type: "string", description: "The tool's exact name." },
-        arguments: { type: "object", description: "The tool's input, as its schema says." },
+        tool: { type: "string", description: "Its exact name." },
+        arguments: TOOL_ARGUMENTS,
       },
       required: ["tool", "arguments"],
       additionalProperties: false,

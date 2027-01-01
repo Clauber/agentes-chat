@@ -2809,7 +2809,11 @@ export function workspaceActionTool(
               description: "What they want done, in a few English words.",
             },
             action: { type: "string", minLength: 1, maxLength: 64, description: "An action from find." },
-            input: { type: "object", description: "The action's input, as find showed it." },
+            input: {
+              type: "object",
+              description: "The action's input, as find showed it.",
+              additionalProperties: true,
+            },
             why,
           },
           additionalProperties: false,

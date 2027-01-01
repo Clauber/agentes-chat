@@ -1,7 +1,15 @@
 import { and, type Database, desc, eq, schema, sql } from "@agenteschat/db";
 import { CUSTOM_LIMITS } from "@agenteschat/ui/widgets/custom";
 import { WIDGET_GROUNDS, WIDGET_READING_LAYOUTS } from "@agenteschat/ui/widgets/look";
-import { isWidgetKind, noteLimitFor, WIDGET_KINDS, WIDGET_LIMITS, type WidgetKind } from "@agenteschat/ui/widgets/spec";
+import {
+  isWidgetKind,
+  noteLimitFor,
+  type SpecCheck,
+  WIDGET_KINDS,
+  WIDGET_LIMITS,
+  type WidgetKind,
+} from "@agenteschat/ui/widgets/spec";
+import { isJsonObject } from "../format";
 import { placeName } from "../places";
 import type { RoutineBrief } from "../routine-brief";
 import { neutralizeUntrusted, untrustedBlock } from "../untrusted";
@@ -49,6 +57,17 @@ const LOOK = `A \`look\` is how it is drawn: { "ground": one of ${WIDGET_GROUNDS
 const CHART_UNIT = `A bars or line \`unit\` (at most ${WIDGET_LIMITS.unit} characters) is what every value counts, written once: it shows as a tag above the chart, so \`values\` are plain numbers and \`labels\` never repeat it ("Ada", not "Ada: 48 runs").`;
 const NOTE = `A \`note\` is what you say about the data, shown beside your name on one line of the widget's foot: one short sentence of at most ${WIDGET_LIMITS.noteSmall} characters on a widget a quarter of the board wide and ${WIDGET_LIMITS.note} on one half the board wide or more (a longer one is refused: shorten it, never cut it). Don't repeat the number or the delta in it.`;
 export const WIDGET_KIND_MANUAL = [...Object.values(SHAPES), CHART_UNIT, NOTE].join("\n");
+
+/**
+ * Why data was refused, with the shape of its kind where that was wrong. Not where only a limit was passed (the reason
+ * says which), nor for a custom widget, whose reason already names the part and its field.
+ */
+export function whyRefused(check: Extract<SpecCheck, { ok: false }>, data: unknown): string {
+  const kind = isJsonObject(data) ? data.kind : null;
+  return check.limit || !isWidgetKind(kind) || kind === "custom"
+    ? check.error
+    : `${check.error} The shape of ${SHAPES[kind].slice(2)}`;
+}
 
 /** A refresh with a fixed shape never needs the examples for all the other kinds. */
 function manualFor(kind: WidgetKind | null) {

@@ -583,7 +583,7 @@ const tools: Record<string, NativeTool> = {
           description: "LINK_CLICKS, REACH, IMPRESSIONS, LANDING_PAGE_VIEWS, LEAD_GENERATION, OFFSITE_CONVERSIONS…",
         },
         billing_event: { type: "string", description: "IMPRESSIONS (the usual) or LINK_CLICKS." },
-        targeting: { type: "object" },
+        targeting: { type: "object", additionalProperties: true },
         start_time: { type: "string", description: "ISO 8601." },
         end_time: { type: "string", description: "ISO 8601 (needed with lifetime_budget)." },
       },
@@ -621,7 +621,7 @@ const tools: Record<string, NativeTool> = {
         adset_id: idInput,
         name: nameInput,
         creative_id: idInput,
-        creative: { type: "object" },
+        creative: { type: "object", additionalProperties: true },
       },
       required: ["account", "adset_id", "name"],
     },
@@ -642,7 +642,14 @@ const tools: Record<string, NativeTool> = {
     description:
       "Change a campaign's, ad set's or ad's name, targeting, creative, optimization goal, bid strategy or dates. Never its status or budget: those are pause, activate and set_budget.",
     input: {
-      properties: { id: idInput, fields: { type: "object", description: "What to change." } },
+      properties: {
+        id: idInput,
+        fields: {
+          type: "object",
+          description: `What to change: ${[...UPDATABLE].join(", ")}.`,
+          additionalProperties: true,
+        },
+      },
       required: ["id", "fields"],
     },
     async run(input, call) {

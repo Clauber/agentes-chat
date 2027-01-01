@@ -304,9 +304,34 @@ describe("the refresh run", () => {
     });
     await drainOutbox(f.db, f.handlers);
     expect(results[0]).toContain("numeric `value`");
+    expect(results[0]).toContain("The shape of kpi");
     expect(results[0]).toContain("call update_widget again");
     expect(await widgetOf(w.id)).toMatchObject({ status: "ok", kind: "kpi" });
     expect((await f.db.select().from(schema.routineRuns))[0]).toMatchObject({ status: "reported", code: null });
+  });
+
+  test("data that comes as JSON text is read as the object it writes", async () => {
+    await setupWidgets((_req, call) =>
+      call === 0
+        ? {
+            chunks: [],
+            toolUses: [
+              { name: "update_widget", input: { data: JSON.stringify(KPI), summary: "Vendas", title: "Vendas" } },
+            ],
+          }
+        : { chunks: ["Feito."] },
+    );
+    const b = await board();
+    const w = await createWidget(dash(), f.owner.id, f.org.id, b.id, {
+      agentId: f.agent.id,
+      prompt: "Vendas de hoje",
+      format: "kpi",
+      schedule: "manual",
+    });
+    await drainOutbox(f.db, f.handlers);
+    const row = await widgetOf(w.id);
+    expect(row.status).toBe("ok");
+    expect(row.spec).toMatchObject({ kind: "kpi", value: 18420 });
   });
 
   test("a run that never sends valid data fails the widget (invalid_data) and tells its creator once", async () => {

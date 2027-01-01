@@ -261,6 +261,11 @@ export interface ToolDefinition {
   claudeCodeSession?: true;
   inputSchema: JsonSchema;
   /**
+   * Fields of its input `execute` checks itself, taking more than their declared types say (a null for an absent value,
+   * a number as text): the gateway's own check only asks for them where they are required.
+   */
+  checksItself?: readonly string[];
+  /**
    * What is listed instead where the description or the input names a thing of the workspace beyond the connection it
    * opens with (a computer, a shared browser, an address), for a run that must not learn it (`strangerMail`).
    */
