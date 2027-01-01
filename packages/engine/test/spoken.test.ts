@@ -54,6 +54,25 @@ describe("spoken", () => {
     expect(spoken(`Done. ${" ".repeat(6000)}Then this`).text).toBe("Done.");
   });
 
+  test("where a long message is cut, no half of a word or of an address is said", () => {
+    // What is left to read after the code: `room` characters.
+    const after = (room: number, rest: string) => {
+      const code = `\`\`\`\n${"x".repeat(5000 - 9 - room)}\n\`\`\`\n`;
+      const { text, unsaid } = spoken(code + rest);
+      expect(unsaid).toEqual(["more", "code"]);
+      return text;
+    };
+    expect(after(16, "The report is ready today")).toBe("The report is.");
+    expect(after(19, "The report is ready today")).toBe("The report is ready.");
+    expect(after(20, "Look at https://example.com/b/1 now")).toBe("Look at.");
+    expect(after(36, "Look at [the sales board](https://example.com/b/1) now")).toBe("Look at the sales.");
+    expect(after(16, "Look at [the sales board](https://example.com/b/1) now")).toBe("Look at the.");
+    expect(after(12, "Look at [the sales board](https://example.com/b/1) now")).toBe("Look at the.");
+    // Nowhere a word ends: read as far as it goes.
+    expect(after(4, "報告書ができました")).toBe("報告書が.");
+    expect(spoken(`https://example.com/${"a".repeat(6000)}`).text).toBe("example.com.");
+  });
+
   test.each([".", " ", "*", "_", "[", "|", "-", "`", ">", "=", "!", "\n", "->", " |", ". ", "[[", '."', "1. ", "~~a"])(
     "100,000 of %j take no time",
     (mark) => {

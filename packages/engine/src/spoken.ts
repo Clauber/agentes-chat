@@ -23,6 +23,8 @@ export const SPOKEN_MAX = 600;
 
 /** The most that is read of a message to find those words: what a voice says never costs the time of a long text. */
 const SOURCE_MAX = 5000;
+/** Where a word may end: a space, or a letter of a script written without them. */
+const WORD_EDGE = /[\s\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u;
 
 /** Emoji and what joins or tints them: read by their names ("party popper"). */
 const PICTOGRAPHS = /[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}]|\u{fe0f}|\u{200d}|\u{20e3}/gu;
@@ -77,6 +79,24 @@ function said(b: MdBlock, nameOf: Parameters<typeof line>[1]): { lines: string[]
   }
 }
 
+/**
+ * What is read of a message: at most `SOURCE_MAX` of it, ending where a word does, since half a word, or an address cut
+ * in its site's name, would be said as another.
+ */
+function sourceOf(markdown: string): string {
+  const head = cutText(markdown, SOURCE_MAX);
+  const next = markdown.codePointAt(head.length);
+  if (next === undefined) return head;
+  let end = head.length;
+  if (!WORD_EDGE.test(String.fromCodePoint(next))) while (end > 0 && !WORD_EDGE.test(head.charAt(end - 1))) end--;
+  const words = head.slice(0, end || head.length);
+  // A link cut in its words or its address: its words are said without the bracket that opens it.
+  const open = words.lastIndexOf("[");
+  return open > Math.max(words.lastIndexOf("]"), words.lastIndexOf("\n"))
+    ? words.slice(0, open) + words.slice(open + 1)
+    : words;
+}
+
 /** The first of `text` within `max`: whole sentences where one ends past a third of it, else whole words. */
 function cutAtSentence(text: string, max: number): string {
   let end = 0;
@@ -100,7 +120,7 @@ export function spoken(
 ): Spoken {
   const max = options.max ?? SPOKEN_MAX;
   const nameOf = options.nameOf ?? (() => null);
-  const source = cutText(markdown, SOURCE_MAX);
+  const source = sourceOf(markdown);
   const unsaid = new Set<Unsaid>(source.length < markdown.length ? ["more"] : []);
   const lines: string[] = [];
   for (const block of parseMarkdown(source, { breaks: true })) {
