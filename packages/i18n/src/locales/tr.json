@@ -429,7 +429,7 @@
     "manage_credentials": {
       "title": "Yapay zeka anahtarları",
       "desc": "Ajanların düşünmek için kullandığı API anahtarları.",
-      "short": "yapay zeka anahtarları"
+      "short": "yapay zeka anahtarlarını yönetme"
     },
     "edit_wiki": {
       "title": "Wiki'yi düzenleme",
@@ -459,12 +459,12 @@
     "view_audit": {
       "title": "Denetim kaydını görme",
       "desc": "Kişilerin ve ajanların yaptığı her şey, tarihleriyle.",
-      "short": "denetim kaydı"
+      "short": "denetim kaydını görme"
     },
     "configure": {
-      "title": "Ad, logo ve bağlamı değiştirme",
-      "desc": "Her ajanın çalışma alanı hakkında bildikleri.",
-      "short": "ad ve bağlam"
+      "title": "Çalışma alanını yapılandırma",
+      "desc": "Genel ayarlar, ajanların e-postası, depolama ve cihazlar.",
+      "short": "çalışma alanını yapılandırma"
     },
     "manage_members": {
       "title": "Kişileri yönetme",
@@ -479,7 +479,7 @@
     "manage_billing": {
       "title": "Plan ve faturalandırma",
       "desc": "Plan, kart ve faturalar.",
-      "short": "faturalandırma"
+      "short": "faturalandırmayı yönetme"
     }
   },
   "hosting": {

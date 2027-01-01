@@ -470,7 +470,7 @@ export const en = {
     manage_credentials: {
       title: "AI keys",
       desc: "The API keys agents think with.",
-      short: "AI keys",
+      short: "manage AI keys",
     },
     edit_wiki: {
       title: "Edit the wiki",
@@ -500,12 +500,12 @@ export const en = {
     view_audit: {
       title: "See the audit log",
       desc: "Everything people and agents did, dated.",
-      short: "audit log",
+      short: "see the audit log",
     },
     configure: {
-      title: "Change name, logo and context",
-      desc: "What every agent knows about the workspace.",
-      short: "name and context",
+      title: "Configure the workspace",
+      desc: "General settings, agents' email, storage and devices.",
+      short: "configure the workspace",
     },
     manage_members: {
       title: "Manage people",
@@ -520,7 +520,7 @@ export const en = {
     manage_billing: {
       title: "Plan and billing",
       desc: "The plan, the card and the invoices.",
-      short: "billing",
+      short: "manage billing",
     },
   },
   /** Where a workspace lives: the Cloud or one's own server (sign-in's Change, the desktop app's first screen). */

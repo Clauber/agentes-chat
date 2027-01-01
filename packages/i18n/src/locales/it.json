@@ -439,7 +439,7 @@
     "manage_credentials": {
       "title": "Chiavi IA",
       "desc": "Le chiavi API con cui pensano gli agenti.",
-      "short": "chiavi IA"
+      "short": "gestire le chiavi IA"
     },
     "edit_wiki": {
       "title": "Modificare il wiki",
@@ -469,12 +469,12 @@
     "view_audit": {
       "title": "Vedere il registro attività",
       "desc": "Tutto ciò che persone e agenti hanno fatto, con data.",
-      "short": "registro attività"
+      "short": "vedere il registro attività"
     },
     "configure": {
-      "title": "Cambiare nome, logo e contesto",
-      "desc": "Ciò che ogni agente sa dello spazio di lavoro.",
-      "short": "nome e contesto"
+      "title": "Configurare lo spazio di lavoro",
+      "desc": "Impostazioni generali, email degli agenti, archiviazione e dispositivi.",
+      "short": "configurare lo spazio di lavoro"
     },
     "manage_members": {
       "title": "Gestire le persone",
@@ -489,7 +489,7 @@
     "manage_billing": {
       "title": "Piano e fatturazione",
       "desc": "Il piano, la carta e le fatture.",
-      "short": "fatturazione"
+      "short": "gestire la fatturazione"
     }
   },
   "hosting": {

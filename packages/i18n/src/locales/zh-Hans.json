@@ -419,7 +419,7 @@
     "manage_credentials": {
       "title": "AI 密钥",
       "desc": "智能体用来思考的 API 密钥。",
-      "short": "AI 密钥"
+      "short": "管理 AI 密钥"
     },
     "edit_wiki": {
       "title": "编辑 wiki",
@@ -449,12 +449,12 @@
     "view_audit": {
       "title": "查看审计日志",
       "desc": "成员和智能体做过的所有事，带日期。",
-      "short": "审计日志"
+      "short": "查看审计日志"
     },
     "configure": {
-      "title": "修改名称、徽标和背景信息",
-      "desc": "每个智能体都知道的工作区信息。",
-      "short": "名称和背景信息"
+      "title": "配置工作区",
+      "desc": "常规设置、智能体的邮件、存储和设备。",
+      "short": "配置工作区"
     },
     "manage_members": {
       "title": "管理成员",
@@ -469,7 +469,7 @@
     "manage_billing": {
       "title": "套餐和账单",
       "desc": "套餐、银行卡和发票。",
-      "short": "账单"
+      "short": "管理账单"
     }
   },
   "hosting": {

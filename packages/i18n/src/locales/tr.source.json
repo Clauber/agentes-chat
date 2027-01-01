@@ -1014,7 +1014,7 @@
     "value": "The API keys agents think with."
   },
   "permissions.manage_credentials.short": {
-    "value": "AI keys"
+    "value": "manage AI keys"
   },
   "permissions.edit_wiki.title": {
     "value": "Edit the wiki"
@@ -1068,16 +1068,16 @@
     "value": "Everything people and agents did, dated."
   },
   "permissions.view_audit.short": {
-    "value": "audit log"
+    "value": "see the audit log"
   },
   "permissions.configure.title": {
-    "value": "Change name, logo and context"
+    "value": "Configure the workspace"
   },
   "permissions.configure.desc": {
-    "value": "What every agent knows about the workspace."
+    "value": "General settings, agents' email, storage and devices."
   },
   "permissions.configure.short": {
-    "value": "name and context"
+    "value": "configure the workspace"
   },
   "permissions.manage_members.title": {
     "value": "Manage people"
@@ -1104,7 +1104,7 @@
     "value": "The plan, the card and the invoices."
   },
   "permissions.manage_billing.short": {
-    "value": "billing"
+    "value": "manage billing"
   },
   "hosting.title": {
     "value": "Where does your workspace live?"

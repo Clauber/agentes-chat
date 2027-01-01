@@ -462,7 +462,7 @@ export const ptBR = {
     manage_credentials: {
       title: "Chaves de IA",
       desc: "As chaves de API que os agentes usam para pensar.",
-      short: "chaves de IA",
+      short: "gerenciar as chaves de IA",
     },
     edit_wiki: { title: "Editar a wiki", desc: "Criar e mudar páginas.", short: "editar a wiki" },
     upload_files: {
@@ -488,12 +488,12 @@ export const ptBR = {
     view_audit: {
       title: "Ver a auditoria",
       desc: "Tudo que pessoas e agentes fizeram, com data.",
-      short: "auditoria",
+      short: "ver a auditoria",
     },
     configure: {
-      title: "Mudar nome, logo e contexto",
-      desc: "O que todo agente sabe do workspace.",
-      short: "nome e contexto",
+      title: "Configurar o workspace",
+      desc: "Configurações gerais, e-mail dos agentes, armazenamento e dispositivos.",
+      short: "configurar o workspace",
     },
     manage_members: {
       title: "Gerenciar pessoas",
@@ -508,7 +508,7 @@ export const ptBR = {
     manage_billing: {
       title: "Plano e cobrança",
       desc: "O plano, o cartão e as faturas.",
-      short: "cobrança",
+      short: "gerenciar a cobrança",
     },
   },
   /** Where a workspace lives: the Cloud or one's own server (sign-in's Trocar, the desktop app's first screen). */

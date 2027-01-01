@@ -419,7 +419,7 @@
     "manage_credentials": {
       "title": "Kunci AI",
       "desc": "Kunci API yang dipakai agen untuk berpikir.",
-      "short": "kunci AI"
+      "short": "kelola kunci AI"
     },
     "edit_wiki": {
       "title": "Ubah wiki",
@@ -449,12 +449,12 @@
     "view_audit": {
       "title": "Lihat log audit",
       "desc": "Semua yang dilakukan orang dan agen, lengkap dengan tanggal.",
-      "short": "log audit"
+      "short": "lihat log audit"
     },
     "configure": {
-      "title": "Ubah nama, logo, dan konteks",
-      "desc": "Apa yang diketahui setiap agen tentang ruang kerja.",
-      "short": "nama dan konteks"
+      "title": "Atur ruang kerja",
+      "desc": "Pengaturan umum, email agen, penyimpanan, dan perangkat.",
+      "short": "atur ruang kerja"
     },
     "manage_members": {
       "title": "Kelola orang",
@@ -469,7 +469,7 @@
     "manage_billing": {
       "title": "Paket dan tagihan",
       "desc": "Paket, kartu, dan faktur.",
-      "short": "tagihan"
+      "short": "kelola tagihan"
     }
   },
   "hosting": {

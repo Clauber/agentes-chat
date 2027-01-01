@@ -419,7 +419,7 @@
     "manage_credentials": {
       "title": "AI 키",
       "desc": "에이전트가 생각할 때 쓰는 API 키예요.",
-      "short": "AI 키"
+      "short": "AI 키 관리"
     },
     "edit_wiki": {
       "title": "Wiki 편집",
@@ -449,12 +449,12 @@
     "view_audit": {
       "title": "감사 로그 보기",
       "desc": "사람과 에이전트가 한 모든 일을 날짜와 함께 기록해요.",
-      "short": "감사 로그"
+      "short": "감사 로그 보기"
     },
     "configure": {
-      "title": "이름, 로고, 컨텍스트 변경",
-      "desc": "모든 에이전트가 워크스페이스에 대해 아는 내용이에요.",
-      "short": "이름과 컨텍스트"
+      "title": "워크스페이스 설정 변경",
+      "desc": "일반 설정, 에이전트 이메일, 저장 공간, 기기를 바꿔요.",
+      "short": "워크스페이스 설정 변경"
     },
     "manage_members": {
       "title": "사람 관리",
@@ -469,7 +469,7 @@
     "manage_billing": {
       "title": "요금제와 결제",
       "desc": "요금제, 카드, 청구서.",
-      "short": "결제"
+      "short": "결제 관리"
     }
   },
   "hosting": {

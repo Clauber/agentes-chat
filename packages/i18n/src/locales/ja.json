@@ -419,7 +419,7 @@
     "manage_credentials": {
       "title": "AIキー",
       "desc": "エージェントが思考に使うAPIキー。",
-      "short": "AIキー"
+      "short": "AIキーを管理"
     },
     "edit_wiki": {
       "title": "Wikiを編集",
@@ -449,12 +449,12 @@
     "view_audit": {
       "title": "監査ログを見る",
       "desc": "人とエージェントが行ったすべての操作を日時付きで記録。",
-      "short": "監査ログ"
+      "short": "監査ログを見る"
     },
     "configure": {
-      "title": "名前、ロゴ、コンテキストを変更",
-      "desc": "すべてのエージェントがワークスペースについて知っていること。",
-      "short": "名前とコンテキスト"
+      "title": "ワークスペースを設定",
+      "desc": "一般設定、エージェントのメール、ストレージ、デバイス。",
+      "short": "ワークスペースを設定"
     },
     "manage_members": {
       "title": "メンバーを管理",
@@ -469,7 +469,7 @@
     "manage_billing": {
       "title": "プランと請求",
       "desc": "プラン、カード、請求書。",
-      "short": "請求"
+      "short": "請求を管理"
     }
   },
   "hosting": {

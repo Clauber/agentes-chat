@@ -429,7 +429,7 @@
     "manage_credentials": {
       "title": "KI-Schlüssel",
       "desc": "Die API-Schlüssel, mit denen Agenten denken.",
-      "short": "KI-Schlüssel"
+      "short": "KI-Schlüssel verwalten"
     },
     "edit_wiki": {
       "title": "Wiki bearbeiten",
@@ -459,12 +459,12 @@
     "view_audit": {
       "title": "Audit-Log sehen",
       "desc": "Alles, was Personen und Agenten getan haben, mit Datum.",
-      "short": "Audit-Log"
+      "short": "das Audit-Log sehen"
     },
     "configure": {
-      "title": "Name, Logo und Kontext ändern",
-      "desc": "Was jeder Agent über den Workspace weiß.",
-      "short": "Name und Kontext"
+      "title": "Workspace konfigurieren",
+      "desc": "Allgemeine Einstellungen, E-Mail der Agenten, Speicher und Geräte.",
+      "short": "den Workspace konfigurieren"
     },
     "manage_members": {
       "title": "Personen verwalten",
@@ -479,7 +479,7 @@
     "manage_billing": {
       "title": "Tarif und Abrechnung",
       "desc": "Der Tarif, die Karte und die Rechnungen.",
-      "short": "Abrechnung"
+      "short": "die Abrechnung verwalten"
     }
   },
   "hosting": {

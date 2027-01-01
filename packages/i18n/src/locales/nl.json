@@ -429,7 +429,7 @@
     "manage_credentials": {
       "title": "AI-sleutels",
       "desc": "De API-sleutels waarmee agents denken.",
-      "short": "AI-sleutels"
+      "short": "AI-sleutels beheren"
     },
     "edit_wiki": {
       "title": "De wiki bewerken",
@@ -459,12 +459,12 @@
     "view_audit": {
       "title": "Het auditlog zien",
       "desc": "Alles wat mensen en agents deden, met datum.",
-      "short": "auditlog"
+      "short": "het auditlog zien"
     },
     "configure": {
-      "title": "Naam, logo en context wijzigen",
-      "desc": "Wat elke agent over de werkruimte weet.",
-      "short": "naam en context"
+      "title": "De werkruimte instellen",
+      "desc": "Algemene instellingen, e-mail van agents, opslag en apparaten.",
+      "short": "de werkruimte instellen"
     },
     "manage_members": {
       "title": "Mensen beheren",
@@ -479,7 +479,7 @@
     "manage_billing": {
       "title": "Abonnement en facturatie",
       "desc": "Het abonnement, de kaart en de facturen.",
-      "short": "facturatie"
+      "short": "de facturatie beheren"
     }
   },
   "hosting": {

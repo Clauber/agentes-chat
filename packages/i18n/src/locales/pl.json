@@ -449,7 +449,7 @@
     "manage_credentials": {
       "title": "Klucze AI",
       "desc": "Klucze API, którymi myślą agenci.",
-      "short": "klucze AI"
+      "short": "zarządzanie kluczami AI"
     },
     "edit_wiki": {
       "title": "Edycja wiki",
@@ -479,12 +479,12 @@
     "view_audit": {
       "title": "Dziennik audytu",
       "desc": "Wszystko, co zrobiły osoby i agenci, z datami.",
-      "short": "dziennik audytu"
+      "short": "wgląd w dziennik audytu"
     },
     "configure": {
-      "title": "Zmiana nazwy, logo i kontekstu",
-      "desc": "To, co każdy agent wie o przestrzeni roboczej.",
-      "short": "nazwa i kontekst"
+      "title": "Konfiguracja przestrzeni roboczej",
+      "desc": "Ustawienia ogólne, e-mail agentów, miejsce na dane i urządzenia.",
+      "short": "konfiguracja przestrzeni roboczej"
     },
     "manage_members": {
       "title": "Zarządzanie osobami",
@@ -499,7 +499,7 @@
     "manage_billing": {
       "title": "Plan i płatności",
       "desc": "Plan, karta i faktury.",
-      "short": "płatności"
+      "short": "zarządzanie płatnościami"
     }
   },
   "hosting": {
