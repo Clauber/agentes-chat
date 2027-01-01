@@ -32,11 +32,14 @@ afterEach(async () => {
 
 const PESSOAL = "0193eeee-0000-4000-8000-000000000002";
 const HOUR = 3_600_000;
-const hours = (n: number) => new Date(Date.now() + n * HOUR).toISOString();
+const hours = (n: number, from = Date.now()) => new Date(from + n * HOUR).toISOString();
 const usage = (windows: PlanUsage["windows"]): PlanUsage => ({ windows, source: "turn", at: new Date().toISOString() });
 
-/** A MacBook with a "Pessoal" Claude account Dev thinks with; Atlas thinks with the computer's own sign-in. */
-async function scene(week = 30, options: Parameters<typeof setup>[0] = {}) {
+/**
+ * A MacBook with a "Pessoal" Claude account Dev thinks with; Atlas thinks with the computer's own sign-in. Its windows
+ * are around `at`, the instant the overview is read at.
+ */
+async function scene(week = 30, options: Parameters<typeof setup>[0] = {}, at = Date.now()) {
   f = await setup(options);
   const { machineId } = await pairMachine({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, {
     name: "MacBook",
@@ -54,8 +57,8 @@ async function scene(week = 30, options: Parameters<typeof setup>[0] = {}) {
     createdBy: f.owner.id,
     // The week started 4 days ago and renews in 3.
     usage: usage([
-      { kind: "five_hour", usedPercent: 60, resetsAt: hours(2) },
-      { kind: "seven_day", usedPercent: week, resetsAt: hours(72) },
+      { kind: "five_hour", usedPercent: 60, resetsAt: hours(2, at) },
+      { kind: "seven_day", usedPercent: week, resetsAt: hours(72, at) },
     ]),
   });
   const atlas = await createAgent(
@@ -330,30 +333,41 @@ test("on the API alone the answer is the month's spend against the agents' budge
 });
 
 test("with a plan as the answer, the API's line says where its month ends at this pace", async () => {
-  const { atlas, spend } = await scene(30);
-  await spend(f.agent.id, PESSOAL, "claude-opus-5-5", 20_000);
-  await f.db
-    .update(schema.agents)
-    .set({ brain: "model", machineId: null, brainAccountId: null, monthlyBudgetNanoUsd: 10_000_000_000 })
-    .where(eq(schema.agents.id, atlas.id));
-  const now = new Date();
-  await f.db
-    .insert(schema.agentBudgetPeriods)
-    .values({ orgId: f.org.id, agentId: atlas.id, periodStart: budgetPeriodOf(now), spentNanoUsd: 1e9 })
-    .onConflictDoUpdate({
-      target: [schema.agentBudgetPeriods.agentId, schema.agentBudgetPeriods.periodStart],
-      set: { spentNanoUsd: 1e9 },
+  // Half of a 31-day month, never the clock's own day: in a month's first three days $1 is a pace that spends all $10
+  // before it ends, and the API is the answer instead.
+  const now = new Date("2026-12-16T12:00:00Z");
+  const read = async (week: number, spentUsd: number) => {
+    const { atlas, spend } = await scene(week, {}, now.getTime());
+    await spend(f.agent.id, PESSOAL, "claude-opus-5-5", 20_000);
+    await pinUsage(now);
+    await f.db
+      .update(schema.agents)
+      .set({ brain: "model", machineId: null, brainAccountId: null, monthlyBudgetNanoUsd: 10_000_000_000 })
+      .where(eq(schema.agents.id, atlas.id));
+    await f.db.insert(schema.agentBudgetPeriods).values({
+      orgId: f.org.id,
+      agentId: atlas.id,
+      periodStart: budgetPeriodOf(now),
+      spentNanoUsd: spentUsd * 1e9,
     });
+    return orgUsageOverview(f.db, f.owner.id, f.org.id, "month", now);
+  };
 
-  const view = await orgUsageOverview(f.db, f.owner.id, f.org.id, "month", now);
-  expect(view.outlook).toMatchObject({ kind: "plan" });
-  const api = view.api;
-  expect(api?.agents.map((a) => a.name)).toEqual(["Atlas"]);
-  expect(api?.percent).toBeCloseTo(10, 0);
-  // What was spent only grows by the month's end, and a pace that ends under the budget never reaches it.
-  expect(api?.ends).toBeGreaterThanOrEqual(api?.percent ?? 0);
-  if ((api?.ends ?? 0) < 100) expect(api?.full).toBeNull();
-  else expect(Date.parse(api?.full ?? "")).toBeGreaterThan(Date.now() - HOUR);
+  // $1 of $10 by then: $2 by its end, under the budget.
+  const under = await read(30, 1);
+  expect(under.outlook).toMatchObject({ kind: "plan", short: false });
+  expect(under.api?.agents.map((a) => a.name)).toEqual(["Atlas"]);
+  expect(under.api?.percent).toBeCloseTo(10, 0);
+  expect(under.api?.ends).toBeCloseTo(20, 0);
+  expect(under.api?.full).toBeNull();
+
+  await f.close();
+  // $6 of $10: over the budget on the 26th, and the plan, full a day from now, is still the answer.
+  const over = await read(80, 6);
+  expect(over.outlook).toMatchObject({ kind: "plan", short: true });
+  expect(over.api?.percent).toBeCloseTo(60, 0);
+  expect(over.api?.ends).toBeCloseTo(120, 0);
+  expect(over.api?.full?.slice(0, 10)).toBe("2026-12-26");
 });
 
 test("an account no agent thinks with now still shows its limits under the other accounts", async () => {
