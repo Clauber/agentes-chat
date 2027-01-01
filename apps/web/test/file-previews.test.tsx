@@ -122,6 +122,14 @@ test("a file with more cells or people than a page holds shows the first ones an
   expect(dialog.querySelector(".file-view__cells > p")?.textContent).toStartWith("+1 · ");
 }, 30_000);
 
+test("the tables of a notebook's cells fill in their short rows as those of one text", async () => {
+  const wide = [`|${"a|".repeat(100)}`, "|---|", ...Array(100).fill("|a|")].join("\n");
+  const cells = [wide, "|a|b|c|\n|---|---|---|\n|a|", wide].map((source) => ({ cell_type: "markdown", source }));
+  const dialog = await opened("tables.ipynb", JSON.stringify({ cells }));
+  const drawn = Array.from(dialog.querySelectorAll(".table-card"), (card) => card.querySelectorAll("td").length);
+  expect(drawn).toEqual([200, 3, 200]);
+});
+
 test("a notebook's damaged plot says so in words", async () => {
   const book = { cells: [{ cell_type: "code", source: "", outputs: [{ data: { "image/png": PLOT } }] }] };
   const dialog = await opened("vendas.ipynb", JSON.stringify(book));

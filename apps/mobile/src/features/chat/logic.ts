@@ -1674,10 +1674,13 @@ export function tableColumnWidths(
 ): number[] {
   const scale = Math.min(2, Math.max(1, fontScale));
   const max = TABLE_COL_MAX * scale;
-  return header.map((h, col) => {
-    const guess =
-      Math.max(cellChars(h), ...rows.map((r) => cellChars(r[col] ?? []))) * TABLE_GUESS_PER_CHAR * scale +
-      TABLE_CELL_PAD;
+  const chars = header.map(cellChars);
+  for (const row of rows)
+    row.forEach((cell, col) => {
+      if (col < chars.length) chars[col] = Math.max(chars[col] ?? 0, cellChars(cell));
+    });
+  return chars.map((most, col) => {
+    const guess = most * TABLE_GUESS_PER_CHAR * scale + TABLE_CELL_PAD;
     const natural = drawn[col] ?? guess;
     return Math.min(max, Math.max(TABLE_COL_MIN, Math.ceil(natural) + 1));
   });

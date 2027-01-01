@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { parseMarkdown, TABLE_FILL_MAX, tableFill, tableSparse } from "../src/lib/markdown";
 import {
   linkedName,
   linkSite,
@@ -34,6 +35,24 @@ describe("a table's columns by what they hold", () => {
   test("a column of links with a word or two among them is still a column of links; an empty one is short", () => {
     const table = rows(["https://a.example", ""], ["—", ""], ["https://b.example", ""]);
     expect(tableColumnKinds(table, 2)).toEqual(["link", "short"]);
+  });
+
+  test("2,000 columns over 2,000 rows of one cell are read from the cells there are", () => {
+    const table = rows(...Array.from({ length: 2_000 }, () => ["x"]));
+    let read = 0;
+    const counted = table.map(
+      (row) =>
+        new Proxy(row, {
+          get: (cells, at) => {
+            if (typeof at === "string" && /^\d+$/.test(at)) read++;
+            return Reflect.get(cells, at);
+          },
+        }),
+    );
+    const kinds = tableColumnKinds(counted, 2_000);
+    expect(kinds).toHaveLength(2_000);
+    expect(new Set(kinds)).toEqual(new Set(["short"]));
+    expect(read).toBe(2_000);
   });
 
   test("a cell is only a link when nothing else is in it", () => {
@@ -73,6 +92,60 @@ describe("a table copied", () => {
 
   test("columns with no names bring no empty row on top", () => {
     expect(tableTsv(["", " "], [["Aurora", "a.example"], ["Vale"]])).toBe("Aurora\ta.example\nVale\t");
+  });
+
+  test("a row of a table with mostly missing cells ends at its last one", () => {
+    const header = Array.from({ length: 2_000 }, (_, c) => `c${c}`);
+    const lines = tableTsv(header, Array(2_000).fill(["x"])).split("\n");
+    expect(lines[0]).toBe(header.join("\t"));
+    expect(new Set(lines.slice(1))).toEqual(new Set(["x"]));
+  });
+
+  test("a table long as a page of rows, each a few cells short, is filled in as ever", () => {
+    const short = (rows: number) => Array.from({ length: rows }, () => ["x"]);
+    expect(tableSparse(short(TABLE_FILL_MAX / 4), 5)).toBe(false);
+    expect(tableSparse(short(TABLE_FILL_MAX / 4 + 1), 5)).toBe(true);
+    expect(
+      tableSparse(
+        Array.from({ length: TABLE_FILL_MAX }, () => ["a", "b", "c"]),
+        3,
+      ),
+    ).toBe(false);
+  });
+
+  describe("what the tables of one text may fill in", () => {
+    const table = (columns: number, rows: number) =>
+      [`|${"a|".repeat(columns)}`, "|---|", ...Array(rows).fill("|1|")].join("\n");
+    const fillOf = (...texts: string[]) => tableFill(texts, (text) => parseMarkdown(text, { details: true }));
+
+    test("the whole of it while together they stay under it, an equal share past it", () => {
+      expect(fillOf("words")).toBe(TABLE_FILL_MAX);
+      expect(fillOf(Array(20).fill(table(5, 20)).join("\n\n"))).toBe(TABLE_FILL_MAX);
+      const wide = table(1_000, 10);
+      expect(fillOf(wide)).toBe(TABLE_FILL_MAX);
+      expect(fillOf(`${wide}\n\n${wide}`)).toBe(TABLE_FILL_MAX / 2);
+      expect(fillOf(wide, wide)).toBe(TABLE_FILL_MAX / 2);
+      // A full table takes no share.
+      expect(fillOf([wide, "|a|b|\n|---|---|\n|1|2|", wide].join("\n\n"))).toBe(TABLE_FILL_MAX / 2);
+    });
+
+    test("collapsed blocks count, one inside another too", () => {
+      const wide = table(1_000, 10);
+      const inside = `<details>\n<summary>s</summary>\n\n${wide}\n\n</details>`;
+      const nested = `<details>\n\n${inside}\n\n</details>`;
+      expect(fillOf([wide, inside, nested, wide].join("\n\n"))).toBe(TABLE_FILL_MAX / 4);
+    });
+
+    test("collapsed blocks nested without end are not all read", () => {
+      let read = 0;
+      const source = `${"<details>\n".repeat(2_000)}${table(3, 1)}`;
+      const fill = tableFill([source], (text) => {
+        read += text.length;
+        return parseMarkdown(text, { details: true });
+      });
+      expect(fill).toBe(0);
+      expect(read).toBeLessThanOrEqual(10 * source.length);
+    });
   });
 
   test("a long table shows its first rows only when more than two are left out", () => {

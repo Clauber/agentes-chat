@@ -1,5 +1,6 @@
 import { everyoneWord, isEveryoneWord } from "@agenteschat/client/lib/everyone";
 import { linkPill, sitePill } from "@agenteschat/client/lib/link-pills";
+import { tableSparse } from "@agenteschat/client/lib/markdown";
 import { parseFileLink, parseMessageLink } from "@agenteschat/client/lib/message-links";
 import { linkSite, type TableCellRead, tableColumnKinds } from "@agenteschat/client/lib/table";
 import { mixHex } from "@agenteschat/ui/agent/engine";
@@ -290,6 +291,7 @@ export function Table({
   bottom = 0,
   draw,
   pressedWhole = false,
+  fill: fillMax,
 }: Pick<TableBlock, "header" | "rows" | "align"> & {
   surface?: string;
   bare?: boolean;
@@ -297,6 +299,8 @@ export function Table({
   bottom?: number;
   draw?: ((cell: Inline[]) => ReactNode) | undefined;
   pressedWhole?: boolean;
+  /** How many cells it may fill in for its short rows (`tableFill`). */
+  fill?: number | undefined;
 }) {
   const c = useColors();
   const { fontScale } = useRowEnv();
@@ -320,13 +324,15 @@ export function Table({
     });
   const drawn: Record<number, number> = measured.columns;
   useEffect(() => {
-    if (Object.keys(drawn).length > 0) keepColumns(columnsKey, drawn);
-  }, [columnsKey, drawn]);
+    if (Object.keys(measured.columns).length > 0) keepColumns(columnsKey, measured.columns);
+  }, [columnsKey, measured]);
   // The unseen copy only until every column has its width: a table coming back has them all, and drew each of its
   // cells twice on every mount for nothing. Kept while a cell's pill or name loads after it mounts (wider then): its
   // column measures again and widens, where measured once at the icon the title wrapped in it.
-  const unmeasured = header.some((_, col) => drawn[col] === undefined);
-  const late = useMemo(() => tableResolvesLate(header, rows), [header, rows]);
+  // A sparse table has no copy, which holds a cell for every row of every column: it stays at the letters' guess.
+  const sparse = useMemo(() => tableSparse(rows, header.length, fillMax), [header.length, rows, fillMax]);
+  const unmeasured = !sparse && header.some((_, col) => drawn[col] === undefined);
+  const late = useMemo(() => !sparse && tableResolvesLate(header, rows), [header, rows, sparse]);
   const kinds = useMemo(
     () =>
       tableColumnKinds(
@@ -443,7 +449,9 @@ export function Table({
   ) : null;
   const row = (r: Inline[][], j: number) => (
     <View key={j} style={[styles.tr, j > 0 && styles.trLine, { borderTopColor: bare ? edge : c.line }]}>
-      {header.map((_, col) => cell(r[col] ?? [], col, false))}
+      {(sparse ? header.slice(0, Math.max(r.length, standing)) : header).map((_, col) =>
+        cell(r[col] ?? [], col, false),
+      )}
     </View>
   );
   const fadeOut = scrolls ? (
@@ -495,9 +503,10 @@ export function Table({
                 key={col}
                 onLayout={(e) => {
                   const w = e.nativeEvent.layout.width;
-                  setMeasured((m) =>
-                    m.key !== columnsKey || m.columns[col] === w ? m : { ...m, columns: { ...m.columns, [col]: w } },
-                  );
+                  if (drawn[col] === w) return;
+                  // Written in place: every column says its width, and a copy of all of them for each is their square.
+                  drawn[col] = w;
+                  setMeasured((m) => (m.columns === drawn ? { ...m } : m));
                 }}
               >
                 {[h, ...rows.map((r) => r[col] ?? [])].map((inline, j) => (

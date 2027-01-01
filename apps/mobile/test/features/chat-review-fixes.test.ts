@@ -46,9 +46,7 @@ describe("a table's columns never go back to the letters' guess, and follow cell
       "const widths = tableColumnWidths(header, rows, { ...measured.before, ...drawn }, fontScale);",
     );
     // The copy's own measures keep what was measured before (`...m`), and a copy per content says every column.
-    expect(spans).toContain(
-      "m.key !== columnsKey || m.columns[col] === w ? m : { ...m, columns: { ...m.columns, [col]: w } },",
-    );
+    expect(spans).toContain("setMeasured((m) => (m.columns === drawn ? { ...m } : m));");
     expect(spans).toMatch(/\{unmeasured \|\| late \? \(\s*<View\s*key=\{columnsKey\}/);
   });
 });

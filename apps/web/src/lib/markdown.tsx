@@ -12,6 +12,7 @@ import {
   plainInline,
   SAFE_URL,
   TASK_ITEM,
+  tableFill,
   taskLines,
 } from "@agenteschat/client/lib/markdown";
 import { parseFileLink, parseMessageLink } from "@agenteschat/client/lib/message-links";
@@ -315,6 +316,8 @@ export interface MarkdownProps {
   onToggleTask?: (line: number) => void;
   /** The page, or that part of it ("" = all), holds again after another one had replaced it. For who may edit it. */
   onHolds?: (part: string) => void;
+  /** How many cells each of its tables may fill in, when it is a part of a longer text (`tableFill`). */
+  fill?: number;
 }
 
 /**
@@ -351,6 +354,7 @@ export function Markdown({
   breaks,
   onToggleTask,
   onHolds,
+  fill: given,
 }: MarkdownProps) {
   const message = variant === "message";
   const lineBreaks = message || Boolean(breaks);
@@ -358,6 +362,10 @@ export function Markdown({
     renderInline(text, k, mention, wikiLink, embed, channel, undefined, idRef);
   // Parsed once per source (a streaming row re-renders every reveal frame); never mutated.
   const all = useMemo(() => parsedMarkdown(source, lineBreaks), [source, lineBreaks]);
+  const fill = useMemo(
+    () => given ?? tableFill([source], (text) => parsedMarkdown(text, lineBreaks)),
+    [given, source, lineBreaks],
+  );
   // The boxes in the order `taskLines` counts them (the lists' own, in reading order), and the line of each.
   const ticks = Boolean(onToggleTask);
   const taskAt = useMemo(() => (ticks ? taskLines(source) : []), [ticks, source]);
@@ -528,6 +536,7 @@ export function Markdown({
               excerpt={excerpt}
               autoDrawDiagrams={autoDrawDiagrams}
               breaks={breaks}
+              fill={fill}
               bare
             />
           </details>
@@ -536,7 +545,7 @@ export function Markdown({
         // A table stands on the page's surface, in a solid bubble of mine too.
         return (
           <SolidBubble.Provider key={k} value={null}>
-            <TableCard header={b.header} rows={b.rows} align={b.align} inline={inline} preview={message} />
+            <TableCard header={b.header} rows={b.rows} align={b.align} inline={inline} preview={message} fill={fill} />
           </SolidBubble.Provider>
         );
     }

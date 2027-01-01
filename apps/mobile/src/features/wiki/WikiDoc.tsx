@@ -197,6 +197,7 @@ export const WikiBlock = memo(function WikiBlock({
           header={b.header.map((cell) => parseInline(cell))}
           rows={b.rows.map((row) => row.map((cell) => parseInline(cell)))}
           align={b.align}
+          fill={b.fill}
         />
       );
     case "rule":

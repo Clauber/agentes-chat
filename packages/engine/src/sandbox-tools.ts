@@ -33,6 +33,7 @@ import {
 } from "@agenteschat/adapters";
 import { and, eq, isNull, schema, sql } from "@agenteschat/db";
 import type { ToolImage } from "@agenteschat/providers";
+import { tableSparse } from "@agenteschat/ui/markdown";
 import { getAgentCached } from "./agents";
 import { FOLDER_INPUT, fileLanded, SHARED_DRIVE_INPUT } from "./artifact-tools";
 import {
@@ -728,7 +729,12 @@ function contentFromFile(path: string, text: string): unknown {
   if (ext === "md" || ext === "markdown") return { kind: "document", markdown: text };
   if (ext === "csv") {
     const [columns = [], ...rows] = parseCsv(text);
-    return { kind: "table", columns, rows: rows.map((r) => columns.map((_, i) => r[i] ?? "")) };
+    const sparse = tableSparse(rows, columns.length);
+    return {
+      kind: "table",
+      columns,
+      rows: rows.map((r) => (sparse ? columns.slice(0, r.length) : columns).map((_, i) => r[i] ?? "")),
+    };
   }
   if (ext === "html" || ext === "htm") return { kind: "html", html: text };
   if (ext === "mmd" || ext === "mermaid") return { kind: "diagram", mermaid: text };

@@ -143,3 +143,13 @@ test("documents and tables download as .docx; other kinds can't", async () => {
     "DOCX",
   );
 });
+
+test("a table with mostly missing cells is written with the cells it has, one a few cells short filled in", () => {
+  const cells = (columns: number, rows: number) => {
+    const line = (cell: string) => `|${` ${cell} |`.repeat(columns)}`;
+    const docx = markdownToDocx([line("a"), line("---"), ...Array(rows).fill("| x |")].join("\n"));
+    return parts(docx)["word/document.xml"]?.split("<w:tc>").length;
+  };
+  expect(cells(4, 3)).toBe(1 + 4 * 4);
+  expect(cells(100, 1_000)).toBe(1 + 100 + 1_000);
+});

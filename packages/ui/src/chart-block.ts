@@ -6,6 +6,8 @@
  * and the same data as a table (the card's "Tabela" and the full screen).
  */
 
+import { tableSparse } from "./markdown";
+
 export type ChartType = "bar" | "line" | "pie" | "number";
 
 export interface ChartSeries {
@@ -132,8 +134,8 @@ export interface ChartData {
 
 /**
  * The data of a block `parseChart` turns down (too many points, a value missing or in words, a type we don't draw), as
- * a table: every value as it is written, a missing one left empty. Null when the JSON holds no values, or one that a
- * cell can't say: the code then shows it whole.
+ * a table: every value as it is written, a missing one left empty. Null when the JSON holds no values, one that a cell
+ * can't say, or series so uneven that the table would be nearly all empty cells: the code then shows it whole.
  */
 export function chartData(source: string, locale: string, words: { item: string }): ChartData | null {
   const o = fieldsOf(source);
@@ -163,14 +165,19 @@ export function chartData(source: string, locale: string, words: { item: string 
     ![labels, ...series.map((s) => s.values)].flat().every(said)
   )
     return null;
+  const length = Math.max(labels.length, ...series.map((s) => s.values.length));
+  if (
+    tableSparse(
+      series.map((s) => s.values),
+      length,
+    )
+  )
+    return null;
   return {
     title,
     subtitle,
     header: [words.item, ...series.map((s) => s.name)],
-    rows: Array.from({ length: Math.max(labels.length, ...series.map((s) => s.values.length)) }, (_, i) => [
-      text(labels[i], 60) ?? "",
-      ...series.map((s) => cell(s.values[i])),
-    ]),
+    rows: Array.from({ length }, (_, i) => [text(labels[i], 60) ?? "", ...series.map((s) => cell(s.values[i]))]),
   };
 }
 

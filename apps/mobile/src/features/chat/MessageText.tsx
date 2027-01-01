@@ -1,4 +1,5 @@
 import { chartData, parseChart } from "@agenteschat/client/lib/chart";
+import { tableFill } from "@agenteschat/client/lib/markdown";
 import { passageOf } from "@agenteschat/client/lib/quotes";
 import type { AgentColorName } from "@agenteschat/ui/agent/engine";
 import { memo, useMemo, useState } from "react";
@@ -48,6 +49,7 @@ export const MessageText = memo(function MessageText({
   stamp,
   quotes,
   onQuote,
+  fill: given,
 }: {
   body: string;
   muted?: boolean;
@@ -85,11 +87,17 @@ export const MessageText = memo(function MessageText({
   quotes?: unknown;
   /** A tap on one goes to its message. */
   onQuote?: ((reply: QuotedMessage) => void) | undefined;
+  /** How many cells each of its tables may fill in, when it is a part of a longer text (`tableFill`). */
+  fill?: number;
 }) {
   const c = useColors();
   const look = useRowLook();
   // Kept for the texts read lately (`blocksOf`): a row scrolled back into view doesn't parse its text again.
   const blocks = useMemo(() => blocksOf(body), [body]);
+  const fill = useMemo(
+    () => given ?? tableFill([body], (text) => (text === body ? blocks : blocksOf(text))),
+    [given, body, blocks],
+  );
   const inked = ink ? { color: ink } : undefined;
   const variant = card ? "small" : small ? "footnote" : "body";
   // In a conversation, the person's Tamanho do texto, which the system's text size grows up to its cap.
@@ -148,10 +156,10 @@ export const MessageText = memo(function MessageText({
                 {ink ? (
                   // On the page's color here, not the bubble's: the table paints that under what passes it.
                   <WordsSurfaceContext.Provider value={c.bg}>
-                    <TableCard header={b.header} rows={b.rows} align={b.align} />
+                    <TableCard header={b.header} rows={b.rows} align={b.align} fill={fill} />
                   </WordsSurfaceContext.Provider>
                 ) : (
-                  <TableCard header={b.header} rows={b.rows} align={b.align} />
+                  <TableCard header={b.header} rows={b.rows} align={b.align} fill={fill} />
                 )}
               </View>
             );
@@ -193,7 +201,14 @@ export const MessageText = memo(function MessageText({
             return (
               // biome-ignore lint/suspicious/noArrayIndexKey: the blocks of one text, in order
               <View key={i} style={[above, ink ? [styles.cut, styles.cutRoom, { backgroundColor: c.bg }] : null]}>
-                <Details summary={b.summary} body={b.body} muted={muted} accent={accent} channelRefs={channelRefs} />
+                <Details
+                  summary={b.summary}
+                  body={b.body}
+                  muted={muted}
+                  accent={accent}
+                  channelRefs={channelRefs}
+                  fill={fill}
+                />
               </View>
             );
           case "quote": {
@@ -305,12 +320,14 @@ function Details({
   muted,
   accent,
   channelRefs,
+  fill,
 }: {
   summary: Inline[];
   body: string;
   muted: boolean;
   accent?: AgentColorName;
   channelRefs?: Record<string, string>;
+  fill: number;
 }) {
   const c = useColors();
   const sized = useRowLook().text;
@@ -349,6 +366,7 @@ function Details({
         <MessageText
           body={body}
           muted={muted}
+          fill={fill}
           {...(accent ? { accent } : {})}
           {...(channelRefs ? { channelRefs } : {})}
         />

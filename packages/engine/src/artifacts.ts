@@ -35,6 +35,7 @@ import {
   dryRunBlock,
   parseBlockSpec,
 } from "@agenteschat/ui/blocks/spec";
+import { tableSparse } from "@agenteschat/ui/markdown";
 import * as Y from "yjs";
 import { type AgentsDmReads, agentsDmReads, readerOfRun } from "./agents-dm-reads";
 import { ownsAgentSql } from "./audience";
@@ -964,7 +965,9 @@ function tagsAsSpaces(html: string): string {
 /** A Markdown table (for PDF export of tables). */
 function tableToMarkdown(columns: string[], rows: string[][]): string {
   const cell = (v: string) => v.replace(/\|/g, "/").replace(/\n/g, " ");
-  const line = (r: string[]) => `| ${columns.map((_, i) => cell(r[i] ?? "")).join(" | ")} |`;
+  const sparse = tableSparse(rows, columns.length);
+  const line = (r: string[]) =>
+    `| ${(sparse ? columns.slice(0, r.length) : columns).map((_, i) => cell(r[i] ?? "")).join(" | ")} |`;
   return [line(columns), `| ${columns.map(() => "---").join(" | ")} |`, ...rows.map(line)].join("\n");
 }
 

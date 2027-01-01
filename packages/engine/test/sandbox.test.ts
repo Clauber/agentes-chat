@@ -25,6 +25,7 @@ import {
   drainOutbox,
   ForbiddenError,
   getAgentComputer,
+  getArtifact,
   grantKey,
   grantScopes,
   importSkillZip,
@@ -479,6 +480,23 @@ describe("Drive and skills", () => {
     expect(v2.content).toContain("version 2");
     await call(ctx, "import_file", { artifact_id: table.id });
     expect(new TextDecoder().decode(runner.files.get("imports/metas.csv"))).toBe("mês,total\r\nfev,2");
+
+    // A short row is filled in, so the file and its page keep every cell; one with mostly missing cells is not.
+    const stored = async (content: string) => {
+      await call(ctx, "write_file", { path: "out/metas.csv", content });
+      const out = await call(ctx, "export_file", { path: "out/metas.csv", artifact_id: table.id });
+      expect(out.isError).toBeFalsy();
+      const file = await getArtifact(f.artifactDeps, { type: "person", userId: f.owner.id }, f.org.id, table.id);
+      return file.content.kind === "table" ? file.content.rows : [];
+    };
+    expect(await stored("name,city,total\nAna,Rio,10\nBia\n\nCaio,Lima,1,2\n")).toEqual([
+      ["Ana", "Rio", "10"],
+      ["Bia", "", ""],
+      ["", "", ""],
+      ["Caio", "Lima", "1"],
+    ]);
+    const wide = await stored(`${Array(100).fill("a").join(",")}\n${"x\n".repeat(1_000)}`);
+    expect(new Set(wide.map((row) => row.length))).toEqual(new Set([1]));
   });
 
   test("import_file copies a voice message's recording by its clip id, as it was sent", async () => {

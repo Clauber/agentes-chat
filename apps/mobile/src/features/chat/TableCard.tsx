@@ -14,7 +14,10 @@ import type { Block, Inline } from "./logic";
 import { useWordsSurface } from "./look";
 import { cellText, Table } from "./MessageSpans";
 
-type TableBlock = Pick<Extract<Block, { kind: "table" }>, "header" | "rows" | "align">;
+type TableBlock = Pick<Extract<Block, { kind: "table" }>, "header" | "rows" | "align"> & {
+  /** How many cells it may fill in for its short rows (`tableFill`). */
+  fill?: number | undefined;
+};
 /** A table for the whole screen. `draw`: its cells' words as the page it stood in writes them (`Table`). */
 type OpenedTable = TableBlock & { draw?: (cell: Inline[]) => ReactNode };
 
@@ -27,10 +30,11 @@ export function openTable(table: OpenedTable) {
 }
 
 /** A table as a spreadsheet takes it from the clipboard: each value lands in its own cell (`tableTsv`). */
-const tsvOf = ({ header, rows }: TableBlock) =>
+const tsvOf = ({ header, rows, fill }: TableBlock) =>
   tableTsv(
     header.map(cellText),
     rows.map((r: Inline[][]) => r.map(cellText)),
+    fill,
   );
 
 /**
@@ -39,12 +43,12 @@ const tsvOf = ({ header, rows }: TableBlock) =>
  * shows its first rows and "See all N rows", as long code shows its first lines. Its columns fit the message's width
  * before it scrolls (`Table`).
  */
-export const TableCard = memo(function TableCard({ header, rows, align }: TableBlock) {
+export const TableCard = memo(function TableCard({ header, rows, align, fill }: TableBlock) {
   const { t } = useTranslation();
   const previewed = tablePreviewed(rows.length);
   const shown = useMemo(() => (previewed ? rows.slice(0, TABLE_PREVIEW_ROWS) : rows), [previewed, rows]);
-  const tsv = useMemo(() => tsvOf({ header, rows, align }), [header, rows, align]);
-  const open = () => openTable({ header, rows, align });
+  const tsv = useMemo(() => tsvOf({ header, rows, align, fill }), [header, rows, align, fill]);
+  const open = () => openTable({ header, rows, align, fill });
   // The color under the words: the standing column and the fade paint it.
   const surface = useWordsSurface();
   return (
@@ -57,7 +61,7 @@ export const TableCard = memo(function TableCard({ header, rows, align }: TableB
         <FullScreenButton onPress={open} plate />
       </View>
       <View style={styles.table}>
-        <Table header={header} rows={shown} align={align} surface={surface} bare />
+        <Table header={header} rows={shown} align={align} fill={fill} surface={surface} bare />
       </View>
       {previewed ? <CardMore label={t("mobile.table.more", { count: rows.length })} onPress={open} flat /> : null}
     </View>
@@ -118,6 +122,7 @@ export function TableScreen() {
         header={table.header}
         rows={table.rows}
         align={table.align}
+        fill={table.fill}
         draw={table.draw}
         surface={c.bg}
         full

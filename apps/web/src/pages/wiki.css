@@ -1485,6 +1485,11 @@ p.wiki-rich__raw {
   display: flex;
   width: fit-content;
 }
+pre.wiki-rich__raw {
+  display: block;
+  max-height: 240px;
+  overflow: auto;
+}
 .wiki-rich__table-acts {
   position: absolute;
   z-index: 2;

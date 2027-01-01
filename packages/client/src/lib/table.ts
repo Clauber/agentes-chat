@@ -1,5 +1,5 @@
 import { LINK_END } from "@agenteschat/tokens/link-end";
-import { plainInline } from "@agenteschat/ui/markdown";
+import { plainInline, tableSparse } from "@agenteschat/ui/markdown";
 import { siteName } from "./sites";
 
 /**
@@ -31,15 +31,25 @@ const COUNT = /^\d{1,4}\.?$/;
 
 /** The kind of each of a table's `columns` columns, read from its rows (the header never counts). */
 export function tableColumnKinds(rows: readonly (readonly TableCellRead[])[], columns: number): TableColumnKind[] {
-  return Array.from({ length: columns }, (_, c): TableColumnKind => {
-    const cells = rows.map((r) => r[c]).filter((cell): cell is TableCellRead => Boolean(cell?.text.trim()));
-    if (cells.length === 0) return "short";
-    const words = cells.map((cell) => cell.text.trim());
-    if (c === 0 && words.every((w) => COUNT.test(w))) return "index";
-    if (cells.filter((cell) => cell.link).length * 2 >= cells.length) return "link";
-    if (words.every((w) => NUMBER.test(w))) return "number";
-    if (words.every((w) => w.length <= TABLE_SHORT)) return "short";
-    return "text";
+  // Cell by cell, never every row for every column: a table can be wide and long with hardly a cell in it.
+  const read = Array.from({ length: columns }, () => ({ cells: 0, links: 0, count: true, number: true, short: true }));
+  for (const row of rows)
+    row.forEach((cell, c) => {
+      const column = read[c];
+      const word = cell.text.trim();
+      if (!column || !word) return;
+      column.cells++;
+      if (cell.link) column.links++;
+      column.count &&= COUNT.test(word);
+      column.number &&= NUMBER.test(word);
+      column.short &&= word.length <= TABLE_SHORT;
+    });
+  return read.map(({ cells, links, count, number, short }, c): TableColumnKind => {
+    if (cells === 0) return "short";
+    if (c === 0 && count) return "index";
+    if (links * 2 >= cells) return "link";
+    if (number) return "number";
+    return short ? "short" : "text";
   });
 }
 
@@ -82,8 +92,11 @@ export function linkedName(name: string, href: string): string {
  * sheet each value lands in its own cell. A tab or a line break inside a cell becomes a space. A header that says
  * nothing is no row of it.
  */
-export function tableTsv(header: readonly string[], rows: readonly (readonly string[])[]): string {
+export function tableTsv(header: readonly string[], rows: readonly (readonly string[])[], fill?: number): string {
   const clean = (cell: string) => cell.replace(/[\t\r\n]+/g, " ").trim();
   const named = header.some(clean);
-  return (named ? [header, ...rows] : rows).map((r) => header.map((_, c) => clean(r[c] ?? "")).join("\t")).join("\n");
+  const sparse = tableSparse(rows, header.length, fill);
+  return (named ? [header, ...rows] : rows)
+    .map((r) => (sparse ? header.slice(0, r.length) : header).map((_, c) => clean(r[c] ?? "")).join("\t"))
+    .join("\n");
 }

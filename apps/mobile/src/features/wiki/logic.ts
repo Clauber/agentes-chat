@@ -6,8 +6,10 @@ import {
   indentOf,
   nestLevel,
   parseWikiToken,
+  TABLE_FILL_MAX,
   type TableAlign,
   tableAt,
+  tableFill,
 } from "@agenteschat/client/lib/markdown";
 import { type WikiFolder, wikiTree } from "@agenteschat/client/lib/wiki";
 import { type Replaced, replacedOf } from "@agenteschat/ui/replaced";
@@ -209,7 +211,8 @@ export type DocBlock =
   /** What says that another page holds instead of this one, or of a part of it. */
   | { kind: "replaced"; replaced: Replaced }
   | { kind: "code"; text: string }
-  | { kind: "table"; header: string[]; rows: string[][]; align: TableAlign[] }
+  /** `fill`, only when the page's tables share what they may fill in (`tableFill`). */
+  | { kind: "table"; header: string[]; rows: string[][]; align: TableAlign[]; fill?: number }
   | { kind: "rule" };
 
 /**
@@ -337,7 +340,8 @@ export function docBlocks(body: string): DocBlock[] {
     } else para.push(line);
   }
   flush();
-  return out;
+  const fill = tableFill([body], () => out);
+  return fill === TABLE_FILL_MAX ? out : out.map((b) => (b.kind === "table" ? { ...b, fill } : b));
 }
 
 /** A slug from a link or the route (URL keys only: letters, digits, dots, dashes and slashes). */

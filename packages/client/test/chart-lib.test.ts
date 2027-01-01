@@ -106,6 +106,9 @@ describe("chartData", () => {
     expect(data({ series: [] })).toBeNull();
     expect(data({ series: [1, 2, 3] })).toBeNull();
     expect(data({ series: [{ name: "x", values: [{ x: 1 }, 2, 3] }] })).toBeNull();
+    // Hundreds of series of one value beside a long one: a table of empty cells.
+    const uneven = [...Array(500).fill({ name: "x", values: [1] }), { name: "y", values: Array(500).fill(1) }];
+    expect(data({ type: "radar", series: uneven })).toBeNull();
   });
 });
 

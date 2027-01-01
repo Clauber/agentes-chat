@@ -23,6 +23,7 @@ import {
   textOfBytes,
 } from "@agenteschat/client/lib/files";
 import { type NotebookPart, notebookParts } from "@agenteschat/client/lib/ipynb";
+import { tableFill } from "@agenteschat/client/lib/markdown";
 import { Button, Icon, KindMark, Spinner, Tip, VideoPlayer, type VideoPlayerLabels } from "@agenteschat/ui";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -31,7 +32,7 @@ import { CodeBlock } from "@/components/CodeBlock";
 import { OfficePreview } from "@/components/live/office/OfficePreview";
 import { useOrg } from "@/components/org-context";
 import { ownLetters } from "@/lib/font-letters";
-import { Markdown } from "@/lib/markdown";
+import { Markdown, parsedMarkdown } from "@/lib/markdown";
 import { objectUrls } from "@/lib/object-urls";
 import { drawsTooMuch } from "@/lib/svg-size";
 import { useArtifactDownload } from "./ArtifactActions";
@@ -642,13 +643,22 @@ function FileText({ content, text, title }: { content: ArtifactFileContent; text
     () => fitsMarkdown(parts.flatMap((p) => (p.kind === "markdown" || p.kind === "code" ? [p.text] : [])).join("\n")),
     [parts],
   );
+  const fill = useMemo(
+    () =>
+      tableFill(
+        parts.flatMap((p) => (p.kind === "markdown" && drawn ? [p.text] : [])),
+        (cell) => parsedMarkdown(cell, false),
+      ),
+    [parts, drawn],
+  );
   if (!text.trim()) return <p className="small muted">{t("missions.files.empty")}</p>;
   if (parts.length > 0)
     return (
       <div className="file-view__doc file-view__cells">
         {parts.slice(0, MAX_FILE_PARTS).map((part, i) => {
           // biome-ignore-start lint/suspicious/noArrayIndexKey: a file's parts never move
-          if (part.kind === "markdown" && drawn) return <Markdown key={i} source={part.text} title={title} />;
+          if (part.kind === "markdown" && drawn)
+            return <Markdown key={i} source={part.text} title={title} fill={fill} />;
           if (part.kind === "code" && drawn) return <CodeBlock key={i} lang={part.lang} text={part.text} />;
           if (part.kind === "image") return <Plot key={i} part={part} title={title} />;
           return (

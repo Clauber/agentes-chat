@@ -11,6 +11,8 @@ import { act, cleanup, fireEvent, render, within } from "@testing-library/react"
 import { Glob } from "bun";
 import { MessageBody } from "@/chat/MessageBody";
 import { setMermaidRenderer } from "@/components/artifacts/Mermaid";
+import { TableEditor, TableView } from "@/components/artifacts/views";
+import { MarkedProse, ProseDiff } from "@/components/ProseDiff";
 import { createI18n } from "@/i18n";
 import { inlineWords, Markdown, renderInline } from "@/lib/markdown";
 import { appCss } from "./app-css";
@@ -525,6 +527,119 @@ describe("Markdown tables", () => {
     expect(short.querySelectorAll(".table-card tbody tr")).toHaveLength(10);
     expect(short.querySelector(".table-card__more")).toBeNull();
   });
+
+  test("a row short of a cell keeps its empty one, with its column's look", () => {
+    const el = body(
+      "| # | Nome | Site | Total |\n|---|---|---|---:|\n| 1 | Ana | https://a.example | 10 |\n| 2 | Bia |",
+    );
+    const last = el.querySelector(".table-card tbody tr:last-child");
+    expect(last?.innerHTML).toBe(
+      [
+        '<td class="table-card__stick" data-kind="index" style="text-align: right;">2</td>',
+        '<td class="table-card__stick table-card__edge" data-kind="short" style="text-align: left;">Bia</td>',
+        '<td data-kind="link" style="text-align: left;"></td>',
+        '<td data-kind="number" style="text-align: right;"></td>',
+      ].join(""),
+    );
+  });
+
+  test("2,000 columns over 2,000 rows of one cell draw the cells there are", () => {
+    const columns = 2_000;
+    const source = [`|${"a|".repeat(columns)}`, `|${"---|".repeat(columns)}`, ...Array(2_000).fill("|1|")].join("\n");
+    const doc = render(<Markdown source={source} />).container;
+    expect(doc.querySelectorAll("th")).toHaveLength(columns);
+    const row = doc.querySelector("tbody tr");
+    // The count and the column standing with it, then one cell for the rest.
+    expect(row?.children).toHaveLength(3);
+    expect(row?.lastElementChild?.getAttribute("colspan")).toBe(String(columns - 2));
+    expect(doc.querySelectorAll("td")).toHaveLength(3 * 2_000);
+    // A browser spans 1,000 columns at most: past them the row draws its own hairline.
+    expect(doc.querySelectorAll("tbody tr.table-card__wide")).toHaveLength(2_000);
+  }, 60_000);
+
+  test("a row's own hairline is only for what one cell can't span", () => {
+    const rows = (columns: number) => {
+      const source = [`|${"a|".repeat(columns)}`, "|---|", ...Array(12).fill("|a|")].join("\n");
+      return render(<Markdown source={source} />).container.querySelectorAll(".table-card__wide").length;
+    };
+    expect(rows(1_001)).toBe(0);
+    expect(rows(1_002)).toBe(12);
+  });
+
+  describe("several tables in one text", () => {
+    const wide = [`|${"a|".repeat(1_000)}`, "|---|", ...Array(10).fill("|a|")].join("\n");
+    const small = "| Nome | Site | Total |\n|---|---|---|\n| Ana |";
+    const closed = `<details>\n<summary>s</summary>\n\n${wide}\n\n</details>`;
+    const cells = (el: HTMLElement) =>
+      Array.from(el.querySelectorAll(".table-card"), (card) => card.querySelectorAll("td").length);
+
+    test("together they fill in no more than one may, whichever stands first", () => {
+      const alone = 1_000 * 10;
+      expect(cells(body(wide))).toEqual([alone]);
+      expect(cells(body([wide, small, wide, closed].join("\n\n")))).toEqual([20, 3, 20, 20]);
+      cleanup();
+      expect(cells(render(<Markdown source={[small, wide, closed].join("\n\n")} />).container)).toEqual([3, 20, 20]);
+    }, 60_000);
+
+    test("a change to a text shares it between its blocks", () => {
+      const before = [wide, "old", wide].join("\n\n");
+      const after = before.replace("old", "new");
+      const marked = render(<MarkedProse before={before} after={after} label="c" />).container;
+      expect(cells(marked)).toEqual([20, 20]);
+      cleanup();
+      const lines = ["add", "del"].flatMap((kind) =>
+        wide.split("\n").map((text) => ({ kind: kind as "add" | "del", text })),
+      );
+      expect(cells(render(<ProseDiff lines={lines} label="c" />).container)).toEqual([20, 20]);
+      cleanup();
+      const alone = lines.filter((l) => l.kind === "add");
+      expect(cells(render(<ProseDiff lines={alone} label="c" />).container)).toEqual([1_000 * 10]);
+    }, 60_000);
+
+    test("ordinary ones are each as they are alone", () => {
+      const html = (source: string) => {
+        const el = render(<Markdown source={source} />).container.querySelector(".md");
+        return el?.innerHTML ?? "";
+      };
+      expect(html(Array(30).fill(small).join("\n\n"))).toBe(html(small).repeat(30));
+    });
+  });
+
+  test("an old table file fills its short rows too, unless most of its cells are missing", () => {
+    const cells = (columns: number, rows: number) => {
+      const el = render(<TableView columns={Array(columns).fill("a")} rows={Array(rows).fill(["x"])} />).container;
+      return el.querySelectorAll("td").length;
+    };
+    expect(cells(4, 3)).toBe(4 * 3);
+    expect(cells(100, 1_000)).toBe(2 * 1_000);
+  }, 60_000);
+
+  test("an old table file's editor has a field for every cell, unless most of them are missing", () => {
+    let saved: string[][] = [];
+    const edit = (columns: number, rows: number) => {
+      cleanup();
+      const el = render(
+        <TableEditor
+          columns={Array(columns).fill("a")}
+          rows={Array(rows).fill(["x"])}
+          onChange={(next) => {
+            saved = next;
+          }}
+        />,
+      ).container;
+      return el.querySelectorAll("input");
+    };
+    const fields = edit(4, 3);
+    expect(fields).toHaveLength(4 * 3);
+    fireEvent.change(fields[2] as HTMLInputElement, { target: { value: "y" } });
+    expect(saved).toEqual([["x", "", "y", ""], ["x"], ["x"]]);
+    // Typing in a short row gives it all its cells.
+    const few = edit(100, 102);
+    expect(few).toHaveLength(102);
+    fireEvent.change(few[0] as HTMLInputElement, { target: { value: "y" } });
+    expect(saved[0]).toEqual(["y", ...Array(99).fill("")]);
+    expect(saved[1]).toEqual(["x"]);
+  }, 60_000);
 });
 
 describe("```mermaid fences", () => {

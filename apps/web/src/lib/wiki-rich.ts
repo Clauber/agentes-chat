@@ -6,6 +6,8 @@ import {
   parseWikiToken,
   SAFE_URL,
   TASK_ITEM as TASK,
+  tableFill,
+  tableSparse,
 } from "@agenteschat/client/lib/markdown";
 
 /**
@@ -70,8 +72,8 @@ export function inlineHtml(text: string): string {
   return out;
 }
 
-/** Syntax the editor keeps as written and shows as one piece (an embedded file, another note). */
-function rawHtml(source: string, label: string, tag: "span" | "p") {
+/** Syntax the editor keeps as written and shows as one piece (an embedded file, another note, a sparse table). */
+function rawHtml(source: string, label: string, tag: "span" | "p" | "pre") {
   return `<${tag} class="wiki-rich__raw" contenteditable="false" data-md="${esc(source)}">${esc(label)}</${tag}>`;
 }
 
@@ -162,7 +164,15 @@ export function richFromMarkdown(source: string, options: { title?: string; brea
     blocks = blocks.slice(1);
   }
   const sources = blocks.map(textOf);
-  const html = blocks.map((b, i) => blockHtml(b, i, breaks)).join("");
+  const fill = tableFill([source], () => blocks);
+  const html = blocks
+    .map((b, i) =>
+      // Without all its cells a table can't be edited as one: a new column's cell would land under another column.
+      b.type === "table" && tableSparse(b.rows, b.header.length, fill)
+        ? rawHtml(sources[i] ?? "", sources[i] ?? "", "pre").replace("<pre ", `<pre data-b="${i}" `)
+        : blockHtml(b, i, breaks),
+    )
+    .join("");
   return { html: html || "<p><br></p>", sources, lead };
 }
 
@@ -262,11 +272,15 @@ function inlineOf(n: Node, br: string): string {
 /** A cell's text: one line, each "|" escaped so it doesn't split the row. */
 const cell = (el: Element | undefined) => (el ? inlineMarkdown(el).trim().replaceAll("|", "\\|") : "");
 
+/** On a pasted table, whose short rows `richFromMarkdown` fills in, as far as its text's tables are. */
+const PASTED = "data-pasted";
+
 function tableMarkdown(table: HTMLTableElement): string {
   const rows = Array.from(table.rows);
   if (!rows.length) return "";
   const head = Array.from((rows[0] as HTMLTableRowElement).cells);
-  const width = Math.max(...rows.map((r) => r.cells.length));
+  const width = rows.reduce((most, r) => Math.max(most, r.cells.length), 0);
+  const pasted = table.hasAttribute(PASTED);
   const line = (cells: string[]) => `| ${cells.join(" | ")} |`;
   const pad = (cells: string[]) => [...cells, ...Array(Math.max(0, width - cells.length)).fill("")];
   const align = Array.from({ length: width }, (_, i) => {
@@ -276,7 +290,10 @@ function tableMarkdown(table: HTMLTableElement): string {
   return [
     line(pad(head.map((c) => cell(c)))),
     line(align),
-    ...rows.slice(1).map((r) => line(pad(Array.from(r.cells).map((c) => cell(c))))),
+    ...rows.slice(1).map((r) => {
+      const own = Array.from(r.cells).map((c) => cell(c));
+      return line(pasted ? own : pad(own));
+    }),
   ].join("\n");
 }
 
@@ -445,6 +462,7 @@ export function pastedHtml(html: string): string {
   const holder = new DOMParser().parseFromString(html, "text/html").body;
   for (const el of Array.from(holder.querySelectorAll("script,style,meta,link,title,noscript,iframe,object")))
     el.remove();
+  for (const table of Array.from(holder.querySelectorAll("table"))) table.setAttribute(PASTED, "");
   const md = childrenMarkdown(holder);
   return md ? richFromMarkdown(md).html.replace(/ data-b="\d+"/g, "") : "";
 }

@@ -1,5 +1,6 @@
 import type { ArtifactContent, ArtifactDiffFile } from "@agenteschat/client";
 import { parsePatch, patchCounts, sideBySide, sortRows } from "@agenteschat/client/lib/artifacts";
+import { tableSparse } from "@agenteschat/client/lib/markdown";
 import { can } from "@agenteschat/client/lib/permissions";
 import { Button, CloseButton, Icon, Input, Segmented } from "@agenteschat/ui";
 import { useMemo, useState } from "react";
@@ -79,6 +80,7 @@ export function TableView({ columns, rows, editAs }: { columns: string[]; rows: 
     () => (sort ? sortRows(rows, sort.col, sort.dir, i18n.language) : rows),
     [rows, sort, i18n.language],
   );
+  const sparse = tableSparse(rows, columns.length);
   return (
     <>
       {editAs && <TableEditAs artifactId={editAs} />}
@@ -120,15 +122,19 @@ export function TableView({ columns, rows, editAs }: { columns: string[]; rows: 
             </tr>
           </thead>
           <tbody>
-            {shown.map((r, i) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: rows have no id
-              <tr key={i}>
-                {columns.map((_, j) => (
-                  // biome-ignore lint/suspicious/noArrayIndexKey: cells by column
-                  <td key={j}>{r[j] ?? ""}</td>
-                ))}
-              </tr>
-            ))}
+            {shown.map((r, i) => {
+              const drawn = sparse ? columns.slice(0, r.length) : columns;
+              return (
+                // biome-ignore lint/suspicious/noArrayIndexKey: rows have no id
+                <tr key={i}>
+                  {drawn.map((_, j) => (
+                    // biome-ignore lint/suspicious/noArrayIndexKey: cells by column
+                    <td key={j}>{r[j] ?? ""}</td>
+                  ))}
+                  {drawn.length < columns.length && <td colSpan={columns.length - drawn.length} />}
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
@@ -284,6 +290,8 @@ export function TableEditor({
   const { t } = useTranslation();
   const setCell = (r: number, c: number, v: string) =>
     onChange(rows.map((row, i) => (i === r ? columns.map((_, j) => (j === c ? v : (row[j] ?? ""))) : row)));
+  // A sparse table's row has a field for each cell it has (the first, when it has none) until one is typed in.
+  const sparse = tableSparse(rows, columns.length);
   return (
     <div className="stack-4" style={{ gap: 8 }}>
       <div className="artifact-table artifact-table--edit">
@@ -300,27 +308,31 @@ export function TableEditor({
             </tr>
           </thead>
           <tbody>
-            {rows.map((r, i) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: rows have no id
-              <tr key={i}>
-                {columns.map((c, j) => (
-                  // biome-ignore lint/suspicious/noArrayIndexKey: cells by column
-                  <td key={j}>
-                    <Input
-                      value={r[j] ?? ""}
-                      aria-label={t("artifacts.cell", { column: c, n: i + 1 })}
-                      onChange={(e) => setCell(i, j, e.target.value)}
+            {rows.map((r, i) => {
+              const drawn = sparse ? columns.slice(0, Math.max(1, r.length)) : columns;
+              return (
+                // biome-ignore lint/suspicious/noArrayIndexKey: rows have no id
+                <tr key={i}>
+                  {drawn.map((c, j) => (
+                    // biome-ignore lint/suspicious/noArrayIndexKey: cells by column
+                    <td key={j}>
+                      <Input
+                        value={r[j] ?? ""}
+                        aria-label={t("artifacts.cell", { column: c, n: i + 1 })}
+                        onChange={(e) => setCell(i, j, e.target.value)}
+                      />
+                    </td>
+                  ))}
+                  {drawn.length < columns.length && <td colSpan={columns.length - drawn.length} />}
+                  <td>
+                    <CloseButton
+                      label={t("artifacts.removeRow", { n: i + 1 })}
+                      onClick={() => onChange(rows.filter((_, x) => x !== i))}
                     />
                   </td>
-                ))}
-                <td>
-                  <CloseButton
-                    label={t("artifacts.removeRow", { n: i + 1 })}
-                    onClick={() => onChange(rows.filter((_, x) => x !== i))}
-                  />
-                </td>
-              </tr>
-            ))}
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>

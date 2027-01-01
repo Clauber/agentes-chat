@@ -1,3 +1,4 @@
+import { tableSparse } from "@agenteschat/ui/markdown";
 import { type MarkdownBlock, parseMarkdown } from "./pdf";
 import { zip } from "./zip";
 
@@ -203,10 +204,11 @@ function blockXml(block: MarkdownBlock, links: string[], nextList: () => number)
         }),
       ];
     case "table": {
-      const columns = Math.max(1, ...block.rows.map((r) => r.length));
+      const columns = block.rows.reduce((most, r) => Math.max(most, r.length), 1);
+      const sparse = tableSparse(block.rows, columns);
       const width = Math.floor(9638 / columns);
       const rows = block.rows.map((row, r) => {
-        const cellsXml = Array.from({ length: columns }, (_, k) => {
+        const cellsXml = Array.from({ length: sparse ? Math.max(1, row.length) : columns }, (_, k) => {
           const shade = r === 0 ? '<w:shd w:val="clear" w:color="auto" w:fill="EDEDED"/>' : "";
           const text = runsOf(row[k] ?? "", links, r === 0 ? "<w:b/>" : "");
           return `<w:tc><w:tcPr><w:tcW w:w="${width}" w:type="dxa"/>${shade}</w:tcPr>${paragraph(text)}</w:tc>`;

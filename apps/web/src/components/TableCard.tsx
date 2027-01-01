@@ -1,5 +1,5 @@
 import { linkPill } from "@agenteschat/client/lib/link-pills";
-import { plainInline, type TableAlign } from "@agenteschat/client/lib/markdown";
+import { plainInline, type TableAlign, tableSparse } from "@agenteschat/client/lib/markdown";
 import { parseFileLink, parseMessageLink } from "@agenteschat/client/lib/message-links";
 import {
   ADDRESS_ONLY,
@@ -46,12 +46,15 @@ export function TableCard({
   align,
   inline,
   preview = false,
+  fill,
 }: {
   header: string[];
   rows: string[][];
   align: TableAlign[];
   inline: TableInline;
   preview?: boolean;
+  /** How many cells it may fill in for its short rows (`tableFill`). */
+  fill?: number;
 }) {
   const { t } = useTranslation();
   // From every row, the hidden ones too: the card and its full screen lay the columns out the same way.
@@ -68,8 +71,9 @@ export function TableCard({
       tableTsv(
         header.map(copiedCell),
         rows.map((r) => r.map(copiedCell)),
+        fill,
       ),
-    [header, rows],
+    [header, rows, fill],
   );
   const cut = preview && tablePreviewed(rows.length);
   const [open, setOpen] = useState(false);
@@ -79,7 +83,7 @@ export function TableCard({
     remember();
     setOpen(true);
   };
-  const grid = { header, align, kinds, inline };
+  const grid = { header, align, kinds, inline, fill };
 
   return (
     <div className="md__table table-card" ref={card}>
@@ -122,6 +126,9 @@ export function TableCard({
     </div>
   );
 }
+
+/** The most columns a browser lets one cell span. */
+const COLSPAN_MAX = 1_000;
 
 type TableLayout = { box: HTMLElement; scroller: HTMLElement; standing: HTMLElement[] };
 const tableTargets = new Map<Element, TableLayout>();
@@ -198,12 +205,14 @@ function TableScroll({
   align,
   kinds,
   inline,
+  fill,
 }: {
   header: string[];
   rows: string[][];
   align: TableAlign[];
   kinds: TableColumnKind[];
   inline: TableInline;
+  fill: number | undefined;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
@@ -229,6 +238,7 @@ function TableScroll({
 
   const cell = (j: number) => cx(j < stick && "table-card__stick", j === stick - 1 && "table-card__edge") || undefined;
   const side = (j: number) => (kinds[j] === "index" ? "right" : align[j]);
+  const sparse = tableSparse(rows, header.length, fill);
 
   return (
     <div ref={box} className="table-card__body" data-more={more}>
@@ -245,21 +255,27 @@ function TableScroll({
             </tr>
           </thead>
           <tbody>
-            {rows.map((r, i) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: static table
-              <tr key={i}>
-                {header.map((_, j) => (
-                  // biome-ignore lint/suspicious/noArrayIndexKey: static table
-                  <td key={j} className={cell(j)} data-kind={kinds[j]} style={{ textAlign: side(j) }}>
-                    {kinds[j] === "link" ? (
-                      <LinkCell raw={r[j] ?? ""} inline={inline} k={`${i}-${j}`} />
-                    ) : (
-                      inline(r[j] ?? "", `${i}-${j}`)
-                    )}
-                  </td>
-                ))}
-              </tr>
-            ))}
+            {rows.map((r, i) => {
+              // A standing column has its cell in every row: it covers what passes under it.
+              const drawn = sparse ? header.slice(0, Math.max(r.length, stick)) : header;
+              const rest = header.length - drawn.length;
+              return (
+                // biome-ignore lint/suspicious/noArrayIndexKey: static table
+                <tr key={i} className={rest > COLSPAN_MAX ? "table-card__wide" : undefined}>
+                  {drawn.map((_, j) => (
+                    // biome-ignore lint/suspicious/noArrayIndexKey: static table
+                    <td key={j} className={cell(j)} data-kind={kinds[j]} style={{ textAlign: side(j) }}>
+                      {kinds[j] === "link" ? (
+                        <LinkCell raw={r[j] ?? ""} inline={inline} k={`${i}-${j}`} />
+                      ) : (
+                        inline(r[j] ?? "", `${i}-${j}`)
+                      )}
+                    </td>
+                  ))}
+                  {rest > 0 && <td colSpan={rest} />}
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>

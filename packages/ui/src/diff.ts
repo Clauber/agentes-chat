@@ -113,6 +113,10 @@ export function diffBlocks(lines: DiffLine[], context = 1, fold = 3): DiffBlock[
   return out;
 }
 
+/** The text of each block a diff draws: a folded run draws none. */
+export const blockTexts = (blocks: readonly DiffBlock[]): string[] =>
+  blocks.flatMap((b) => (b.kind === "fold" ? [] : [b.text]));
+
 /** Words, the spaces and marks between them each apart; languages written with no spaces too, where the browser can. */
 const wordsOf = (text: string) =>
   typeof Intl.Segmenter === "function"
