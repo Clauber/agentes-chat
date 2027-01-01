@@ -209,6 +209,7 @@ function relayMessage(input: unknown, index: number): PushMessage {
   }
   // How it presents and groups (ADR 0071, addendum of 2026-12-07).
   if (m.quiet !== undefined && typeof m.quiet !== "boolean") throw bad("quiet must be true or false");
+  if (m.voip !== undefined && typeof m.voip !== "boolean") throw bad("voip must be true or false");
   for (const key of ["thread", "collapseId"] as const) {
     if (m[key] !== undefined && (typeof m[key] !== "string" || !APNS_GROUP_ID.test(m[key] as string))) {
       throw bad(`${key} must be an id of up to 64 letters, digits and :._-`);
@@ -219,6 +220,8 @@ function relayMessage(input: unknown, index: number): PushMessage {
     ...(apns ? { apns } : {}),
     ...(m.category ? { category: m.category } : {}),
     ...(m.quiet ? { quiet: true } : {}),
+    // A call that rings through the phone's system (ADR 0355).
+    ...(m.voip ? { voip: true } : {}),
     ...(m.thread ? { thread: m.thread as string } : {}),
     ...(m.collapseId ? { collapseId: m.collapseId as string } : {}),
   };

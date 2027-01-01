@@ -1,10 +1,13 @@
 import { AppRegistry, Platform } from "react-native";
+import { onSystemCalls } from "./system-call";
 
 /**
- * What Android starts of the app without its screens (modules/push-faces, ADR 0298, and modules/call-service): Decline
- * pressed on a call's notification or over the lock screen, a call answered there, and any call while it goes on. Their
- * code loads only then.
+ * What the phone's system asks of the app's calls without its screens. On an iPhone, all that the person does of them on
+ * the phone's own (ADR 0355). On Android (modules/push-faces, ADR 0298, and modules/call-service), Decline pressed on a
+ * call's notification or over the lock screen, a call answered there, and any call while it goes on. Their code loads
+ * only then.
  */
+onSystemCalls((said) => (require("./system-call-work") as typeof import("./system-call-work")).systemSaid(said));
 if (Platform.OS === "android") {
   AppRegistry.registerHeadlessTask("DeclineCall", () => async (data: { push: string }) => {
     const { declineRing } = require("./decline") as typeof import("./decline");

@@ -104,18 +104,32 @@ export function apnsRequest(m: PushMessage, topic: string, now = Date.now()) {
   const thread = m.thread && APNS_GROUP_ID.test(m.thread) ? m.thread : null;
   const from = m.from ? pushFromOf(m.from) : null;
   const workspace = pushWorkspaceOf(m.workspace);
+  const alert = { title: m.title, ...(workspace ? { subtitle: workspace } : {}), body: m.body };
+  const expires = String(Math.floor(now / 1000) + (m.ttlSeconds ?? APNS_TTL_SECONDS));
+  // The app reads all of it by itself (modules/system-calls): the system shows none of its words.
+  if (m.voip)
+    return {
+      headers: {
+        "apns-topic": `${topic}.voip`,
+        "apns-push-type": "voip",
+        "apns-priority": "10",
+        "apns-expiration": expires,
+        "content-type": "application/json",
+      } as Record<string, string>,
+      body: { aps: { alert }, body: m.data, ...(from ? { from } : {}) },
+    };
   return {
     headers: {
       "apns-topic": topic,
       "apns-push-type": "alert",
       "apns-priority": m.quiet ? "5" : "10",
-      "apns-expiration": String(Math.floor(now / 1000) + (m.ttlSeconds ?? APNS_TTL_SECONDS)),
+      "apns-expiration": expires,
       ...(collapse ? { "apns-collapse-id": collapse } : {}),
       "content-type": "application/json",
     } as Record<string, string>,
     body: {
       aps: {
-        alert: { title: m.title, ...(workspace ? { subtitle: workspace } : {}), body: m.body },
+        alert,
         ...(m.quiet ? { "interruption-level": "passive" } : { sound: "default" }),
         ...(thread ? { "thread-id": thread } : {}),
         ...(m.category ? { category: m.category } : {}),

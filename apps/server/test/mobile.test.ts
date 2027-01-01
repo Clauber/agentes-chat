@@ -171,6 +171,13 @@ describe("push devices", () => {
     expect((await t.db.select().from(schema.pushDevices)).map((r) => [r.appId, r.apnsSandbox])).toEqual([
       ["chat.agentes.app.preview", true],
     ]);
+    // And, where its system rings the app's calls, the token of those; one that stops saying it has none.
+    const voipToken = "c".repeat(64);
+    expect((await register(owner, { ...iphone, voipToken: "junk" })).status).toBe(400);
+    expect((await register(owner, { ...iphone, voipToken })).status).toBe(204);
+    expect((await t.db.select().from(schema.pushDevices))[0]?.voipToken).toBe(voipToken);
+    expect((await register(owner, iphone)).status).toBe(204);
+    expect((await t.db.select().from(schema.pushDevices))[0]?.voipToken).toBeNull();
     expect((await register(owner, { token: "short:APA91b", platform: "android", locale: "pt-BR" })).status).toBe(400);
     expect((await register(owner, { token: TOKEN, platform: "ios", locale: "pt-BR" })).status).toBe(204);
     expect((await register(owner, { token: TOKEN, platform: "ios", locale: "en" })).status).toBe(204);

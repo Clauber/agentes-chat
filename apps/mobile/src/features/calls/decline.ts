@@ -57,7 +57,7 @@ export async function declineRing(push: string, wait = sleep) {
   const { orgId, callId, notificationId: ringId, endsAt, ...whose } = readRing(push);
   const place = placeOfPush(whose);
   if (!orgId || !callId) return;
-  endRing({ ringId, callId, orgId });
+  endRing({ ringId, callId, orgId }, "declined");
   if (!place) return;
   const calls = callsAt(place);
   const seat = seatsAsked.get(callId);

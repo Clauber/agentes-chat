@@ -10,6 +10,7 @@ import { answerHref, STILL_HERE_KIND } from "@/features/calls/logic";
 import { registerCallActions, ringPressed, runCallAction } from "@/features/calls/push";
 import { takeRingAlong } from "@/features/calls/rings";
 import { hereInCall, isCallInFront } from "@/features/calls/session";
+import { onCallAddress } from "@/features/calls/system-call";
 import { registerDeviceActions, runDeviceAction } from "@/features/devices/push";
 import { useAfterLaunch } from "@/features/launch/after-launch";
 import { isRevealed, markCame, markComing, useShown } from "@/features/launch/launched";
@@ -166,6 +167,12 @@ export function PushProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!registering) return;
     return watchPushToken(() => localeRef.current);
+  }, [registering]);
+
+  // An iPhone's calls are pushed to its system (ADR 0355) once the microphone is allowed, which may be while it runs.
+  useEffect(() => {
+    if (!registering) return;
+    return onCallAddress(() => void registerForPush({ ask: false, locale: localeRef.current }));
   }, [registering]);
 
   // Said before the first frame goes up: the opening decides early where it lifts off.

@@ -273,6 +273,7 @@ test("Android's ongoing notification names the call and keeps its clock, and a c
   expect(posted.at(-1)).toEqual({
     callId: "call",
     text: "In a call",
+    name: "Direct call",
     place: "Direct call",
     face: "",
     since: since ?? 0,

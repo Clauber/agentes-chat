@@ -5,6 +5,7 @@ import * as Notifications from "expo-notifications";
 import { Platform } from "react-native";
 import { STILL_HERE_KIND } from "@/features/calls/logic";
 import { pushRings } from "@/features/calls/rings";
+import { callAddress } from "@/features/calls/system-call";
 import { authedFetch } from "./auth";
 import {
   createHolder,
@@ -265,7 +266,7 @@ async function register({ ask, locale, token: given }: Registration): Promise<bo
   const token = given ?? (await phoneToken());
   if (!token) return false;
   const target = pushTarget(Platform.OS, await provisioningProfile(), Constants.expoConfig);
-  const device = { token, platform: Platform.OS, locale, ...target };
+  const device = { token, platform: Platform.OS, locale, ...target, voipToken: await callAddress() };
   // On every server this phone is signed in to, so pushes come from all of them (ADR 0154), and as every account on
   // one (ADR 0183). The account in use goes last: on a server that still keeps a token for one person, it is the one
   // that hears it.

@@ -1,6 +1,7 @@
-import type { CallRing } from "@agenteschat/client";
+import type { CallRing, CallRingOverReason } from "@agenteschat/client";
 import { RING_GIVE_UP_MS } from "@agenteschat/client/lib/call-sounds";
 import { useSyncExternalStore } from "react";
+import { systemRingOver } from "./system-call";
 import { ringIsOver } from "./system-ring";
 
 /**
@@ -18,6 +19,8 @@ export type RingHeard = Omit<CallRing, "ringId" | "endsAt" | "from"> & {
   from: CallRing["from"] | null;
   /** Begun by a press on its push, which may be of a ring over since: the call read after that says so too. */
   pushed?: boolean;
+  /** The iPhone's own system rings for it (`system-call.ts`): nothing of the app's sounds or comes up by itself. */
+  bySystem?: boolean;
 };
 
 export interface Ring extends RingHeard {
@@ -83,10 +86,29 @@ export function startRing(heard: RingHeard): boolean {
   return !was;
 }
 
-/** That ring is over here: answered, declined, put away, or said to be by the server. Heard before the ring too. */
-export function endRing(name: RingName & Pick<CallRing, "orgId">) {
+/** The phone's system doesn't ring for this one after all: the app does. */
+export function rungByApp(name: RingName) {
+  const ring = known(name);
+  if (ring?.bySystem) set(rings.map((r) => (r === ring ? { ...r, bySystem: false } : r)));
+}
+
+/** The phone's system rings for this one, whoever told it to. False: it is over here already. */
+export function rungBySystem(heard: RingHeard): boolean {
+  if (startRing({ ...heard, bySystem: true })) return true;
+  const ring = known(heard);
+  if (ring && !ring.bySystem) set(rings.map((r) => (r === ring ? { ...r, bySystem: true } : r)));
+  return ring?.over === false;
+}
+
+/**
+ * That ring is over here: answered, declined, put away, or said to be by the server. Heard before the ring too. `why`: an
+ * iPhone's own list of calls has one that nobody took as missed.
+ */
+export function endRing(name: RingName & Pick<CallRing, "orgId">, why: CallRingOverReason = "ended") {
   const was = known(name);
-  ringIsOver(name.ringId ?? was?.ringId);
+  const ringId = name.ringId ?? was?.ringId;
+  ringIsOver(ringId);
+  systemRingOver(ringId, why);
   if (was?.over && (was.ringId || !name.ringId)) return;
   // Named as it ends, if it wasn't: the call's next ring, another id, is then never taken for it.
   if (was) return set(rings.map((r) => (r === was ? { ...r, ringId: was.ringId ?? name.ringId, over: true } : r)));
@@ -147,7 +169,7 @@ export function holdRing(ring: () => RingHeard): () => void {
   drawn.add(here);
   return () => {
     drawn.delete(here);
-    if (!here.moves) endRing(ring());
+    if (!here.moves) endRing(ring(), "declined");
   };
 }
 

@@ -307,6 +307,9 @@ function relayMessageOf(m: PushMessage) {
     ...(m.workspace ? { workspace: m.workspace } : {}),
     // A call that rings, on Android's calls channel (ADR 0298). A relay from before it sends it as any other push.
     ...(m.platform === "android" && m.ring ? { ring: true } : {}),
+    // One that rings through the iPhone's system (ADR 0355). A relay from before it sends an ordinary push to a token
+    // that takes none, which Apple refuses: the server then rings that phone as the others.
+    ...(m.platform === "ios" && m.voip ? { voip: true } : {}),
     // How long it is kept for a phone that is away. A relay from before it keeps it a day.
     ...(m.ttlSeconds ? { ttlSeconds: m.ttlSeconds } : {}),
   };

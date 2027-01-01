@@ -73,6 +73,7 @@ export function createHolder<T extends object>() {
 
 /**
  * What a phone registers for pushes: its token, and on an iPhone its app and Apple's environment (ADR 0178).
+ * `voipToken`: where an iPhone whose own system rings the app's calls has them pushed (ADR 0355).
  * `sharedWith`: the other accounts this phone is signed in to on that server, by id (ADR 0183): they keep hearing
  * pushes on this token too. `elsewhere`: it is also signed in to another account or server, so a push says which
  * workspace it is from (ADR 0071, addendum of 2026-12-23).
@@ -83,6 +84,7 @@ export interface DeviceRegistration {
   locale: string;
   appId?: string | null;
   sandbox?: boolean;
+  voipToken?: string | null;
   sharedWith?: readonly string[];
   elsewhere?: boolean;
 }
@@ -94,6 +96,7 @@ export function deviceBody(r: DeviceRegistration): {
   locale: string;
   appId?: string;
   sandbox?: true;
+  voipToken?: string;
   sharedWith?: string[];
   elsewhere?: true;
 } {
@@ -108,6 +111,7 @@ export function deviceBody(r: DeviceRegistration): {
     locale: r.locale,
     ...(r.appId ? { appId: r.appId } : {}),
     ...(r.sandbox ? { sandbox: true as const } : {}),
+    ...(r.voipToken ? { voipToken: r.voipToken } : {}),
     ...shared,
   };
 }

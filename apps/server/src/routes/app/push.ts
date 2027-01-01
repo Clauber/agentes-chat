@@ -77,6 +77,10 @@ const IosDevice = z.object({
     .boolean()
     .optional()
     .openapi({ description: "A development build, whose token belongs to Apple's sandbox." }),
+  voipToken: IosToken.nullable().optional().openapi({
+    description:
+      "The token of this iPhone's VoIP pushes (ADR 0355): calls then ring there through the system, as phone calls do. Null or absent: as notifications.",
+  }),
   sharedWith: SharedWith,
   elsewhere: Elsewhere,
 });

@@ -1,4 +1,4 @@
-import { beforeEach, expect, mock, test } from "bun:test";
+import { beforeEach, expect, jest, mock, test } from "bun:test";
 import type { Sound, SoundKind } from "../../src/lib/call-audio";
 
 const platform = { OS: "ios", Version: 35 };
@@ -39,15 +39,30 @@ mock.module(require.resolve("@livekit/react-native"), () => ({
     selectAudioOutput: async (to: string) => void calls.push(["output", to]),
   },
 }));
+/** The call library's audio engine, as the iPhone's own calls turn it. */
+mock.module(require.resolve("@livekit/react-native-webrtc"), () => ({
+  AudioDeviceModule: {
+    setEngineAvailability: async (can: { isInputAvailable: boolean }) =>
+      void calls.push([can.isInputAvailable ? "engine on" : "engine off"]),
+  },
+  RTCAudioSession: {
+    audioSessionDidActivate: () => void calls.push(["opened"]),
+    audioSessionDidDeactivate: () => void calls.push(["taken back"]),
+  },
+}));
 const {
+  audioIsNext,
+  awaitAudio,
   chooseInSystemList,
   chooseSound,
+  dontAwaitAudio,
   leaveEar,
   noteAtCall,
   routeToSpeaker,
   soundNow,
   startCallAudioSession,
   stopCallAudioSession,
+  systemAudio,
 } = await import("../../src/features/calls/audio-route");
 
 const session = (audioCategoryOptions: string[]) => ({
@@ -303,4 +318,46 @@ test("the proximity sensor is on only at the ear, and off with any end of the ca
   expect(sensor).toEqual([]);
   await startCallAudioSession({ again: true });
   expect(sensor).toEqual([true]);
+});
+
+test("a call the iPhone holds makes no sound before the phone opens its audio, and never opens it itself", async () => {
+  await awaitAudio();
+  await startCallAudioSession();
+  audioIsNext();
+  const audio = () =>
+    calls.map(([what]) => what).filter((what) => !["sounds", "engine", "session", "taps"].includes(String(what)));
+  expect(audio()).toEqual(["engine off"]);
+  await systemAudio(true);
+  expect(audio()).toEqual(["engine off", "opened", "engine on"]);
+  // Another call takes it, and gives it back.
+  await systemAudio(false);
+  await systemAudio(true);
+  await stopCallAudioSession();
+  await systemAudio(false);
+  await dontAwaitAudio();
+  // Never started nor stopped by the app: that would shut what the phone opened.
+  expect(audio().slice(3)).toEqual([
+    "engine off",
+    "taken back",
+    "opened",
+    "engine on",
+    "engine off",
+    "taken back",
+    "engine on",
+  ]);
+});
+
+test("where the phone never says its audio is open, the call opens it alone within seconds", async () => {
+  jest.useFakeTimers();
+  await awaitAudio();
+  await startCallAudioSession();
+  audioIsNext();
+  expect(calls).not.toContainEqual(["start"]);
+  jest.advanceTimersByTime(4_000);
+  jest.useRealTimers();
+  await Bun.sleep(0);
+  expect(calls.slice(-2)).toEqual([["start"], ["engine on"]]);
+  await stopCallAudioSession();
+  expect(calls.at(-1)).toEqual(["stop"]);
+  await dontAwaitAudio();
 });

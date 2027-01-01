@@ -33,7 +33,7 @@ import {
   sql,
 } from "@agenteschat/db";
 import { approvalTitleIn, approvalWordingOn } from "./approval-wording";
-import { PHONE_CALLS_SINCE, phoneJoinsCalls, phoneRingsAlone, RING_MS } from "./calls/types";
+import { PHONE_CALLS_SINCE, phoneHearsRingOver, phoneJoinsCalls, phoneRingsAlone, RING_MS } from "./calls/types";
 import { carPushOf, phoneReadsAloud } from "./car-push";
 import { errorNumber } from "./errors";
 import { type NoticeElsewhereEvent, publishPersonEvent } from "./events";
@@ -179,6 +179,8 @@ export type PushDeviceInput =
       appId?: string | null;
       /** An iPhone development build: its token is the APNs sandbox's. */
       sandbox?: boolean;
+      /** An iPhone whose system rings the app's calls (ADR 0355): the token of its VoIP pushes. */
+      voipToken?: string | null;
       /** The app's version, from its `X-Agentes-App-Version` header. */
       appVersion?: string | null;
       sessionId?: string;
@@ -293,9 +295,9 @@ async function ringMissed(db: Database, row: NotificationRow) {
   return ring;
 }
 
-/** The phones that ring by themselves hear that this ring (`call_incoming`'s id) is over. False: the person has none. */
+/** The Androids that ring by themselves hear that this ring (`call_incoming`'s id) is over. False: the person has none. */
 export async function enqueueRingOver(db: Database, orgId: string, userId: string, ringId: string): Promise<boolean> {
-  if (!(await listPushDevices(db, userId)).some(phoneRingsAlone)) return false;
+  if (!(await listPushDevices(db, userId)).some(phoneHearsRingOver)) return false;
   await enqueue(db, {
     orgId,
     kind: "push.send",
@@ -348,6 +350,7 @@ export async function registerPushDevice(
           locale: input.locale,
           appId: null,
           apnsSandbox: false,
+          voipToken: null,
           appVersion: null,
         }
       : {
@@ -358,6 +361,7 @@ export async function registerPushDevice(
           locale: input.locale,
           appId: input.platform === "ios" ? (input.appId ?? null) : null,
           apnsSandbox: input.platform === "ios" && input.sandbox === true,
+          voipToken: input.platform === "ios" ? (input.voipToken ?? null) : null,
           appVersion: input.appVersion ?? null,
         };
   const shared = (input.sharedWith ?? []).filter((id) => id !== userId).slice(0, MAX_SHARED_ACCOUNTS);
@@ -370,6 +374,7 @@ export async function registerPushDevice(
     locale: device.locale,
     appId: device.appId,
     apnsSandbox: device.apnsSandbox,
+    voipToken: device.voipToken,
     appVersion: device.appVersion,
     elsewhere,
     lastSeenAt: now,
@@ -934,9 +939,10 @@ async function pushWords(
  * A call that rings goes to the phones again every `RING_AGAIN_MS` (`ring`: which time this is), each push replacing
  * the last one there, until its row is done (answered, declined, missed or ended anywhere) or the ring is over. A
  * browser hears it once: its own ring goes on by itself. A repeat never throws, since the next one is its retry.
- * A phone that rings by itself (`phoneRingsAlone`) gets one push, with the ring's `endsAt` in its data, and
+ * A phone that rings by itself (`phoneRingsAlone`) gets one push, with the ring's `endsAt` in its data, and an Android
  * `deliverRingOver` when it stops: with no repeat to make up for it, one its sender may take later is tried again alone
- * (`only`, devices' ids).
+ * (`only`, devices' ids). An iPhone's goes to its system (`voip`, ADR 0355); one whose system takes none any more rings
+ * as the others from then on.
  *
  * A missed call takes the place of the ring it was written for (`line`, that ring's id), never of a newer one.
  *
@@ -1022,6 +1028,10 @@ export async function deliverPush(
     return { ...none, held: true };
   }
 
+  /** Where this push reaches a phone: a ring, its system where that rings the app's calls. */
+  const voip = (d: { voipToken: string | null }) => ringEnds !== null && d.voipToken !== null;
+  const tokenOf = (d: (typeof phones)[number]) => (voip(d) && d.voipToken) || d.token;
+
   // Before this one is sent: a push that fails doesn't end the ringing.
   const againInTime = ringEnds !== null && now.getTime() + RING_AGAIN_MS < ringEnds;
   if (againInTime && phones.some((d) => !phoneRingsAlone(d))) {
@@ -1056,14 +1066,17 @@ export async function deliverPush(
   let phoneFailed = false;
   /** The phones' tokens whose sender may take the push later. */
   const later = new Set<string>();
+  /** The tokens of a phone's own rings (`voip`) that are refused for good. */
+  const refused: string[] = [];
 
   if (deps.push && phones.length > 0) {
     // How it presents and groups on an iPhone; Android takes neither.
     const quiet = pushIsQuiet(row.kind, row.waiting);
     const grouping = pushGrouping(row, source, options.line);
     const messages: PushMessage[] = phones.map((d) => ({
-      to: d.token,
+      to: tokenOf(d),
       platform: d.platform === "ios" ? "ios" : "android",
+      ...(voip(d) ? { voip: true } : {}),
       // An iPhone's app and environment, as it registered them (ADR 0178).
       ...(d.platform === "ios"
         ? { apns: { ...(d.appId ? { topic: d.appId } : {}), ...(d.apnsSandbox ? { sandbox: true } : {}) } }
@@ -1082,15 +1095,19 @@ export async function deliverPush(
       priority: urgent ? "high" : "default",
       // A device's notice has buttons on the lock screen (Stop; Allow once, Always, No), by its kind; a call that
       // rings, Decline and Answer, and Android's calls channel (ADR 0298).
-      ...(row.kind.startsWith("device.") || row.kind === "call_incoming" ? { category: row.kind } : {}),
+      ...(row.kind.startsWith("device.") || (row.kind === "call_incoming" && !voip(d)) ? { category: row.kind } : {}),
       ...(row.kind === "call_incoming" && d.platform !== "ios" ? { ring: true } : {}),
       ...(ringLeft === null ? {} : { ttlSeconds: ringLeft }),
-      ...(d.platform === "ios" ? { ...grouping, ...(quiet ? { quiet: true } : {}) } : {}),
+      ...(d.platform === "ios" && !voip(d) ? { ...grouping, ...(quiet ? { quiet: true } : {}) } : {}),
     }));
     try {
       const results = await deps.push.send(messages);
       sent += results.filter((r) => r.ok).length;
-      gone.push(...results.filter((r) => r.unregistered).map((r) => r.token));
+      const rings = new Set(phones.filter(voip).map(tokenOf));
+      gone.push(...results.filter((r) => r.unregistered && !rings.has(r.token)).map((r) => r.token));
+      refused.push(
+        ...results.filter((r) => rings.has(r.token) && !r.ok && !r.skipped && !r.retryable).map((r) => r.token),
+      );
       // Phones answer one by one (FCM, APNs): one that may take it later (429, 5xx) lets the outbox try again. A
       // platform this server sends nothing to (`skipped`) is no failure: it would keep the others from a retry.
       for (const r of results) {
@@ -1102,7 +1119,7 @@ export async function deliverPush(
     } catch (error) {
       const retryable = (error as { retryable?: unknown } | null)?.retryable;
       phoneFailed = true;
-      if (retryable !== false) for (const d of phones) later.add(d.token);
+      if (retryable !== false) for (const d of phones) later.add(tokenOf(d));
       failures.push({
         retryable: retryable !== false,
         error: String(error),
@@ -1148,8 +1165,24 @@ export async function deliverPush(
   if (gone.length > 0) {
     await db.delete(pushDevices).where(and(eq(pushDevices.userId, row.userId), inArray(pushDevices.token, gone)));
   }
+  // Its system's rings alone: the phone is there, and this call rings on it as a notification, at once. By the token
+  // itself: one the phone registered meanwhile stays, and rings.
+  if (refused.length > 0) {
+    const asNotice = phones.filter((d) => refused.includes(tokenOf(d))).map((d) => d.id);
+    await db
+      .update(pushDevices)
+      .set({ voipToken: null })
+      .where(and(inArray(pushDevices.id, asNotice), inArray(pushDevices.voipToken, refused)));
+    await enqueue(db, {
+      orgId: row.orgId,
+      kind: "push.send",
+      payload: { notificationId: row.id, only: asNotice },
+      dedupeKey: `push.send:${row.id}:as-notice`,
+      maxAttempts: 4,
+    });
+  }
   if (ringEnds !== null && phones.length > 0) await missedBehind(db, row, phones, options.ring ?? 0);
-  const unrung = phones.filter((d) => phoneRingsAlone(d) && later.has(d.token)).map((d) => d.id);
+  const unrung = phones.filter((d) => phoneRingsAlone(d) && later.has(tokenOf(d))).map((d) => d.id);
   // The outbox tries this one again for all of them: a ring heard twice changes nothing on a phone that has it.
   if (againInTime && options.only && unrung.length > 0) throw new PushError("a phone wasn't told of its ring", true);
   // Nothing sent at all is the outbox's retry, below.
@@ -1283,10 +1316,11 @@ export async function noticesSince(db: Database, userId: string, since: Date, no
 }
 
 /**
- * A ring that is over, told to the phones that keep ringing by themselves (ADR 0298): a push that shows nothing (no title
- * nor text) and names its ring (`ringId`, the ring push's `notificationId`), so the phone takes down only that one,
+ * A ring that is over, told to the Androids that keep ringing by themselves (ADR 0298): a push that shows nothing (no
+ * title nor text) and names its ring (`ringId`, the ring push's `notificationId`), so the phone takes down only that one,
  * never a later ring of the same call nor its missed call. Not once the ring's time is up: the phone stopped by itself.
- * Never an iPhone. Throws when a phone may take it later: hearing it twice changes nothing.
+ * Never an iPhone: each push its system takes for a call has to ring. Throws when a phone may take it later: hearing it
+ * twice changes nothing.
  */
 export async function deliverRingOver(deps: PushDeps, ringId: string): Promise<void> {
   if (!deps.push) return;
@@ -1295,7 +1329,7 @@ export async function deliverRingOver(deps: PushDeps, ringId: string): Promise<v
   const ringLeft = row ? Math.ceil((row.createdAt.getTime() + RING_MS - now.getTime()) / 1000) : 0;
   // Nor to who has calls off: no phone of theirs was told of it.
   if (!row || ringLeft <= 0 || !noticeOn(await readNoticePrefs(deps.db, row.orgId, row.userId), row)) return;
-  const phones = (await listPushDevices(deps.db, row.userId)).filter(phoneRingsAlone);
+  const phones = (await listPushDevices(deps.db, row.userId)).filter(phoneHearsRingOver);
   if (phones.length === 0) return;
   const data = {
     orgId: row.orgId,

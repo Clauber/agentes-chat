@@ -987,6 +987,11 @@ jobs:
           cores=$(nproc)
           workers=$(( cores * 3 / 4 )); [ "$workers" -ge 1 ] || workers=1
           bun test --parallel="$workers" --timeout 20000 --retry=1 "${paths[@]}" 2>&1 | tee -a test.log
+      # The iPhone's side of the calls (ADR 0355), in Swift and with no iPhone: the runner has the compiler.
+      - name: Test (the calls of the iPhone's own)
+        if: (success() || failure()) && env.MOBILE == 'true'
+        timeout-minutes: 5
+        run: apps/mobile/modules/system-calls/ios/Tests/run.sh
       - if: (success() || failure()) && (env.SHARED == 'true' || env.MOBILE == 'true')
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:

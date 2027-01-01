@@ -15,6 +15,8 @@ import { followConnected, isConnected, leavesEar, nearEar, offSpeaker } from "./
 
 /** Loaded with the call: the button that reads where the sound is comes with screens the app opens without one. */
 const library = () => require("@livekit/react-native") as typeof import("@livekit/react-native");
+/** Its audio engine, which only a call the phone's system holds asks anything of. */
+const engine = () => require("@livekit/react-native-webrtc") as typeof import("@livekit/react-native-webrtc");
 
 /** As the phone last said, in a call or since the last one. */
 let sound: Sound = { outputs: [{ kind: "earpiece" }, { kind: "speaker" }], now: "speaker" };
@@ -30,6 +32,19 @@ let sensorOn = false;
 let unwatch: (() => void) | null = null;
 /** The call's audio session is on: with none there is no ear to be at, and nothing to stop. */
 let up = false;
+/**
+ * The iPhone's own calls hold this one (ADR 0355): the system opens the audio for it and takes it back, and a session
+ * opened by anyone else would be shut by it. So the engine waits for its word, and where that never comes the call opens
+ * its audio `alone`, as one the system doesn't hold.
+ */
+let held = false;
+let alone = false;
+/** The system has the audio open. */
+let opened = false;
+let engineOn = true;
+let word: ReturnType<typeof setTimeout> | null = null;
+/** How long its word is waited for, once it has the call. */
+const WORD_MS = 4_000;
 const listeners = new Set<() => void>();
 export const watchSound = (l: () => void) => {
   listeners.add(l);
@@ -173,7 +188,7 @@ export async function startCallAudioSession({
   if (Platform.OS === "ios")
     await appleCallAudio((kept ? kept === "speaker" : loud) && !sound.outputs.some((o) => isConnected(o.kind)));
   // Once a call: an iPhone counts the starts, and would keep the session until as many stops.
-  if (!up) await AudioSession.startAudioSession();
+  if (!up && !awaited()) await AudioSession.startAudioSession();
   up = true;
   turnSensor();
   allowFeedbackWhileRecording();
@@ -186,5 +201,57 @@ export async function stopCallAudioSession() {
   if (!up) return;
   up = false;
   turnSensor();
-  await library().AudioSession.stopAudioSession();
+  if (!awaited()) await library().AudioSession.stopAudioSession();
+}
+
+/** The system opens and closes this call's audio. */
+const awaited = () => held && !alone;
+export const systemHasAudio = awaited;
+/** Something of this call can be heard: before that, a sound of the app's would open the audio by itself. */
+export const audioOpen = () => !awaited() || opened;
+
+async function turnEngine() {
+  if (engineOn === audioOpen()) return;
+  engineOn = !engineOn;
+  await engine()
+    .AudioDeviceModule.setEngineAvailability({ isInputAvailable: engineOn, isOutputAvailable: engineOn })
+    .catch(() => undefined);
+}
+
+/** The call is about to be the phone's own: from here on its audio is the system's to open. */
+export function awaitAudio() {
+  held = true;
+  return turnEngine();
+}
+
+/** The system has the call, and says next that its audio is open. */
+export function audioIsNext() {
+  if (word) clearTimeout(word);
+  word = setTimeout(() => void openAlone().catch(() => undefined), WORD_MS);
+}
+
+async function openAlone() {
+  if (audioOpen()) return;
+  alone = true;
+  if (up) await library().AudioSession.startAudioSession();
+  await turnEngine();
+}
+
+/** The system opened the audio, or took it back: for another call, or once this one is over. */
+export async function systemAudio(on: boolean) {
+  if (opened === on) return;
+  opened = on;
+  const { RTCAudioSession } = engine();
+  if (on) RTCAudioSession.audioSessionDidActivate();
+  await turnEngine();
+  if (!on) RTCAudioSession.audioSessionDidDeactivate();
+}
+
+/** The call isn't the phone's own any more, or never was: it is over, or the system didn't take it. */
+export function dontAwaitAudio() {
+  if (word) clearTimeout(word);
+  word = null;
+  held = false;
+  alone = false;
+  return turnEngine();
 }

@@ -1,5 +1,6 @@
 import type { DeletionProofInput } from "@agenteschat/client";
 import { leaveCallOf } from "@/features/calls/session";
+import { forgetCallsOf } from "@/features/calls/system-call";
 import { liveActivitySignOut } from "@/features/live-activity/sign-out";
 import { forgetPushFaces } from "@/features/push-faces/native";
 import { forgetSuggestions } from "@/features/share/suggestions";
@@ -12,12 +13,13 @@ import {
   forgetAccount,
   markSignedOut,
   orgValueName,
+  placeAccounts,
   placeKey,
   serverUrl,
   setServer,
   signedInServers,
 } from "@/lib/server";
-import { serverAfter } from "@/lib/server-choice";
+import { serverAfter, serverOf } from "@/lib/server-choice";
 import { snapshotStoreFor } from "@/lib/snapshot";
 import { clearStoredValues, writeValue } from "@/lib/storage";
 import { type DeleteAccountResult, readDeleteResponse } from "./result";
@@ -59,6 +61,9 @@ export async function signOutOf(server: string, last = false): Promise<void> {
 }
 
 async function forgetServer(server: string, last: boolean) {
+  // Whom it called, while the phone still knows whose it is (ADR 0355).
+  const user = placeAccounts()[server]?.id;
+  if (user) forgetCallsOf(serverOf(server), user);
   await clearPushesOf(server);
   markSignedOut(server);
   forgetAccount(server);

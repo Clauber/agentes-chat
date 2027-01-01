@@ -25,6 +25,8 @@ const noLocationService = require("../plugins/with-android-no-location-service")
   SERVICES: string[];
   withoutLocationServices: (manifest: ManifestXml) => ManifestXml;
 };
+type Plist = Record<string, unknown>;
+const systemCalls = require("../plugins/with-system-calls") as { withCalls: (plist: Plist) => Plist };
 const androidAuto = require("../plugins/with-android-auto") as { withCarApp: (manifest: ManifestXml) => ManifestXml };
 const preconnect = require("../plugins/with-native-preconnect") as {
   IOS_KEY: string;
@@ -147,6 +149,13 @@ describe("Android without a location service", () => {
     expect(android.blockedPermissions).toContain("android.permission.FOREGROUND_SERVICE_LOCATION");
     expect(pluginNames).toContain("./plugins/with-android-no-location-service");
   });
+});
+
+test("the iPhone's own calls are declared once however often the project is made, and what others declared stays", () => {
+  const plist = { UIBackgroundModes: ["audio"], NSUserActivityTypes: ["INSendMessageIntent"] };
+  const out = systemCalls.withCalls(systemCalls.withCalls(plist));
+  expect(out.UIBackgroundModes).toEqual(["audio", "voip"]);
+  expect(out.NSUserActivityTypes).toEqual(["INSendMessageIntent", "INStartCallIntent"]);
 });
 
 test("Android Auto finds what the app has for it, once however often the project is made", () => {

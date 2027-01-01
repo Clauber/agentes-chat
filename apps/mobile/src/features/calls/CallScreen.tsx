@@ -112,6 +112,8 @@ import {
   useCallSession,
   useInCall,
 } from "./session";
+import { answerInSystem, systemRingOver } from "./system-call";
+import { useAnsweredThere } from "./system-call-work";
 import { ringIsHere, ringIsOver } from "./system-ring";
 import type { CallView } from "./types";
 
@@ -245,6 +247,9 @@ function Ring({
   }, [answer]);
   const [finding, setFinding] = useState(false);
   const { from, callId, channelId, ringId } = ring;
+  // The iPhone's system rings for it, and answers it: the app hears of that as from the system's own screens.
+  const system = ring.bySystem ? ringId : undefined;
+  const taken = useAnsweredThere(callId);
   const photo = usePersonPhoto(from?.image);
   const known = there || !from ? "" : dir.nameOf({ type: from.kind, id: from.id });
   const name = known || from?.name || "";
@@ -283,6 +288,7 @@ function Ring({
   /** Decline, pressed while an Answer still finds its way there, is the last word. */
   const declined = useRef(false);
   const accept = async () => {
+    if (system) return answerInSystem(system);
     ringIsOver(ringId);
     if (!there) return setAnswering(true);
     setFinding(true);
@@ -304,7 +310,7 @@ function Ring({
     });
   };
   // Answered or declined on another device, or over. My own answer or no may be what stopped it: it waits for that.
-  const acting = pending || declining || (answering && !there);
+  const acting = pending || declining || taken || (answering && !there);
   const done = over && !acting && focused;
   const close = useRef(onOver);
   close.current = onOver;
@@ -316,7 +322,7 @@ function Ring({
   // notification rings meanwhile, or the repeated push. In a call, a ring whose screen was under it makes no sound over
   // people talking.
   const inCall = useInCall();
-  const rings = useAppActive(INACTIVE_GRACE_MS) && !busy && focused && !inCall;
+  const rings = useAppActive(INACTIVE_GRACE_MS) && !busy && focused && !inCall && !system;
   useEffect(() => {
     if (rings) ringIsHere(ringId);
   }, [rings, ringId]);
@@ -332,12 +338,13 @@ function Ring({
   }, [rings]);
   const decline = async () => {
     ringIsOver(ringId);
+    systemRingOver(ringId, "declined");
     declined.current = true;
     setAnswering(false);
     setDeclining(true);
     try {
       await answerWithin(calls.decline(ring.orgId, callId), JOIN_LIMIT_MS);
-      endRing(ring);
+      endRing(ring, "declined");
     } catch (error) {
       declined.current = false;
       if (isRinging(ring)) failed.current(error);
@@ -346,7 +353,7 @@ function Ring({
     }
   };
   // From the press on, not once the call says so itself.
-  const connecting = (answering || pending || finding) && !declining;
+  const connecting = (answering || pending || finding || taken) && !declining;
   const agent = from?.kind === "agent";
   // One of a workspace not on screen has the look its ring brought.
   const look = from && agent ? agentLook(dir.anyAgent(from.id) ?? from) : null;

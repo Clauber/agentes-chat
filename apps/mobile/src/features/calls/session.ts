@@ -56,12 +56,17 @@ import { pushFace } from "../push-faces/native";
 import { stopPlayback } from "../voice/playback";
 import type { CallsApi } from "./api";
 import {
+  audioIsNext,
+  audioOpen,
+  awaitAudio,
+  dontAwaitAudio,
   leaveEar,
   noteAtCall,
   phoneHasEar,
   routeToSpeaker,
   soundNow,
   stopCallAudioSession,
+  systemHasAudio,
   watchSound,
 } from "./audio-route";
 import { type OngoingCall, onCallHangUp, onCallMute, startCallService, stopCallService } from "./call-service";
@@ -83,6 +88,7 @@ import {
 import { isRingDrawn } from "./rings";
 import type { CameraFacing, RoomControl, RoomHandlers, VideoName } from "./room-sfu";
 import { type CallFrom, startsOnSpeaker } from "./sound-rules";
+import { beginInSystem, callAddressChanged, endInSystem, systemCalls } from "./system-call";
 import type { CallJoin } from "./types";
 
 /**
@@ -207,9 +213,9 @@ const micOpen = (s: CallSession) => s.mic && !s.onHold;
 /** How loud someone plays here: not at all while the call is on hold. */
 const volumeOf = (identity: string, s: CallSession) => (s.onHold ? 0 : heardVolume(identity, s));
 
-/** The call's own sounds: none over a phone call. */
+/** The call's own sounds: none over a phone call, nor before the system opened the audio of a call it holds. */
 const sounds = (sound: SoundName) => {
-  if (!current?.onHold) playSound(sound);
+  if (!current?.onHold && audioOpen()) playSound(sound);
 };
 
 /** What the screen that goes dark at the ear has to know of the call. */
@@ -343,6 +349,7 @@ function showOngoing() {
   const next: OngoingCall = {
     callId: current.callId,
     text,
+    name: current.name,
     // Android throws at a call with no name.
     place: current.name || text,
     face: current.face,
@@ -468,6 +475,10 @@ export async function joinCall(input: {
   from?: CallFrom;
   /** The microphone is allowed already: with the app itself not on screen Android never answers whether it is. */
   micAllowed?: boolean;
+  /** Its conversation in words, where the caller knows them. */
+  name?: string | undefined;
+  /** The iPhone's system calls already, by this id: the person called from its screens (`system-call-work.ts`). */
+  placed?: string | undefined;
 }) {
   const joined = () => current?.callId === input.callId && current.status !== "ended";
   if (joined()) return;
@@ -490,7 +501,7 @@ export async function joinCall(input: {
   current = {
     place: input.place,
     orgId: input.orgId,
-    name: "",
+    name: input.name ?? "",
     face: "",
     callId: input.callId,
     channelId: input.channelId,
@@ -524,7 +535,10 @@ export async function joinCall(input: {
   for (const l of listeners) l();
   releaseMySeat(input.channelId);
   const callId = input.callId;
-  otherCallWatch = watchOtherCall((on) => void hold(on));
+  otherCallWatch = watchOtherCall((on) => {
+    // The iPhone's system says so itself of a call it holds.
+    if (!systemHasAudio()) void holdCall(on);
+  });
   removedWatch = realtime.onUserEvent((event) => {
     if (callRemovedIn(event, callId)) void leaveCall("removed");
   });
@@ -535,11 +549,18 @@ export async function joinCall(input: {
     : await requestRecordingPermissionsAsync().catch(() => ({ granted: false }));
   if (stale()) return;
   if (!mic.granted) set({ micBlocked: true, mic: false });
+  else if (!input.micAllowed) callAddressChanged();
   callAudio(stopPlayback);
   // Before it connects: Android refuses a microphone service started from the background, and the person may lock the
   // phone meanwhile.
   ongoing = true;
   showOngoing();
+  if (systemCalls && !(await systemTakes(input.placed)) && input.placed) {
+    // Hung up there meanwhile.
+    if (!stale()) await leaveCall("left");
+    return;
+  }
+  if (stale()) return;
   try {
     const joined = await connectMedia(input.join, { speaker });
     if (stale()) {
@@ -557,6 +578,25 @@ export async function joinCall(input: {
     if (deviceFailure(error)) reportError(error, { where: "call.join" });
     await leaveCall("failed");
   }
+}
+
+/** The iPhone's system has this call from here on, and opens its audio. False: it doesn't, and the call opens its own. */
+async function systemTakes(placed: string | undefined): Promise<boolean> {
+  if (!current) return false;
+  const { callId, name, place, orgId, channelId, guest } = current;
+  const user = placeAccounts()[place]?.id;
+  // A guest can't call back: they may not start a call there.
+  const target = guest ? null : { server: serverOf(place), orgId, channelId, ...(user ? { user } : {}) };
+  await awaitAudio();
+  const has = await beginInSystem(callId, name, target, placed);
+  // Left meanwhile, the call's own end let the audio go (`letGo`).
+  if (current?.callId !== callId || current.status === "ended") return false;
+  if (has) {
+    posted = "";
+    showOngoing();
+    audioIsNext();
+  } else await dontAwaitAudio();
+  return has;
 }
 
 /**
@@ -852,6 +892,9 @@ async function letGo(was: CallSession, reason: CallEnd) {
   await r?.disconnect().catch(() => undefined);
   // A call that ends between two tries has no room to stop it.
   await stopCallAudioSession().catch(() => undefined);
+  // The system closes the audio of a call it holds once it knows that call is over.
+  endInSystem(callId, reason);
+  await dontAwaitAudio();
   live?.stop();
   ongoing = false;
   stopCallService();
@@ -909,7 +952,7 @@ export async function setMic(on: boolean) {
 }
 
 /** The phone took another call, or is back from it: this one goes quiet both ways, then is as it was. */
-async function hold(on: boolean) {
+export async function holdCall(on: boolean) {
   if (!current || current.status === "ended" || current.onHold === on) return;
   set({ onHold: on });
   hearAll();

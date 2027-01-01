@@ -165,6 +165,17 @@ describe("relay sending", () => {
     ).rejects.toMatchObject({ code: "invalid_request" });
   });
 
+  test("a call for an iPhone's own system goes on as one; Android has none", async () => {
+    const { instance } = await registered();
+    const sender = createFakePushSender();
+    const deps = { db, sender, rateLimiter: createMemoryRateLimiter() };
+    await relaySend(deps, instance, [iphone(1, { voip: true }), msg(2, { voip: true })]);
+    expect(sender.sent).toEqual([iphone(1, { voip: true }), msg(2)]);
+    await expect(
+      relaySend(deps, instance, [iphone(3, { voip: "yes" } as unknown as Partial<PushMessage>)]),
+    ).rejects.toMatchObject({ code: "invalid_request" });
+  });
+
   test("how long a message is kept goes on to both phones, a day at most; one from an older server says nothing", async () => {
     const { instance } = await registered();
     const sender = createFakePushSender();

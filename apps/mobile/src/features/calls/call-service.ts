@@ -1,10 +1,12 @@
 import { requireOptionalNativeModule } from "expo";
 import { Platform } from "react-native";
+import { showInSystem } from "./system-call";
 
 /**
  * The call's ongoing notification on Android (modules/call-service): a foreground service that keeps the microphone,
- * and the camera while it is on, open with the app in the background, and the app's timers running there. iOS keeps a
- * call's audio through its background audio mode, so there it is nothing; so is a build without the module.
+ * and the camera while it is on, open with the app in the background, and the app's timers running there. An iPhone
+ * keeps a call's audio through its background audio mode, and shows it where the phone's own calls are
+ * (`system-call.ts`). Nothing in a build without either.
  */
 interface CallServiceNative {
   start(
@@ -26,7 +28,9 @@ export interface OngoingCall {
   callId: string;
   /** Its channel's name in the phone's settings. */
   text: string;
-  /** Where the call is, in words: its title, never empty. */
+  /** Where the call is, in words; empty until something knew it. */
+  name: string;
+  /** Those words for its title on Android, never empty. */
   place: string;
   /** The saved face of whoever it is with (a file's address); empty for none. */
   face: string;
@@ -50,6 +54,7 @@ export function onCallMute(hear: (callId: string) => void) {
 }
 
 export function startCallService(c: OngoingCall) {
+  showInSystem(c);
   try {
     native?.start(c.callId, c.text, c.place, c.face, c.since, c.mic, c.mute, c.camera);
   } catch {

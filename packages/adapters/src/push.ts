@@ -27,6 +27,11 @@ export interface PushMessage {
    * data: its missed call, which doesn't ring).
    */
   ring?: boolean;
+  /**
+   * A call ringing the person on an iPhone whose system rings the app's calls (ADR 0355): `to` is the token of its VoIP
+   * pushes, whose topic is the app's with `.voip`. Apple takes nothing else on it, and nothing of how it presents counts.
+   */
+  voip?: boolean;
   /** How long the push service keeps it for a phone that is away; a day when absent. */
   ttlSeconds?: number;
   /**

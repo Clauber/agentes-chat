@@ -16,6 +16,7 @@ describe("the push registration goes to the servers again only when it says some
     expect(registrationKey({ ...device, token: "new" }, places, "1.4.0")).not.toBe(key);
     expect(registrationKey({ ...device, locale: "en" }, places, "1.4.0")).not.toBe(key);
     expect(registrationKey({ ...device, sandbox: true }, places, "1.4.0")).not.toBe(key);
+    expect(registrationKey({ ...device, voipToken: "ab12" }, places, "1.4.0")).not.toBe(key);
     // An updated app says its version the same day.
     expect(registrationKey(device, places, "1.5.0")).not.toBe(key);
     expect(registrationKey(device, [places[0]], "1.4.0")).not.toBe(key);

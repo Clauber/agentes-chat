@@ -151,6 +151,14 @@ describe("relay push sender", () => {
     expect(sent.map((m) => m.ring)).toEqual([true, undefined]);
   });
 
+  test("a call for an iPhone's own system is said so to the relay", async () => {
+    const relay = fakeRelay();
+    const sender = createRelayPushSender({ url: RELAY_URL, credentials: memoryCredentials(), fetch: relay.fetch });
+    await sender.send([{ ...iphone(1), voip: true }, iphone(2)]);
+    const sent = relay.calls.filter((c) => c.path === "/send").flatMap((c) => c.body.messages as PushMessage[]);
+    expect(sent.map((m) => m.voip)).toEqual([true, undefined]);
+  });
+
   test("how long a message is kept is said on both phones' messages, and on none that doesn't say", async () => {
     const relay = fakeRelay();
     const sender = createRelayPushSender({ url: RELAY_URL, credentials: memoryCredentials(), fetch: relay.fetch });

@@ -2,7 +2,7 @@ import type { DeviceRegistration } from "./push-payload";
 
 /**
  * When the phone's push registration goes to the servers again (ADR 0152, ADR 0178): each launch used to send it to
- * every server it is signed in to, the same body each time. It goes when something in it changed (the token, the
+ * every server it is signed in to, the same body each time. It goes when something in it changed (the tokens, the
  * language, the app's id, version or Apple's environment, the servers and the accounts that share it), when asked for
  * (the person turning notifications on), and otherwise once a day, so a server that lost it gets it back.
  */
@@ -15,7 +15,7 @@ export const PUSH_REGISTERED = "push-registered";
 
 /** What a registration says, the same text whenever the servers would be sent the same thing. */
 export function registrationKey(
-  device: Pick<DeviceRegistration, "token" | "platform" | "locale" | "appId" | "sandbox">,
+  device: Pick<DeviceRegistration, "token" | "platform" | "locale" | "appId" | "sandbox" | "voipToken">,
   places: readonly (readonly [place: string, sharedWith: readonly string[]])[],
   /** The app's, said in the request's headers: the server keeps it, and sends a phone the pushes its version knows. */
   version: string | null,
@@ -30,6 +30,8 @@ export function registrationKey(
     device.sandbox ?? false,
     version,
     where,
+    // Last, and only where there is one: every other phone's stays as it was kept.
+    ...(device.voipToken ? [device.voipToken] : []),
   ]);
 }
 

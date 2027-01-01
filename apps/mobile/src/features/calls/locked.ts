@@ -22,7 +22,7 @@ export async function answerLocked(
   const { orgId, callId } = push;
   const place = placeOfPush(push);
   if (!orgId || !callId || !place) throw new Error("no call of this phone's to join");
-  endRing({ ringId: push.notificationId, callId, orgId });
+  endRing({ ringId: push.notificationId, callId, orgId }, "answered");
   const here = callNow();
   if (here?.callId === callId && here.status !== "ended") return;
   const calls = callsAt(place);

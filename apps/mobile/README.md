@@ -133,6 +133,16 @@ needs the watchOS platform on the runner; a run downloads it when it's missing. 
 watch app built for the watchOS Simulator and opened on its sample screens (`-demo <scene>`), the pictures kept as the
 run's artifact (`watch-screens-<run>`).
 
+### Calls of the iPhone's own
+
+With the repository variable `SYSTEM_CALLS` set to `1` (ADR 0355), a call rings over the lock screen, is answered from
+there, from earphones or in a car, and stays in the Phone app's list. To try it before anyone else has it, run the
+workflow on main or a `release/phone-*` branch with `system_calls`, **Send to TestFlight** and **TestFlight Internal
+Only**, and call from another device. An app with it can't be in mainland China's App Store.
+
+Only a real iPhone shows it: the Simulator has no phone's call screen and takes no push made for calls, so there the app
+rings by itself.
+
 To time conversation pushes, run **Phone timing** with **ios_simulator** set to an iOS Simulator run ID.
 This rebundles the unsigned Simulator copy with a sample team (`pictures/`) on an iPhone 17.
 The logs in `ios-chat-timing` include three `chatPush` entries per theme. Each time is in milliseconds
@@ -181,6 +191,7 @@ Set in the build's environment (the Android and iOS workflows):
 | `IOS_BUILD_NUMBER` | The build's number on iOS (the iOS workflow's run). | from the config |
 | `APP_VARIANT` | `development` / `preview` / `production`: name and bundle id suffix, so all three install side by side. | `production` |
 | `APP_ID` | Bundle id (iOS) and package (Android), for a build signed under another Apple team or Play account. The share extension, the widget and the app group follow it; the server lists it in `APPLE_APP_BUNDLE_ID`, `ANDROID_APP_PACKAGE` and `APNS_APP_IDS`. Both workflows read it from the repository variable `APP_ID`: the Firebase check, the Play Store upload and the TestFlight status follow it. | `chat.agentes.app` |
+| `SYSTEM_CALLS` | `1` builds an iPhone app whose calls are the phone's own ("Calls of the iPhone's own"). | off |
 | `RINGS_FULL_SCREEN` | `0` builds an Android app that doesn't ask to show a call over the lock screen (step 5 of "Android on GitHub Actions"). The Android workflow reads it from the repository variable of the same name. | asks |
 | `ANDROID_AUTO` | `0` builds an Android app that Android Auto ignores (step 6 of "Android on GitHub Actions"). The Android workflow reads it from the repository variable of the same name. | in the car |
 

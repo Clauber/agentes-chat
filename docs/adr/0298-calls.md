@@ -66,8 +66,8 @@ declines or the ring is over anywhere; a browser gets it once. It is kept for a 
 ends (`ttlSeconds`, which the push relay passes on). The open phone app vibrates and sounds for as long as its ring
 screen is up. Only someone who may be in the conversation rings: a DM's own people, a channel's members, or someone the
 caller may add to the channel (its creator or an admin), who is added first (else 403 `call.person_not_member`). Someone
-who declined or missed it can be rung again, each ring with its own 45 s. An iPhone's native call screens (the system's
-incoming call UI and call list) are not used yet: they need a VoIP push token per device.
+who declined or missed it can be rung again, each ring with its own 45 s. An iPhone built for it rings as a phone call
+does, by one push to its system, and keeps the call in the Phone app's list (ADR 0355).
 
 **One ring, one id.** A ring is its `call_incoming` row: written first, then announced, and its push carries the same id.
 It is said to the person, not to the workspace (`call.ring` on their own topic, with the names an app needs to draw it),

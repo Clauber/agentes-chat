@@ -24,7 +24,9 @@ import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { pushOpens } from "@/lib/org-choice";
 import { clearShownPushes } from "@/lib/push";
-import { usePlace } from "@/lib/server";
+import { placeAccounts, signedInServers, usePlace } from "@/lib/server";
+import { serverOf } from "@/lib/server-choice";
+import { useAppActive } from "@/lib/useAppActive";
 import { useRealtime } from "@/providers/realtime";
 import { Button, FacePile, type HeaderMenuItem, LineIcon, liquidHere, Text, TOOL_H, useTheme, useToast } from "@/ui";
 import { ComposerBackdrop } from "@/ui/Composer";
@@ -49,6 +51,7 @@ import {
   stripFaces,
 } from "./logic";
 import { callPageStarts, useCallPageUp } from "./page";
+import { pushOfRing } from "./push";
 import { callKeys, readCall, useCall, useCallPresence, useCalls, useCallsAvailable, useLiveCalls } from "./queries";
 import { RecordingDotSaid } from "./RecordingMark";
 import { isCapturing, liveRecordingOf } from "./recording";
@@ -56,8 +59,10 @@ import {
   endRing,
   endUnnamedRing,
   isRingDrawn,
+  isRinging,
   type RingHeard,
   ringsUp,
+  rungByApp,
   setInCallOn,
   startRing,
   useRing,
@@ -75,6 +80,8 @@ import {
   useInCall,
 } from "./session";
 import type { CallFrom } from "./sound-rules";
+import { ringPhone, systemCalls } from "./system-call";
+import { holdCallScreens, owedShown, useOwed } from "./system-call-work";
 import { onRingOver } from "./system-ring";
 import type { CallView } from "./types";
 
@@ -509,11 +516,14 @@ export const openCallNext = (callId: string) => {
  * rings comes up as that one ends. What rang before the live connection was there is asked for each time it comes.
  */
 export function useCallRings() {
+  const { t } = useTranslation();
   const { connection } = useRealtime();
   const calls = useCalls();
   const orgId = useOrgId();
+  const place = usePlace();
   const qc = useQueryClient();
   const inCall = useInCall();
+  useSystemCalls(inCall);
   useEffect(() => {
     const callId = next;
     next = null;
@@ -523,7 +533,7 @@ export function useCallRings() {
     return () => clearTimeout(opens);
   }, []);
   // Its end came as a push, or it was answered over the lock screen: the live connection may be dead, or the app behind.
-  useEffect(() => onRingOver(endRing), []);
+  useEffect(() => onRingOver((ring) => endRing(ring)), []);
   useEffect(() => {
     setInCallOn(inCall ? orgId : null);
     return () => setInCallOn(null);
@@ -531,22 +541,40 @@ export function useCallRings() {
   const pageUp = useCallPageUp();
   useEffect(() => {
     if (inCall || pageUp) return;
-    const waits = ringsUp().find((ring) => !isRingDrawn(ring.callId));
+    const waits = ringsUp().find((ring) => !ring.bySystem && !isRingDrawn(ring.callId));
     if (waits) router.push(`/call/${waits.callId}`);
   }, [inCall, pageUp]);
   useEffect(() => {
     if (!connection) return;
     let gone = false;
-    const show = (ring: RingHeard) => {
+    const show = (ring: RingHeard & { alert?: boolean }) => {
       const orgs = qc.getQueryData<Me | null>(keys.me)?.organizations ?? [];
+      // Only one the server pushes too is the phone's own: with such pushes off, the app alone rings.
+      const push =
+        systemCalls && ring.alert
+          ? pushOfRing(
+              // The workspace is said where this phone hears more than one, as the server's push does.
+              orgs.length > 1 || signedInServers().length > 1 ? ring : { ...ring, orgName: "" },
+              t("mobile.phoneCall.ringing"),
+              { server: serverOf(place), user: placeAccounts()[place]?.id },
+            )
+          : null;
       // One the app doesn't open yet, as its owner still sets it up. In a call it isn't started: its push still shows.
-      if (inCall || !pushOpens(orgs, ring.orgId) || !startRing(ring)) return;
+      if (inCall || !pushOpens(orgs, ring.orgId) || !startRing(push ? { ...ring, bySystem: true } : ring)) return;
       // Joined since this phone last asked: Answer has to find it.
       if (!orgs.some((o) => o.id === ring.orgId)) void qc.invalidateQueries({ queryKey: keys.me });
       if (ring.orgId !== orgId) void qc.invalidateQueries({ queryKey: callKeys.call(ring.orgId, ring.callId) });
-      // The call page has one ring at a time: this one comes up as that one goes.
-      if (!ringsUp().some((up) => up.callId !== ring.callId && isRingDrawn(up.callId)))
-        router.push(`/call/${ring.callId}`);
+      const comesUp = () => {
+        // The call page has one ring at a time: this one comes up as that one goes.
+        if (!ringsUp().some((up) => up.callId !== ring.callId && isRingDrawn(up.callId)))
+          router.push(`/call/${ring.callId}`);
+      };
+      if (!push) return comesUp();
+      void ringPhone(push).then((rings) => {
+        if (rings) return;
+        rungByApp(ring);
+        if (!gone && isRinging(ring)) comesUp();
+      });
     };
     const ask = async () => {
       const up = ringsUp();
@@ -554,7 +582,10 @@ export function useCallRings() {
       const read = (ringId?: string) => calls.ringing(ringId).catch(() => null);
       const said = await Promise.all(up.length ? up.map((ring) => read(ring.ringId)) : [read()]);
       if (gone) return;
-      for (const [i, ring] of up.entries()) if (said[i]?.over) endRing(ring);
+      for (const [i, ring] of up.entries()) {
+        const over = said[i]?.over;
+        if (over) endRing(ring, over);
+      }
       for (const ring of said.findLast((now) => now)?.rings ?? []) show(ring);
     };
     const offs = [
@@ -564,7 +595,7 @@ export function useCallRings() {
         if (ring) return void (Date.parse(ring.endsAt) > Date.now() ? show(ring) : ask());
         const over = callRingOverOf(event);
         if (over) {
-          endRing(over);
+          endRing(over, over.reason);
           void clearShownPushes(() => [over.ringId]);
           return;
         }
@@ -596,7 +627,27 @@ export function useCallRings() {
       gone = true;
       for (const off of offs) off();
     };
-  }, [connection, calls, orgId, qc, inCall]);
+  }, [connection, calls, orgId, place, qc, inCall, t]);
+}
+
+/**
+ * What the person did on the iPhone's own call screens, shown once the app is in front of them: the page of the call
+ * they are in, or why there is none.
+ */
+function useSystemCalls(inCall: boolean) {
+  const { t, i18n } = useTranslation();
+  const toast = useToast();
+  const active = useAppActive();
+  const owed = useOwed();
+  useEffect(holdCallScreens, []);
+  useEffect(() => {
+    if (!owed || !active) return;
+    if ("error" in owed) toast({ title: errorText(t, owed.error, i18n.language), icon: "x" });
+    // Still on its way: this runs again as it begins.
+    else if (!inCall || callNow()?.callId !== owed.callId) return;
+    else router.push(`/call/${owed.callId}`, { withAnchor: true });
+    owedShown();
+  }, [owed, active, inCall, toast, t, i18n.language]);
 }
 
 /** The strip's corner: its button's (a 32 control's) plus the padding between them, concentric with it. */

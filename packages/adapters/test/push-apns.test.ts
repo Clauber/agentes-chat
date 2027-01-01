@@ -120,6 +120,32 @@ describe("APNs request", () => {
     expect(apnsRequest(msg(1), APP, now).body).not.toHaveProperty("from");
   });
 
+  test("a call for the phone's own system goes on the app's calls topic, with who calls and nothing to show", () => {
+    const now = 1_800_000_000_000;
+    const from = { id: "p1", kind: "person" as const, name: "Nora" };
+    const ring = msg(1, {
+      voip: true,
+      ttlSeconds: 45,
+      category: "call_incoming",
+      thread: "c:1",
+      collapseId: "n1",
+      from,
+    });
+    const { headers, body } = apnsRequest({ ...ring, workspace: "Acme" }, APP, now);
+    expect(headers).toEqual({
+      "apns-topic": `${APP}.voip`,
+      "apns-push-type": "voip",
+      "apns-priority": "10",
+      "apns-expiration": String(now / 1000 + 45),
+      "content-type": "application/json",
+    });
+    expect(body).toEqual({
+      aps: { alert: { title: "Dev", subtitle: "Acme", body: "Tudo certo?" } },
+      body: { orgId: "o", kind: "mention", notificationId: "n1" },
+      from,
+    });
+  });
+
   test("the workspace's name is the alert's subtitle, under the title", () => {
     const { aps } = apnsRequest(msg(1, { workspace: "Acme" }), APP).body;
     expect(aps.alert).toEqual({ title: "Dev", subtitle: "Acme", body: "Tudo certo?" });

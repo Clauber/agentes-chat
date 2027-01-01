@@ -37,6 +37,11 @@ export const pushDevices = pgTable(
     appId: text(),
     /** An iPhone development build, whose token is the APNs sandbox's. */
     apnsSandbox: boolean().notNull().default(false),
+    /**
+     * An iPhone whose system rings and holds the app's calls (ADR 0355): the token of its VoIP pushes, which only a call
+     * that rings may use. Null: calls ring there as notifications.
+     */
+    voipToken: text(),
     /** The device's language (`pt-BR`, `en`…): picks the push text. */
     locale: text().notNull(),
     /**

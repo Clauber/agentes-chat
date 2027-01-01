@@ -20,6 +20,7 @@ name: iOS build
 #     its password. Without them a run still signs, making a certificate of its own (which piles up on the account).
 # Variable (optional): IOS_BUILD_NUMBER_BASE, added to the run number (above the last build in App Store Connect).
 # Variable (optional): APP_ID, the bundle id a fork builds and uploads under; `chat.agentes.app` without it.
+# Variable (optional): SYSTEM_CALLS, 1 for builds whose calls are the iPhone's own (ADR 0355).
 # A secret still set to PLACEHOLDER (made so the names exist) counts as not set.
 on:
   workflow_dispatch:
@@ -30,6 +31,10 @@ on:
         default: true
       internal:
         description: "TestFlight Internal Only (upload to the team only, keep the current version)"
+        type: boolean
+        default: false
+      system_calls:
+        description: "This build's calls are the iPhone's own (ADR 0355), whatever the variable SYSTEM_CALLS says: to try them on a phone, with `internal`"
         type: boolean
         default: false
       status_build:
@@ -194,6 +199,8 @@ jobs:
       # A Simulator build measures the app: its JavaScript logs the startup marks (`src/lib/perf.ts`), read from the
       # Simulator's log. Store builds never set it.
       EXPO_PUBLIC_PERF_LOG: ${{ inputs.simulator && '1' || '' }}
+      # A Simulator build has them too: there they are only compiled.
+      SYSTEM_CALLS: ${{ (inputs.simulator || inputs.system_calls) && '1' || vars.SYSTEM_CALLS }}
     steps:
       # Fails in seconds, before anything is installed, when the key isn't there.
       - name: Apple secrets are set

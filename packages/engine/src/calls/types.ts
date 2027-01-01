@@ -365,6 +365,13 @@ export const phoneJoinsCalls = (version: string | null) => atLeast(version, PHON
  */
 export const ANDROID_RINGS_ALONE_SINCE = "999.0.0";
 
-/** This phone keeps a call ringing by itself, so it is told once that it rings and once that it is over. */
-export const phoneRingsAlone = (phone: { platform: string; appVersion: string | null }) =>
+/** This Android keeps a call ringing by itself, so it is told once that it rings and once that it is over. */
+export const phoneHearsRingOver = (phone: { platform: string; appVersion: string | null }) =>
   phone.platform === "android" && atLeast(phone.appVersion, ANDROID_RINGS_ALONE_SINCE);
+
+/**
+ * This phone keeps a call ringing by itself, so it is told once that it rings: such an Android, or an iPhone whose
+ * system rings (ADR 0355), which asks the server itself whether the ring is over.
+ */
+export const phoneRingsAlone = (phone: { platform: string; appVersion: string | null; voipToken: string | null }) =>
+  phoneHearsRingOver(phone) || phone.voipToken !== null;
