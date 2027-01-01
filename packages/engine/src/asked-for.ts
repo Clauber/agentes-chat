@@ -91,7 +91,7 @@ async function closedNamed(ctx: ToolContext, person: string, kind: Kind, ref: st
   if (kind === "channel") {
     const which = id
       ? sql`c.id in ${channelsOf(ctx.orgId, [id])}`
-      : sql`c.name = ${ref.trim().replace(/^#/, "").toLowerCase()}`;
+      : sql`lower(c.name) = lower(${ref.trim().replace(/^#/, "").trim()})`;
     return read(sql`select c.id, c.name from ${channels} c
       where ${live} and ${which} and ${closedSql(() => channelReaderSql(sql`c.id`, user))}`);
   }
@@ -301,7 +301,7 @@ export async function closedChannelsNote(deps: SearchDeps, ctx: ToolContext, que
         and not exists (select 1 from ${messages} told where told.org_id = ${ctx.orgId}::uuid
           and told.channel_id = ${ctx.channelId}::uuid and told.author_agent_id = ${ctx.agentId}::uuid
           and told.created_at > now() - interval '1 day'
-          and lower(told.body) ~ ('#' || regexp_replace(${channels.name}, '([^[:alnum:]])', '\\\\\\1', 'g') || '(?![[:alnum:]_-])'))`),
+          and lower(told.body) ~ ('#' || regexp_replace(lower(${channels.name}), '([^[:alnum:]])', '\\\\\\1', 'g') || '(?![[:alnum:]_-])'))`),
   );
   if (closed.length === 0 || !(await askedAlone(ctx))) return null;
   const ids = closed.map((c) => c.id);

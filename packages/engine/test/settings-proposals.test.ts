@@ -41,6 +41,7 @@ import {
   undoAgentAction,
   undoMessageActions,
   updateAgent,
+  updateOrgSettings,
 } from "../src";
 import { monthStartUtc } from "../src/usage";
 import { addMember, type Fixture, queuedReviews, settleQueued, setup, withReview } from "./fixtures";
@@ -651,6 +652,28 @@ describe("the settings card", () => {
       .from(schema.notifications)
       .where(eq(schema.notifications.kind, "change_request"));
     expect(asked.map((n) => n.userId)).toEqual([caio.id]);
+  });
+
+  test("a personal workspace's conversation is found in the case its name has, or any other", async () => {
+    f = await setup({ rightHand: true });
+    await updateOrgSettings(f.db, f.owner.id, f.org.id, { mode: "personal" });
+    const home = await createChannel(f.db, f.owner.id, f.org.id, { name: "Contas da Casa" });
+    const ctx = await lodiRun(f, f.owner.id, "põe o dev no Contas da Casa, só quando chamado");
+    const out = await call(f, ctx, {
+      changes: [
+        {
+          agent: "@dev",
+          join: ["#Contas da Casa"],
+          replies: [{ channel: "contas da casa", without_mention: false }],
+        },
+      ],
+      reason: "organizar",
+    });
+    expect(out.isError).toBeFalsy();
+    const { rows } = await cardRows(f, f.owner.id);
+    expect(rows.map((r) => r.settings)).toEqual([
+      [{ field: "channel_add", channelId: home.id, from: null, to: false, label: { to: "#Contas da Casa" } }],
+    ]);
   });
 
   test("archive, its Undo, and channels; never the right hand itself", async () => {

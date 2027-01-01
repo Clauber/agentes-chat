@@ -33,6 +33,7 @@ import {
   type RoutineBrief,
   retrieveForRun,
   type ToolContext,
+  updateOrgSettings,
 } from "../src";
 import { tellOpened } from "../src/asked-for";
 import { openRoutineRoom } from "../src/routine-room";
@@ -266,6 +267,22 @@ describe("an administrator asks their right hand for it by name", () => {
     const search = { query: "orçamento", channel: "#folha" };
     expect(await opens(f.owner.id, "ache o orçamento no folha", search, "search_context")).toBe(true);
     expect(await opens(f.owner.id, "abra a mensagem do folha", { item_id: said.id }, "expand")).toBe(true);
+  });
+
+  test("a personal workspace's private conversation, whose name keeps its capitals, opens and is told of once", async () => {
+    f = await setup({ rightHand: true });
+    await updateOrgSettings(f.db, f.owner.id, f.org.id, { mode: "personal" });
+    const { channel } = await biasOwn();
+    await f.db.update(schema.channels).set({ name: "Folha da Casa" }).where(eq(schema.channels.id, channel.id));
+    for (const ref of ["Folha da Casa", "#folha da casa"])
+      expect(await opens(f.owner.id, `resuma o canal ${ref}`, { channel: ref })).toBe(true);
+
+    const query = { query: "orçamento sigiloso" };
+    const first = await asked(f.owner.id, "o que falaram do orçamento?");
+    expect((await first.use("search_context", query)).content).toContain("#Folha da Casa,");
+    await first.answer("Nada por aqui. O #Folha da Casa também tem algo: quer que eu olhe lá?");
+    const second = await asked(f.owner.id, "e do orçamento do ano que vem?");
+    expect((await second.use("search_context", query)).content).not.toContain("private and");
   });
 
   test("a call that carries only the id or the channel's link they wrote opens it, and no other channel", async () => {

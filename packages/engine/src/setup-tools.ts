@@ -25,7 +25,7 @@ import type { AiStatusDeps } from "./ai-status";
 import { AGENT_LOOK } from "./appearance";
 import { listApprovals } from "./approvals";
 import { closedToRun, thatItReads } from "./calls/asked";
-import { createChannel, listChannels, namesChannel, typedChannelName } from "./channels";
+import { channelNameIs, createChannel, listChannels, namesChannel, typedChannelName } from "./channels";
 import { findMember } from "./chat-tools";
 import { CONNECTOR_CATALOG } from "./connectors/catalog";
 import { isAppOf } from "./connectors/connect-cards";
@@ -2109,7 +2109,7 @@ async function wantedLines(ctx: ToolContext, change: SettingsChangeInput): Promi
     without_mention?: unknown;
   }[];
   const wantedChannels = [...names(change.join), ...names(change.leave), ...replies.map((r) => str(r.channel))].map(
-    (n) => n.replace(/^#/, "").toLowerCase(),
+    typedChannelName,
   );
   const found = wantedChannels.length
     ? await ctx.db
@@ -2119,13 +2119,13 @@ async function wantedLines(ctx: ToolContext, change: SettingsChangeInput): Promi
           and(
             eq(channels.orgId, ctx.orgId),
             eq(channels.kind, "channel"),
-            inArray(channels.name, wantedChannels),
+            or(...wantedChannels.map(channelNameIs)),
             isNull(channels.archivedAt),
             isNull(channels.deletedAt),
           ),
         )
     : [];
-  const channelOf = (n: string) => found.find((c) => c.name === n.replace(/^#/, "").toLowerCase());
+  const channelOf = (n: string) => found.find((c) => namesChannel(c.name, n));
   const missing = wantedChannels.filter((n) => !channelOf(n));
   if (missing.length > 0) return `No channel ${missing.map((n) => `#${n}`).join(", ")}.`;
   const seat = (field: WantedLine["field"], name: string, to: boolean | null) => {
