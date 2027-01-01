@@ -2691,6 +2691,23 @@
     "deleteAlert": "Wszyscy od razu mogą już tylko czytać. Przywrócenie jest możliwe przez 7 dni.",
     "deleteAction": "Usuń",
     "deleteIntro": "{{name}} od razu staje się dla wszystkich tylko do odczytu, a po 7 dniach zostaje trwale usunięta.",
+    "plan": {
+      "name": "Twój plan",
+      "renews": "Opłacony do {{date}}, potem odnowi się za {{price}}.",
+      "renewsThen": "Opłacony do {{date}}, potem się odnowi.",
+      "ends": "Opłacony do {{date}}. Nie odnowi się i skończy się tego dnia.",
+      "unknown": "Nadal się odnawia, chyba że został już anulowany lub ostatnia płatność się nie powiodła.",
+      "late": "Ostatnia płatność nie przeszła, więc kończy się razem z tą przestrzenią roboczą.",
+      "lateMove": "Ostatnia płatność nie przeszła. Plan kończy się razem z tą przestrzenią roboczą, chyba że najpierw go przeniesiesz.",
+      "onWeb": "Aby anulować odnawianie, użyj przeglądarki.",
+      "move": "Przenieś plan do {{name}}",
+      "short": {
+        "renews": "Twój plan jest opłacony do {{date}}, potem się odnowi.",
+        "ends": "Twój plan jest opłacony do {{date}} i się nie odnowi.",
+        "unknown": "Twój plan może się nadal odnawiać.",
+        "late": "Ostatnia płatność za Twój plan nie przeszła. Bez niej plan się skończy."
+      }
+    },
     "holdDelete": "Przytrzymaj, aby usunąć",
     "deleteFailed": "Nie udało się usunąć przestrzeni roboczej. Spróbuj ponownie.",
     "holdReset": "Przytrzymaj, aby zresetować",

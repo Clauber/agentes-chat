@@ -2784,6 +2784,36 @@ export const featureKeysEn = {
     deleteAction: "Delete",
     /** The last step: what deleting it does, the proof it's you and the hold. */
     deleteIntro: "{{name}} turns read-only for everyone right away and is deleted for good in 7 days.",
+    /**
+     * The plan of a workspace being deleted, to its payer. Where the workspace is deleted: `name` over one of the lines
+     * after it, `onWeb` following one that renews (a sentence of its own, since the stores may ask to leave it out).
+     * `{{date}}`: with its year.
+     */
+    plan: {
+      name: "Your plan",
+      renews: "Paid until {{date}}, then renews for {{price}}.",
+      /** The same with no price known. */
+      renewsThen: "Paid until {{date}}, then renews.",
+      /** Its renewal was canceled. */
+      ends: "Paid until {{date}}. It doesn't renew.",
+      /** Its day couldn't be read. */
+      unknown: "It goes on renewing, unless you've canceled it or its last payment failed.",
+      late: "Its last payment didn't go through, so it ends with this workspace.",
+      /** The same over the button that moves it. */
+      lateMove: "Its last payment didn't go through. It ends with this workspace unless you move it first.",
+      onWeb: "To cancel the renewal, use\u00a0the\u00a0web.",
+      /** A small button. `{{name}}`: another workspace. */
+      move: "Move plan to {{name}}",
+      /** On top of the conversations of a workspace being deleted: one short thought, two lines with `onWeb` after it. */
+      short: {
+        renews: "Your plan is paid until {{date}}, then renews.",
+        ends: "Your plan is paid until {{date}} and doesn't renew.",
+        /** Its day couldn't be read, nor whether it was canceled or its last payment failed. */
+        unknown: "Your plan may still renew.",
+        /** Its payment failed after the workspace was deleted: the card is still tried again. */
+        late: "Your plan's last payment didn't go through. Without it, the plan ends.",
+      },
+    },
     holdDelete: "Hold to delete",
     deleteFailed: "Couldn't delete the workspace. Try again.",
     holdReset: "Hold to reset",

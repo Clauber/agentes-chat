@@ -2444,6 +2444,23 @@
     "deleteAlert": "Herkes artık yalnızca okuyabilir. 7 gün boyunca geri yüklenebilir.",
     "deleteAction": "Sil",
     "deleteIntro": "{{name}} herkes için hemen salt okunur olur ve 7 gün sonra kalıcı olarak silinir.",
+    "plan": {
+      "name": "Planınız",
+      "renews": "Ücreti {{date}} tarihine kadar ödendi, sonra {{price}} karşılığında yenilenir.",
+      "renewsThen": "Ücreti {{date}} tarihine kadar ödendi, sonra yenilenir.",
+      "ends": "Ücreti {{date}} tarihine kadar ödendi. Yenilenmez.",
+      "unknown": "İptal etmediyseniz ve son ödemesi başarısız olmadıysa yenilenmeye devam eder.",
+      "late": "Son ödemesi gerçekleşmedi, bu yüzden bu çalışma alanıyla birlikte sona erer.",
+      "lateMove": "Son ödemesi gerçekleşmedi. Önce taşımazsanız bu çalışma alanıyla birlikte biter.",
+      "onWeb": "Yenilemeyi iptal etmek için web'i kullanın.",
+      "move": "Planı {{name}} alanına taşı",
+      "short": {
+        "renews": "Planınızın ücreti {{date}} tarihine kadar ödendi, sonra yenilenir.",
+        "ends": "Planınızın ücreti {{date}} tarihine kadar ödendi ve plan yenilenmez.",
+        "unknown": "Planınız yenilenmeye devam ediyor olabilir.",
+        "late": "Planınızın son ödemesi gerçekleşmedi. Ödenmezse plan sona erer."
+      }
+    },
     "holdDelete": "Silmek için basılı tutun",
     "deleteFailed": "Çalışma alanı silinemedi. Tekrar deneyin.",
     "holdReset": "Sıfırlamak için basılı tutun",

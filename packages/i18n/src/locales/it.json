@@ -25391,7 +25391,6 @@
     "renewsThen": "Continua a rinnovarsi in quella data.",
     "cancel": "Annulla il rinnovo",
     "warning": "Il tuo piano resta tuo e continua a rinnovarsi, salvo che tu l'abbia disdetto o che l'ultimo pagamento sia fallito. Puoi usarlo in un altro spazio di lavoro.",
-    "deleting": "Il tuo piano resta tuo e continua a rinnovarsi. Puoi usarlo in un altro spazio di lavoro.",
     "late": "L'ultimo pagamento del tuo piano non è andato a buon fine, quindi termina con questo spazio di lavoro.",
     "how": "Può passare a un altro spazio di lavoro che gestisci e che non ha un piano, con la stessa carta, il periodo già pagato e il rinnovo, se è ancora attivo. Ora non viene addebitato nulla e nulla viene rimborsato.",
     "button": "Sposta il mio piano in {{name}}",

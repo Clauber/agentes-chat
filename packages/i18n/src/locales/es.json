@@ -25245,7 +25245,6 @@
     "renewsThen": "Sigue renovándose en esa fecha.",
     "cancel": "Cancelar la renovación",
     "warning": "Tu plan sigue siendo tuyo y sigue renovándose, salvo que lo hayas cancelado o que el último pago haya fallado. Puedes usarlo en otro espacio de trabajo.",
-    "deleting": "Tu plan sigue siendo tuyo y sigue renovándose. Puedes usarlo en otro espacio de trabajo.",
     "late": "El último pago de tu plan no se concretó, así que termina con este espacio de trabajo.",
     "how": "Puede ir a otro espacio de trabajo que administres y que no tenga plan, con la misma tarjeta, el periodo ya pagado y la renovación, si sigue activa. No se cobra nada ahora y no se reembolsa nada.",
     "button": "Mover mi plan a {{name}}",

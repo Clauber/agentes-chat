@@ -2444,6 +2444,23 @@
     "deleteAlert": "Iedereen kan hem vanaf nu alleen nog lezen. Herstellen kan 7 dagen lang.",
     "deleteAction": "Verwijderen",
     "deleteIntro": "{{name}} wordt meteen voor iedereen alleen-lezen en wordt over 7 dagen definitief verwijderd.",
+    "plan": {
+      "name": "Je abonnement",
+      "renews": "Betaald tot {{date}}, daarna verlengd voor {{price}}.",
+      "renewsThen": "Betaald tot {{date}}, daarna verlengd.",
+      "ends": "Betaald tot {{date}}. Het wordt niet verlengd.",
+      "unknown": "Het wordt nog steeds verlengd, tenzij je het hebt opgezegd of de laatste betaling is mislukt.",
+      "late": "De laatste betaling is niet gelukt, dus het stopt samen met deze werkruimte.",
+      "lateMove": "De laatste betaling is niet gelukt. Het stopt samen met deze werkruimte, tenzij je het eerst verplaatst.",
+      "onWeb": "Gebruik het web om de verlenging op te zeggen.",
+      "move": "Abonnement naar {{name}} verplaatsen",
+      "short": {
+        "renews": "Je abonnement is betaald tot {{date}} en wordt dan verlengd.",
+        "ends": "Je abonnement is betaald tot {{date}} en wordt niet verlengd.",
+        "unknown": "Je abonnement wordt mogelijk nog verlengd.",
+        "late": "De laatste betaling van je abonnement is niet gelukt. Zonder betaling stopt het."
+      }
+    },
     "holdDelete": "Ingedrukt houden om te verwijderen",
     "deleteFailed": "De werkruimte kon niet worden verwijderd. Probeer het opnieuw.",
     "holdReset": "Houd ingedrukt om te resetten",

@@ -24584,7 +24584,6 @@
     "renewsThen": "Er verlängert sich weiterhin an diesem Tag.",
     "cancel": "Verlängerung kündigen",
     "warning": "Dein Tarif bleibt deiner und verlängert sich weiterhin, es sei denn, du hast ihn gekündigt oder die letzte Zahlung ist fehlgeschlagen. Du kannst ihn in einem anderen Workspace nutzen.",
-    "deleting": "Dein Tarif bleibt deiner und verlängert sich weiterhin. Du kannst ihn in einem anderen Workspace nutzen.",
     "late": "Die letzte Zahlung für deinen Tarif ist nicht durchgegangen, deshalb endet er mit diesem Workspace.",
     "how": "Er kann in einen anderen Workspace, den du verwaltest und der keinen Tarif hat, mit derselben Karte, dem bezahlten Zeitraum und der Verlängerung, falls sie noch aktiv ist. Jetzt wird nichts berechnet und nichts erstattet.",
     "button": "Meinen Tarif nach {{name}} verschieben",

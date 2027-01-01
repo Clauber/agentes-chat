@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { lookUpStep } from "../src/features/auth/human-check";
-import { planNextKey, webPathOpens } from "../src/lib/store-rules";
+import { planNextKey, planPriceShows, webPathOpens } from "../src/lib/store-rules";
 
 describe("what the iPhone app leaves out for the App Store", () => {
   test("whoever pays the plan is never sent to an admin: on iOS their email has the rest, with no place to pay said", () => {
@@ -18,6 +18,11 @@ describe("what the iPhone app leaves out for the App Store", () => {
     // An account that exists signs in as always.
     const known = { account: true, password: true, providers: [], canSignUp: false } as never;
     expect(lookUpStep(known, false)).toBe("password");
+  });
+
+  test("what a renewal costs isn't said on iOS", () => {
+    expect(planPriceShows("ios")).toBe(false);
+    expect(planPriceShows("android")).toBe(true);
   });
 
   test("only the plan's page stays closed on iOS", () => {

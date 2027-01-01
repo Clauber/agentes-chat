@@ -2444,6 +2444,23 @@
     "deleteAlert": "Alle können ihn ab sofort nur noch lesen. Wiederherstellen geht noch 7 Tage lang.",
     "deleteAction": "Löschen",
     "deleteIntro": "{{name}} ist ab sofort für alle schreibgeschützt und wird in 7 Tagen endgültig gelöscht.",
+    "plan": {
+      "name": "Dein Tarif",
+      "renews": "Bezahlt bis {{date}}, danach verlängert er sich für {{price}}.",
+      "renewsThen": "Bezahlt bis {{date}}, danach verlängert er sich.",
+      "ends": "Bezahlt bis {{date}}. Er verlängert sich danach nicht mehr.",
+      "unknown": "Er verlängert sich weiterhin, es sei denn, du hast ihn gekündigt oder die letzte Zahlung ist fehlgeschlagen.",
+      "late": "Die letzte Zahlung ist nicht durchgegangen, deshalb endet er mit diesem Workspace.",
+      "lateMove": "Die letzte Zahlung ist nicht durchgegangen. Nutze ihn vorher woanders, sonst endet er mit diesem Workspace.",
+      "onWeb": "Um die Verlängerung zu kündigen, nutze das Web.",
+      "move": "Tarif in {{name}} nutzen",
+      "short": {
+        "renews": "Dein Tarif ist bis {{date}} bezahlt und verlängert sich dann.",
+        "ends": "Dein Tarif ist bis {{date}} bezahlt und verlängert sich nicht.",
+        "unknown": "Dein Tarif verlängert sich möglicherweise noch.",
+        "late": "Die letzte Zahlung für deinen Tarif ist nicht durchgegangen. Ohne sie endet er."
+      }
+    },
     "holdDelete": "Zum Löschen gedrückt halten",
     "deleteFailed": "Der Workspace ließ sich nicht löschen. Versuch es noch einmal.",
     "holdReset": "Zum Zurücksetzen gedrückt halten",

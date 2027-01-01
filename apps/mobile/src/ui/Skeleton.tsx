@@ -11,6 +11,7 @@ import { useLivePaused } from "@/agent/live";
 import { useDrawingClock } from "@/sky/clock";
 import { useRowSize } from "./RoomyPage";
 import { GROUPED_ROW, SCREEN_X } from "./rhythm";
+import { Text, type TextVariant } from "./Text";
 import { useReducedMotion, useTheme } from "./theme";
 
 /**
@@ -86,6 +87,32 @@ export function RowBones({
         {oneLine ? null : <View style={[styles.bar10, bone, { width: "72%" }]} />}
       </View>
     </Animated.View>
+  );
+}
+
+/**
+ * Words still on their way, among others that show: the room `children` takes, words like the ones to come, with a bar on
+ * each of its lines. Nothing in it is read or pressed.
+ */
+export function WordsBones({ variant, children }: { variant: TextVariant; children: string }) {
+  const { colors } = useTheme();
+  const pulse = usePulse();
+  const [lines, setLines] = useState<{ y: number; width: number; height: number }[]>([]);
+  return (
+    <View aria-hidden pointerEvents="none">
+      <Text
+        variant={variant}
+        onTextLayout={(e) => setLines(e.nativeEvent.lines.map(({ y, width, height }) => ({ y, width, height })))}
+        style={styles.unseen}
+      >
+        {children}
+      </Text>
+      <Animated.View style={[StyleSheet.absoluteFill, pulse]}>
+        {lines.map(({ y, width, height }) => (
+          <View key={y} style={[styles.word, { top: y + (height - WORD) / 2, width, backgroundColor: colors.plate }]} />
+        ))}
+      </Animated.View>
+    </View>
   );
 }
 
@@ -320,7 +347,12 @@ export function usePulse() {
   });
 }
 
+/** How tall a line of words' bar is. */
+const WORD = 10;
+
 const styles = StyleSheet.create({
+  unseen: { opacity: 0 },
+  word: { position: "absolute", left: 0, height: WORD, borderRadius: WORD / 2 },
   // Over the rows, from the top of their box: the stand-ins take no room while they fade.
   over: { position: "absolute", top: 0, left: 0, right: 0 },
   // Over the kept list's top edge, taking no room: the list doesn't move when it comes or goes.

@@ -26150,7 +26150,6 @@
     "renewsThen": "Nadal się odnawia w tym dniu.",
     "cancel": "Anuluj odnawianie",
     "warning": "Twój plan pozostaje Twój i nadal się odnawia, chyba że został już anulowany lub ostatnia płatność się nie powiodła. Możesz użyć go w innej przestrzeni roboczej.",
-    "deleting": "Twój plan pozostaje Twój i nadal się odnawia. Możesz użyć go w innej przestrzeni roboczej.",
     "late": "Ostatnia płatność za Twój plan nie przeszła, więc kończy się on razem z tą przestrzenią roboczą.",
     "how": "Może przejść do innej przestrzeni roboczej, którą zarządzasz i która nie ma planu, z tą samą kartą, opłaconym okresem i odnawianiem, jeśli jest nadal włączone. Teraz nic nie zostanie pobrane ani zwrócone.",
     "button": "Przenieś mój plan do {{name}}",

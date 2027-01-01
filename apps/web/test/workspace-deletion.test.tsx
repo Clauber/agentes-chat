@@ -461,6 +461,10 @@ describe("a plan its payer would lose with the workspace", () => {
     expect(within(dialog).queryByRole("button", { name: "Mover meu plano para Beta" })).toBeNull();
     // It goes to Beta: nothing says anymore that it stays.
     expect(await deleted(state, dialog)).toBeUndefined();
+    const line = screen().getByRole("region", { name: "Status do workspace" });
+    expect(line.textContent).toContain("Seu plano está indo para Beta.");
+    expect(line.querySelector(".plan-kept")).toBeNull();
+    expect(within(line).queryByRole("button", { name: "Mover meu plano para Beta" })).toBeNull();
   });
 
   test("with only this workspace it says the same; already canceled, its day alone", async () => {

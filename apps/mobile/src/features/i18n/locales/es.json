@@ -2563,6 +2563,23 @@
     "deleteAlert": "Desde ahora todos solo pueden leerlo. Se puede restaurar durante 7 días.",
     "deleteAction": "Eliminar",
     "deleteIntro": "{{name}} queda en solo lectura para todos de inmediato y se elimina para siempre en 7 días.",
+    "plan": {
+      "name": "Tu plan",
+      "renews": "Pagado hasta el {{date}}, luego se renueva por {{price}}.",
+      "renewsThen": "Pagado hasta el {{date}}, luego se renueva.",
+      "ends": "Pagado hasta el {{date}}. No se renueva y termina ese día.",
+      "unknown": "Sigue renovándose, salvo que lo hayas cancelado o que el último pago haya fallado.",
+      "late": "El último pago no se concretó, así que termina con este espacio de trabajo.",
+      "lateMove": "El último pago no se concretó. Termina con este espacio de trabajo si no lo mueves antes.",
+      "onWeb": "La renovación se cancela en la web.",
+      "move": "Mover plan a {{name}}",
+      "short": {
+        "renews": "Tu plan está pagado hasta el {{date}} y luego se renueva.",
+        "ends": "Tu plan está pagado hasta el {{date}} y no se renueva.",
+        "unknown": "Es posible que tu plan aún se renueve.",
+        "late": "El último pago de tu plan no se concretó. Sin él, el plan termina."
+      }
+    },
     "holdDelete": "Mantén presionado para eliminar",
     "deleteFailed": "No se pudo eliminar el espacio de trabajo. Inténtalo de nuevo.",
     "holdReset": "Mantén pulsado para reiniciar",

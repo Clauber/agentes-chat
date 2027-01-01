@@ -1,7 +1,8 @@
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
-import { IconButton, type IconName, LineIcon, PAGE_X, Text, textLineOf } from "@/ui";
+import { IconButton, type IconName, LineIcon, PAGE_X, Text, textLineOf, WordsBones } from "@/ui";
+import { SPACE } from "@/ui/rhythm";
 import { useFontScale } from "@/ui/text-scale";
 import { useColors } from "../shared/hooks";
 import { useSurface } from "../shared/parts";
@@ -25,14 +26,16 @@ export function useNoticeClosed(id: string) {
 
 /**
  * A notice on top of Conversas: a neutral card, what happened in bold beside its icon, the detail under it, then its
- * buttons (`children`). `waiting`: it waits on the person (its icon in ink), else it only tells (muted): on the home
- * nothing is said in amber. `onClose`: it can wait, so it has a ×.
+ * buttons (`children`). `more`: a second thought in a paragraph of its own, its words' room kept while they load.
+ * `waiting`: it waits on the person (its icon in ink), else it only tells (muted): on the home nothing is said in
+ * amber. `onClose`: it can wait, so it has a ×.
  */
 export function HomeNotice({
   icon,
   waiting = false,
   title,
   sub,
+  more,
   onClose,
   children,
 }: {
@@ -40,6 +43,7 @@ export function HomeNotice({
   waiting?: boolean;
   title: string;
   sub?: string;
+  more?: { words: string; loading: boolean } | null;
   onClose?: () => void;
   children?: ReactNode;
 }) {
@@ -48,6 +52,7 @@ export function HomeNotice({
   const { t } = useTranslation();
   // The close's middle on the title's first line, as the icon across from it.
   const closeTop = textLineOf("callout", useFontScale()).middle - CLOSE / 2;
+  const said = [sub, more?.loading ? null : more?.words].filter(Boolean).join(" ");
   return (
     <View style={styles.list}>
       <View style={[styles.card, surface]} accessibilityLiveRegion="polite">
@@ -56,7 +61,7 @@ export function HomeNotice({
             style={styles.line}
             accessible
             accessibilityRole="summary"
-            accessibilityLabel={sub ? `${title}. ${sub}` : title}
+            accessibilityLabel={said ? `${title}. ${said}` : title}
           >
             <LineIcon name={icon} variant="callout" size={16} color={waiting ? c.ink : c.muted} />
             <View style={styles.tx}>
@@ -67,6 +72,17 @@ export function HomeNotice({
                 <Text variant="small" tone="muted">
                   {sub}
                 </Text>
+              ) : null}
+              {more ? (
+                <View style={styles.more}>
+                  {more.loading ? (
+                    <WordsBones variant="small">{more.words}</WordsBones>
+                  ) : (
+                    <Text variant="small" tone="muted">
+                      {more.words}
+                    </Text>
+                  )}
+                </View>
               ) : null}
             </View>
           </View>
@@ -88,6 +104,7 @@ const styles = StyleSheet.create({
   top: { flexDirection: "row", alignItems: "flex-start", gap: 4 },
   line: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "flex-start", gap: 8 },
   tx: { flex: 1, minWidth: 0 },
+  more: { paddingTop: SPACE[1] },
   bold: { fontWeight: "600" },
   // The × stands as far from the card's edge as the icon across from it, and the button doesn't grow the card.
   close: { marginBottom: -8, marginRight: -12 },

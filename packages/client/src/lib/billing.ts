@@ -188,7 +188,8 @@ export function planFactsOf(json: unknown): PlanFacts | null {
   };
 }
 
-const planDay = (locale: string, day: string) => formatShortDate(locale, dateOnly(day).toISOString(), true);
+/** A plan's day in words, with its year. */
+export const planDay = (locale: string, day: string) => formatShortDate(locale, dateOnly(day).toISOString(), true);
 
 /** Drawn unseen by `keptPlan` while the billing service answers: a renewal, whose lines take the most room. */
 export const ANY_RENEWAL: PlanFacts = { name: "", next: { on: "2027-12-31", amount: "$000" } };

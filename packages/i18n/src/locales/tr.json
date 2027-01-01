@@ -24504,7 +24504,6 @@
     "renewsThen": "O tarihte yenilenmeye devam eder.",
     "cancel": "Yenilemeyi iptal et",
     "warning": "Planınız sizde kalır, iptal etmediyseniz ve son ödemesi başarısız olmadıysa yenilenmeye devam eder. Onu başka bir çalışma alanında kullanabilirsiniz.",
-    "deleting": "Planınız sizde kalır ve yenilenmeye devam eder. Onu başka bir çalışma alanında kullanabilirsiniz.",
     "late": "Planınızın son ödemesi gerçekleşmedi, bu yüzden plan bu çalışma alanıyla birlikte sona erer.",
     "how": "Yönettiğiniz ve planı olmayan başka bir çalışma alanına aynı kart, ödenmiş dönem ve hâlâ açıksa yenilemeyle geçebilir. Şimdi ücret alınmaz ve iade yapılmaz.",
     "button": "Planımı {{name}} alanına taşı",

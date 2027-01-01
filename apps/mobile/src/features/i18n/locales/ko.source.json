@@ -5938,6 +5938,45 @@
   "settings.deleteIntro": {
     "value": "{{name}} turns read-only for everyone right away and is deleted for good in 7 days."
   },
+  "settings.plan.name": {
+    "value": "Your plan"
+  },
+  "settings.plan.renews": {
+    "value": "Paid until {{date}}, then renews for {{price}}."
+  },
+  "settings.plan.renewsThen": {
+    "value": "Paid until {{date}}, then renews."
+  },
+  "settings.plan.ends": {
+    "value": "Paid until {{date}}. It doesn't renew."
+  },
+  "settings.plan.unknown": {
+    "value": "It goes on renewing, unless you've canceled it or its last payment failed."
+  },
+  "settings.plan.late": {
+    "value": "Its last payment didn't go through, so it ends with this workspace."
+  },
+  "settings.plan.lateMove": {
+    "value": "Its last payment didn't go through. It ends with this workspace unless you move it first."
+  },
+  "settings.plan.onWeb": {
+    "value": "To cancel the renewal, use the web."
+  },
+  "settings.plan.move": {
+    "value": "Move plan to {{name}}"
+  },
+  "settings.plan.short.renews": {
+    "value": "Your plan is paid until {{date}}, then renews."
+  },
+  "settings.plan.short.ends": {
+    "value": "Your plan is paid until {{date}} and doesn't renew."
+  },
+  "settings.plan.short.unknown": {
+    "value": "Your plan may still renew."
+  },
+  "settings.plan.short.late": {
+    "value": "Your plan's last payment didn't go through. Without it, the plan ends."
+  },
   "settings.holdDelete": {
     "value": "Hold to delete"
   },

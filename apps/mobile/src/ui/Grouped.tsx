@@ -667,10 +667,17 @@ function HintedRow({ hint, ...props }: RowProps & { hint: { name: string; text: 
   // Follows the label, or shares the controls' line when accessibility text needs the whole width.
   const info = useInfoHint({ ...hint, variant: "body" });
   const sides = useRowSides();
+  const { width, fontScale } = useRowType();
+  // From where the row's words start, unless they go under what leads it (a media row, the largest letters).
+  const under = props.media || iconOverWords(width, fontScale);
+  const wide = useContext(WideLead);
+  const lead = leads(props) && !under ? (wide ? LEAD : ICON_COLUMN) + LEAD_GAP : 0;
   return (
     <View>
       <Row {...props} said={hint.text} labelAfter={info.button} />
-      <View style={[{ paddingHorizontal: sides }, info.open ? styles.hintOpen : null]}>{info.text}</View>
+      <View style={[{ paddingLeft: sides + lead, paddingRight: sides }, info.open ? styles.hintOpen : null]}>
+        {info.text}
+      </View>
     </View>
   );
 }

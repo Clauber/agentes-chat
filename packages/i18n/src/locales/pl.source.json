@@ -60035,9 +60035,6 @@
   "planMove.warning": {
     "value": "Your plan stays yours and goes on renewing, unless you've canceled it or its last payment failed. You can use it in another workspace."
   },
-  "planMove.deleting": {
-    "value": "Your plan stays yours and goes on renewing. You can use it in another workspace."
-  },
   "planMove.late": {
     "value": "Your plan's last payment didn't go through, so it ends with this workspace."
   },

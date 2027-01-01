@@ -21,7 +21,7 @@ import { router } from "@/ui/navigation";
 import { SPACE } from "@/ui/rhythm";
 import { openWebPath } from "../links/open-web";
 import { errorHaptic } from "../shared/parts";
-import { PlanMoveSection } from "./PlanMove";
+import { PlanMoveSection, usePlanKept } from "./PlanMove";
 import { Gap, Lead, ResendCode, SettingsPage } from "./parts";
 
 /**
@@ -44,6 +44,7 @@ export function DeleteWorkspaceScreen({ reset = false }: { reset?: boolean }) {
   const deletion = useDeleteWorkspace(orgId);
   const restart = useResetWorkspace(orgId);
   const plan = usePlanMove(orgId);
+  const kept = usePlanKept(orgId);
   const remove = reset ? restart : deletion;
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
@@ -77,7 +78,8 @@ export function DeleteWorkspaceScreen({ reset = false }: { reset?: boolean }) {
 
   const confirm = () => {
     if (busy || !toSend.ready) return;
-    remove.mutate(toSend.input, {
+    const planStays = !reset && !plan.movedTo && kept?.stays;
+    remove.mutate(planStays ? { ...toSend.input, planStays } : toSend.input, {
       onSuccess: () => {
         if (reset) toast({ title: t("resetOrg.resetting", { name }) });
         // The hold already answered the finger. Back at Conversas, the workspace reads as ever under its notice on top.
@@ -135,7 +137,7 @@ export function DeleteWorkspaceScreen({ reset = false }: { reset?: boolean }) {
           <GroupedRow key="connectors" label={t("deleteOrg.goes.connectors")} labelLines={3} />
         </GroupedList>
       )}
-      {reset ? null : <PlanMoveSection plan={plan} />}
+      {reset ? null : <PlanMoveSection plan={plan} kept={kept} />}
 
       <View style={styles.proof}>
         {proof === "code" && sent ? (

@@ -2321,6 +2321,23 @@
     "deleteAlert": "Mulai sekarang semua orang hanya bisa membacanya. Masih bisa dipulihkan selama 7 hari.",
     "deleteAction": "Hapus",
     "deleteIntro": "{{name}} langsung jadi hanya-baca untuk semua orang dan dihapus selamanya dalam 7 hari.",
+    "plan": {
+      "name": "Paketmu",
+      "renews": "Dibayar sampai {{date}}, lalu diperpanjang seharga {{price}}.",
+      "renewsThen": "Dibayar sampai {{date}}, lalu diperpanjang.",
+      "ends": "Dibayar sampai {{date}}. Tidak diperpanjang.",
+      "unknown": "Paket tetap diperpanjang, kecuali kamu sudah membatalkannya atau pembayaran terakhirnya gagal.",
+      "late": "Pembayaran terakhirnya gagal, jadi paket berakhir bersama ruang kerja ini.",
+      "lateMove": "Pembayaran terakhirnya gagal. Paket berakhir bersama ruang kerja ini, kecuali kamu memindahkannya dulu.",
+      "onWeb": "Untuk membatalkan perpanjangan, gunakan web.",
+      "move": "Pindahkan paket ke {{name}}",
+      "short": {
+        "renews": "Paketmu dibayar sampai {{date}}, lalu diperpanjang.",
+        "ends": "Paketmu dibayar sampai {{date}} dan tidak diperpanjang.",
+        "unknown": "Paketmu mungkin masih diperpanjang.",
+        "late": "Pembayaran terakhir paketmu gagal. Jika tidak dibayar, paket berakhir."
+      }
+    },
     "holdDelete": "Tahan untuk menghapus",
     "deleteFailed": "Tidak bisa menghapus ruang kerja. Coba lagi.",
     "holdReset": "Tahan untuk mengatur ulang",

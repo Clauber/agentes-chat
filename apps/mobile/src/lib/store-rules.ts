@@ -19,6 +19,9 @@ export const planNextKey = (mayPay: boolean, hold: BillingHold | null, os: strin
   return hold === "payment" ? "connectAi.billingEmail" : null;
 };
 
+/** Whether what a renewal costs may be said: on iOS a price beside a plan paid for on the web reads as an offer. */
+export const planPriceShows = (os: string) => os !== "ios";
+
 /** The plan's page on the website (`/org/<id>/settings/billing`), the one page a tap never opens on iOS. */
 export const webPathOpens = (path: string, os: string) =>
   !(os === "ios" && /\/settings\/billing(?:[/?#]|$)/.test(path));

@@ -42,6 +42,8 @@ export const keys = {
   roles: (orgId: string) => ["org", orgId, "roles"] as const,
   /** Under `members`: someone joining or leaving refreshes it too. */
   limits: (orgId: string) => ["org", orgId, "members", "limits"] as const,
+  /** Where its payer just moved the workspace's plan (ADR 0079), kept by this app alone (`usePlanMove`). */
+  planMove: (orgId: string) => ["org", orgId, "plan-move"] as const,
   invitations: (orgId: string) => ["org", orgId, "invitations"] as const,
   agents: (orgId: string) => ["org", orgId, "agents"] as const,
   /** Set whole by every change; read again on the `agent.groups` org event. */

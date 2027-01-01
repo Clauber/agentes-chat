@@ -2563,6 +2563,23 @@
     "deleteAlert": "Dès maintenant, tout le monde peut seulement le lire. Vous pouvez le restaurer pendant 7 jours.",
     "deleteAction": "Supprimer",
     "deleteIntro": "{{name}} passe tout de suite en lecture seule pour tout le monde et sera supprimé définitivement dans 7 jours.",
+    "plan": {
+      "name": "Votre abonnement",
+      "renews": "Payé jusqu'au {{date}}, puis renouvelé pour {{price}}.",
+      "renewsThen": "Payé jusqu'au {{date}}, puis renouvelé.",
+      "ends": "Payé jusqu'au {{date}}. Il ne sera pas renouvelé ensuite.",
+      "unknown": "Il continue de se renouveler, sauf si vous l'avez résilié ou si le dernier paiement a échoué.",
+      "late": "Le dernier paiement n'est pas passé, il prend donc fin avec cet espace de travail.",
+      "lateMove": "Le dernier paiement n'est pas passé. Il prend fin avec cet espace de travail, sauf si vous le déplacez avant.",
+      "onWeb": "Le renouvellement s'annule sur le web.",
+      "move": "Déplacer l'abonnement vers {{name}}",
+      "short": {
+        "renews": "Votre abonnement est payé jusqu'au {{date}}, puis se renouvelle.",
+        "ends": "Votre abonnement est payé jusqu'au {{date}} et ne se renouvelle pas.",
+        "unknown": "Votre abonnement peut encore se renouveler.",
+        "late": "Le dernier paiement de votre abonnement n'est pas passé. Sans lui, il prend fin."
+      }
+    },
     "holdDelete": "Maintenir pour supprimer",
     "deleteFailed": "Impossible de supprimer l'espace de travail. Réessayez.",
     "holdReset": "Maintenez pour réinitialiser",

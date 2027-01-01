@@ -23838,7 +23838,6 @@
     "renewsThen": "Paket ini tetap diperpanjang pada tanggal itu.",
     "cancel": "Batalkan perpanjangan",
     "warning": "Paketmu tetap milikmu dan tetap diperpanjang, kecuali kamu sudah membatalkannya atau pembayaran terakhirnya gagal. Kamu bisa memakainya di ruang kerja lain.",
-    "deleting": "Paketmu tetap milikmu dan tetap diperpanjang. Kamu bisa memakainya di ruang kerja lain.",
     "late": "Pembayaran terakhir paketmu gagal, jadi paket itu berakhir bersama ruang kerja ini.",
     "how": "Paket ini bisa dipindahkan ke ruang kerja lain yang kamu kelola dan belum punya paket, dengan kartu dan periode yang sudah dibayar, serta perpanjangannya jika masih aktif. Tidak ada tagihan sekarang dan tidak ada pengembalian dana.",
     "button": "Pindahkan paketku ke {{name}}",
