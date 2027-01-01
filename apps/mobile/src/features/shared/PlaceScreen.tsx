@@ -49,11 +49,16 @@ export function PlaceScreen({ title, actions, create, pull, picking, children, .
   const header = useTabHeader();
   const frame = useMenuFrame();
   const chosen = picking?.title;
+  const action = picking?.actions[0]?.label ?? "";
   const leave = useLatest(() => picking?.onClose());
   const barTitle = useCallback(
     (y: SharedValue<number>) =>
-      chosen === undefined ? <PlaceTitle y={y} title={title} /> : <ChoiceTitle y={y} title={chosen} onClose={leave} />,
-    [title, chosen, leave],
+      chosen === undefined ? (
+        <PlaceTitle y={y} title={title} />
+      ) : (
+        <ChoiceTitle y={y} title={chosen} action={action} onClose={leave} />
+      ),
+    [title, chosen, action, leave],
   );
   const { came } = pull;
   return (

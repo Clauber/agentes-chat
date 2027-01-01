@@ -1,7 +1,7 @@
 import { type NativeStackNavigationOptions, Stack, useIsFocused } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import { type ReactNode, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Platform, type ScrollEvent, StyleSheet, View, type ViewStyle } from "react-native";
+import { Platform, type ScrollEvent, StyleSheet, useWindowDimensions, View, type ViewStyle } from "react-native";
 import { useReanimatedKeyboardAnimation } from "react-native-keyboard-controller";
 import Animated, {
   type AnimatedRef,
@@ -435,6 +435,7 @@ function DrawnTitleScreen({
   useStartsOver(scroll.ref, IOS ? headerHeight : 0, of);
   const least = useHeldPlace({ of, shows, y, screen: nearEnd.screen, inset: IOS ? headerHeight + endInset : 0 });
   const lead = barTitle ? barTitle(y) : left;
+  const resizes = useResizes();
   const actionOptions = useHeaderActionOptions({ right: actions, tail, left: lead, leftActions });
   // Stable options: `setOptions` runs when the title or the actions change, not on every render.
   const options = useMemo<NativeStackNavigationOptions>(
@@ -448,8 +449,11 @@ function DrawnTitleScreen({
         : inBar
           ? NO_TITLE
           : () => <FadingHeaderTitle y={y} from={FOLD.barFrom} to={FOLD.barTo} text={title} />,
+      // The size of a large title this bar never shows: as it changes the system is given the bar's items again
+      // (`useResizes`).
+      ...(IOS && inBar ? { headerLargeTitleStyle: { fontSize: 1 + resizes } } : {}),
     }),
-    [actionOptions, collapsed, title, inBar, y],
+    [actionOptions, collapsed, title, inBar, y, resizes],
   );
   // In a pane (ADR 0212) the same bar is the pane's own, clear over the art: the title that fades in, the mark at its
   // start, the buttons at its end. Outside one this sets nothing.
@@ -595,6 +599,30 @@ function DrawnTitleScreen({
       {foot?.node}
     </View>
   );
+}
+
+/** How long a window keeps its width before it is at rest there. */
+const RESTS = 50;
+/**
+ * How many times the window has come to rest after its width changed. As an iPad's window is made narrower the system
+ * lays its bar out before the app has heard of it, and puts what it has no room for then in a "…" of its own, which opens
+ * nothing. It looks again at what fits only when it is given its items again, which any change of the bar's own settings
+ * does. Counted, for a window taken back to the width it had was narrower on the way.
+ */
+function useResizes(): number {
+  const { width } = useWindowDimensions();
+  const [resizes, setResizes] = useState(0);
+  const opens = useRef(true);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once for each width, its first aside
+  useEffect(() => {
+    if (opens.current) {
+      opens.current = false;
+      return;
+    }
+    const waits = setTimeout(() => setResizes((n) => n + 1), RESTS);
+    return () => clearTimeout(waits);
+  }, [width]);
+  return resizes;
 }
 
 /** Another list in the same place (`of`) starts at its top, `rest` over it, with nothing seen to scroll. */

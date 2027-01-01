@@ -11,7 +11,15 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { type LayoutChangeEvent, StyleSheet, useWindowDimensions, View, type ViewStyle } from "react-native";
+import {
+  Dimensions,
+  type LayoutChangeEvent,
+  Platform,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+  type ViewStyle,
+} from "react-native";
 import Animated, { type AnimatedStyle, type SharedValue } from "react-native-reanimated";
 import { SafeAreaProvider, useSafeAreaFrame, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button } from "./Button";
@@ -21,6 +29,7 @@ import { BarMenu, type HeaderAction, type HeaderMenuItem, type SFSymbolName } fr
 import { IconButton } from "./IconButton";
 import type { IconName } from "./icons.data";
 import { HeaderSlot, type HeaderSlotStore, useHeaderSlot } from "./navigation";
+import { barSide, WINDOW_BUTTONS } from "./page";
 import { withAlpha } from "./palette";
 import {
   MATERIAL_PANE_BAR,
@@ -32,6 +41,7 @@ import {
   paneTitleRoom,
 } from "./pane-bar";
 import { readableSide } from "./readable";
+import { SCREEN_X } from "./rhythm";
 import { os, Text } from "./Text";
 import { useTheme } from "./theme";
 
@@ -191,6 +201,31 @@ export function useContentWidth(): number {
   const pane = usePane();
   const { width } = useWindowDimensions();
   return pane ? pane.width : width;
+}
+
+/** Read each time: a module of the app asks before a test has said which system it is on. */
+const isPad = () => Platform.OS === "ios" && Platform.isPad;
+
+/** What the bar over the screen keeps at each of its sides (`barSide`); a pane draws its own, the same on every one. */
+export function useBarSide(): number {
+  const pane = usePane();
+  const { width } = useWindowDimensions();
+  return pane ? SCREEN_X : barSide(os, width, isPad());
+}
+
+/**
+ * Where that bar starts what stands in it: past its side and, in an iPad's window smaller than the screen, past the
+ * window's own buttons, which iPadOS 26 puts there.
+ */
+export function useBarStart(): number {
+  const pane = usePane();
+  const side = useBarSide();
+  const { width, height } = useWindowDimensions();
+  const screen = Dimensions.get("screen");
+  const windowed = width < screen.width || height < screen.height;
+  return !pane && isPad() && windowed && Number.parseInt(String(Platform.Version), 10) >= 26
+    ? side + WINDOW_BUTTONS
+    : side;
 }
 
 /** The margin each side of a screen's content gets on a large screen (`readableSide` of its width): 0 on a phone. */

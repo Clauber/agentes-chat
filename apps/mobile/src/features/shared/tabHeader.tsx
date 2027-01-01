@@ -4,7 +4,8 @@ import { useTranslation } from "react-i18next";
 import { Platform, Pressable, StyleSheet } from "react-native";
 import { type HeaderAction, PersonAvatar, useOwnFoot } from "@/ui";
 import { router } from "@/ui/navigation";
-import { PAGE_X } from "@/ui/page";
+import { BAR_PHOTO, PAGE_X, photoRoom } from "@/ui/page";
+import { useBarSide } from "@/ui/pane";
 import { TOUCH } from "@/ui/rhythm";
 import { rippleOf } from "@/ui/ripple";
 import { tabCreateAction } from "../tabs/logic";
@@ -13,7 +14,7 @@ import { usePersonPhoto } from "./photo";
 
 const ANDROID = Platform.OS === "android";
 /** Your photo at the bar's end: Material 3's bar avatar on Android (AppBarTokens.AvatarSize). */
-const PHOTO = ANDROID ? 32 : 36;
+const PHOTO = ANDROID ? 32 : BAR_PHOTO;
 /** Android's ripple around it, an icon button's. */
 const RIPPLE_RADIUS = 20;
 /** How far in from the screen's edge Android's bar ends what it holds. */
@@ -52,13 +53,15 @@ function You() {
   const { t } = useTranslation();
   const c = useColors();
   const face = useMyFace();
+  const side = useBarSide();
+  const ends = ANDROID ? styles.inBar : photoRoom(side);
   return (
     <Pressable
       onPress={() => router.push("/me")}
       accessibilityRole="button"
       accessibilityLabel={t("mobile.me.title")}
       android_ripple={rippleOf(c.ripple, { borderless: true, radius: RIPPLE_RADIUS })}
-      style={({ pressed }) => [styles.you, ANDROID ? styles.inBar : null, pressed && !ANDROID ? styles.pressed : null]}
+      style={({ pressed }) => [styles.you, ends, pressed && !ANDROID ? styles.pressed : null]}
     >
       <PersonAvatar name={face.name || "?"} size={PHOTO} photo={face.photo} />
     </Pressable>
@@ -67,8 +70,8 @@ function You() {
 
 const styles = StyleSheet.create({
   // The system's own target around the photo.
-  you: { width: TOUCH, height: TOUCH, alignItems: "center", justifyContent: "center" },
-  // The iPhone's bar has it there by itself.
-  inBar: { marginEnd: PAGE_X - BAR_END - (TOUCH - PHOTO) / 2 },
+  you: { width: TOUCH, height: TOUCH, alignItems: "flex-end", justifyContent: "center" },
+  // The iPhone's bar has its box there by itself.
+  inBar: { marginEnd: PAGE_X - BAR_END - (TOUCH - PHOTO) / 2, paddingEnd: (TOUCH - PHOTO) / 2 },
   pressed: { opacity: 0.6 },
 });

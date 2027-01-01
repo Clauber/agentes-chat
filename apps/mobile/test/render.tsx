@@ -142,9 +142,10 @@ function InWorkspace({ children }: { children: ReactNode }) {
 
 /**
  * Draws `ui` for the person `state` has signed in (the seed's: an owner of "Acme"), on its fake server. `server` changes
- * what that one answers; `width` and `height`: the window's, `fontScale`: the system's text size; `seed: false` leaves
- * out the content it makes up (files, tasks, wiki pages); `retries`: a read that fails is tried again as in the app,
- * where without it it has failed for good; `kept`: opened on what this phone saved (`saved`), as at a launch.
+ * what that one answers; `width` and `height`: the window's, `screen`: the one that window is on where it is larger (an
+ * iPad's), `fontScale`: the system's text size; `seed: false` leaves out the content it makes up (files, tasks, wiki
+ * pages); `retries`: a read that fails is tried again as in the app, where without it it has failed for good; `kept`:
+ * opened on what this phone saved (`saved`), as at a launch.
  */
 export async function show(
   ui: ReactNode,
@@ -154,6 +155,7 @@ export async function show(
     params?: Record<string, string>;
     width?: number;
     height?: number;
+    screen?: { width: number; height: number };
     fontScale?: number;
     seed?: boolean;
     retries?: boolean;
@@ -170,6 +172,7 @@ export async function show(
   phone.params = params;
   if (options.width) phone.width = options.width;
   if (options.height) phone.height = options.height;
+  if (options.screen) phone.screen = options.screen;
   if (options.fontScale) phone.fontScale = options.fontScale;
   session.user = state.me?.user ?? null;
   if (state.me) state.me.user = { locale: "en", localeAuto: false, ...state.me.user };

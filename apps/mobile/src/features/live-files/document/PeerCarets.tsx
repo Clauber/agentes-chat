@@ -6,9 +6,10 @@ import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-na
 import { motion, Text, useReducedMotion } from "@/ui";
 import { SPACE } from "@/ui/rhythm";
 import { CONTENT_MAX_SCALE } from "@/ui/type-scale";
+import { widthOf } from "@/ui/word-width";
 import { Runs, WordsBefore, type WordsStyle, wordsWidth } from "./DocWords";
 import { blockRuns } from "./logic";
-import { caretIn, type DrawnLine, TAG, type TagPlace, tagPlace, widthOf } from "./page";
+import { caretIn, type DrawnLine, TAG, type TagPlace, tagPlace } from "./page";
 
 /** Someone else's caret in a block (ADR 0200). */
 export interface PeerCaret {
