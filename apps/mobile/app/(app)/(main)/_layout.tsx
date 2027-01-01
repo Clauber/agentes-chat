@@ -132,8 +132,8 @@ function useScreenOptions() {
     const solid = { ...base, ...pushed };
     // The default: pushed, a clear bar over the page, which starts at the screen's own top.
     const page = { ...solid, ...coverBarOptions };
-    // A transparent header can end up behind the list when Android reattaches a DM after a pop: there the native stack
-    // reserves its space, in the page's own color, so the bar and the conversation are one ground.
+    // On Android the native stack reserves the bar's space, in the page's own color: the bar and the conversation are
+    // one ground.
     const chat = { ...solid, ...chatBarOptions };
     // Screens that only find where to go and replace themselves: no bar, no slide.
     const bare = { ...base, animation: "none" as const };

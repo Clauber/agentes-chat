@@ -856,3 +856,20 @@ with the word in it. The strip is back, without what was wrong with it then: its
 Web: a finger's swipe is the phone's.
 
 Code: `src/ui/swipe.ts` (`keySpan`, `keyMiddle`), `SwipeKeys.tsx`; tests `apps/mobile/test/swipe.test.ts`.
+
+## Addendum (2027-01-01): on Android a page's bar is there again once what was opened over it closes
+
+A page opened over the tabs (a folder of the Drive, an agent, a section of the settings) came back with no way back and no
+buttons once what was opened over it closed: the system's own back was all it had from then on. Over the tabs, a page is
+given to the native stack as see-through, so they stay under it as it slides in (`androidStackProps`). What opens over
+the page takes both away, and as it closes react-native-screens puts both in place again and brings the page's content to
+the front: of the page's own two parts, the toolbar and the content, so the content covered the toolbar. A conversation
+showed nothing of it, as its bar has a ground of its own and its content begins under that. A page's bar is clear and
+stands over its content (ADR 0339).
+
+- **The whole page comes to the front**, its toolbar with it, by our patch of react-native-screens. Its version 4.31
+  still brings the content alone.
+
+Web: a page's bar is part of the page.
+
+Code: `patches/react-native-screens` (`ScreenStack.kt`), `src/lib/nav.ts`.

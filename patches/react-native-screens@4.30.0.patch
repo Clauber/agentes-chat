@@ -290,6 +290,21 @@ index 2f2133b..35a0751 100644
                  }
              }
          }
+diff --git a/android/src/main/java/com/swmansion/rnscreens/ScreenStack.kt b/android/src/main/java/com/swmansion/rnscreens/ScreenStack.kt
+index 2372cac..f91b8bc 100644
+--- a/android/src/main/java/com/swmansion/rnscreens/ScreenStack.kt
++++ b/android/src/main/java/com/swmansion/rnscreens/ScreenStack.kt
+@@ -288,7 +288,9 @@ class ScreenStack(
+                     .forEach { wrapper ->
+                         // TODO: It should be enough to dispatch this on commit action once.
+                         transaction.add(id, wrapper.fragment).runOnCommit {
+-                            top?.screen?.bringToFront()
++                            // agentes: the whole of it, its toolbar too. The screen alone came in front of its own
++                            // toolbar, and a page under a clear one had no way back and no buttons from then on.
++                            top?.fragment?.view?.bringToFront()
+                         }
+                     }
+             } else if (newTop != null && !newTop.fragment.isAdded) {
 diff --git a/android/src/main/java/com/swmansion/rnscreens/ScreenStackHeaderConfig.kt b/android/src/main/java/com/swmansion/rnscreens/ScreenStackHeaderConfig.kt
 index 68b8d85..6822439 100644
 --- a/android/src/main/java/com/swmansion/rnscreens/ScreenStackHeaderConfig.kt
