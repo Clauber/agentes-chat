@@ -18,6 +18,7 @@ import {
   registerPushDevice,
   removeChannelMember,
 } from "../src";
+import { ANDROID_READS_ALOUD_SINCE } from "../src/car-push";
 import { addMember, type Fixture, setup } from "./fixtures";
 
 /** What Android Auto reads of a push (ADR 0354): the phone's notification, with the message as a voice says it. */
@@ -35,7 +36,12 @@ afterEach(async () => {
 async function driving(locale = "en", options: Parameters<typeof setup>[0] = {}) {
   f = await setup(options);
   await f.db.update(schema.users).set({ locale }).where(eq(schema.users.id, f.owner.id));
-  await registerPushDevice(f.db, f.owner.id, { token: `android:${"a".repeat(140)}`, platform: "android", locale });
+  await registerPushDevice(f.db, f.owner.id, {
+    token: `android:${"a".repeat(140)}`,
+    platform: "android",
+    locale,
+    appVersion: ANDROID_READS_ALOUD_SINCE,
+  });
   const push = createFakePushSender();
   const presence = createMemoryPresence();
   const handlers = createJobHandlers({ ...f.jobDeps, push, presence });
@@ -93,6 +99,26 @@ test("the push says the message whole and as it is said; its line stays the lock
   expect(said).not.toMatch(/[*#|]/);
   // What can't be said is told, in the phone's language.
   expect(said.split("\n").at(-1)).toMatch(/tabela/);
+});
+
+test("only an Android app that reads it aloud is sent the message whole: any other gets its title and line", async () => {
+  const { push, hears, drain } = await driving();
+  const phone = (name: string, platform: "android" | "ios", appVersion: string | null) =>
+    registerPushDevice(f.db, f.owner.id, {
+      token: platform === "ios" ? name.repeat(64) : `android:${name.repeat(140)}`,
+      platform,
+      locale: "en",
+      appVersion,
+    });
+  await phone("b", "android", "0.1.44");
+  await phone("c", "android", null);
+  await phone("d", "ios", ANDROID_READS_ALOUD_SINCE);
+  await hears(`The build is green. ${"Every check passed on it. ".repeat(12)}`);
+  await drain();
+  expect(push.sent).toHaveLength(4);
+  const whole = push.sent.filter((m) => "spoken" in m.data);
+  expect(whole.map((m) => m.to)).toEqual([`android:${"a".repeat(140)}`]);
+  for (const m of push.sent) expect(m.body).toStartWith("The build is green.");
 });
 
 test("a long answer in any script leaves room for the rest of the push", async () => {

@@ -45,6 +45,25 @@ describe("spoken", () => {
     expect(spoken(`Before all\n1. ${"word ".repeat(60)}`, { max: 60 }).text).not.toMatch(/1\.$/);
   });
 
+  test("a message of any length is read no farther than a voice could go, and the rest counts as unsaid", () => {
+    // The cut falls inside the last letter, which takes two units.
+    const code = `\`\`\`\n${"x".repeat(4988)}\n\`\`\`\n`;
+    const { text, unsaid } = spoken(`${code}ok𠮷 𠮷`);
+    expect(text).toBe("ok.");
+    expect(unsaid).toEqual(["more", "code"]);
+    expect(spoken(`Done. ${" ".repeat(6000)}Then this`).text).toBe("Done.");
+  });
+
+  test.each([".", " ", "*", "_", "[", "|", "-", "`", ">", "=", "!", "\n", "->", " |", ". ", "[[", '."', "1. ", "~~a"])(
+    "100,000 of %j take no time",
+    (mark) => {
+      const began = performance.now();
+      const { unsaid } = spoken(`Done ${mark.repeat(100_000)}x`);
+      expect(performance.now() - began).toBeLessThan(1000);
+      expect(unsaid).toContain("more");
+    },
+  );
+
   test("what is only marks or a picture says nothing", () => {
     expect(spoken("👍").text).toBe("");
     expect(spoken("---").text).toBe("");

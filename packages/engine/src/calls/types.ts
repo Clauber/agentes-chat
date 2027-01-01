@@ -352,7 +352,8 @@ export const RING_MS = 45_000;
 /** The phone app's first release that joins calls through the forwarding unit (`room-sfu.ts`): older ones can't join. */
 export const PHONE_CALLS_SINCE = "0.1.30";
 
-const atLeast = (version: string | null, since: string) =>
+/** A phone app at `version` (null: a build that tells none) is `since` or newer. */
+export const atLeast = (version: string | null, since: string) =>
   version !== null && version.localeCompare(since, "en", { numeric: true }) >= 0;
 
 /** A phone app at `version` (its `X-Agentes-App-Version`; null: a build from before the header) can join calls. */

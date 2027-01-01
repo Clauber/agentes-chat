@@ -1,6 +1,7 @@
 import { and, asc, type Database, desc, eq, gt, inArray, isNull, or, schema, sql } from "@agenteschat/db";
 import { serverText } from "@agenteschat/i18n";
 import { waitsOnPersonSql } from "./app-answers";
+import { atLeast } from "./calls/types";
 import { isConfidential } from "./confidential";
 import { fileNamesOf, previewMeta, readableBody, snippetOf } from "./message-preview";
 import { quietNoticeSql } from "./notices";
@@ -15,6 +16,16 @@ const { agentQuestions, agents, channelMembers, messages, organizationMembers, u
  * and takes the answer by voice, so the push carries the message whole, as it is said, beside the one line a lock
  * screen shows.
  */
+
+/**
+ * The Android app's first release that reads `spoken` from a push. No release does yet, so this stands above any: the
+ * release that brings it puts its own version here. Any other phone gets its title and line alone.
+ */
+export const ANDROID_READS_ALOUD_SINCE = "999.0.0";
+
+/** This phone's car says the message whole, so its push carries it. */
+export const phoneReadsAloud = (phone: { platform: string; appVersion: string | null }) =>
+  phone.platform === "android" && atLeast(phone.appVersion, ANDROID_READS_ALOUD_SINCE);
 
 /** Said to a person and answered in words. A request that has to be seen or decided (an approval) isn't. */
 const SAID = new Set(["dm", "mention", "agent_reply", "thread_reply", "agent_question"]);

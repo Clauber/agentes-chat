@@ -34,7 +34,7 @@ import {
 } from "@agenteschat/db";
 import { approvalTitleIn, approvalWordingOn } from "./approval-wording";
 import { PHONE_CALLS_SINCE, phoneJoinsCalls, phoneRingsAlone, RING_MS } from "./calls/types";
-import { carPushOf } from "./car-push";
+import { carPushOf, phoneReadsAloud } from "./car-push";
 import { errorNumber } from "./errors";
 import { type NoticeElsewhereEvent, publishPersonEvent } from "./events";
 import { machineNameIn } from "./machine-names";
@@ -1077,7 +1077,7 @@ export async function deliverPush(
         ...(options.line && d.platform !== "ios" ? { line: options.line } : {}),
         ...(ringEnds !== null && phoneRingsAlone(d) ? { endsAt: new Date(ringEnds).toISOString() } : {}),
         // Android Auto reads the phone's own notification (modules/push-faces): it says the message whole.
-        ...(d.platform === "ios" ? {} : spokenPart(car?.spokenIn(pushLocale(d.locale)))),
+        ...(phoneReadsAloud(d) ? spokenPart(car?.spokenIn(pushLocale(d.locale))) : {}),
       },
       priority: urgent ? "high" : "default",
       // A device's notice has buttons on the lock screen (Stop; Allow once, Always, No), by its kind; a call that

@@ -21,6 +21,9 @@ export interface Spoken {
 /** About 45 seconds of speech: enough for an answer, never a report read whole to somebody driving. */
 export const SPOKEN_MAX = 600;
 
+/** The most that is read of a message to find those words: what a voice says never costs the time of a long text. */
+const SOURCE_MAX = 5000;
+
 /** Emoji and what joins or tints them: read by their names ("party popper"). */
 const PICTOGRAPHS = /[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}]|\u{fe0f}|\u{200d}|\u{20e3}/gu;
 /** An address in the words: only the site's name is said. */
@@ -40,8 +43,8 @@ function line(text: string, nameOf: (handle: string) => string | null | undefine
       return `${before}${nameOf(handle) ?? handle}`;
     })
     .replace(PICTOGRAPHS, " ")
-    .replace(PAUSES, ", ")
     .replace(/\s+/g, " ")
+    .replace(PAUSES, ", ")
     .replace(/\s+([,.;:!?])/g, "$1")
     .trim();
   if (!/[\p{L}\p{N}]/u.test(words)) return "";
@@ -77,7 +80,8 @@ function said(b: MdBlock, nameOf: Parameters<typeof line>[1]): { lines: string[]
 /** The first of `text` within `max`: whole sentences where one ends past a third of it, else whole words. */
 function cutAtSentence(text: string, max: number): string {
   let end = 0;
-  for (const m of text.matchAll(SENTENCE_END)) {
+  // One more than fits, for what follows a sentence that ends right there.
+  for (const m of text.slice(0, max + 1).matchAll(SENTENCE_END)) {
     const at = m.index + m[0].length;
     if (at > max) break;
     // A list's number ("2. Deploy") ends no sentence.
@@ -96,9 +100,10 @@ export function spoken(
 ): Spoken {
   const max = options.max ?? SPOKEN_MAX;
   const nameOf = options.nameOf ?? (() => null);
-  const unsaid = new Set<Unsaid>();
+  const source = cutText(markdown, SOURCE_MAX);
+  const unsaid = new Set<Unsaid>(source.length < markdown.length ? ["more"] : []);
   const lines: string[] = [];
-  for (const block of parseMarkdown(markdown, { breaks: true })) {
+  for (const block of parseMarkdown(source, { breaks: true })) {
     const part = said(block, nameOf);
     lines.push(...part.lines.filter(Boolean));
     if (part.unsaid) unsaid.add(part.unsaid);

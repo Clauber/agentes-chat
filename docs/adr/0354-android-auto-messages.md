@@ -28,6 +28,9 @@ it reads them with, found the name of the style they had before, and nothing on 
 2. **The push brings the message whole, as it is said** (`spoken`, 1,200 bytes at most): no Markdown, address, code or
    emoji, a table or a file told in one sentence, some 45 seconds of speech. It shows only while the phone is in a car,
    which Android Auto itself tells the phone's apps; a lock screen goes on with one line.
+   Only an app from `ANDROID_READS_ALOUD_SINCE` on (`car-push.ts`) is sent it: the first Android version
+   (`apps/mobile/versions.json`) that reads it, set in the server released with it or later. At most the first 5,000
+   characters of what was written are read to find those words.
 3. **In a car, a conversation is one notification with what was said there and not heard yet**, in the order it was said.
    Elsewhere each push is one of its own, as before. What comes together at a tunnel's end goes up one after the other,
    so each finds the one before.
