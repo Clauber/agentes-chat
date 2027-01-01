@@ -5882,7 +5882,7 @@ async function executeRunInner(
   /** The session last told what the run already did (`movedSessionNote`). */
   let notedFor: string | null = null;
   /** Each fresh session reads what the run already did first, when it did anything, once. */
-  const noteMoved = async () => {
+  const noteMoved = async (reason: "account" | "model" = "account") => {
     const session = plan.session?.id;
     if (plan.kind === "model" || !session || notedFor === session) return;
     const done = await doneInRun();
@@ -5892,7 +5892,11 @@ async function executeRunInner(
     const before = nextPrompt?.startsWith(MOVED_NOTE_HEAD)
       ? nextPrompt.slice(nextPrompt.indexOf("\n\n") + 2) || null
       : nextPrompt;
-    nextPrompt = [movedSessionNote(done), before ?? triggerText].join("\n\n");
+    const note =
+      reason === "account"
+        ? movedSessionNote(done)
+        : `# Your session\nThe selected model could not start. Continue this run in a fresh session on the default model.${alreadyDone(done)} Check existing work before continuing.`;
+    nextPrompt = [note, before ?? triggerText].join("\n\n");
   };
   if (transcript.freshSession !== undefined && plan.kind !== "model" && transcript.freshSession === plan.session?.id)
     await noteMoved();
@@ -8589,12 +8593,16 @@ async function executeRunInner(
           // In this order: a call that ends between the two is in both, never in neither.
           const unended = await openSince(turnStepSeq, ownOpen.values());
           executed = await executedSince(db, run.id, turnStepSeq, executedNow);
+          // A silent Codex start uses the same single retry, without marking the model unavailable.
           // The sign-in or its endpoint refused the agent's model before anything ran (Codex's ChatGPT list, a model
           // the account can't use, one that doesn't exist there): the rest of the run goes on the CLI's default, once,
           // in a fresh session, the conversation so far in its first prompt (`modelUnavailable`).
           if (
             error instanceof BrainFailure &&
-            modelUnavailable({ message: error.message, cause: error.provider.cause }) &&
+            (modelUnavailable({ message: error.message, cause: error.provider.cause }) ||
+              (plan.kind === "codex" &&
+                unended.length === 0 &&
+                (error.code === "codex_start_timeout" || error.code === "codex_model_cooling"))) &&
             executed.length === 0 &&
             plan.model &&
             plan.session &&
@@ -8603,6 +8611,7 @@ async function executeRunInner(
             const fresh = Bun.randomUUIDv7();
             await db.update(agentRuns).set({ brainSessionId: fresh }).where(eq(agentRuns.id, run.id));
             plan = { ...plan, model: undefined, session: { ...plan.session, id: fresh, resume: false } };
+            await noteMoved("model");
             continue;
           }
           // The folder its session works in isn't on the computer anymore: every later turn would be refused the
@@ -10554,6 +10563,15 @@ function brainTurnOf(
     ...(options.code ? { code: options.code } : {}),
     ...(options.personId ? { personId: options.personId } : {}),
     ...(options.personWaiting ? { personWaiting: true } : {}),
+    ...(plan.kind === "codex" &&
+    model &&
+    plan.session &&
+    !plan.missionId &&
+    options.personWaiting &&
+    !options.inCall &&
+    !options.reattach
+      ? { codexStartFallback: true }
+      : {}),
     ...(options.inCall ? { inCall: true } : {}),
     ...(plan.kind !== "model" && t.scriptAsked ? { scriptAnswer: true as const } : {}),
   };

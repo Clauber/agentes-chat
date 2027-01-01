@@ -552,6 +552,7 @@ export class CodexBrain implements Brain {
       ...(this.deps.keepAlive === false ? { keepAlive: false } : {}),
       ...(freeTier ? { freeTier } : {}),
       ...(turn.personWaiting ? { personWaiting: true } : {}),
+      ...(turn.codexStartFallback && turn.model ? { codexStartFallback: true } : {}),
       ...(turn.inCall ? { inCall: true } : {}),
       ...(turn.timeZone ? { timeZone: turn.timeZone } : {}),
       // Each answer the turn finishes before it goes on is its own message (ADR 0112).

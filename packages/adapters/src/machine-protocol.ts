@@ -1913,6 +1913,47 @@ export const ACCOUNT_DISABLED_TEXT =
   /\b(?:organization|account) (?:has been|is|was|is now) (?:disabled|suspended|banned|restricted|on hold)\b/i;
 
 /**
+ * A CLI's words that the model it was given isn't one its sign-in or endpoint serves: Claude Code's "There's an issue
+ * with the selected model (…). It may not exist or you may not have access to it", the API's `not_found_error` on a
+ * model, OpenAI's "The model `…` does not exist or you do not have access to it" (`model_not_found`), Codex's
+ * ChatGPT sign-in ("The '…' model is not supported when using Codex with a ChatGPT account"), and the like. Never
+ * Claude Code's `unrecognized_model` notice: it prints that for a model outside its own catalog and goes on.
+ */
+export const MODEL_UNAVAILABLE = new RegExp(
+  [
+    "issue with the selected model",
+    "model[_ ]not[_ ]found",
+    "not_found_error.{0,40}model:",
+    "not a valid model",
+    "(?:unknown|unsupported) model\\b",
+    "invalid model (?:name|id)\\b",
+    // "The model `x` does not exist…", "The 'x' model is not supported…": the model's name beside the words, quoted or
+    // shaped like one (a digit or a dash in it), so a sentence about something else the model did ("a tool the model
+    // called does not exist") isn't one.
+    "\\bmodel\\s+(?:[`'\"][\\w./:-]+[`'\"]|[\\w./:]*[\\d-][\\w./:-]*)\\s+(?:does(?: not|n't) exist|is not (?:supported|available)|isn't (?:supported|available))",
+    "[`'\"][\\w./:-]+[`'\"]\\s+model\\s+(?:does(?: not|n't) exist|is not (?:supported|available)|isn't (?:supported|available))",
+    "do(?: not|n't) have access to (?:the |this )?model",
+  ].join("|"),
+  "i",
+);
+
+/**
+ * How long a model refused for a sign-in is left out of its turns. A ChatGPT sign-in's list of Codex models is fixed by
+ * its plan (`codexModelRefused`), so its refusal holds for hours; any other refusal may be the endpoint's for now.
+ */
+export const REFUSED_MODEL_MS = 10 * 60_000;
+export const CHATGPT_REFUSED_MODEL_MS = 6 * 60 * 60_000;
+
+/**
+ * A ChatGPT sign-in offers Codex its own list of models, not the API's (catalog rows a plan may not have, or not yet),
+ * and refuses any other: "The '<model>' model is not supported when using Codex with a ChatGPT account." It refuses
+ * before the model runs, so the executor takes the turn again with no model, in a fresh session: a Codex thread keeps
+ * the model it was given, and a turn can't clear it. Any other CLI's refusal of its model goes the same way.
+ */
+export const codexModelRefused = (message: string) =>
+  /model is not supported when using Codex with a ChatGPT account/i.test(message);
+
+/**
  * Where a plan provider's link (an appeal, a sign-in to confirm) may point: Claude's, Google's or OpenAI's own sites
  * only, never another host a text names.
  */
@@ -3591,6 +3632,8 @@ export interface BrainTurnRequest {
    * (`PERSON_TURN_MIN_FREE_BYTES`). No protocol step: a runner that doesn't read it admits the turn like any other.
    */
   personWaiting?: boolean;
+  /** The engine can retry a silent Codex start once on its default model. Older runners ignore this. */
+  codexStartFallback?: boolean;
   /**
    * The turn is work asked for in a live call the agent is in: its processes come first among the agents' while it runs
    * (`CallPriority`), and it never waits for another person's turn to settle. No protocol step: a runner that doesn't

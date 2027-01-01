@@ -202,6 +202,8 @@ export interface BrainTurn {
   contextTokens?: number;
   /** Computer brains: a person waits on this turn (the line's first rank); the runner holds a slot for one. */
   personWaiting?: boolean;
+  /** The engine can retry a silent Codex start once on its default model. Older runners ignore this. */
+  codexStartFallback?: boolean;
   /** Computer brains: work asked for in a live call the agent is in; its computer puts it first while the turn runs. */
   inCall?: boolean;
   /**
