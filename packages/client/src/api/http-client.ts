@@ -513,6 +513,10 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       unfollow: (orgId, threadId) =>
         request<ThreadFollow>(`${org(orgId)}/threads/${enc(threadId)}/follow`, { method: "DELETE" }),
     },
+    car: {
+      heard: (orgId, notificationId, messageId) =>
+        request<void>("/api/app/car/heard", { json: { orgId, notificationId, messageId } }),
+    },
     reads: {
       mute: (orgId, channelId, muted) =>
         request<void>(

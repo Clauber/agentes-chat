@@ -3262,6 +3262,10 @@
       "now": "지금"
     }
   },
+  "car": {
+    "unsentTitle": "{{name}}에게 보내는 답장이 아직 전송되지 않았어요",
+    "unsentText": "탭하면 대화를 열고 보낼 수 있어요."
+  },
   "phoneCall": {
     "call": "통화",
     "joinCall": "통화 참여",

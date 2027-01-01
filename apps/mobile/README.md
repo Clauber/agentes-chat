@@ -50,6 +50,12 @@ repository's: a `preview` or an emulator run reads none.
    an account that declared it for its app: Play Console → App content → Full-screen intent permission, for receiving
    calls. Until yours has, set the repository's variable `RINGS_FULL_SCREEN` to `0`: a call then rings on a locked phone
    as a notification alone.
+6. Android Auto reads the app's messages aloud and takes the answer by voice (ADR 0354). Nothing has to be asked for,
+   but Google Play reviews such a release as a car app too: not in internal testing, and before it goes out from open
+   testing on. The reviewer signs in, so give them an account in Play Console → App content → App access. Set the
+   repository's variable `ANDROID_AUTO` to `0` to leave the car out of a build. To try it with no car, use Google's
+   Desktop Head Unit on a computer; for an app that didn't come from the Play Store, also turn on **Unknown sources** in
+   Android Auto's developer settings.
 
 Every preview is signed with the same debug key, so one installs over another. Remove a copy of the app signed with
 another key first.
@@ -64,6 +70,8 @@ Firebase's push. Open it in the phone's browser, or `adb shell am start -a andro
   call going on, which Answer then joins and Decline refuses; made-up ones otherwise).
 - `agentesring://over?after=3`: that ring was answered elsewhere.
 - `agentesring://miss?after=3`: that ring was missed.
+- `agentesring://push?data=<...>`: any other push, a message's included: what the server sends Firebase for a phone
+  (`fcmMessage` in `packages/adapters/src/push-fcm.ts`), as JSON in base64url.
 
 **Android build** with `screens` (an emulator run's number) and `rings` in `tours` walks them on the emulator, the phone
 in use and locked, and keeps a picture of each moment (`.github/scripts/android-rings.sh`).
@@ -174,6 +182,7 @@ Set in the build's environment (the Android and iOS workflows):
 | `APP_VARIANT` | `development` / `preview` / `production`: name and bundle id suffix, so all three install side by side. | `production` |
 | `APP_ID` | Bundle id (iOS) and package (Android), for a build signed under another Apple team or Play account. The share extension, the widget and the app group follow it; the server lists it in `APPLE_APP_BUNDLE_ID`, `ANDROID_APP_PACKAGE` and `APNS_APP_IDS`. Both workflows read it from the repository variable `APP_ID`: the Firebase check, the Play Store upload and the TestFlight status follow it. | `chat.agentes.app` |
 | `RINGS_FULL_SCREEN` | `0` builds an Android app that doesn't ask to show a call over the lock screen (step 5 of "Android on GitHub Actions"). The Android workflow reads it from the repository variable of the same name. | asks |
+| `ANDROID_AUTO` | `0` builds an Android app that Android Auto ignores (step 6 of "Android on GitHub Actions"). The Android workflow reads it from the repository variable of the same name. | in the car |
 
 Why the API URL must equal the public URL: React Native's WebSocket adds an `Origin` derived from the URL
 (`wss://host` → `https://host`). The server accepts a request without `Origin` that carries

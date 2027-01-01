@@ -16136,6 +16136,33 @@
   "home.customize.organize": {
     "value": "Organize widgets"
   },
+  "car.unsaid.more": {
+    "value": "The rest is in the chat."
+  },
+  "car.unsaid.table": {
+    "value": "There's a table in the chat."
+  },
+  "car.unsaid.chart": {
+    "value": "There's a chart in the chat."
+  },
+  "car.unsaid.code": {
+    "value": "There's code in the chat."
+  },
+  "car.unsaid.files": {
+    "value": {
+      "one": "There's a file in the chat.",
+      "other": "There are {{count}} files in the chat."
+    }
+  },
+  "car.sayOptions": {
+    "value": "The options are: {{options}}."
+  },
+  "car.sayReadFirst": {
+    "value": "{{name}} needs an approval that has to be read first. It waits for you in the chat."
+  },
+  "car.sayLater": {
+    "value": "{{name}} needs something else from you. It waits for you in the chat."
+  },
   "homeTeam.nameWorking": {
     "value": "{{name}} is working"
   },

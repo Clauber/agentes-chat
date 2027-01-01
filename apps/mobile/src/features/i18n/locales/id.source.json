@@ -8207,6 +8207,12 @@
   "arrival.tour.now": {
     "value": "now"
   },
+  "car.unsentTitle": {
+    "value": "Your answer to {{name}} hasn't gone out"
+  },
+  "car.unsentText": {
+    "value": "Tap to open the conversation and send it."
+  },
   "phoneCall.call": {
     "value": "Call"
   },

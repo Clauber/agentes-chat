@@ -6602,6 +6602,19 @@
       "organize": "Widgets ordenen"
     }
   },
+  "car": {
+    "unsaid": {
+      "more": "De rest staat in de chat.",
+      "table": "Er staat een tabel in de chat.",
+      "chart": "Er staat een grafiek in de chat.",
+      "code": "Er staat code in de chat.",
+      "files_one": "Er staat een bestand in de chat.",
+      "files_other": "Er staan {{count}} bestanden in de chat."
+    },
+    "sayOptions": "De opties zijn: {{options}}.",
+    "sayReadFirst": "{{name}} heeft een goedkeuring nodig die je eerst moet lezen. Die wacht op je in de chat.",
+    "sayLater": "{{name}} heeft nog iets anders van je nodig. Dat wacht op je in de chat."
+  },
   "homeTeam": {
     "nameWorking": "{{name}} is bezig",
     "working_one": "{{count}} bezig",

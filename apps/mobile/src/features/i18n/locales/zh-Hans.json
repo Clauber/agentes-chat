@@ -3262,6 +3262,10 @@
       "now": "现在"
     }
   },
+  "car": {
+    "unsentTitle": "给 {{name}} 的回复还没有发出",
+    "unsentText": "轻点打开对话并发送。"
+  },
   "phoneCall": {
     "call": "通话",
     "joinCall": "加入通话",

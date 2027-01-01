@@ -3859,6 +3859,11 @@ export const featureKeysEn = {
       now: "now",
     },
   },
+  car: {
+    /** A notification: an answer said in the car that found no connection, or that the server refused. */
+    unsentTitle: "Your answer to {{name}} hasn't gone out",
+    unsentText: "Tap to open the conversation and send it.",
+  },
   /** Calls on the phone (ADR 0297): the call's page, its bar over the pages, a ring, the recap, an agent's voice. */
   phoneCall: {
     call: "Call",

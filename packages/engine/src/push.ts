@@ -34,6 +34,7 @@ import {
 } from "@agenteschat/db";
 import { approvalTitleIn, approvalWordingOn } from "./approval-wording";
 import { PHONE_CALLS_SINCE, phoneJoinsCalls, phoneRingsAlone, RING_MS } from "./calls/types";
+import { carPushOf } from "./car-push";
 import { errorNumber } from "./errors";
 import { type NoticeElsewhereEvent, publishPersonEvent } from "./events";
 import { machineNameIn } from "./machine-names";
@@ -236,7 +237,8 @@ function toldAs<R extends Pick<NotificationRow, "kind" | "waiting" | "actors" | 
 /**
  * A row the person wants on their devices now (their choices, read by the caller when it has them) enqueues
  * `push.send` once per `dedupeKey`, when they have a phone or a browser registered or are in another workspace too:
- * `notify` for a group's first event, and a reminder or a snooze's wake under keys of their own.
+ * `notify` for a group's first event, and a reminder or a snooze's wake under keys of their own. `since`: they heard it
+ * in their car up to that message (`heardInCar`), and this tells what came after.
  */
 export async function enqueuePush(
   db: Database,
@@ -244,6 +246,7 @@ export async function enqueuePush(
   now = new Date(),
   prefs?: NoticePrefs,
   dedupeKey = `push.send:${row.id}`,
+  since?: string,
 ): Promise<boolean> {
   if (!pushWorthy(row, now, prefs ?? (await readNoticePrefs(db, row.orgId, row.userId)))) return false;
   const [device] = await db
@@ -257,7 +260,13 @@ export async function enqueuePush(
   await enqueue(db, {
     orgId: row.orgId,
     kind: "push.send",
-    payload: { notificationId: row.id, line: ring?.id, at: row.updatedAt.toISOString() },
+    payload: {
+      notificationId: row.id,
+      line: ring?.id,
+      at: row.updatedAt.toISOString(),
+      messageId: (row.source as NotificationSource).messageId,
+      since,
+    },
     dedupeKey,
     runAt: pushRunAt(row, now),
     maxAttempts: 4,
@@ -621,6 +630,7 @@ export function pushFrom(
 }
 
 const withFrom = (from: PushFrom | null) => (from ? { from } : {});
+const spokenPart = (spoken: string | null | undefined) => (spoken ? { spoken } : {});
 
 /** Whether the person is in a workspace of this server besides this one. */
 async function inAnotherWorkspace(db: Database, orgId: string, userId: string): Promise<boolean> {
@@ -931,11 +941,21 @@ async function pushWords(
  * A missed call takes the place of the ring it was written for (`line`, that ring's id), never of a newer one.
  *
  * `at`: the row's time when this was queued, which names the notice: a reply merged in before a retry changes the row's.
+ * `messageId`: the message it was queued for, which only somebody who asked from the car hears by itself; `since`: the
+ * one they heard there last (both `carPushOf`).
  */
 export async function deliverPush(
   deps: PushDeps,
   notificationId: string,
-  options: { held?: boolean; ring?: number; only?: string[]; line?: string; at?: string } = {},
+  options: {
+    held?: boolean;
+    ring?: number;
+    only?: string[];
+    line?: string;
+    at?: string;
+    messageId?: string;
+    since?: string;
+  } = {},
 ): Promise<PushDelivery> {
   const none: PushDelivery = { sent: 0, removed: 0, failed: 0 };
   if (!deps.push && !deps.webPush && !deps.pubsub) return none;
@@ -982,8 +1002,14 @@ export async function deliverPush(
   const browsers = deps.webPush && !options.ring && !options.only ? targets.browsers : [];
   if (phones.length === 0 && browsers.length === 0) return none;
 
-  // A missed call is as urgent as what waits on them: until it comes, their devices say someone is calling.
-  const urgent = row.waiting || row.kind === "call_missed";
+  // What a car reads of it (ADR 0354), for the phones of somebody who may be driving.
+  const about = { ...row, source: row.source as NotificationSource, latest: row.latest as NotificationLatest };
+  const { messageId: told, since } = options;
+  const car = phones.length > 0 ? await carPushOf(db, about, now, { told, since }) : null;
+  const source: NotificationSource = car ? { ...about.source, messageId: car.messageId } : about.source;
+  // A missed call is as urgent as what waits on them: until it comes, their devices say someone is calling. So is an
+  // answer to somebody who asked from the car: they hear it or have nothing, whatever they left open on a desk.
+  const urgent = row.waiting || row.kind === "call_missed" || car?.aloud === true || since !== undefined;
   if (!options.held && !urgent && (await isLooking(deps.presence, row.orgId, row.userId))) {
     await enqueue(db, {
       orgId: row.orgId,
@@ -1010,8 +1036,8 @@ export async function deliverPush(
     });
   }
 
-  const source = row.source as NotificationSource;
-  const { text, actor, image } = words ?? (await pushWords(db, row, stalled, prefs));
+  const { text: newest, actor, image } = words ?? (await pushWords(db, row, stalled, prefs));
+  const text = car?.line && car.messageId !== about.source.messageId ? { ...newest, text: car.line } : newest;
   const data: Record<string, unknown> = { orgId: row.orgId, kind: row.kind, notificationId: row.id };
   if (deps.server) data.server = deps.server;
   // Whose it is: a phone or browser signed in to this server with several accounts opens it as theirs (ADR 0183).
@@ -1050,6 +1076,8 @@ export async function deliverPush(
         ...data,
         ...(options.line && d.platform !== "ios" ? { line: options.line } : {}),
         ...(ringEnds !== null && phoneRingsAlone(d) ? { endsAt: new Date(ringEnds).toISOString() } : {}),
+        // Android Auto reads the phone's own notification (modules/push-faces): it says the message whole.
+        ...(d.platform === "ios" ? {} : spokenPart(car?.spokenIn(pushLocale(d.locale)))),
       },
       priority: urgent ? "high" : "default",
       // A device's notice has buttons on the lock screen (Stop; Allow once, Always, No), by its kind; a call that

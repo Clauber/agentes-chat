@@ -6794,6 +6794,20 @@
       "organize": "Organizar widgets"
     }
   },
+  "car": {
+    "unsaid": {
+      "more": "El resto está en el chat.",
+      "table": "Hay una tabla en el chat.",
+      "chart": "Hay un gráfico en el chat.",
+      "code": "Hay código en el chat.",
+      "files_one": "Hay un archivo en el chat.",
+      "files_many": "Hay {{count}} archivos en el chat.",
+      "files_other": "Hay {{count}} archivos en el chat."
+    },
+    "sayOptions": "Las opciones son: {{options}}.",
+    "sayReadFirst": "{{name}} necesita una aprobación que hay que leer antes. Te espera en el chat.",
+    "sayLater": "{{name}} necesita otra cosa de ti. Te espera en el chat."
+  },
   "homeTeam": {
     "nameWorking": "{{name}} trabajando",
     "working_one": "{{count}} trabajando",

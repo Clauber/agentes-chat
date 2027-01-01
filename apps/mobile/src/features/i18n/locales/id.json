@@ -3262,6 +3262,10 @@
       "now": "sekarang"
     }
   },
+  "car": {
+    "unsentTitle": "Balasanmu untuk {{name}} belum terkirim",
+    "unsentText": "Ketuk untuk membuka percakapan dan mengirimnya."
+  },
   "phoneCall": {
     "call": "Panggil",
     "joinCall": "Gabung ke panggilan",

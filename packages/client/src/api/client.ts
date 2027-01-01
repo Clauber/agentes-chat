@@ -1484,6 +1484,8 @@ export interface ApiClient {
         codingRefs?: { handle: string; connectionId: string; sessionId: string }[];
         /** An app or an agent worded `body`, even in part, and I sent it with a button (`UNTYPED`). */
         untyped?: true;
+        /** Said in my car, where a voice reads the reply to me (ADR 0354): stored as `meta.aloud`. */
+        aloud?: true;
       },
     ): Promise<Message>;
     /** Changes the words of a message I wrote. 409 `message.not_editable`: a voice message, a card's answer… */
@@ -2888,6 +2890,11 @@ export interface ApiClient {
     unreadTasks?(orgId: string): Promise<UnreadTask[]>;
     /** The live files whose conversation has a reply I haven't read, with the ones that mention me (ADR 0199). */
     unreadFiles?(orgId: string): Promise<UnreadFile[]>;
+  };
+  /** My car (ADR 0354), of a server that knows of it. */
+  car?: {
+    /** I heard this notice there, up to that message: it is read that far, and what came after it is pushed now. */
+    heard(orgId: string, notificationId: string, messageId: string): Promise<void>;
   };
   /** Where I was, on any device (`GET …/recents`): "Continuar de onde parou" and ⌘K's first rows. */
   recents?: {

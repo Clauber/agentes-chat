@@ -3577,6 +3577,10 @@ export const featureKeysPtBR = {
       now: "agora",
     },
   },
+  car: {
+    unsentTitle: "Sua resposta para {{name}} não saiu",
+    unsentText: "Toque para abrir a conversa e enviar.",
+  },
   phoneCall: {
     call: "Ligar",
     joinCall: "Entrar na chamada",

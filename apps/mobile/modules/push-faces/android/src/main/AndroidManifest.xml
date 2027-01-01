@@ -3,6 +3,12 @@
        build does, or not (RINGS_FULL_SCREEN in app.config.ts). -->
   <uses-permission android:name="android.permission.WAKE_LOCK" />
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+  <!-- An answer from the car waits for the network (CarWork). -->
+  <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+  <!-- Android Auto, asked whether the phone is on a car's screen (CarNotice.inCar). -->
+  <queries>
+    <provider android:authorities="androidx.car.app.connection" />
+  </queries>
   <application>
     <!--
       expo-notifications sends its work to the first receiver of this action, by the intent filter's priority (its own
@@ -19,6 +25,13 @@
     </receiver>
     <receiver android:name="chat.agentes.pushfaces.DeclineReceiver" android:exported="false" />
     <service android:name="chat.agentes.pushfaces.DeclineService" android:exported="false" />
+    <!-- A message answered or heard in Android Auto (ADR 0354). -->
+    <receiver android:name="chat.agentes.pushfaces.CarReceiver" android:exported="false" />
+    <service android:name="chat.agentes.pushfaces.CarService" android:exported="false" />
+    <service
+      android:name="chat.agentes.pushfaces.CarJob"
+      android:exported="false"
+      android:permission="android.permission.BIND_JOB_SERVICE" />
     <!-- "Short" is the one type with no permission of its own, so Google Play asks for no declaration. -->
     <service
       android:name="chat.agentes.pushfaces.RingService"

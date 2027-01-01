@@ -2,9 +2,9 @@ package chat.agentes.pushfaces
 
 import android.content.Context
 import android.content.Intent
+import androidx.core.app.NotificationManagerCompat
 import chat.agentes.homewidgets.HomeWidgetProvider
 import expo.modules.notifications.notifications.model.NotificationBehaviorRecord
-import expo.modules.notifications.notifications.model.triggers.FirebaseNotificationTrigger
 import expo.modules.notifications.service.NotificationsService
 import expo.modules.notifications.service.delegates.ExpoHandlingDelegate
 import expo.modules.notifications.service.delegates.ExpoPresentationDelegate
@@ -33,22 +33,43 @@ internal class RingsHandlingDelegate(
   override fun handleNotification(notification: ExpoNotification) {
     val act = runCatching { CallRings.push(context, notification) }.getOrDefault(RingBook.Act.AS_TODAY)
     if (act == RingBook.Act.NOTHING) return
-    // Over the lock screen only the call shows, though to expo-notifications the app is in front.
-    if (CallRings.inFront()) return expo.handleNotification(notification)
+    // Over the lock screen only the call shows, though to expo-notifications the app is in front. A car reads what the
+    // phone shows: whatever is open on it, the message goes up.
+    if (CallRings.inFront() && !forCar(notification)) return expo.handleNotification(notification)
     val content = notification.notificationRequest.content
     if (content.title.isNullOrEmpty() && content.text.isNullOrEmpty()) return
     NotificationsService.present(context, notification)
   }
+
+  private fun forCar(notification: ExpoNotification) =
+    CarNotice.of(notification) != null && CarNotice.inCar(context)
 }
 
 internal class FacesPresentationDelegate(context: Context) : ExpoPresentationDelegate(context) {
   override fun presentNotification(notification: ExpoNotification, behavior: NotificationBehaviorRecord?) {
+    if (behavior?.shouldPresentAlert != false && CarNotice.inCar(context) && CarNotice.of(notification) != null) {
+      return oneByOne(notification, behavior)
+    }
     val data = CallRings.dataOf(notification)
     if (data == null || !CallRings.isRing(data) || behavior?.shouldPresentAlert == false) {
       return super.presentNotification(notification, behavior)
     }
     // Before this answers, so the process stays until it rings.
     CallRings.ring(context, data, runBlocking { plain(notification, behavior) }, behavior?.shouldPlaySound == false)
+  }
+
+  /**
+   * For a car, what comes together (a tunnel's end) goes up one after the other, each with what its conversation has
+   * already (`CarNotice.unheard`): the phone lists a notification only a moment after it was put up.
+   */
+  private fun oneByOne(notification: ExpoNotification, behavior: NotificationBehaviorRecord?) = synchronized(CarNotice) {
+    val shown = NotificationManagerCompat.from(context)
+    val id = notification.notificationRequest.identifier
+    shown.notify(id, 0, runBlocking { createNotification(notification, behavior) })
+    for (i in 1..20) {
+      if (shown.activeNotifications.any { it.tag == id }) break
+      Thread.sleep(25)
+    }
   }
 
   /** Android gives expo-notifications no way to a ring its service holds (`CallRings.numberOf`). */
@@ -66,15 +87,16 @@ internal class FacesPresentationDelegate(context: Context) : ExpoPresentationDel
     notificationBehavior: NotificationBehaviorRecord?,
   ): android.app.Notification {
     val built = super.createNotification(notification, notificationBehavior)
-    val trigger = notification.notificationRequest.trigger as? FirebaseNotificationTrigger
-    val from = trigger?.let { Sender.of(it.remoteMessage) }
+    val from = CallRings.dataOf(notification)?.let { Sender.of(it) }
     // It just finished something or needs the person, so what the Home Screen says of it may be old (ADR 0307).
     if (from?.agent == true) {
       context.sendBroadcast(Intent(context, HomeWidgetProvider::class.java).setAction(HomeWidgetProvider.SPOKE))
     }
     // A face is never worth the push: anything that fails leaves expo's notification as it was.
-    val made =
-      from?.let { runCatching { Conversations.dress(context, built, it, System.currentTimeMillis()) }.getOrNull() }
+    val made = from?.let {
+      val now = System.currentTimeMillis()
+      runCatching { Conversations.dress(context, built, it, now, car = CarNotice.of(notification)) }.getOrNull()
+    }
     CallRings.said()
     return made ?: built
   }

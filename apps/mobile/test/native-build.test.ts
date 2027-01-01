@@ -25,6 +25,7 @@ const noLocationService = require("../plugins/with-android-no-location-service")
   SERVICES: string[];
   withoutLocationServices: (manifest: ManifestXml) => ManifestXml;
 };
+const androidAuto = require("../plugins/with-android-auto") as { withCarApp: (manifest: ManifestXml) => ManifestXml };
 const preconnect = require("../plugins/with-native-preconnect") as {
   IOS_KEY: string;
   ANDROID_META_NAME: string;
@@ -35,9 +36,16 @@ type Property = { type: "property"; key: string; value: string } | { type: "comm
 /** An Android styles.xml as the config plugins read it (xml2js). */
 type StyleGroup = { $: { name: string; parent?: string }; item?: { $: { name: string }; _: string }[] };
 type StylesXml = { resources: { style?: StyleGroup[] } };
-/** An AndroidManifest.xml as the config plugins read it (xml2js), only what the location plugin touches. */
+/** An AndroidManifest.xml as the config plugins read it (xml2js), only what these plugins touch. */
 type ManifestXml = {
-  manifest: { $: Record<string, string>; application?: { service?: { $: Record<string, string> }[] }[] };
+  manifest: {
+    $: Record<string, string>;
+    application?: {
+      $?: Record<string, string>;
+      service?: { $: Record<string, string> }[];
+      "meta-data"?: { $: Record<string, string> }[];
+    }[];
+  };
 };
 
 const ROOT = join(import.meta.dir, "..");
@@ -139,6 +147,18 @@ describe("Android without a location service", () => {
     expect(android.blockedPermissions).toContain("android.permission.FOREGROUND_SERVICE_LOCATION");
     expect(pluginNames).toContain("./plugins/with-android-no-location-service");
   });
+});
+
+test("Android Auto finds what the app has for it, once however often the project is made", () => {
+  const manifest: ManifestXml = {
+    manifest: { $: {}, application: [{ $: { "android:name": ".MainApplication" }, "meta-data": [] }] },
+  };
+  const out = androidAuto.withCarApp(androidAuto.withCarApp(manifest));
+  const [said, ...more] = out.manifest.application?.[0]?.["meta-data"] ?? [];
+  expect(more).toEqual([]);
+  // The file it names is one the build has: naming none, the build fails.
+  const file = said?.$["android:resource"]?.replace("@xml/", "");
+  expect(existsSync(join(ROOT, `modules/push-faces/android/src/main/res/xml/${file}.xml`))).toBe(true);
 });
 
 describe("Android's own controls in the app's ink", () => {

@@ -19,6 +19,8 @@ import versions from "./versions.json";
  * - `RINGS_FULL_SCREEN`: "0" builds an Android app that doesn't ask to show a call over the lock screen
  *   (`USE_FULL_SCREEN_INTENT`, ADR 0298), which then rings there as a notification alone. Google Play takes a build
  *   that asks only once its use is declared in the Play Console, by each Play account for its own app.
+ * - `ANDROID_AUTO`: "0" builds an Android app that Android Auto ignores (ADR 0354, ./plugins/with-android-auto).
+ *   Without it, Google Play reviews a release to everyone as a car app as well.
  * - `IOS_BUILD_NUMBER`: the build's number on iOS, set by the iOS workflow.
  * - `APP_PLATFORM`: "ios" | "android", set by each build workflow (EAS says it in `EAS_BUILD_PLATFORM`): which of the
  *   two versions in versions.json the build takes.
@@ -341,6 +343,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     // The Apple Watch app and its complications (ADR 0279): two watchOS targets built from apps/mobile/watch, the app
     // embedded in this one. The iPhone hands it the session (modules/watch-link).
     "./plugins/with-watch-app",
+    // A message's notification read aloud and answered by voice in Android Auto (ADR 0354, modules/push-faces).
+    "./plugins/with-android-auto",
     // The sender's face on a push, in place of the app's icon (ADR 0071, addendum of 2026-12-10): a notification
     // service extension built from apps/mobile/notification-service, which reads the faces the app saves in the app
     // group (modules/push-faces), and the Communication Notifications entitlement.

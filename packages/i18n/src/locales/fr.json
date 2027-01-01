@@ -6800,6 +6800,20 @@
       "organize": "Organiser les widgets"
     }
   },
+  "car": {
+    "unsaid": {
+      "more": "La suite est dans la discussion.",
+      "table": "Il y a un tableau dans la discussion.",
+      "chart": "Il y a un graphique dans la discussion.",
+      "code": "Il y a du code dans la discussion.",
+      "files_one": "Il y a un fichier dans la discussion.",
+      "files_many": "Il y a {{count}} fichiers dans la discussion.",
+      "files_other": "Il y a {{count}} fichiers dans la discussion."
+    },
+    "sayOptions": "Les options sont : {{options}}.",
+    "sayReadFirst": "{{name}} a besoin d'une approbation à lire d'abord. Elle vous attend dans la discussion.",
+    "sayLater": "{{name}} a besoin d'autre chose de votre part. La demande vous attend dans la discussion."
+  },
   "homeTeam": {
     "nameWorking": "{{name}} au travail",
     "working_one": "{{count}} au travail",

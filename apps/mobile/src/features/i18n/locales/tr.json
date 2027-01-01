@@ -3416,6 +3416,10 @@
       "now": "şimdi"
     }
   },
+  "car": {
+    "unsentTitle": "{{name}} için yanıtınız gönderilmedi",
+    "unsentText": "Sohbeti açıp göndermek için dokunun."
+  },
   "phoneCall": {
     "call": "Ara",
     "joinCall": "Aramaya katıl",

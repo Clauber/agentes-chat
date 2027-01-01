@@ -6807,6 +6807,20 @@
       "organize": "Organizza i widget"
     }
   },
+  "car": {
+    "unsaid": {
+      "more": "Il resto è in chat.",
+      "table": "C'è una tabella in chat.",
+      "chart": "C'è un grafico in chat.",
+      "code": "C'è del codice in chat.",
+      "files_one": "C'è un file in chat.",
+      "files_many": "Ci sono {{count}} file in chat.",
+      "files_other": "Ci sono {{count}} file in chat."
+    },
+    "sayOptions": "Le opzioni sono: {{options}}.",
+    "sayReadFirst": "{{name}} ha bisogno di un'approvazione da leggere prima. Ti aspetta in chat.",
+    "sayLater": "{{name}} ha bisogno di un'altra cosa da te. Ti aspetta in chat."
+  },
   "homeTeam": {
     "nameWorking": "{{name}} al lavoro",
     "working_one": "{{count}} al lavoro",

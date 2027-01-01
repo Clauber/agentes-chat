@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What the app has for Android Auto (ADR 0354): its messages' notifications, read and answered there (CarNotice). -->
+<automotiveApp>
+  <uses name="notification" />
+</automotiveApp>

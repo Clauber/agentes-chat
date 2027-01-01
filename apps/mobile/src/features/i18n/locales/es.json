@@ -3560,6 +3560,10 @@
       "now": "ahora"
     }
   },
+  "car": {
+    "unsentTitle": "Tu respuesta a {{name}} no ha salido",
+    "unsentText": "Toca para abrir la conversación y enviarla."
+  },
   "phoneCall": {
     "call": "Llamar",
     "joinCall": "Unirse a la llamada",

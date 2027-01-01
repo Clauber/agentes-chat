@@ -7601,6 +7601,24 @@ export const en = {
       organize: "Organize widgets",
     },
   },
+  /** Read aloud in the car (Android Auto) and never seen: whole sentences, with no mark a voice would spell. */
+  car: {
+    /** After an answer that holds something a voice can't read. */
+    unsaid: {
+      more: "The rest is in the chat.",
+      table: "There's a table in the chat.",
+      chart: "There's a chart in the chat.",
+      code: "There's code in the chat.",
+      files_one: "There's a file in the chat.",
+      files_other: "There are {{count}} files in the chat.",
+    },
+    /** {{options}}: the choices of a question, apart by ";". */
+    sayOptions: "The options are: {{options}}.",
+    /** An approval that can't be given without reading it. */
+    sayReadFirst: "{{name}} needs an approval that has to be read first. It waits for you in the chat.",
+    /** A password, a location: what can't be told by voice. */
+    sayLater: "{{name}} needs something else from you. It waits for you in the chat.",
+  },
   /** The widget on the phone's Home Screen while it shows no dashboard widget: two short lines over a drawing. */
   homeTeam: {
     nameWorking: "{{name}} is working",

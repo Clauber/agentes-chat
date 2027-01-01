@@ -6355,6 +6355,18 @@
       "organize": "整理小组件"
     }
   },
+  "car": {
+    "unsaid": {
+      "more": "其余内容在聊天中。",
+      "table": "聊天中有一张表格。",
+      "chart": "聊天中有一张图表。",
+      "code": "聊天中有代码。",
+      "files_other": "聊天中有 {{count}} 个文件。"
+    },
+    "sayOptions": "选项有：{{options}}。",
+    "sayReadFirst": "{{name}} 有一项审批需要你先阅读，在聊天中等你处理。",
+    "sayLater": "{{name}} 还需要你处理别的事，在聊天中等你。"
+  },
   "homeTeam": {
     "nameWorking": "{{name}} 工作中",
     "working_other": "{{count}} 个工作中",

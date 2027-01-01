@@ -2105,6 +2105,7 @@ async function runContext(db: Database, run: AgentRun, agent: Agent, options: Ru
         ]
       : []),
     ...(answersForEveryone(run, trigger) ? [{ turn: true, text: WHY_ANSWER_FOR_EVERYONE }] : []),
+    ...(trigger.meta?.aloud === true ? [{ turn: true, text: aloudTurnText(late.sayNow === true) }] : []),
     {
       turn: true,
       text: place
@@ -3241,8 +3242,28 @@ export function attachedLine(m: Pick<Message, "meta">, past = false): string {
   const files = list
     ? `\n(attached files: ${list}; open each with read_artifact before you answer about it; if one is unreadable to you, give the reason and way out the tool gave)`
     : "";
-  return `${files}${recordingLine(m.meta)}${liveRefLine(m.meta)}${codingRefsLine(m.meta)}${pagesLine(m.meta, past)}${draftLine(m.meta)}${teamLine(m.meta)}`;
+  return `${files}${recordingLine(m.meta)}${m.meta?.aloud === true ? ALOUD_LINE : ""}${liveRefLine(m.meta)}${codingRefsLine(m.meta)}${pagesLine(m.meta, past)}${draftLine(m.meta)}${teamLine(m.meta)}`;
 }
+
+/** On a message said by somebody who hears the reply (`meta.aloud`, ADR 0354), whenever it reaches the agent. */
+const ALOUD_LINE =
+  "\n(said while driving and written down by the phone: a name or a number may be misheard, so match a name to the people and agents here. A voice reads the reply to it aloud)";
+
+/**
+ * The turn that answers one: the person can't look at a screen, so the reply is written to be heard. `sayNow`: the run
+ * can say a line at once, which they hear while the work goes on.
+ */
+const aloudTurnText = (sayNow: boolean) =>
+  `# Your reply is heard, not read
+They said this while driving, through the car, and a voice reads your reply to them. They can't look at a screen, open, tap or type anything until they stop.
+- Answer in one to three short sentences, as you would say them to someone beside you: what they asked first, then only what they must know now. In their language.
+- Nothing a voice would spell out: no lists, tables, headings, bold, links, addresses, code, file names, ids or emoji. Say a number the way people say it, rounded unless they asked for the exact one.
+- Work that ends in something to read (a document, a table, a change to review): do it, leave it in the chat as you always would, and tell them in one sentence that it is there for later.
+- Ask at most one question, and only one that a few spoken words answer. Before anything that can't be undone, that question is whether you understood: say what you will do and to whom, and wait for their yes.${
+    sayNow
+      ? `\n- Before work that takes more than a few seconds, say in a few words what you will do with \`say_now\`: they hear it at once instead of silence.`
+      : ""
+  }`;
 
 /** A voice message's recording, for when the voice itself is needed (`voiceRecording`); its words are the body. */
 function recordingLine(meta: Message["meta"] | undefined): string {

@@ -3795,6 +3795,7 @@ function postBody({ body, clientId, threadId, meta, steer }: PostInput) {
     ...(threadId && meta?.[OPEN_THREAD] === true ? { openThread: true } : {}),
     ...(askOnce?.length ? { askOnce } : {}),
     ...(meta?.untyped === true ? UNTYPED : {}),
+    ...(meta?.aloud === true ? { aloud: true as const } : {}),
     ...(steer ? { steer } : {}),
     ...(media ? { media: postedMedia(media) } : {}),
     ...(quotes.length > 0 ? { quotes } : {}),

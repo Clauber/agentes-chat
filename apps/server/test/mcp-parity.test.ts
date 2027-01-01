@@ -649,6 +649,7 @@ const APP_ONLY: Record<string, string> = {
   // OTHER_WORKSPACE
   "POST /api/app/organizations": OTHER_WORKSPACE,
   // PHONE_ONLY
+  "POST /api/app/car/heard": PHONE_ONLY,
   "POST /api/app/home-widget/key": PHONE_ONLY,
   "POST /api/app/push/devices": PHONE_ONLY,
   "DELETE /api/app/push/devices/:token": PHONE_ONLY,

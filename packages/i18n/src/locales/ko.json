@@ -6352,6 +6352,18 @@
       "organize": "위젯 정리"
     }
   },
+  "car": {
+    "unsaid": {
+      "more": "나머지는 채팅에 있어요.",
+      "table": "채팅에 표가 있어요.",
+      "chart": "채팅에 차트가 있어요.",
+      "code": "채팅에 코드가 있어요.",
+      "files_other": "채팅에 파일이 {{count}}개 있어요."
+    },
+    "sayOptions": "선택지는 {{options}}.",
+    "sayReadFirst": "{{name}}, 먼저 읽어야 하는 승인이 있어요. 채팅에서 기다리고 있어요.",
+    "sayLater": "{{name}}, 다른 요청이 있어요. 채팅에서 기다리고 있어요."
+  },
   "homeTeam": {
     "nameWorking": "{{name}} 작업 중",
     "working_other": "{{count}}명 작업 중",

@@ -6575,6 +6575,19 @@
       "organize": "Widget'ları düzenle"
     }
   },
+  "car": {
+    "unsaid": {
+      "more": "Gerisi sohbette.",
+      "table": "Sohbette bir tablo var.",
+      "chart": "Sohbette bir grafik var.",
+      "code": "Sohbette kod var.",
+      "files_one": "Sohbette bir dosya var.",
+      "files_other": "Sohbette {{count}} dosya var."
+    },
+    "sayOptions": "Seçenekler: {{options}}.",
+    "sayReadFirst": "{{name}} önce okunması gereken bir onay istiyor. Sohbette sizi bekliyor.",
+    "sayLater": "{{name}} sizden başka bir şey istiyor. Sohbette sizi bekliyor."
+  },
   "homeTeam": {
     "nameWorking": "{{name}} çalışıyor",
     "working_one": "{{count}} ajan çalışıyor",

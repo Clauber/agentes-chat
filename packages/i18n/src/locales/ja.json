@@ -6354,6 +6354,18 @@
       "organize": "ウィジェットを並べ替え"
     }
   },
+  "car": {
+    "unsaid": {
+      "more": "続きはチャットにあります。",
+      "table": "チャットに表があります。",
+      "chart": "チャットにグラフがあります。",
+      "code": "チャットにコードがあります。",
+      "files_other": "チャットにファイルが{{count}}件あります。"
+    },
+    "sayOptions": "選択肢は、{{options}}です。",
+    "sayReadFirst": "{{name}}が、先に読む必要のある承認を待っています。チャットで確認できます。",
+    "sayLater": "{{name}}が、ほかの対応を待っています。チャットで確認できます。"
+  },
   "homeTeam": {
     "nameWorking": "{{name}}が作業中",
     "working_other": "{{count}}人が作業中",

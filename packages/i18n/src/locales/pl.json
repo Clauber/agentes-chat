@@ -7045,6 +7045,21 @@
       "organize": "Uporządkuj widżety"
     }
   },
+  "car": {
+    "unsaid": {
+      "more": "Reszta jest na czacie.",
+      "table": "Na czacie jest tabela.",
+      "chart": "Na czacie jest wykres.",
+      "code": "Na czacie jest kod.",
+      "files_one": "Na czacie jest plik.",
+      "files_few": "Na czacie są {{count}} pliki.",
+      "files_many": "Na czacie jest {{count}} plików.",
+      "files_other": "Na czacie jest {{count}} pliku."
+    },
+    "sayOptions": "Do wyboru: {{options}}.",
+    "sayReadFirst": "{{name}} potrzebuje zgody, którą trzeba najpierw przeczytać. Czeka na ciebie na czacie.",
+    "sayLater": "{{name}} potrzebuje od ciebie czegoś jeszcze. Czeka to na ciebie na czacie."
+  },
   "homeTeam": {
     "nameWorking": "{{name}} pracuje",
     "working_one": "{{count}} pracuje",

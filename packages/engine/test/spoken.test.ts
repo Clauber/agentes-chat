@@ -1,0 +1,54 @@
+import { describe, expect, test } from "bun:test";
+import { spoken, unsaidIn } from "../src";
+
+/** What a voice reads of an agent's message to somebody driving (ADR 0354). */
+
+describe("spoken", () => {
+  test("a message's marks, addresses and emoji are never spelled out", () => {
+    const { text, unsaid } = spoken(
+      "## Release\n\n**Done** 🎉 The build is on [the board](https://example.com/b/1), and `main` is green.\nSee https://www.example.com/runs/42?tab=logs",
+    );
+    expect(text).toBe("Release.\nDone The build is on the board, and main is green.\nSee example.com.");
+    expect(unsaid).toEqual([]);
+  });
+
+  test("each item of a list is a breath of its own, a numbered one with its number", () => {
+    expect(spoken("Three left:\n- the login\n- [ ] the *tests*\n- docs!").text).toBe(
+      "Three left:\nthe login.\nthe tests.\ndocs!",
+    );
+    expect(spoken("1. Build\n2. Deploy").text).toBe("1. Build.\n2. Deploy.");
+  });
+
+  test("a table, a chart and code are told of, not read", () => {
+    const { text, unsaid } = spoken(
+      "Sales went up.\n\n| Month | Sales |\n|---|---|\n| May | 10 |\n\n```chart\n{}\n```\n\n```ts\nconst a = 1;\n```",
+    );
+    expect(text).toBe("Sales went up.");
+    expect(unsaid).toEqual(["table", "chart", "code"]);
+    expect(unsaidIn("en", unsaid)).toBe("There's a table in the chat.");
+    expect(unsaidIn("pt-BR", unsaid)).toBe("Tem uma tabela na conversa.");
+  });
+
+  test("a mention is said by its name", () => {
+    const nameOf = (handle: string) => (handle === "dev" ? "Theo" : null);
+    expect(spoken("I asked @dev, and @bia knows. Write to ana@example.com", { nameOf }).text).toBe(
+      "I asked Theo, and bia knows. Write to ana@example.com.",
+    );
+  });
+
+  test("a long answer stops at the end of a sentence and says there is more", () => {
+    const long = `${"This sentence is one of many. ".repeat(40)}`;
+    const { text, unsaid } = spoken(long, { max: 100 });
+    expect(text).toBe("This sentence is one of many. This sentence is one of many. This sentence is one of many.");
+    expect(unsaid).toEqual(["more"]);
+    // A list's number ends no sentence.
+    expect(spoken(`Before all\n1. ${"word ".repeat(60)}`, { max: 60 }).text).not.toMatch(/1\.$/);
+  });
+
+  test("what is only marks or a picture says nothing", () => {
+    expect(spoken("👍").text).toBe("");
+    expect(spoken("---").text).toBe("");
+    expect(unsaidIn("en", [], 2)).toBe("There are 2 files in the chat.");
+    expect(unsaidIn("en", [])).toBe("");
+  });
+});

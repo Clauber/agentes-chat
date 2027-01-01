@@ -7153,6 +7153,19 @@ export const ptBR = {
       organize: "Organizar widgets",
     },
   },
+  car: {
+    unsaid: {
+      more: "O resto está na conversa.",
+      table: "Tem uma tabela na conversa.",
+      chart: "Tem um gráfico na conversa.",
+      code: "Tem código na conversa.",
+      files_one: "Tem um arquivo na conversa.",
+      files_other: "Tem {{count}} arquivos na conversa.",
+    },
+    sayOptions: "As opções são: {{options}}.",
+    sayReadFirst: "{{name}} precisa de uma aprovação que você tem que ler antes. Ela espera por você na conversa.",
+    sayLater: "{{name}} precisa de outra coisa sua. O pedido espera por você na conversa.",
+  },
   /** O widget da tela de início do celular enquanto não mostra um widget do painel: duas linhas curtas sobre um desenho. */
   homeTeam: {
     nameWorking: "{{name}} trabalhando",

@@ -199,3 +199,33 @@ test("what the device kept that can't be sent is left out, and what's behind it 
   expect(posts.map((p) => p.clientId)).toEqual(["k2"]);
   stop();
 });
+
+test("an answer left by the car, with no screen open, goes out when the app opens there, still as one said aloud", async () => {
+  const store = memory(JSON.stringify([{ orgId: "o1", message: msg("typed") }]));
+  outbox.leaveIn(store, "o1", msg("said", { meta: { aloud: true }, local: undefined }));
+  // The phone tries again from the start: it is still one.
+  outbox.leaveIn(store, "o1", msg("said", { meta: { aloud: true }, local: undefined }));
+  outbox.leaveIn(store, "o1", msg("gone"));
+  // One that went meanwhile leaves the others in their place.
+  outbox.takeFrom(store, "gone");
+
+  const qc = new QueryClient();
+  qc.setQueryData(keys.me, me("u1"));
+  const stop = outbox.keep(qc, store);
+  const posted: unknown[] = [];
+  const api = {
+    chat: {
+      post: async (_org: string, _channel: string, body: { clientId: string }) => {
+        posted.push(body);
+        return { ...msg(body.clientId), local: undefined };
+      },
+    },
+  } as unknown as ApiClient;
+  expect(await flushOutbox(api, qc, "o1")).toBe(false);
+  stop();
+  expect(posted).toEqual([
+    { body: "typed", clientId: "typed" },
+    { body: "said", clientId: "said", aloud: true },
+  ]);
+  expect(store.value()).toBe("[]");
+});

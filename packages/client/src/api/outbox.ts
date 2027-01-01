@@ -26,6 +26,16 @@ function set(next: readonly Waiting[]) {
   for (const l of listeners) l();
 }
 
+/** What was left in a store, whatever another version of the app wrote there. */
+function savedIn(store: OutboxStorage): Partial<Waiting>[] {
+  try {
+    const saved: unknown = JSON.parse(store.read() ?? "[]");
+    return Array.isArray(saved) ? saved : [];
+  } catch {
+    return [];
+  }
+}
+
 /**
  * My messages that wait for the connection (`sendWaits`): "sai quando a conexão voltar" instead of "Não enviada".
  * One outbox for the whole app, each message its local copy as it was sent, so they go out again from whatever
@@ -63,15 +73,9 @@ export const outbox = {
    * alone: it empties when the signed-in person leaves `qc` (sign-out, another sign-in, a 401). Returns the stop.
    */
   keep(qc: QueryClient, store: OutboxStorage) {
-    let saved: unknown;
-    try {
-      saved = JSON.parse(store.read() ?? "[]");
-    } catch {
-      saved = [];
-    }
     // Only what `flushOutbox` can send: one it can't read would stop every message behind it, and a file saved by
     // another version of the app may hold anything.
-    const kept = (Array.isArray(saved) ? (saved as Partial<Waiting>[]) : []).filter(
+    const kept = savedIn(store).filter(
       (w): w is Waiting =>
         typeof w?.orgId === "string" &&
         typeof w.message?.clientId === "string" &&
@@ -89,6 +93,22 @@ export const outbox = {
       off();
       if (storage === store) storage = null;
     };
+  },
+  /** Whether it is kept now: the app has its screens up. */
+  get open() {
+    return storage !== null;
+  },
+  /**
+   * A message that waits where no outbox is open (no screen of the app is up, or they are on another server's): left
+   * in that place's store, which the outbox takes up when it opens there.
+   */
+  leaveIn(store: OutboxStorage, orgId: string, message: Message) {
+    outbox.takeFrom(store, message.clientId ?? "");
+    store.write(JSON.stringify([...savedIn(store), { orgId, message: { ...message, local: "failed" } }]));
+  },
+  /** That message went out meanwhile. */
+  takeFrom(store: OutboxStorage, clientId: string) {
+    store.write(JSON.stringify(savedIn(store).filter((w) => w?.message?.clientId !== clientId)));
   },
   /** Puts what waits back in its conversation's list when that list is there (restored from the device's snapshot). */
   show(qc: QueryClient) {

@@ -6373,6 +6373,18 @@
       "organize": "Atur widget"
     }
   },
+  "car": {
+    "unsaid": {
+      "more": "Sisanya ada di chat.",
+      "table": "Ada tabel di chat.",
+      "chart": "Ada grafik di chat.",
+      "code": "Ada kode di chat.",
+      "files_other": "Ada {{count}} file di chat."
+    },
+    "sayOptions": "Pilihannya: {{options}}.",
+    "sayReadFirst": "{{name}} butuh persetujuan yang harus dibaca dulu. Itu menunggumu di chat.",
+    "sayLater": "{{name}} butuh hal lain darimu. Itu menunggumu di chat."
+  },
   "homeTeam": {
     "nameWorking": "{{name}} bekerja",
     "working_other": "{{count}} bekerja",

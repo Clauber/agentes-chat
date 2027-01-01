@@ -3725,6 +3725,10 @@
       "now": "teraz"
     }
   },
+  "car": {
+    "unsentTitle": "Twoja odpowiedź do {{name}} nie została wysłana",
+    "unsentText": "Dotknij, aby otworzyć rozmowę i ją wysłać."
+  },
   "phoneCall": {
     "call": "Zadzwoń",
     "joinCall": "Dołącz do rozmowy",

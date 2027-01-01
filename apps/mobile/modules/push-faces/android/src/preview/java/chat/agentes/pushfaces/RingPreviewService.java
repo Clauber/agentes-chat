@@ -8,10 +8,13 @@ import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 import android.os.PowerManager;
+import android.util.Base64;
 import expo.modules.notifications.service.NotificationsService;
+import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.Locale;
 import java.util.Map;
 import java.util.TimeZone;
@@ -58,6 +61,18 @@ public final class RingPreviewService extends Service {
 
   private void send(Uri link) throws JSONException {
     Map<String, String> data = new HashMap<>();
+    if ("push".equals(link.getHost())) {
+      byte[] sent = Base64.decode(or(link, "data", ""), Base64.URL_SAFE);
+      JSONObject push = new JSONObject(new String(sent, StandardCharsets.UTF_8));
+      for (Iterator<String> keys = push.keys(); keys.hasNext(); ) {
+        String key = keys.next();
+        data.put(key, push.getString(key));
+      }
+      // Firebase gives each message an id of its own, which is what tells its notification from another.
+      if (!data.containsKey("tag")) data.put("tag", UUID.randomUUID().toString());
+      NotificationsService.Companion.receive(this, CallRings.INSTANCE.expoNotification(data), null);
+      return;
+    }
     JSONObject body = new JSONObject();
     if ("start".equals(link.getHost())) {
       ringId = UUID.randomUUID().toString();

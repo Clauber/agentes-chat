@@ -3416,6 +3416,10 @@
       "now": "Jetzt"
     }
   },
+  "car": {
+    "unsentTitle": "Deine Antwort an {{name}} ist nicht rausgegangen",
+    "unsentText": "Tippe, um die Unterhaltung zu öffnen und sie zu senden."
+  },
   "phoneCall": {
     "call": "Anrufen",
     "joinCall": "Anruf beitreten",

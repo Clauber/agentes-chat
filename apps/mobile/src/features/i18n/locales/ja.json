@@ -3262,6 +3262,10 @@
       "now": "今"
     }
   },
+  "car": {
+    "unsentTitle": "{{name}}への返信がまだ送信されていません",
+    "unsentText": "タップして会話を開くと送信できます。"
+  },
   "phoneCall": {
     "call": "通話",
     "joinCall": "通話に参加",

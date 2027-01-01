@@ -22,6 +22,10 @@ export const answersAppSql = (meta: SQL, userId: string): SQL =>
 export const waitsOnPerson = (meta: Record<string, unknown>) =>
   Boolean(meta.questionId || meta.approvalId || meta.secretRequestId);
 
+/** `waitsOnPerson` in SQL, on a message's `meta`. */
+export const waitsOnPersonSql = (meta: SQL): SQL =>
+  sql`coalesce(${meta}->>'questionId', ${meta}->>'approvalId', ${meta}->>'secretRequestId') is not null`;
+
 /** What an agent's message carries when a person has something to do about it: an app can't do it for them. */
 const ASKS = [
   "actionCard",

@@ -828,6 +828,10 @@ export function chatRoutes(deps: AppDeps) {
               .max(64)
               .optional()
               .openapi({ description: "Your id for the optimistic copy; echoed back on the message and its event." }),
+            aloud: z.boolean().optional().openapi({
+              description:
+                "The person said this in their car and hears the reply instead of reading it (ADR 0354): the agents answer in a few spoken sentences. Stored as `meta.aloud`.",
+            }),
             untyped: z.boolean().optional().openapi({
               description:
                 "The person sent `body` with a button: an app or an agent worded it (a ready answer, a request the button makes), even in part. Stored as `meta.untyped`. The agents answer it as any message, and it never counts as the person's own words where only those can let something go out without asking (ADR 0338).",
@@ -848,7 +852,7 @@ export function chatRoutes(deps: AppDeps) {
       const limit = await adapters.rateLimiter.consume(`post:${user.id}`, { limit: 30, windowMs: 10_000 });
       if (!limit.allowed) return apiError(c, 429, "rate_limited", "Slow down");
       const started = performance.now();
-      const { codingRefs, untyped, ...input } = c.req.valid("json");
+      const { codingRefs, untyped, aloud, ...input } = c.req.valid("json");
       let message: MessageView;
       try {
         const shown = codingRefs?.length
@@ -869,7 +873,11 @@ export function chatRoutes(deps: AppDeps) {
           {
             ...input,
             origin: "app",
-            meta: { ...(Object.keys(shown).length > 0 && { codingRefs: shown }), ...(untyped && { untyped }) },
+            meta: {
+              ...(Object.keys(shown).length > 0 && { codingRefs: shown }),
+              ...(untyped && { untyped }),
+              ...(aloud && { aloud }),
+            },
           },
         );
       } catch (error) {

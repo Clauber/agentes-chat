@@ -6604,6 +6604,19 @@
       "organize": "Widgets anordnen"
     }
   },
+  "car": {
+    "unsaid": {
+      "more": "Der Rest steht im Chat.",
+      "table": "Im Chat ist eine Tabelle.",
+      "chart": "Im Chat ist ein Diagramm.",
+      "code": "Im Chat ist Code.",
+      "files_one": "Im Chat ist eine Datei.",
+      "files_other": "Im Chat sind {{count}} Dateien."
+    },
+    "sayOptions": "Die Optionen sind: {{options}}.",
+    "sayReadFirst": "{{name}} braucht eine Freigabe, die du zuerst lesen musst. Sie wartet im Chat auf dich.",
+    "sayLater": "{{name}} braucht noch etwas anderes von dir. Es wartet im Chat auf dich."
+  },
   "homeTeam": {
     "nameWorking": "{{name}} arbeitet",
     "working_one": "{{count}} arbeitet",

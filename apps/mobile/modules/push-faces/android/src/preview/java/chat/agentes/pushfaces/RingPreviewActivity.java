@@ -13,6 +13,9 @@ import android.os.Bundle;
  * `kind=agent`, `reason` (why that agent calls), `id` (whose saved face: `preview/kit/ring` saves one for
  * `preview-agent`, what an agent has here), `seconds` (how long it rings, up to 45), and `org` and `call`, the ids of a
  * call going on, which Answer then joins and Decline refuses.
+ *
+ * `agentesring://push` is any other push: `data` is what a server sends Firebase for this phone (`fcmMessage` in
+ * packages/adapters/src/push-fcm.ts), as JSON in base64url.
  */
 public final class RingPreviewActivity extends Activity {
   @Override

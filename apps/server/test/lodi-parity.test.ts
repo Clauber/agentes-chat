@@ -220,6 +220,7 @@ const LODI_APP_ONLY: Record<string, string> = {
   "POST /devices/access-requests/:requestId/decide": AT_THE_SCREEN,
   "POST /devices/requests/:requestId/approve": AT_THE_SCREEN,
   "POST /devices/requests/:requestId/deny": AT_THE_SCREEN,
+  "POST /api/app/car/heard": AT_THE_SCREEN,
   "POST /api/app/home-widget/key": AT_THE_SCREEN,
   "POST /api/app/push/devices": AT_THE_SCREEN,
   "DELETE /api/app/push/devices/:token": AT_THE_SCREEN,
