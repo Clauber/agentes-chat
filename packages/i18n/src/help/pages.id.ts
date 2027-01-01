@@ -1254,6 +1254,15 @@ export const helpId: Partial<Record<HelpSlug, HelpDocument>> = {
         ],
       },
       {
+        id: "instructions",
+        heading: "Instruksimu dan instruksi workspace",
+        blocks: [
+          'Di halaman Lodi, di bawah **Hanya untukmu**, **Instruksimu** menyimpan apa yang selalu kamu mau dari Lodi, seperti "Jawab aku dengan poin-poin singkat". Semua orang bisa menulis miliknya sendiri. Hanya kamu yang melihat dan mengubah milikmu, dan Lodi mengikutinya hanya saat menjawabmu. Yang kamu minta selalu dilakukan Lodi di chatmu juga tersimpan di sana.',
+          "**Instruksi untuk semua orang**, di tab **Instruksi** milik Lodi, adalah milik workspace. Hanya admin yang mengubahnya, dan Lodi mengikutinya dengan setiap orang di sini.",
+          "Kalau keduanya berbeda, instruksimu menentukan cara Lodi menjawab dan bekerja untukmu. Yang dilarang workspace atau perlu persetujuan tetap berlaku.",
+        ],
+      },
+      {
         id: "channels",
         heading: "Di kanal dan panggilan",
         blocks: [

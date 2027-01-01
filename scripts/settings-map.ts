@@ -107,6 +107,7 @@ const NOT_SETTINGS = new Set([
   "components/NoticeFromDialog.tsx",
   "components/PeopleUsage.tsx",
   "components/ReportProblem.tsx",
+  "components/RightHandInstructions.tsx",
   "components/UsageQueue.tsx",
   "components/WorkspaceModeDialog.tsx",
   "components/ai/EndpointForm.tsx",
@@ -312,6 +313,7 @@ const SHARED: Record<string, string | null> = {
   "components/ConnectorDialog.tsx": "connectors",
   "components/EmailSignatureDialog.tsx": null,
   "components/ProfileCard.tsx": null,
+  "components/RightHandInstructions.tsx": "right_hand",
   "components/TableCard.tsx": null,
   "components/ViaComputer.tsx": null,
   "components/team/AgentsBulk.tsx": null,
@@ -514,7 +516,9 @@ function tagEnd(src: string, start: number): { end: number; selfClosing: boolean
       else if (c === quote) quote = "";
       continue;
     }
-    if (c === '"' || c === "'" || c === "`") quote = c;
+    // An apostrophe in a comment opens no string.
+    if (src.startsWith("//", i)) i = src.indexOf("\n", i);
+    else if (c === '"' || c === "'" || c === "`") quote = c;
     else if (c === "{") depth++;
     else if (c === "}") depth--;
     else if (c === ">" && depth === 0) return { end: i + 1, selfClosing: src[i - 1] === "/" };
@@ -645,7 +649,11 @@ function headingAt(body: string, pos: number, inherited: Heading | undefined): H
     }
     // Of a dialog's steps, the last named is the one it opens on: the others are said once something happened.
     const key = title ? keysIn(title, body).at(-1) : undefined;
-    const hint = keysIn(attr(tag, "subtitle") ?? attr(tag, "hint") ?? "", body).find((k) => k !== key);
+    const line = attr(tag, "subtitle");
+    // A subtitle only some see (`cond ? undefined : …`, `cond && …`) is not what the card says to everyone: its hint is.
+    const lines = [line, attr(tag, "hint")];
+    if (line && /\b(?:undefined|null)\b|&&/.test(line)) lines.reverse();
+    const hint = keysIn(lines.find(Boolean) ?? "", body).find((k) => k !== key);
     if (key) found = { key, ...(hint ? { hint } : {}) };
   }
   return found ?? inherited;

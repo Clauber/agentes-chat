@@ -15,7 +15,12 @@ import {
 import { errorText } from "@agenteschat/client/lib/errors";
 import { FIELD_LIMITS } from "@agenteschat/client/lib/field-limits";
 import { formatShortDate } from "@agenteschat/client/lib/format";
-import { filterMemories, type MemoryTab as Kind, memoryTabOf } from "@agenteschat/client/lib/memories";
+import {
+  filterMemories,
+  isOwnInstruction,
+  type MemoryTab as Kind,
+  memoryTabOf,
+} from "@agenteschat/client/lib/memories";
 import { notebookPages } from "@agenteschat/client/lib/notebook";
 import { can } from "@agenteschat/client/lib/permissions";
 import { memoryLine, pendingOnAgent, proposalTitle, proposalWhy } from "@agenteschat/client/lib/proposals";
@@ -51,6 +56,7 @@ import { HelpLink } from "@/components/HelpLink";
 import { ErrorState, LoadingLine } from "@/components/Loading";
 import { type MemoryDraft, MemoryFields, memoryDraft } from "@/components/MemoryFields";
 import { useOrg } from "@/components/org-context";
+import { OwnInstructionsRow } from "@/components/RightHandInstructions";
 import { useTextLimit } from "@/hooks/useTextLimit";
 import { useLandOn } from "@/lib/land-on";
 import { lookOf } from "@/lib/look";
@@ -360,7 +366,7 @@ function RulesCard({ rules }: { rules: Memory[] }) {
         title={t("agentPage.memory.rules")}
         hint={{
           name: t("common.about", { label: t("agentPage.memory.rules") }),
-          text: t(isRightHand(agent) ? "agentPage.memory.rulesNoteRightHand" : "agentPage.memory.rulesNote"),
+          text: t("agentPage.memory.rulesNote"),
         }}
       />
       <ul className="agp-list agp-mems">
@@ -629,7 +635,8 @@ export function MemoryTab({ item }: { item?: string }) {
   const count = (k: Kind | "learned") =>
     k === "learned" ? list.filter((m) => m.learned && !m.archived).length : filterMemories(list, k, "").length;
   const shown = kind === "learned" ? [] : filterMemories(list, kind, q);
-  const rules = list.filter((m) => m.kind === "rule" && !m.archived);
+  // The right hand's own row lists the viewer's.
+  const rules = list.filter((m) => m.kind === "rule" && !m.archived && !(isRightHand(agent) && isOwnInstruction(m)));
   // The strip's "verificados" counts among the facts and decisions it sits under, not every memory.
   const known = filterMemories(list, "known", "");
   return (
@@ -667,6 +674,13 @@ export function MemoryTab({ item }: { item?: string }) {
             <ProposalCard key={p.id} proposal={p} />
           ))}
           <NotebookCard />
+          {isRightHand(agent) && (
+            <Card>
+              <SettingRows>
+                <OwnInstructionsRow agent={agent} />
+              </SettingRows>
+            </Card>
+          )}
           {isRightHand(agent) && <RightHandLearningCard />}
           {rules.length > 0 && <RulesCard rules={rules} />}
           <Card as="section" className="agp-card" aria-labelledby="mem-known">

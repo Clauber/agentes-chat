@@ -1246,6 +1246,15 @@ export const helpPtBR: Record<HelpSlug, HelpDocument> = {
         ],
       },
       {
+        id: "instructions",
+        heading: "Suas instruções e as do workspace",
+        blocks: [
+          'Na página do Lodi, em **Só para você**, **Suas instruções** guardam o que você quer do Lodi sempre, como "Responda em tópicos curtos". Todo mundo pode escrever as suas. Só você vê e muda as suas, e o Lodi segue só ao responder a você. O que você pede na sua conversa para ele fazer sempre também fica ali.',
+          "**Instruções para todos**, na aba **Instruções** do Lodi, são do workspace. Só admins mudam, e o Lodi segue com cada pessoa daqui.",
+          "Onde as duas diferem, as suas decidem como o Lodi responde e trabalha para você. O que o workspace proíbe ou deixa para aprovação continua valendo.",
+        ],
+      },
+      {
         id: "channels",
         heading: "Nos canais e nas chamadas",
         blocks: [

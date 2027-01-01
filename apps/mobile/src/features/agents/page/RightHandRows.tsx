@@ -3,6 +3,7 @@ import { apiModelName, autoMakerOf } from "@agenteschat/client/lib/providers";
 import { tellsNameStory } from "@agenteschat/client/lib/right-hand";
 import { useTranslation } from "react-i18next";
 import { GroupedFooter, GroupedHeader, GroupedList, GroupedRow, ProviderLogo } from "@/ui";
+import { OwnInstructionsRow } from "../../right-hand/Instructions";
 import { RightHandMine } from "../../right-hand/SettingsScreen";
 import { useOrgId } from "../../shared/hooks";
 import { modelRow } from "../logic";
@@ -11,8 +12,8 @@ import { openAgentView } from "../view-link";
 import { Part } from "./Part";
 
 /**
- * What only the right hand's page says (ADR 0137): the person's own AI for it, then how it works, its model and what
- * it keeps for whoever looks, theirs to see and take back.
+ * What only the right hand's page says (ADR 0137): the person's own instructions and AI for it, then how it works, its
+ * model and what it keeps for whoever looks, theirs to see and take back.
  */
 export function RightHandRows({ agent }: { agent: Agent }) {
   const { t } = useTranslation();
@@ -23,6 +24,11 @@ export function RightHandRows({ agent }: { agent: Agent }) {
   const permissions = t("rightHand.profile.permissions");
   return (
     <>
+      <Part headless>
+        <GroupedList>
+          <OwnInstructionsRow agentId={agent.id} />
+        </GroupedList>
+      </Part>
       <Part>
         <GroupedHeader>{t("rightHand.settings.mine")}</GroupedHeader>
         <RightHandMine agent={agent} />

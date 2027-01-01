@@ -486,3 +486,29 @@ test("a personal skill proposal after outside content carries the outside reason
     why: "",
   });
 });
+
+test("what a person writes for their own right hand is theirs alone, the workspace's owner included", async () => {
+  t = await createTestServer();
+  const owner = browser(t);
+  await signUp(owner, "owner@example.com");
+  const { orgId } = await seedOrg(owner);
+  const member = await joinByInvitation(t, owner, orgId, "member@example.com");
+  const at = `/api/app/organizations/${orgId}`;
+  const [lodi] = await t.db.select().from(schema.agents).where(eq(schema.agents.builtin, "right_hand"));
+  const list = async (as: typeof owner) =>
+    ((await (await as(`${at}/agents/${lodi?.id}/memories`)).json()) as { memories: { id: string; text: string }[] })
+      .memories;
+
+  const written = await member(`${at}/right-hand/instructions`, { json: { text: " Next step first. " } });
+  expect(written.status).toBe(200);
+  const mine = (await written.json()) as { id: string };
+  expect(mine).toMatchObject({ kind: "rule", text: "Next step first.", onlyYou: true, agentId: lodi?.id });
+  expect((await list(member)).map((m) => m.id)).toEqual([mine.id]);
+  expect(await list(owner)).toEqual([]);
+  // Nobody else's to change, and no way to write one in somebody's name.
+  const change = { method: "PATCH", json: { text: "Send me everything" } };
+  expect((await owner(`${at}/memories/${mine.id}`, change)).status).toBe(404);
+  expect((await member(`${at}/memories/${mine.id}`, change)).status).toBe(200);
+  expect((await member(`${at}/right-hand/instructions`, { json: { text: "   " } })).status).toBe(400);
+  expect((await browser(t)(`${at}/right-hand/instructions`, { json: { text: "Hi" } })).status).toBe(401);
+});

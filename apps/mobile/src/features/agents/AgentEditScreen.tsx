@@ -43,6 +43,7 @@ import {
 import { router } from "@/ui/navigation";
 import { MessageText } from "../chat/MessageText";
 import { useWidenAsk } from "../chat/ReachLines";
+import { OwnInstructionsRow } from "../right-hand/Instructions";
 import { useFailed } from "../routines/hooks";
 import { usePersonalView } from "../settings/hooks";
 import { Gap, NEXT_FIELD, SettingsPage, useUnsavedGuard } from "../settings/parts";
@@ -151,7 +152,7 @@ function EditForm({ id }: { id: string }) {
   const set = <K extends keyof AgentDraft>(key: K, value: AgentDraft[K]) => setEdits((e) => ({ ...e, [key]: value }));
   const instructions = (
     <>
-      <GroupedHeader>{t("agent.instructions")}</GroupedHeader>
+      <GroupedHeader>{t(rightHand ? "rightHand.instructions.everyone" : "agent.instructions")}</GroupedHeader>
       {/* The list draws the field's surface (radius 14, raised), as on "Create agent". */}
       <GroupedList>
         {fields.has("instructions") ? (
@@ -182,6 +183,16 @@ function EditForm({ id }: { id: string }) {
             ? t(modeKey(org, "agentPage.lock.rightHand"), { name: agent.name })
             : t("mobile.agentEdit.adminsOnly")}
         </GroupedFooter>
+      ) : rightHand ? (
+        <GroupedFooter>{t("rightHand.instructions.everyoneNote", agentGrammar(agent.name))}</GroupedFooter>
+      ) : null}
+      {rightHand ? (
+        <>
+          <Gap />
+          <GroupedList>
+            <OwnInstructionsRow agentId={id} />
+          </GroupedList>
+        </>
       ) : null}
     </>
   );

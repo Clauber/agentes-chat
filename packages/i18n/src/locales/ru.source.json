@@ -8283,7 +8283,7 @@
     "value": "In channels, acts for whoever asked"
   },
   "rightHand.profile.shared": {
-    "value": "Their name, instructions and tools are the same for everyone."
+    "value": "The name and the workspace's instructions are the same for everyone."
   },
   "rightHand.profile.model": {
     "value": "Model"
@@ -8434,6 +8434,57 @@
   },
   "rightHand.settings.groupAdmins": {
     "value": "admins only"
+  },
+  "rightHand.instructions.mine": {
+    "value": "Your instructions"
+  },
+  "rightHand.instructions.mineNote": {
+    "value": "Only you see and change them"
+  },
+  "rightHand.instructions.help": {
+    "value": "{{name}} follows these with you and nobody else, in your conversation and in channels."
+  },
+  "rightHand.instructions.hint": {
+    "value": "They decide how {{name}} answers and works for you. What the workspace forbids or keeps for approval still stands."
+  },
+  "rightHand.instructions.new": {
+    "value": "New instruction"
+  },
+  "rightHand.instructions.add": {
+    "value": "Add"
+  },
+  "rightHand.instructions.edit": {
+    "value": "Edit instruction"
+  },
+  "rightHand.instructions.example": {
+    "value": "For example: Answer me in short bullet points, with the next step first."
+  },
+  "rightHand.instructions.empty": {
+    "value": "None yet. You can also tell {{name}} in your conversation."
+  },
+  "rightHand.instructions.added": {
+    "value": "Added. {{name}} follows it from your next message."
+  },
+  "rightHand.instructions.saved": {
+    "value": "Instruction saved."
+  },
+  "rightHand.instructions.removed": {
+    "value": "Instruction removed."
+  },
+  "rightHand.instructions.everyone": {
+    "value": "Instructions for everyone"
+  },
+  "rightHand.instructions.everyoneNote": {
+    "value": "Everyone's {{name}} here follows them"
+  },
+  "rightHand.instructions.everyoneEmpty": {
+    "value": "No instructions for everyone yet."
+  },
+  "rightHand.instructions.everyoneHint": {
+    "value": "Only admins change these. What you want just for yourself goes in your own instructions."
+  },
+  "rightHand.instructions.everyoneHintPersonal": {
+    "value": "Only the people who run this space change these. What you want just for yourself goes in your own instructions."
   },
   "rightHand.servers.hint": {
     "value": "Your conversation with {{name}} uses the tool servers of the agents that answer you, with the same keys and limits. Turn one off for yourself, or turn on one of your own computer's."
@@ -19323,9 +19374,6 @@
   },
   "agentPage.memory.rulesNote": {
     "value": "Each rule holds for whoever gave it, wherever the work comes from. Rules from the agent's owner or an admin hold for everyone."
-  },
-  "agentPage.memory.rulesNoteRightHand": {
-    "value": "Rules you give in your DM hold only for you. Only you see them."
   },
   "agentPage.memory.ruleBy": {
     "value": "From {{name}} · {{date}}"

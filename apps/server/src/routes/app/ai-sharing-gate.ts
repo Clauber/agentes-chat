@@ -57,6 +57,7 @@ export const HELD: Record<string, Held> = {
   "POST /context-items": true,
   "PATCH /context-items/{itemId}": says("title", "content"),
   "PATCH /memories/{memoryId}": says("title", "text"),
+  "POST /right-hand/instructions": says("text"),
   "POST /messages/{messageId}/correction": true,
   "POST /proposals/{proposalId}/accept": says("text"),
   "POST /proposals/{proposalId}/refuse": says("text"),

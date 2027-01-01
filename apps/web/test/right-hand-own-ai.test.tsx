@@ -300,7 +300,7 @@ test("Lodi's page has five tabs: its settings, its instructions, what it may use
   await renderApp(`/org/${ORG_ID}/agents/${LODI_ID}?tab=instructions`, { api: createFakeApi(state) });
   await settle(8);
   expect(tabs()[1]?.getAttribute("aria-selected")).toBe("true");
-  const how = screen().getByRole("region", { name: "O que o Lodi faz" });
+  const how = screen().getByRole("region", { name: "Instruções para todos" });
   fireEvent.change(within(how).getByRole("textbox"), { target: { value: "Me chama só para P1." } });
   await act(async () => {
     fireEvent.click(screen().getByRole("button", { name: "Salvar" }));

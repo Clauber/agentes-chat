@@ -1,5 +1,6 @@
 import { and, type Database, eq, inArray, schema, sql } from "@agenteschat/db";
 import {
+  addOwnInstruction,
   agentNotebook,
   agentPerformance,
   announceMessageMemories,
@@ -901,6 +902,26 @@ export function memoryRoutes(deps: AppDeps) {
     async (c) => {
       const forgotten = await forgetRightHandLearned(db, c.get("user").id, c.req.valid("param").orgId);
       return c.json({ forgotten }, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/right-hand/instructions",
+      tags,
+      security,
+      summary: "Tell my own right hand how to work for me",
+      description:
+        "Keeps one instruction of the viewer's own (a `rule` with `onlyYou`): the same as saying it in their DM with the right hand. Only they see it, and it holds only where the right hand answers them. The agent's memories list it, and `PATCH …/memories/{memoryId}` edits, removes (`archived`) and brings it back.",
+      request: { params: OrgParams, body: body(z.object({ text: z.string().trim().min(1).max(8000) })) },
+      responses: { 200: json(Memory), ...errors },
+    }),
+    async (c) => {
+      const { orgId } = c.req.valid("param");
+      const row = await addOwnInstruction(db, c.get("user").id, orgId, c.req.valid("json").text);
+      const [view] = await memoryViews(db, [row], []);
+      return c.json(view, 200);
     },
   );
 

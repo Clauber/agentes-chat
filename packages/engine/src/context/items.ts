@@ -954,6 +954,63 @@ async function loadItem(db: Database, orgId: string, itemId: string) {
   return row;
 }
 
+/** How much one person's own instructions to the right hand hold together, as an agent's instructions do (characters). */
+export const OWN_INSTRUCTIONS_MAX = 50_000;
+
+/** Refuses a text that takes what `userId` told their right hand to do past `OWN_INSTRUCTIONS_MAX`. */
+async function requireOwnInstructionsRoom(
+  tx: Executor,
+  own: { orgId: string; agentId: string; userId: string; replaces?: string },
+  content: string,
+) {
+  const [held] = await tx
+    .select({ chars: sql<number>`coalesce(sum(length(${contextItems.content})), 0)::int` })
+    .from(contextItems)
+    .where(
+      and(
+        eq(contextItems.orgId, own.orgId),
+        eq(contextItems.agentId, own.agentId),
+        eq(contextItems.kind, "rule"),
+        eq(contextItems.scopeType, "person"),
+        eq(contextItems.scopeId, own.userId),
+        eq(contextItems.status, "active"),
+        own.replaces ? ne(contextItems.id, own.replaces) : undefined,
+      ),
+    );
+  if ((held?.chars ?? 0) + content.length > OWN_INSTRUCTIONS_MAX)
+    throw new ValidationError(
+      `Your instructions hold at most ${OWN_INSTRUCTIONS_MAX.toLocaleString("en-US")} characters together`,
+    );
+}
+
+/**
+ * A person writes an instruction of their own to the right hand on its page (ADR 0137): the same rule `remember` keeps
+ * when they say it in their DM, so either place lists, changes and removes it. Theirs alone, whoever they are.
+ */
+export async function addOwnInstruction(db: Database, actorId: string, orgId: string, text: string) {
+  await requirePermission(db, actorId, orgId, "read");
+  const agentId = await rightHandId(db, orgId);
+  if (!agentId) throw new NotFoundError("Agent not found");
+  const content = text.trim();
+  if (!content) throw new ValidationError("Write the instruction");
+  return db.transaction(async (tx) => {
+    await requireOwnInstructionsRoom(tx, { orgId, agentId, userId: actorId }, content);
+    return insertContextItem(tx, {
+      orgId,
+      kind: "rule",
+      scopeType: "person",
+      scopeId: actorId,
+      agentId,
+      content,
+      trust: "high",
+      evidence: [{ type: "human", ref: actorId, at: new Date().toISOString() }],
+      confidence: 0.95,
+      createdByKind: "person",
+      createdById: actorId,
+    });
+  });
+}
+
 /**
  * A person edits an item: content and title edits create a new version (history kept),
  * pin and archive change it in place. An edit by a person is human evidence.
@@ -989,6 +1046,12 @@ export async function editContextItem(
   if (edited) {
     current = await db.transaction(async (tx) => {
       await requireAsRead(tx, orgId, [item]);
+      if (item.kind === "rule" && item.scopeType === "person" && item.agentId && input.content !== undefined)
+        await requireOwnInstructionsRoom(
+          tx,
+          { orgId, agentId: item.agentId, userId: actorId, replaces: item.id },
+          input.content,
+        );
       return supersede(tx, item, {
         orgId,
         kind: item.kind,

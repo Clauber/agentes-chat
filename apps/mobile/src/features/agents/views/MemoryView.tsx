@@ -9,6 +9,7 @@ import {
 } from "@agenteschat/client";
 import { FIELD_LIMITS } from "@agenteschat/client/lib/field-limits";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
+import { isOwnInstruction } from "@agenteschat/client/lib/memories";
 import { notebookPages } from "@agenteschat/client/lib/notebook";
 import { memoryLine } from "@agenteschat/client/lib/proposals";
 import { Fragment } from "react";
@@ -30,6 +31,7 @@ import {
 } from "@/ui";
 import { router } from "@/ui/navigation";
 import { SPACE } from "@/ui/rhythm";
+import { OwnInstructionsRow } from "../../right-hand/Instructions";
 import { LoadFailed } from "../../shared/FirstUse";
 import { useColors, useErrorToast, useMeId, useMyRoleIds, useOrgId, useWhen } from "../../shared/hooks";
 import { useKeptText } from "../../shared/kept-text";
@@ -146,6 +148,13 @@ export function MemoryView({ id }: { id: string }) {
         </>
       ) : null}
       {/* What people told it to always do, under what it learned, as the web's Memória. */}
+      {rightHand ? (
+        <View style={styles.apart}>
+          <GroupedList>
+            <OwnInstructionsRow agentId={id} />
+          </GroupedList>
+        </View>
+      ) : null}
       <GivenRules agentId={id} name={name} rightHand={rightHand} />
       {/* All it knows, from anyone: in Memory, where it is searched, archived and restored. */}
       <View style={styles.apart}>
@@ -177,7 +186,10 @@ function GivenRules({ agentId, name, rightHand }: { agentId: string; name: strin
   const when = useWhen();
   const memory = useMemory(orgId, agentId);
   const remove = useMemoryAction(orgId, agentId);
-  const list = (memory.data ?? []).filter((m) => m.kind === "rule" && !m.archived);
+  // The right hand's own row holds the viewer's.
+  const list = (memory.data ?? []).filter(
+    (m) => m.kind === "rule" && !m.archived && !(rightHand && isOwnInstruction(m)),
+  );
   if (list.length === 0)
     return memory.isError && !memory.data ? (
       <>
@@ -200,7 +212,7 @@ function GivenRules({ agentId, name, rightHand }: { agentId: string; name: strin
       <GroupedHeader
         hint={{
           name: t("common.about", { label: t("agentPage.memory.rules") }),
-          text: t(rightHand ? "agentPage.memory.rulesNoteRightHand" : "agentPage.memory.rulesNote"),
+          text: t("agentPage.memory.rulesNote"),
         }}
       >
         {t("agentPage.memory.rules")}

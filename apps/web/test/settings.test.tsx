@@ -1054,4 +1054,18 @@ describe("Geral's cards and header", () => {
     expect(list?.classList.contains("list-col")).toBe(false);
     (globalThis as { geometrySnapshot?: () => void }).geometrySnapshot?.();
   });
+
+  test("on the keyboard, a second Enter on Cancelar takes no team memory away", async () => {
+    const state = seedState();
+    const [first] = state.memories;
+    if (!first) throw new Error("fixture");
+    state.memories.push({ ...first, id: "mem-team", agentId: "", text: "Respondemos clientes em até um dia útil." });
+    await go(state);
+    const card = within(screen().getByRole("region", { name: "Memória do time" }));
+    await click(card.getByRole("button", { name: "Editar" }));
+    const cancel = card.getByRole("button", { name: "Cancelar" });
+    cancel.focus();
+    await click(cancel);
+    expect(card.getByRole("button", { name: "Remover" }) === document.activeElement).toBe(false);
+  });
 });

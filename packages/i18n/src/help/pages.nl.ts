@@ -1252,6 +1252,15 @@ export const helpNl: Partial<Record<HelpSlug, HelpDocument>> = {
         ],
       },
       {
+        id: "instructions",
+        heading: "Jouw instructies en die van de workspace",
+        blocks: [
+          'Op de pagina van Lodi, onder **Alleen voor jou**, staat in **Jouw instructies** wat je altijd van Lodi wilt, zoals "Antwoord me in korte punten". Iedereen kan eigen instructies schrijven. Alleen jij ziet en wijzigt die van jou, en Lodi volgt ze alleen als het jou antwoordt. Wat je Lodi in je chat vraagt om altijd te doen, staat daar ook.',
+          "**Instructies voor iedereen**, op het tabblad **Instructies** van Lodi, zijn van de workspace. Alleen beheerders wijzigen ze, en Lodi volgt ze bij iedereen hier.",
+          "Waar de twee verschillen, bepalen die van jou hoe Lodi jou antwoordt en voor je werkt. Wat de workspace verbiedt of alleen met goedkeuring toestaat, blijft gelden.",
+        ],
+      },
+      {
         id: "channels",
         heading: "In kanalen en gesprekken",
         blocks: [

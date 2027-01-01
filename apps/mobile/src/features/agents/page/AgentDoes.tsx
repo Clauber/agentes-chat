@@ -49,8 +49,10 @@ export function AgentDoes({ agentId }: { agentId: string }) {
   const edits = fields.has("instructions");
   const says = excerpt(agent?.instructions ?? "", SAID);
   if (!agent || !(edits || (says && !rightHand))) return null;
-  const heading = t("mobile.agent.does");
-  const words = says || t("agent.noInstructions", agentGrammar(agent.name));
+  const heading = t(rightHand ? "rightHand.instructions.everyone" : "mobile.agent.does");
+  const words =
+    says ||
+    (rightHand ? t("rightHand.instructions.everyoneEmpty") : t("agent.noInstructions", agentGrammar(agent.name)));
   return (
     <Part>
       <GroupedHeader>{heading}</GroupedHeader>
@@ -81,14 +83,18 @@ function Instructions({ agentId }: { agentId: string }) {
   const sheet = useSheet();
   const failed = useErrorToast();
   const update = useUpdateAgent(orgId, agentId);
-  const { agent, org, fields } = useAgentRights(agentId);
+  const { agent, org, fields, rightHand } = useAgentRights(agentId);
   const saved = agent?.instructions ?? "";
   const { text, write, kept, forget } = useKeptText(`agent-does:${agentId}`, saved);
   // As it opened: a save shows on the agent at once, before the server's answer.
   const [again] = useState(kept);
   const name = agentGrammar(agent?.name ?? "");
-  const title = t("agentPage.overview.does", name);
-  const hint = org ? t(modeKey(org, "agent.instructionsHelp"), { ...name, org: org.name }) : undefined;
+  const title = rightHand ? t("rightHand.instructions.everyone") : t("agentPage.overview.does", name);
+  const hint = rightHand
+    ? t(modeKey(org, "rightHand.instructions.everyoneHint"))
+    : org
+      ? t(modeKey(org, "agent.instructionsHelp"), { ...name, org: org.name })
+      : undefined;
   if (!fields.has("instructions"))
     return (
       <>

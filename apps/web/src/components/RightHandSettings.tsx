@@ -65,7 +65,7 @@ import {
   Switch,
 } from "@agenteschat/ui";
 
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 
 import { type ReactNode, type RefObject, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -85,6 +85,7 @@ import { PlanHold } from "@/components/HoldPlanButton";
 import { LoadingLine } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { RightHandFacts } from "@/components/RightHandFacts";
+import { OwnInstructionsRow } from "@/components/RightHandInstructions";
 import { RightHandServersRow } from "@/components/RightHandServers";
 import { TeamWeekSchedule } from "@/components/TeamWeekSchedule";
 import { useDirectory } from "@/hooks/useDirectory";
@@ -96,10 +97,10 @@ import { useToast } from "@/lib/toast";
 
 /**
  * The right hand's page (ADR 0137): its computer when it has one and how it works (a dialog), then its settings in
- * three groups. "Só para você": the AI the viewer's own conversation thinks with, and what it creates and adjusts for
- * them without asking. What it does by itself, each with its switch. "Para todo o workspace", only for who manages
- * agents: its name and look, the AI of people with no plan of their own, and who may use it. Its instructions are on
- * their own tab, as any agent's.
+ * three groups. "Só para você": the viewer's own instructions, the AI their conversation thinks with, and what it
+ * creates and adjusts for them without asking. What it does by itself, each with its switch. "Para todo o workspace",
+ * only for who manages agents: its name and look, the instructions everyone's follows (on their own tab, as any
+ * agent's), the AI of people with no plan of their own, and who may use it.
  */
 export function RightHandSettingsSection({ agent }: { agent: Agent }) {
   const { t } = useTranslation();
@@ -116,6 +117,7 @@ export function RightHandSettingsSection({ agent }: { agent: Agent }) {
         <GroupHeading id="rh-group-mine" title={t("rightHand.settings.groupMine")} />
         <Card>
           <SettingRows>
+            <OwnInstructionsRow agent={agent} />
             <RightHandMinePicker agent={agent} />
             <RightHandServersRow agent={agent} />
           </SettingRows>
@@ -469,6 +471,7 @@ function RightHandForm({ agent }: { agent: Agent }) {
   const dir = useDirectory(org.id);
   const hold = usePlanHold();
   const connect = useConnectAi();
+  const navigate = useNavigate();
   // The workspace's AI (ADR 0137 §11): what every DM thinks with while its person has no plan of their own.
   const kind = planKind(agent.brain?.kind);
   const view = useAgentBrain(org.id, agent.id, true, false, "workspace").data;
@@ -518,6 +521,18 @@ function RightHandForm({ agent }: { agent: Agent }) {
               </span>
             </span>
           </SettingRow>
+          <SettingRow
+            id="rh-everyone"
+            title={t("rightHand.instructions.everyone")}
+            status={t("rightHand.instructions.everyoneNote", g)}
+            onOpen={() =>
+              void navigate({
+                to: "/org/$orgId/agents/$agentId",
+                params: { orgId: org.id, agentId: agent.id },
+                search: { tab: "instructions" },
+              })
+            }
+          />
           <SettingRow
             id="rh-ai"
             title={t("rightHand.settings.workspace")}

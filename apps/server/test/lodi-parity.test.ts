@@ -597,6 +597,7 @@ const LODI_GAPS: Record<string, string> = {
   "POST /memories/:memoryId/revert": MEMORY,
   "POST /memories/:memoryId/team": MEMORY,
   "POST /right-hand/forget-learned": MEMORY,
+  "POST /right-hand/instructions": MEMORY,
   "POST /invite-links": OTHERS,
   "PATCH /invite-links/:linkId": OTHERS,
   "POST /usage/limits/request": OTHERS,

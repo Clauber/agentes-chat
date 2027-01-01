@@ -69,6 +69,7 @@ import { type Directory, useDirectory, useEdition, useMeId } from "../shared/hoo
 import { type PickOption, pickOne } from "../shared/PickerSheet";
 import { errorHaptic, successHaptic } from "../shared/parts";
 import { RightHandApprovalsGroup } from "./Approvals";
+import { OwnInstructionsRow } from "./Instructions";
 import { RightHandServersRow } from "./ToolServers";
 
 /** Opens Configurações › the right hand (ADR 0137). */
@@ -76,10 +77,11 @@ export const openRightHandSettings = () => router.push("/settings/right-hand" as
 
 /**
  * The right hand's settings (ADR 0137), as on the web: its computer when it has one, then three groups, then what only
- * it does. "Só para você": the AI the person's own conversation thinks with, and what it creates and adjusts for them
- * without asking. What it does by itself, each with its switch. "Para todo o workspace", only for who manages agents: its name and look, the AI of people with no plan of their own and
- * the switch that lends it, its monthly budget where something bills per use, and who may use it; one line says it
- * can't be archived or deleted, and its audit log is a tap away. Its instructions are the product's.
+ * it does. "Só para você": the person's own instructions, the AI the person's own conversation thinks with, and what it
+ * creates and adjusts for them without asking. What it does by itself, each with its switch. "Para todo o workspace",
+ * only for who manages agents: its name and look, the AI of people with no plan of their own and the switch that lends
+ * it, its monthly budget where something bills per use, and who may use it; one line says it can't be archived or
+ * deleted, and its audit log is a tap away. The instructions everyone's follows are with its look.
  */
 export function RightHandSettingsScreen() {
   const { t } = useTranslation();
@@ -94,7 +96,10 @@ export function RightHandSettingsScreen() {
     // The budget's number pad and the guidance have no key that closes them: the system's bar over the keyboard does.
     <SettingsPage title={agent.name} subtitle={t("rightHand.label")} toolbar>
       <Computer agentId={agent.id} name={agent.name} />
-      <PartHeader>{t("rightHand.settings.groupMine")}</PartHeader>
+      <PartHeader overRows>{t("rightHand.settings.groupMine")}</PartHeader>
+      <GroupedList>
+        <OwnInstructionsRow agentId={agent.id} />
+      </GroupedList>
       <GroupedHeader>{t("rightHand.settings.mine")}</GroupedHeader>
       <RightHandMine agent={agent} />
       <RightHandServersRow agentId={agent.id} />
@@ -450,6 +455,14 @@ function Form({ agent }: { agent: Agent }) {
           leading={<AgentFace agentId={agent.id} size={GROUPED_ROW.lead} live={false} />}
           label={agent.name}
           sub={`@${agent.handle}`}
+          chevron
+          onPress={() => openAgentEdit(agent.id)}
+        />
+        <GroupedRow
+          icon="note"
+          label={t("rightHand.instructions.everyone")}
+          sub={t("rightHand.instructions.everyoneNote", g)}
+          subLines={0}
           chevron
           onPress={() => openAgentEdit(agent.id)}
         />

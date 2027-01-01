@@ -1237,6 +1237,15 @@ export const helpZhHans: Partial<Record<HelpSlug, HelpDocument>> = {
         ],
       },
       {
+        id: "instructions",
+        heading: "你的指令和工作区的指令",
+        blocks: [
+          "在 Lodi 的页面上，**仅对你**下面的**你的指令**保存你每次都想让 Lodi 做的事，例如“用简短的要点回答我”。每个人都可以写自己的。你的指令只有你能查看和更改，Lodi 只在回答你时照此执行。你在聊天里让它一直做的事也会保存在那里。",
+          "Lodi 的**指令**标签页里的**面向所有人的指令**属于工作区。只有管理员可以更改，Lodi 对这里的每个人都照此执行。",
+          "两者不一致时，Lodi 如何回答你、为你工作由你的指令决定。工作区禁止或需要审批的事项仍然有效。",
+        ],
+      },
+      {
         id: "channels",
         heading: "在频道和通话中",
         blocks: [

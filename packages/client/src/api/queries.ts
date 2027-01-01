@@ -62,6 +62,7 @@ import type { ForwardPlace } from "../lib/forward";
 import { ISSUES_VIEW_DEFAULT, type IssuesViewChange, withIssuesView } from "../lib/issues-view";
 import { CLI_INSTALL_POLL_MS, LoginReadError, loginReadPasses } from "../lib/machines";
 import { GIF_PAGE, isMediaAfterReply, messageMediaOf, postedMedia } from "../lib/media";
+import { ownInstructions } from "../lib/memories";
 import { lostForward, wordsGone } from "../lib/message-changes";
 import { noAiCardOf } from "../lib/no-ai";
 import {
@@ -7243,6 +7244,21 @@ export function useForgetRightHandLearned(orgId: string, agentId: string) {
       void qc.invalidateQueries({ queryKey: keys.orgMemories(orgId) });
     },
   });
+}
+
+/** The viewer's own instructions to their right hand: what `ownInstructions` finds in its memories, and adding one. */
+export function useOwnInstructions(orgId: string, agentId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  const memory = useMemory(orgId, agentId);
+  const add = useMutation({
+    mutationFn: (text: string) => api.memory.addOwnInstruction(orgId, text),
+    onSuccess: (saved) => {
+      qc.setQueryData<Memory[]>(keys.memory(orgId, agentId), (list) => list && [saved, ...list]);
+      void qc.invalidateQueries({ queryKey: keys.memory(orgId, agentId) });
+    },
+  });
+  return { memory, list: memory.data && ownInstructions(memory.data), add };
 }
 
 /** The agent's notebook in its Memória tab (ADR 0167, addendum of 2026-12-02). */

@@ -1772,6 +1772,7 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       makeTeam: (orgId, id) => request<Memory>(`${org(orgId)}/memories/${enc(id)}/team`, { json: {} }),
       forgetRightHandLearned: (orgId) =>
         request<{ forgotten: number }>(`${org(orgId)}/right-hand/forget-learned`, { json: {} }),
+      addOwnInstruction: (orgId, text) => request<Memory>(`${org(orgId)}/right-hand/instructions`, { json: { text } }),
       list: async (orgId, agentId, filter) =>
         (
           await request<{ memories: Memory[] }>(`${org(orgId)}/agents/${enc(agentId)}/memories`, {

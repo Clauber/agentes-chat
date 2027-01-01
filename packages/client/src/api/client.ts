@@ -2067,6 +2067,8 @@ export interface ApiClient {
     makeTeam(orgId: string, memoryId: string): Promise<Memory>;
     /** "Forget all" on the right hand's Memory tab: what it learned from me on its own, for me alone. */
     forgetRightHandLearned(orgId: string): Promise<{ forgotten: number }>;
+    /** An instruction of my own to my right hand (`ownInstructions`), as if I said it in our DM. */
+    addOwnInstruction(orgId: string, text: string): Promise<Memory>;
     /** Its text and its title (`summary`) together: a new text sent alone clears the title. */
     edit(orgId: string, memoryId: string, to: { text: string; title: string }): Promise<Memory>;
     setPinned(orgId: string, memoryId: string, pinned: boolean): Promise<Memory>;

@@ -1254,6 +1254,15 @@ export const helpTr: Partial<Record<HelpSlug, HelpDocument>> = {
         ],
       },
       {
+        id: "instructions",
+        heading: "Senin talimatların ve çalışma alanınınkiler",
+        blocks: [
+          "Lodi'nin sayfasında, **Yalnızca sizin için** altındaki **Talimatların**, Lodi'den her zaman istediklerini tutar, örneğin \"Bana kısa maddelerle yanıt ver\". Herkes kendininkileri yazabilir. Seninkileri yalnızca sen görür ve değiştirirsin, Lodi de onlara yalnızca sana yanıt verirken uyar. Sohbetinde her zaman yapmasını istediklerin de orada durur.",
+          "Lodi'nin **Talimatlar** sekmesindeki **Herkes için talimatlar** çalışma alanınındır. Onları yalnızca yöneticiler değiştirebilir ve Lodi buradaki herkesle onlara uyar.",
+          "İkisi farklı olduğunda, Lodi'nin sana nasıl yanıt verdiğini ve senin için nasıl çalıştığını seninkiler belirler. Çalışma alanının yasakladığı ya da onaya bıraktığı şeyler geçerli kalır.",
+        ],
+      },
+      {
         id: "channels",
         heading: "Kanallarda ve aramalarda",
         blocks: [

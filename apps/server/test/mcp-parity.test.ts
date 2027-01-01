@@ -841,6 +841,7 @@ const APP_ONLY: Record<string, string> = {
   "PUT /first-delivery": GAP_STEP,
   "POST /plugins/:pluginId/restart": GAP_STEP,
   "POST /right-hand/forget-learned": GAP_STEP,
+  "POST /right-hand/instructions": GAP_STEP,
   "DELETE /routines/:routineId/script": GAP_STEP,
   "POST /secret-requests/:requestId/decline": GAP_STEP,
   "POST /secret-requests/:requestId/share": GAP_STEP,

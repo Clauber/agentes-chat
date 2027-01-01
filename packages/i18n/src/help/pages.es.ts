@@ -1257,6 +1257,15 @@ export const helpEs: Partial<Record<HelpSlug, HelpDocument>> = {
         ],
       },
       {
+        id: "instructions",
+        heading: "Tus instrucciones y las del workspace",
+        blocks: [
+          'En la página de Lodi, en **Solo para ti**, **Tus instrucciones** guardan lo que quieres de Lodi siempre, como "Respóndeme en puntos cortos". Cada quien puede escribir las suyas. Solo tú ves y cambias las tuyas, y Lodi las sigue solo cuando te responde a ti. Lo que le pides en tu chat que haga siempre también queda ahí.',
+          "**Instrucciones para todos**, en la pestaña **Instrucciones** de Lodi, son del workspace. Solo los admins las cambian, y Lodi las sigue con cada persona de aquí.",
+          "Donde las dos difieren, las tuyas deciden cómo Lodi te responde y trabaja para ti. Lo que el workspace prohíbe o deja para aprobación sigue valiendo.",
+        ],
+      },
+      {
         id: "channels",
         heading: "En canales y llamadas",
         blocks: [

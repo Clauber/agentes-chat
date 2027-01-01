@@ -29,7 +29,7 @@ export function ReadOnlyNote({ field }: { field?: Field }) {
   const { agent, viewer, g, ownerLabel, can } = useAgentEdit();
   if (field && can(field)) return null;
   // Whoever manages it too: only an administrator writes what everyone's right hand follows.
-  if ((field === "skills" || field === "instructions") && isRightHand(agent))
+  if (field === "skills" && isRightHand(agent))
     return (
       <p className="agp-readonly ac-iconline">
         <Icon name="lock" size={16} />

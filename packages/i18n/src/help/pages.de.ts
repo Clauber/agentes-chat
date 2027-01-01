@@ -1256,6 +1256,15 @@ export const helpDe: Partial<Record<HelpSlug, HelpDocument>> = {
         ],
       },
       {
+        id: "instructions",
+        heading: "Deine Anweisungen und die des Workspace",
+        blocks: [
+          "Auf Lodis Seite, unter **Nur für dich**, steht in **Deine Anweisungen**, was du von Lodi immer willst, etwa „Antworte mir in kurzen Stichpunkten“. Alle können eigene schreiben. Nur du siehst und änderst deine, und Lodi befolgt sie nur, wenn er dir antwortet. Was er laut deinem Chat immer tun soll, steht auch dort.",
+          "**Anweisungen für alle**, auf Lodis Tab **Anweisungen**, gehören dem Workspace. Nur Admins ändern sie, und Lodi befolgt sie bei allen hier.",
+          "Wo sich beide unterscheiden, bestimmen deine, wie Lodi dir antwortet und für dich arbeitet. Was der Workspace verbietet oder nur mit Freigabe erlaubt, gilt weiter.",
+        ],
+      },
+      {
         id: "channels",
         heading: "In Kanälen und Anrufen",
         blocks: [

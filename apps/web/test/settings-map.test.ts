@@ -138,6 +138,18 @@ describe("the settings map agents answer from (product_help)", () => {
     expect(entries.some((e) => e.title === "permissions.approve_actions.title")).toBe(true);
   });
 
+  test("a card whose subtitle only some see has the line of its hint, and one everybody sees has its subtitle", () => {
+    const does = (map: ReturnType<typeof settingsMap>) =>
+      map.entries.find((e) => e.card === "agentPage.overview.does" && !e.title && e.screen === "agent:instructions");
+    expect(does({ entries, unread })?.hint).toBe("agent.instructionsHelp");
+    const always = settingsMap((file, src) =>
+      file === "pages/agent/InstructionsTab.tsx"
+        ? src.replace(/subtitle=\{[\s\S]*?\n {12}\}/, 'subtitle={t("contextMenu.pin")}')
+        : src,
+    );
+    expect(does(always)?.hint).toBe("contextMenu.pin");
+  });
+
   test("holds every settings section, and a control's path, choices and help line", () => {
     const screens = new Set(entries.map((e) => e.screen));
     for (const s of ["account", "appearance", "notifications", "general", "connectors", "usage", "agent:settings"])

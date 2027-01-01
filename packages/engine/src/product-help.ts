@@ -148,6 +148,18 @@ const missingText = (names: readonly string[], part: AgentPagePart, { handle, fa
     ...(facts.rightHand && SERVER_PARTS.includes(part) ? [ownServers(facts)] : []),
   ].join("\n");
 
+/** The right hand's two kinds of instructions (ADR 0137): one person's, and the workspace's, which has a tab too. */
+const OWN_INSTRUCTIONS = "rightHand.instructions.mine";
+const EVERYONES_INSTRUCTIONS = "rightHand.instructions.everyone";
+/** Rows only its page has: asked about any other agent's instructions, they would answer before that agent's own. */
+const RIGHT_HAND_INSTRUCTIONS = new Set<string | undefined>([OWN_INSTRUCTIONS, EVERYONES_INSTRUCTIONS]);
+/** Rules people gave an agent, a card of its Memory: on the right hand's page the asking person's are that first row. */
+const GIVEN_RULES = "agentPage.memory.rules";
+const OWN_ROW = SETTINGS_MAP.find((e) => e.title === OWN_INSTRUCTIONS);
+const everyones = (e: SettingsMapEntry, page: HelpPage | null) =>
+  e.title === EVERYONES_INSTRUCTIONS ||
+  (!!page?.facts.rightHand && (e.screen === "agent:instructions" || e.screen === "agent:skills"));
+
 /** A settings map entry as product_help answers it: its path, choices, help line, who may and how to open it. */
 function settingText(at: AppLocale, e: SettingsMapEntry, page: HelpPage | null) {
   const agents = e.screen.startsWith("agent:");
@@ -159,9 +171,16 @@ function settingText(at: AppLocale, e: SettingsMapEntry, page: HelpPage | null) 
     ...(e.hint ? [words(at, e.hint)] : []),
     ...(e.may
       ? [`Needs the permission: ${e.may.join(", ")}.`]
-      : agents
-        ? ["Needs: the agent's owner, one of its editors, or the permission manage_agents."]
-        : []),
+      : everyones(e, page)
+        ? ["Needs: an administrator of the workspace. Everyone's right hand follows it, whoever it answers."]
+        : agents
+          ? ["Needs: the agent's owner, one of its editors, or the permission manage_agents."]
+          : []),
+    ...(e.title === OWN_INSTRUCTIONS
+      ? [
+          "Each person's own: everybody may write them, administrators or not, and nobody else sees them. The right hand follows them only where it answers that person. What they ask it to always do in their conversation with it is kept there too.",
+        ]
+      : []),
     ...(agents && page ? [`On @${page.handle}'s page.`] : []),
     ...(!page && parts.length ? [showsOnly(parts)] : []),
     ...(e.note ? [NOTES[e.note]] : []),
@@ -228,6 +247,7 @@ export function productHelp(
   const asksOf = new Set(
     asked.flatMap((w) => (MINE.has(w) ? ["me" as const] : w.startsWith("agent") ? ["agent" as const] : [])),
   );
+  const rightHands = whose ? whose.facts.rightHand : !asksOf.has("agent");
   const who = asked.some((w) => WHO.has(w));
   const about = asked.filter((w) => !ASKING.has(w));
   const wanted = about.length ? about : asked;
@@ -256,8 +276,10 @@ export function productHelp(
     }),
     ...(settings ? SETTINGS_MAP : [])
       .filter((e) => !e.edition || e.edition === edition)
-      .map((e, i) => ({
-        key: `setting#${i}`,
+      .filter((e) => rightHands || !RIGHT_HAND_INSTRUCTIONS.has(e.title))
+      .map((e) => ({ e, entry: (whose?.facts.rightHand && e.card === GIVEN_RULES && OWN_ROW) || e }))
+      .map(({ e, entry }) => ({
+        key: `setting#${SETTINGS_MAP.indexOf(entry)}`,
         kind: "setting" as const,
         // A role's permission is the answer to who may do something. Where it's done comes first otherwise.
         heading: e.title?.startsWith("permissions.") && !who ? [] : nameWords(words(at, nameOf(e))),
@@ -271,9 +293,9 @@ export function productHelp(
           : e.screen.startsWith("agent:")
             ? { of: "agent" as const }
             : {}),
-        entry: e,
+        entry,
         // As their screen reads, whichever language the question matched it in.
-        render: () => settingText(locale, e, whose),
+        render: () => settingText(locale, entry, whose),
       })),
   ]);
   // A word few candidates hold says more about which one is meant ("VPS" more than "agent").
@@ -334,7 +356,8 @@ export function productHelp(
   for (const h of ranked) {
     const part = off(h);
     const name = h.entry && words(locale, nameOf(h.entry));
-    if (!part || !name || h.score < least || said.has(name)) continue;
+    // The tab those instructions are on is there for whoever hasn't this row to it.
+    if (!part || !name || h.score < least || said.has(name) || h.entry?.title === EVERYONES_INSTRUCTIONS) continue;
     said.add(name);
     const group = missing.get(part) ?? { score: h.score, names: [] };
     missing.set(part, { ...group, names: [...group.names, name].slice(0, MAX_SECTIONS) });

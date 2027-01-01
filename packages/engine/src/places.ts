@@ -45,6 +45,11 @@ const PLACES = {
   /** On the page of the agent the text is for (`{agentId}`). */
   agent_access: { path: "/agents/{agentId}?tab=access", names: ["agentPage.tabs.access"] },
   agent_usage: { path: "/agents/{agentId}?tab=usage", names: ["agentPage.tabs.usage"] },
+  /** What a person tells their own right hand to always do, on its page. */
+  own_instructions: {
+    path: "/agents/{agentId}",
+    names: ["rightHand.settings.groupMine", "rightHand.instructions.mine"],
+  },
 } as const satisfies Record<string, { path: string; names: readonly string[] }>;
 
 export type Place = keyof typeof PLACES;

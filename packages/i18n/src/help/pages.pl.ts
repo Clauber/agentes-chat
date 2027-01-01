@@ -1245,6 +1245,15 @@ export const helpPl: Partial<Record<HelpSlug, HelpDocument>> = {
         ],
       },
       {
+        id: "instructions",
+        heading: "Twoje instrukcje i instrukcje przestrzeni roboczej",
+        blocks: [
+          "Na stronie Lodiego, w części **Tylko dla ciebie**, **Twoje instrukcje** przechowują to, czego zawsze chcesz od Lodiego, na przykład „Odpowiadaj mi w krótkich punktach”. Każdy może napisać własne. Tylko ty widzisz i zmieniasz swoje, a Lodi stosuje je tylko wtedy, gdy odpowiada tobie. To, o co prosisz go na zawsze w swoim czacie, też tam zostaje.",
+          "**Instrukcje dla wszystkich**, na karcie **Instrukcje** Lodiego, należą do przestrzeni roboczej. Zmieniają je tylko administratorzy, a Lodi stosuje je przy każdej osobie.",
+          "Gdy się różnią, twoje decydują, jak Lodi ci odpowiada i dla ciebie pracuje. To, czego przestrzeń robocza zabrania lub co wymaga zatwierdzenia, nadal obowiązuje.",
+        ],
+      },
+      {
         id: "channels",
         heading: "Na kanałach i w rozmowach",
         blocks: [

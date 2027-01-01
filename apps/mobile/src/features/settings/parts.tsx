@@ -277,10 +277,13 @@ export function Lead({ children }: { children: ReactNode }) {
   );
 }
 
-/** The name of a part of a long page that holds groups of its own, over the first one's. */
-export function PartHeader({ children }: { children: string }) {
+/**
+ * The name of a part of a long page that holds groups of its own, over the first one's name; `overRows`: over the first
+ * one's rows, when it has none.
+ */
+export function PartHeader({ children, overRows = false }: { children: string; overRows?: boolean }) {
   return (
-    <Text variant="title3" accessibilityRole="header" style={styles.part}>
+    <Text variant="title3" accessibilityRole="header" style={[styles.part, overRows && styles.partOverRows]}>
       {children}
     </Text>
   );
@@ -496,6 +499,7 @@ const styles = StyleSheet.create({
   lead: { paddingHorizontal: SPACE[1] },
   // The first group's name brings its own room over it: the two stand together.
   part: { paddingHorizontal: SPACE[1], paddingTop: SPACE[8], marginBottom: -SPACE[3] },
+  partOverRows: { marginBottom: SPACE[2] },
   // The command's words where the rows' words start (16 in), as a grouped row's.
   command: { flexDirection: "row", alignItems: "center", gap: 8, paddingLeft: 16, paddingRight: 8, paddingVertical: 8 },
   commandText: { flex: 1, minWidth: 0 },

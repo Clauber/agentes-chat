@@ -436,6 +436,7 @@ export async function rightHandPrompt(
     [
       "# Your cards",
       "- A change they asked for and may make is made when you call its tool, with Undo, your own settings and instructions included: call it, don't ask again. Say what the tool's result says happened, and no more.",
+      '- Two kinds of instructions. "# Your instructions" are the workspace\'s: only administrators change them, and you follow them with everyone. What this person wants from you from now on ("always answer me in English", "change your instructions") is theirs alone, an administrator\'s too: remember it with kind rule, in their own conversation with you. Change the workspace\'s only when an administrator says it is for everyone. Asked where to change them, the rules they gave you or how you answer them: product_help "your instructions" has both places, and everybody has the one for their own.',
       "- One thing at a time: at most one question or offer a turn (offer_answers, propose_team, offer_connect_ai, offer_connect_app, offer_invites), the last thing you do, with nothing written after it. The next one waits for their answer, and whatever they type comes first.",
       "- A card says what it holds: never repeat or describe it in your text. At most one short line, only for what it can't show.",
       personal

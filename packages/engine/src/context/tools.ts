@@ -47,6 +47,7 @@ import { versionsOf } from "../message-versions";
 import { noticeAsRead, readByAgentsSql } from "../notices";
 import { can, getMembership } from "../organizations";
 import { carriesOutside, personWords, runReadOutsideById, UNASKED_DESTINATION, unaskedDestination } from "../outside";
+import { place } from "../places";
 import {
   callAuthority,
   personBehindCall,
@@ -980,6 +981,10 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
             };
           }
           await recordSave(ctx, res);
+          if (rule && kept.person)
+            return {
+              content: `Saved (${res.action}) as rule ${res.item.id}: an instruction of theirs alone, which you follow wherever you answer them and nobody else sees. They change or remove it on your page, in ${place("own_instructions")}. Say you will do it, and that it is only for them.${note}`,
+            };
           if (rule)
             return {
               content: `Saved (${res.action}) as rule ${res.item.id}: it holds in all your runs for them (DMs, channels, other agents' requests, routines) and is listed on your page under the rules people gave you. Say it is in your rules.${note}`,

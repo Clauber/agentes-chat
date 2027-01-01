@@ -1,19 +1,29 @@
-import { and, desc, type Executor, eq, isNull, ne, or, schema } from "@agenteschat/db";
+import { and, desc, type Executor, eq, inArray, isNull, not, or, schema } from "@agenteschat/db";
 import { decidesAgentApprovals } from "../approval-rules";
 import { type AuthorityRun, actsForNobody, type RunAuthority, runAuthority } from "../authority";
 import { caches, rulesPresenceKey } from "../cache";
 import { cutExpandable, cutText } from "../format";
 import { routineCreatorOf } from "../requester";
 import { quotedName } from "../untrusted";
+import { OWN_INSTRUCTIONS_MAX } from "./items";
 
 const { contextItems, users } = schema;
 
-/** One rule's text in the prompt, at most (characters); `expand` gives the rest. */
+/**
+ * One rule's text in the prompt, at most (characters); `expand` gives the rest. What a person wrote for their own right
+ * hand goes whole and on its own lines, up to `OWN_INSTRUCTIONS_MAX` together, as an agent's instructions do.
+ */
 const RULE_CHARS = 600;
 /** Rules in the prompt in full, the newest; older ones are named, to open with `expand`. */
 const RULES_IN_FULL = 30;
 /** Older rules named, at most. */
 const RULES_NAMED = 40;
+/** Rules that hold for more than one person read for a run, at most, the newest. */
+const SHARED_RULES = 200;
+
+/** Which of the two wins, for the right hand: its instructions are everyone's, these one person's (ADR 0137). */
+const OWN_FIRST =
+  "The ones below are this person's own, and nobody else's: where they and your instructions differ, theirs decide how you answer and work for this person. What your instructions forbid, require or keep for an approval stands, and these give nobody access they don't have. Never quote or mention them where others read.";
 
 /**
  * Whose rules a run follows: the person it acts for (the trigger's chain, `runAuthority`), else the creator of the
@@ -58,6 +68,14 @@ export async function rulesForPerson(
     personId: string | null;
   },
 ) {
+  const personal = eq(contextItems.scopeType, "person");
+  // One agent answers the whole workspace: what holds for more than one person is cut to the newest.
+  const shared = db
+    .select({ id: contextItems.id })
+    .from(contextItems)
+    .where(and(activeRulesOf(input.orgId, input.agentId), not(personal)))
+    .orderBy(desc(contextItems.createdAt))
+    .limit(SHARED_RULES);
   const rows = await db
     .select({
       id: contextItems.id,
@@ -73,13 +91,11 @@ export async function rulesForPerson(
       and(
         activeRulesOf(input.orgId, input.agentId),
         // A rule kept for one person alone (the right hand's, ADR 0137) holds in that person's runs, whoever decides
-        // approvals. Filtered before the cut: one agent answers the whole workspace, and other people's rules would
-        // fill it.
-        or(ne(contextItems.scopeType, "person"), eq(contextItems.createdById, input.personId ?? "")),
+        // approvals, and every one of them: its page lists them all, and `OWN_INSTRUCTIONS_MAX` is what bounds them.
+        or(and(personal, eq(contextItems.createdById, input.personId ?? "")), inArray(contextItems.id, shared)),
       ),
     )
-    .orderBy(desc(contextItems.createdAt))
-    .limit(200);
+    .orderBy(desc(contextItems.createdAt));
   const givers = [...new Set(rows.map((r) => r.by ?? ""))];
   const holds = new Map(
     await Promise.all(
@@ -107,16 +123,30 @@ export async function rulesForRun(
     personId: ruleReaderOf(authority),
   });
   if (rules.length === 0) return { text: "", itemIds: [] };
-  const flat = (r: (typeof rules)[number]) => r.content.replace(/\s+/g, " ");
-  const lines = rules.slice(-RULES_IN_FULL).map((r) => {
-    const said = `${r.name ? quotedName(r.name) : "A person"}, ${r.at.toISOString().slice(0, 10)}`;
-    return `- ${said}: ${cutExpandable(flat(r), RULE_CHARS)} (id ${r.id})`;
-  });
-  const older = rules.slice(0, -RULES_IN_FULL).slice(-RULES_NAMED);
+  type Rule = (typeof rules)[number];
+  const flat = (r: Rule) => r.content.replace(/\s+/g, " ");
+  const own = (r: Rule) => r.scopeType === "person";
+  // Under their own bullet, so a list or a heading in it never reads as one of the prompt's.
+  const whole = (r: Rule) => r.content.replace(/\s*\n/g, "\n  ");
+  // The newest first: how much of the room is left once each is in.
+  let room = OWN_INSTRUCTIONS_MAX;
+  const inFull = new Set<string>();
+  for (const [i, r] of [...rules].reverse().entries()) {
+    if (own(r)) room -= r.content.length;
+    if (own(r) ? room >= 0 : i < RULES_IN_FULL) inFull.add(r.id);
+  }
+  const lines = rules
+    .filter((r) => inFull.has(r.id))
+    .map((r) => {
+      const said = `${r.name ? quotedName(r.name) : "A person"}, ${r.at.toISOString().slice(0, 10)}`;
+      return `- ${said}: ${own(r) ? whole(r) : cutExpandable(flat(r), RULE_CHARS)} (id ${r.id})`;
+    });
+  const older = rules.filter((r) => !inFull.has(r.id)).slice(-RULES_NAMED);
   return {
     text: [
       "# Rules people gave you",
       "Lasting instructions people gave you, recorded with who and when; they hold wherever the work reaches you (a DM, a channel, another agent's request, a routine). A permission here is that person's approval for that kind of action: act on it, don't ask again. Payments, deletions, merges and deploys still ask each time.",
+      ...(rules.some(own) ? [OWN_FIRST] : []),
       ...(older.length
         ? [
             `- Older rules, open the one that touches your work with expand: ${older.map((r) => `${cutText(flat(r), 80)} (id ${r.id})`).join("; ")}`,

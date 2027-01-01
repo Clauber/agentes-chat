@@ -71,7 +71,8 @@ export function TeamMemoryCard() {
               )}
               <span className="small muted">{memorySource(t, i18n.language, m)}</span>
               {editable && (
-                <span className="agp-row">
+                // An element of its own while editing: its Cancel would become the row's Remove, with the focus on it.
+                <span key={draft?.id === m.id ? "editing" : "row"} className="agp-row">
                   {draft?.id === m.id ? (
                     <>
                       <Button

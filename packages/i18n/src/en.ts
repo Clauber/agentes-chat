@@ -3895,7 +3895,7 @@ export const en = {
       thinks: "Thinks with your AI, or the workspace's",
       channels: "In channels, acts for whoever asked",
       /** Under the lines on the phone's profile: what the web's "For the whole workspace" group sets. */
-      shared: "Their name, instructions and tools are the same for everyone.",
+      shared: "The name and the workspace's instructions are the same for everyone.",
       model: "Model",
       message: "Message",
       configure: "Configure",
@@ -3965,6 +3965,35 @@ export const en = {
       groupMine: "Just for you",
       groupWorkspace: "For the whole workspace",
       groupAdmins: "admins only",
+    },
+    /**
+     * What a person tells their own right hand to always do: a row in "Just for you", the dialog (web) and screen (phone)
+     * it opens. `everyone*`: the workspace's instructions beside them, the same for each person's right hand.
+     */
+    instructions: {
+      mine: "Your instructions",
+      /** Under the row, always in sight. */
+      mineNote: "Only you see and change them",
+      help: "{{name}} follows these with you and nobody else, in your conversation and in channels.",
+      /** Behind the ⓘ: which wins over the workspace's. */
+      hint: "They decide how {{name}} answers and works for you. What the workspace forbids or keeps for approval still stands.",
+      new: "New instruction",
+      add: "Add",
+      /** The field one of them is changed in. */
+      edit: "Edit instruction",
+      /** Under the empty field. */
+      example: "For example: Answer me in short bullet points, with the next step first.",
+      empty: "None yet. You can also tell {{name}} in your conversation.",
+      added: "Added. {{name}} follows it from your next message.",
+      saved: "Instruction saved.",
+      removed: "Instruction removed.",
+      everyone: "Instructions for everyone",
+      /** Under that row, and over the text on its tab. */
+      everyoneNote: "Everyone's {{name}} here follows them",
+      everyoneEmpty: "No instructions for everyone yet.",
+      everyoneHint: "Only admins change these. What you want just for yourself goes in your own instructions.",
+      everyoneHintPersonal:
+        "Only the people who run this space change these. What you want just for yourself goes in your own instructions.",
     },
     /** The tool servers of the viewer's own right hand, a row in "Just for you" (its title: `agentPage.toolServers.title`). */
     servers: {
@@ -9009,7 +9038,6 @@ export const en = {
       rules: "Rules people gave",
       rulesNote:
         "Each rule holds for whoever gave it, wherever the work comes from. Rules from the agent's owner or an admin hold for everyone.",
-      rulesNoteRightHand: "Rules you give in your DM hold only for you. Only you see them.",
       /** Who gave the rule and when ("From Ana · Nov 4"). */
       ruleBy: "From {{name}} · {{date}}",
       removeRule: "Remove",

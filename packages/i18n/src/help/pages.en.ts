@@ -1244,6 +1244,15 @@ export const helpEn: Record<HelpSlug, HelpDocument> = {
         ],
       },
       {
+        id: "instructions",
+        heading: "Your instructions and the workspace's",
+        blocks: [
+          'On Lodi\'s page, under **Just for you**, **Your instructions** hold what you want from Lodi every time, such as "Answer me in short bullet points". Everyone can write their own. Only you see and change them, and Lodi follows them only when answering you. What you ask Lodi to always do in your chat is kept there too.',
+          "**Instructions for everyone**, on Lodi's **Instructions** tab, are the workspace's. Only admins change them, and Lodi follows them with every person here.",
+          "Where the two differ, yours decide how Lodi answers and works for you. What the workspace forbids or keeps for approval still stands.",
+        ],
+      },
+      {
         id: "channels",
         heading: "In channels and calls",
         blocks: [

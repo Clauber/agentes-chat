@@ -10749,6 +10749,10 @@ html:not([data-pointer]) .agp-chipbtn:focus-visible {
   padding-top: 0;
   border-top: 0;
 }
+/* Being changed: its buttons stay clear of the field's focus ring. */
+.agp-mem:has(> .ac-locked) {
+  gap: var(--space-2);
+}
 /* The card's own padding ends its last row. */
 .agp-mem:last-child {
   padding-bottom: 0;
@@ -10798,8 +10802,8 @@ html:not([data-pointer]) .agp-chipbtn:focus-visible {
     box-shadow: 0 0 0 var(--landed-out, 0) var(--plate);
   }
 }
-/* A learned item's technical detail, folded under its plain summary */
-.agp-mem__details p {
+/* A learned item's technical detail, folded under its plain summary, and an instruction as its person wrote it */
+:is(.agp-mem__details p, .rh-instruction) {
   margin: 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;

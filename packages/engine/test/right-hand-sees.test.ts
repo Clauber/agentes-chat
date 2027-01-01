@@ -3,6 +3,7 @@ import { and, eq, schema } from "@agenteschat/db";
 import { systemText } from "@agenteschat/providers";
 import {
   addChannelMember,
+  addOwnInstruction,
   addRunStep,
   buildRunContext,
   consolidateOrg,
@@ -16,11 +17,14 @@ import {
   createIssueToolSource,
   createTeamStatusToolSource,
   createToolGateway,
+  editContextItem,
   ensureHomeBoard,
   getIssue,
   indexSource,
   insertMessage,
   learnTrust,
+  listAgentMemoryRows,
+  listContextItems,
   openPersonAgentDm,
   postPersonMessage,
   RIGHT_HAND,
@@ -30,6 +34,7 @@ import {
   rightHandPrompt,
   rightHandReader,
   rulesForPerson,
+  rulesForRun,
   setAgentAudience,
   type ToolContext,
   type ToolSource,
@@ -490,6 +495,105 @@ describe("what it remembers is each person's, kept in their own DM with it", () 
     );
     expect((await rules(f.owner.id)).map((r) => r.content)).toEqual(["Responder em inglês"]);
     expect(await rules(bia.id)).toHaveLength(30);
+  });
+
+  /** "# Rules people gave you" of the run Lodi does on what `userId` wrote. */
+  const rulesIn = async (userId: string, channelId?: string) => {
+    const ctx = await lodiRun(userId, "@lodi como está o time?", channelId);
+    const [run] = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.id, ctx.runId));
+    if (!run) throw new Error("no run");
+    return (await rulesForRun(f.db, run, await lodiOf())).text;
+  };
+
+  test("written on the page or said in the DM, an instruction is one of the same list, changed from either side", async () => {
+    f = await setup({ rightHand: true });
+    const bia = await addMember(f.db, f.org.id, "member", "Bia");
+    const written = await addOwnInstruction(f.db, bia.id, f.org.id, " Start with the next step. ");
+    const mine = await lodiRun(bia.id, "sempre me responda em inglês");
+    await use(contextTools(), mine, "remember", { content: "Responder em inglês", kind: "rule" });
+    const listed = async () =>
+      (await listContextItems(f.db, bia.id, f.org.id, { kinds: ["rule"] })).map((i) => i.content).sort();
+    expect(await listed()).toEqual(["Responder em inglês", "Start with the next step."]);
+    const said = (await items()).find((i) => i.content === "Responder em inglês");
+    await editContextItem(f.db, bia.id, f.org.id, said?.id ?? "", { content: "Answer in English" });
+    const changed = await use(contextTools(), mine, "update_memory", {
+      item_id: written.id,
+      content: "Next step first.",
+    });
+    expect(changed.isError ? changed.content : "").toBe("");
+    expect(await listed()).toEqual(["Answer in English", "Next step first."]);
+    expect(await rulesIn(bia.id)).toContain("Next step first.");
+    expect(await rulesIn(bia.id, f.general.id)).toContain("Answer in English");
+  });
+
+  test("one person's instructions reach no answer to anybody else, in their DM, a channel or a search", async () => {
+    f = await setup({ rightHand: true });
+    const bia = await addMember(f.db, f.org.id, "member", "Bia");
+    const own = await addOwnInstruction(f.db, bia.id, f.org.id, "Call every launch Project Papaya");
+    expect(await rulesIn(bia.id)).toContain("Papaya");
+    // The other person is the workspace's owner, who reviews memory and writes the workspace's instructions.
+    expect(await rulesIn(f.owner.id)).toBe("");
+    await lodiRun(bia.id, "@lodi quando é o lançamento?", f.general.id);
+    expect(await rulesIn(f.owner.id, f.general.id)).toBe("");
+    const theirs = await lodiRun(f.owner.id, "o que é Papaya?");
+    for (const [name, input] of [
+      ["search_context", { query: "Project Papaya launch" }],
+      ["expand", { item_id: own.id }],
+      ["update_memory", { item_id: own.id, content: "Papaya is cancelled" }],
+      ["forget", { item_id: own.id }],
+    ] as const) {
+      const out = await use(contextTools(), theirs, name, input);
+      expect(out.content).not.toContain("every launch");
+      expect(out.content).not.toContain("Invalid input");
+    }
+    expect(await listContextItems(f.db, f.owner.id, f.org.id, { kinds: ["rule"] })).toEqual([]);
+    await expect(
+      editContextItem(f.db, f.owner.id, f.org.id, own.id, { content: "Papaya is cancelled" }),
+    ).rejects.toMatchObject({ code: "not_found" });
+    expect((await items()).map((i) => [i.content, i.status])).toEqual([[own.content, "active"]]);
+  });
+
+  test("the prompt gives them whole and says where they win and where the workspace's instructions stand", async () => {
+    f = await setup({ rightHand: true });
+    const long = `Answer in English. ${"Use short sentences. ".repeat(100)}Sign as Lodi.`;
+    await addOwnInstruction(f.db, f.owner.id, f.org.id, "Reports have:\n1. what changed\n2. who did it");
+    await addOwnInstruction(f.db, f.owner.id, f.org.id, long);
+    const text = await rulesIn(f.owner.id);
+    expect(text).toContain(long);
+    // Its own lines, under its bullet.
+    expect(text).toContain("Reports have:\n  1. what changed\n  2. who did it (id ");
+    expect(text).toContain("theirs decide how you answer and work for this person");
+    expect(text).toContain("What your instructions forbid, require or keep for an approval stands");
+  });
+
+  test("every one the page lists is in the prompt, however many short ones", async () => {
+    f = await setup({ rightHand: true });
+    const first = await addOwnInstruction(f.db, f.owner.id, f.org.id, "Rule 0.");
+    const { id: _, ...row } = first;
+    await f.db.insert(schema.contextItems).values(
+      Array.from({ length: 249 }, (__, i) => ({
+        ...row,
+        content: `Rule ${i + 1}.`,
+        createdAt: new Date(first.createdAt.getTime() + (i + 1) * 1000),
+      })),
+    );
+    const page = await listAgentMemoryRows(f.db, f.owner.id, f.org.id, first.agentId ?? "", { current: true });
+    expect(page.items).toHaveLength(250);
+    const text = await rulesIn(f.owner.id);
+    expect(page.items.filter((i) => !text.includes(`: ${i.content} (id `))).toEqual([]);
+  });
+
+  test("they hold as much together as an agent's instructions, a change included", async () => {
+    f = await setup({ rightHand: true });
+    const of = (chars: number) => "a".repeat(chars);
+    const first = await addOwnInstruction(f.db, f.owner.id, f.org.id, of(8_000));
+    for (let i = 0; i < 5; i++) await addOwnInstruction(f.db, f.owner.id, f.org.id, of(8_000));
+    await addOwnInstruction(f.db, f.owner.id, f.org.id, of(2_000));
+    await expect(addOwnInstruction(f.db, f.owner.id, f.org.id, "b")).rejects.toThrow("50,000");
+    const change = (chars: number) =>
+      editContextItem(f.db, f.owner.id, f.org.id, first.id, { content: "b".repeat(chars) });
+    await expect(change(8_001)).rejects.toThrow("50,000");
+    expect((await change(7_999)).content).toHaveLength(7_999);
   });
 
   test("two people who say the same thing each keep theirs, when saved and after the nightly merge", async () => {
