@@ -14,6 +14,7 @@ import {
   type RecapTaskInput,
   type SocketFactory,
 } from "@agenteschat/client";
+import { voiceBackDate } from "@agenteschat/client/lib/call-card";
 import { formatTime, toYmd } from "@agenteschat/client/lib/format";
 import { type SoundName, setSoundPlayer } from "@agenteschat/client/lib/sounds";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
@@ -1461,7 +1462,12 @@ describe("calls in a conversation", () => {
     await click(screen().getByRole("button", { name: "Entrar" }));
     const mark = within(stage()).getByRole("img", { name: /O tempo de voz deste mês acabou/ });
     expect(mark.getAttribute("title")).toContain("Ada continua ouvindo");
-    expect(mark.getAttribute("title")).toContain("1 de janeiro");
+    const back = voiceBackDate(new Date()).toLocaleDateString("pt-BR", {
+      day: "numeric",
+      month: "long",
+      timeZone: "UTC",
+    });
+    expect(mark.getAttribute("title")).toContain(back);
   });
 
   /** #eng's call, joined, where Ada's AI can't answer. */
