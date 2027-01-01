@@ -52,6 +52,10 @@ describe("a page as it opens, before the system has told where its bar ends", ()
     expect(iphoneBar(said, inset, titled, side)).toBe(said);
   });
 
+  test("an iPhone that doesn't fold is never taken for a Duo: in a call it has no top inset either, nor lying down", () => {
+    for (const side of [402, 440]) for (const guess of [54, 32]) expect(iphoneBar(guess, 0, false, side)).toBe(guess);
+  });
+
   test("where no stack has a bar there is none, on an iPhone Duo upright too", () => {
     expect(iphoneBar(0, 82, false, 669)).toBe(0);
   });
