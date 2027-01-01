@@ -84,6 +84,15 @@ export const overTabs = (stack: StackNow<Pick<StackRoute, "key" | "name">> | und
 type Routes = (StackRoute | Omit<StackRoute, "key">)[];
 
 /**
+ * The action that leaves a stack with `routes`, the one at `index` in front. The router takes only a whole state, its
+ * key and the names it knows with it: what is given one in parts it leaves as it was, and says so to nobody.
+ */
+export const resetTo = (stack: object, index: number, routes: readonly object[]) => ({
+  type: "RESET",
+  payload: { ...stack, index, routes },
+});
+
+/**
  * The stack with the screen `under` put right beneath the one `key`, so Back goes there; null when it is there already
  * (`is`, of what stands beneath now). The new route has no key: the navigator gives it one.
  */

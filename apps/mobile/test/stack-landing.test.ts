@@ -6,6 +6,7 @@ import {
   isStill,
   landsOnRoot,
   overTabs,
+  resetTo,
   STILL_PARAM,
   stillHref,
   withConversationUnder,
@@ -164,6 +165,21 @@ describe("a thread opened from anywhere else has its conversation under it", () 
     expect(withScreenUnder([tabs, { key: "l", ...list, params: { id: "a1" } }, mail], "m", list, same)).toBeNull();
     const others = { key: "o", name: LIST, params: { id: "a2" } };
     expect(withScreenUnder([tabs, others, mail], "m", list, same)).toEqual([tabs, others, list, mail]);
+  });
+
+  test("the router takes the stack with it, and goes back to what was put under", async () => {
+    const { StackRouter } = await import("expo-router/build/react-navigation/routers/StackRouter");
+    const routeNames = [tabs.name, CHAT];
+    // biome-ignore lint/suspicious/noExplicitAny: a navigator's state and actions, as expo-router keeps them
+    type Any = any;
+    const options: Any = { routeNames, routeParamList: {}, routeGetIdList: {} };
+    const after = (state: Any, action: Any) => (StackRouter({}).getStateForAction(state, action, options) as Any).state;
+    const stack = { stale: false, key: "main", type: "stack", index: 1, routeKeySeq: 1, routeNames };
+    const now = { ...stack, routes: [tabs, thread] };
+    const put = after(now, resetTo(now, 2, withConversationUnder(now.routes, "t", "c1", "r1") ?? []));
+    expect(put.routes[put.index]).toEqual(thread);
+    const back = after(put, { type: "GO_BACK" });
+    expect(back.routes[back.index].params).toEqual({ channelId: "c1", m: "r1" });
   });
 
   test("only a conversation right over the tabs goes back to a list", () => {

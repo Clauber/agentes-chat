@@ -30,6 +30,7 @@ import {
   isStill,
   landsOnRoot,
   overTabs,
+  resetTo,
   STILL_PARAM,
   type StackRoute,
   withConversationUnder,
@@ -316,8 +317,8 @@ function usePutUnder(put: ((routes: readonly StackRoute[], key: string) => objec
     const state = navigation.getState();
     const routes = state && put(state.routes, route.key);
     if (!routes) return;
-    // No `stale: false`: the navigator gives the new route its key and keeps the others as they are.
-    navigation.dispatch({ type: "RESET", payload: { index: state.index + 1, routes } });
+    // The navigator gives the new route its key and keeps the others as they are.
+    navigation.dispatch(resetTo(state, state.index + 1, routes));
   }, [ready]);
 }
 
