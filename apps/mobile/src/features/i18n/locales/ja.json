@@ -1143,6 +1143,8 @@
     "notificationsKindsHint": "アクティビティにはすべてが残ります。この設定はこのワークスペースの、すべてのデバイスに適用されます。",
     "liveActivity": "Dynamic Islandのエージェント",
     "liveActivityHint": "頼んだことにエージェントが取り組んでいる間、どのアプリでも画面上部とロック画面に表示されます。アプリを閉じているときは iOS 17.2 以降が必要です。",
+    "siri": "Siriで電話をかける",
+    "siriHint": "「agentesでIrisに電話して」と話しかけてください。車の中でも、スマホがポケットの中でも使えます。エージェントにもチームにもかけられます。",
     "version": "agentes.chat · バージョン {{version}}",
     "edit": "編集",
     "status": "ステータス",

@@ -21,6 +21,8 @@ name: iOS build
 # Variable (optional): IOS_BUILD_NUMBER_BASE, added to the run number (above the last build in App Store Connect).
 # Variable (optional): APP_ID, the bundle id a fork builds and uploads under; `chat.agentes.app` without it.
 # Variable (optional): SYSTEM_CALLS, 1 for builds whose calls are the iPhone's own (ADR 0355).
+# Variable (optional): CARPLAY, 1 once Apple gave the account CarPlay's entitlement (ADR 0356): a build that carries it
+#   before that can't be signed.
 # A secret still set to PLACEHOLDER (made so the names exist) counts as not set.
 on:
   workflow_dispatch:
@@ -35,6 +37,10 @@ on:
         default: false
       system_calls:
         description: "This build's calls are the iPhone's own (ADR 0355), whatever the variable SYSTEM_CALLS says: to try them on a phone, with `internal`"
+        type: boolean
+        default: false
+      in_car:
+        description: "This build is on CarPlay too (ADR 0356), whatever the variable CARPLAY says: to try it in a car, with `internal`. Needs Apple's entitlement"
         type: boolean
         default: false
       status_build:
@@ -70,6 +76,10 @@ on:
         description: "Pictures of the Apple Watch app instead of a build: built for the watchOS Simulator and opened on its sample screens (`-demo`, watch/AgentesWatch/Demo.swift). Nothing goes to TestFlight"
         type: boolean
         default: false
+      carplay:
+        description: "Pictures of the app on CarPlay instead of a build: a made-up team (carplay/Demo) on the CarPlay screen of the iOS Simulator, and a call placed from it. Nothing goes to TestFlight"
+        type: boolean
+        default: false
       distribution:
         description: "Instead of a build, a store step for one a release on main uploaded: inspect only reads; external = TestFlight's public group and Beta App Review"
         type: choice
@@ -94,7 +104,7 @@ permissions:
 concurrency:
   # Pictures, builds, store steps and the status checks of two builds don't cancel each other. Store steps wait for one
   # another: one cut in the middle leaves the store half done.
-  group: ios-${{ github.ref }}${{ inputs.distribution != 'none' && '-store' || format('{0}{1}{2}', inputs.screens && '-screens' || '', inputs.watch && '-watch' || '', inputs.status_build && format('-status-{0}', inputs.status_build) || '') }}
+  group: ios-${{ github.ref }}${{ inputs.distribution != 'none' && '-store' || format('{0}{1}{2}{3}', inputs.screens && '-screens' || '', inputs.watch && '-watch' || '', inputs.carplay && '-carplay' || '', inputs.status_build && format('-status-{0}', inputs.status_build) || '') }}
   cancel-in-progress: ${{ inputs.distribution == 'none' }}
 
 # What a release builds never comes from Actions' cache.
@@ -108,7 +118,7 @@ jobs:
   # A job that names the release environment never starts on a ref the environment refuses, so the reason is said here.
   allowed-ref:
     name: Where a release may run
-    if: ${{ inputs.distribution != 'none' || inputs.build_run || inputs.version || inputs.status_build || (!inputs.screens && !inputs.watch) }}
+    if: ${{ inputs.distribution != 'none' || inputs.build_run || inputs.version || inputs.status_build || (!inputs.screens && !inputs.watch && !inputs.carplay) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -159,7 +169,7 @@ jobs:
   # on main, as the desktop app's (desktop.yml); elsewhere, with none, or a build kept as an artifact (no upload), the build carries the current version.
   version:
     needs: allowed-ref
-    if: ${{ inputs.distribution == 'none' && !inputs.screens && !inputs.watch && !inputs.status_build }}
+    if: ${{ inputs.distribution == 'none' && !inputs.screens && !inputs.watch && !inputs.carplay && !inputs.status_build }}
     runs-on: ubuntu-latest
     # The release environment holds the keys and takes only the refs above. A test build names one with no key, never
     # an empty name (which GitHub doesn't document).
@@ -199,8 +209,9 @@ jobs:
       # A Simulator build measures the app: its JavaScript logs the startup marks (`src/lib/perf.ts`), read from the
       # Simulator's log. Store builds never set it.
       EXPO_PUBLIC_PERF_LOG: ${{ inputs.simulator && '1' || '' }}
-      # A Simulator build has them too: there they are only compiled.
+      # A Simulator build has both: nobody signs it, and there it is only compiled.
       SYSTEM_CALLS: ${{ (inputs.simulator || inputs.system_calls) && '1' || vars.SYSTEM_CALLS }}
+      CARPLAY: ${{ (inputs.simulator || inputs.in_car) && '1' || vars.CARPLAY }}
     steps:
       # Fails in seconds, before anything is installed, when the key isn't there.
       - name: Apple secrets are set
@@ -685,5 +696,32 @@ jobs:
         with:
           name: watch-screens-${{ github.run_number }}
           path: ${{ runner.temp }}/watch-screens
+          if-no-files-found: warn
+          retention-days: 7
+
+  # The app on CarPlay (ADR 0356), with nobody in the car: its screens as an app of their own with a made-up team and no
+  # server (carplay/Demo), on the CarPlay screen of the iOS Simulator, and a call placed there that the phone's system
+  # takes. No CocoaPods and no React Native: the phone app's build is what compiles them into it. The pictures are the
+  # run's artifact.
+  carplay:
+    if: ${{ inputs.distribution == 'none' && inputs.carplay && !inputs.status_build }}
+    runs-on: macos-26
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Xcode
+        run: |
+          xcode=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
+          sudo xcode-select -s "$xcode"
+          xcodebuild -version
+      - name: Pictures and a call
+        run: apps/mobile/carplay/Demo/pictures.sh "$RUNNER_TEMP/carplay-screens"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: carplay-screens-${{ github.run_number }}
+          path: ${{ runner.temp }}/carplay-screens
           if-no-files-found: warn
           retention-days: 7

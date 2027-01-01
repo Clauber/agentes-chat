@@ -5,6 +5,7 @@
     "NSPhotoLibraryAddUsageDescription": "Sohbetlerinizdeki resimleri Fotoğraflar'a kaydetmek için.",
     "NSMicrophoneUsageDescription": "Sesli mesaj kaydetmek ve aramalarda konuşmak için.",
     "NSLocationWhenInUseUsageDescription": "Konumunuzu bir ajanla paylaşmak için, yalnızca isteğinde Paylaş'a dokunduğunuzda.",
+    "NSSiriUsageDescription": "Siri'den istediğinizde ajanlarınızı ve ekibinizi aramak için, arabada da.",
     "Localizable.strings": {
       "Content": "İçerik",
       "Automatic": "Otomatik",
@@ -12,7 +13,19 @@
       "Your team and dashboards": "Ekibiniz ve panolar",
       "Your agents at work, or the latest data from a dashboard.": "Çalışan ajanlarınız ya da bir panodaki en güncel veriler.",
       "Your team": "Ekibiniz",
-      "Open the app to see your agents": "Ajanlarınızı görmek için uygulamayı açın"
+      "Open the app to see your agents": "Ajanlarınızı görmek için uygulamayı açın",
+      "Agents": "Ajanlar",
+      "People": "Kişiler",
+      "Calls in progress": "Süren aramalar",
+      "In a call": "Aramada",
+      "No agents yet": "Henüz ajan yok",
+      "Nobody else here yet": "Henüz başka kimse yok",
+      "Not signed in": "Oturum açık değil",
+      "No connection": "Bağlantı yok",
+      "The server needs an update": "Sunucu güncel değil",
+      "Calls aren't turned on": "Aramalar açık değil",
+      "agentes isn't allowed to use the microphone": "agentes uygulamasının mikrofonu kullanma izni yok",
+      "OK": "Tamam"
     }
   }
 }

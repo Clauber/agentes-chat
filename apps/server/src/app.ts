@@ -311,7 +311,7 @@ export function createApp(options: AppOptions) {
     api.route("/app", pushRoutes(deps));
     // The Apple Watch app (ADR 0279): its one read; its actions use the phone's routes.
     api.route("/app", watchRoutes(deps));
-    // Android Auto (ADR 0354): what was heard there; an answer given there goes through the chat's routes.
+    // A phone in a car: what Android Auto read aloud there (ADR 0354), and whom an iPhone can call from there (ADR 0356).
     api.route("/app", carRoutes(deps));
     // The phones' Home Screen widget with no dashboard widget in it (ADR 0307): its key, and the team it shows.
     api.route("/app", homeWidgetRoutes(deps));

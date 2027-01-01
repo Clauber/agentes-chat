@@ -135,6 +135,18 @@ test("with the app open on a workspace, another one's push shows: the island tel
   expect(await shows(ring)).toEqual([false, false, false]);
 });
 
+test("a car shows the app and the phone is locked: a push of the open workspace shows, as with the app closed", async () => {
+  configureForegroundPush();
+  setIslandOrg(ORG_ID);
+  const data = { kind: "agent_reply", notificationId: OPEN };
+  const shows = async () => (await handler?.handleNotification(shown("push", data)))?.shouldShowBanner;
+  // In front, the island tells of it.
+  expect(await shows()).toBe(false);
+  await moveTo({ app: "background" });
+  expect(await shows()).toBe(true);
+  await moveTo({ app: "active" });
+});
+
 test("signing out takes that account's notifications down, and leaves the other accounts' and servers' up", async () => {
   const [work, second] = others as [string, string];
   markSignedIn(placeKey());

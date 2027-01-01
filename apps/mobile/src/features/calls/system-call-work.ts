@@ -3,6 +3,7 @@ import { callSeats } from "@agenteschat/client/lib/call-seat";
 import { answerWithin } from "@agenteschat/client/lib/errors";
 import { playSound } from "@agenteschat/client/lib/sounds";
 import { useSyncExternalStore } from "react";
+import { createApi } from "@/lib/api";
 import { placeAccounts, placeOfPush } from "@/lib/server";
 import { setupI18n } from "@/providers/i18n";
 import { callsAt } from "./api";
@@ -16,7 +17,7 @@ import { isCapturing, liveRecordingOf } from "./recording";
 import { endRing, isRinging, type RingHeard, rungBySystem } from "./rings";
 import type { CallsApi } from "./routes";
 import { callNow, holdCall, leaveCall, noteOngoing, ringBackWhile, setMic } from "./session";
-import { callAddressChanged, endInSystem, type SystemSaid, systemRingOver } from "./system-call";
+import { type CallTarget, callAddressChanged, endInSystem, type SystemSaid, systemRingOver } from "./system-call";
 
 /**
  * What the person does of the app's calls on the iPhone's own screens (`system-call.ts`): the lock screen, the Phone
@@ -111,8 +112,15 @@ function hungUp({ id, callId, push }: Said<"end">) {
   else if (push) void declineRing(dataOf(push));
 }
 
+/** Their conversation, opened where they have none yet; null: the target names nobody. */
+async function conversationWith(place: string, orgId: string, { channelId, agentId, userId }: CallTarget) {
+  if (channelId) return channelId;
+  const who = agentId ? { agentId } : userId ? { userId } : null;
+  return who && (await answerWithin(createApi(place).dms.open(orgId, who), JOIN_LIMIT_MS)).channelId;
+}
+
 async function called({ id, target, name }: Said<"call">) {
-  const { orgId, channelId } = target;
+  const { orgId } = target;
   const place = placeOfPush(target);
   const left = () => id !== undefined && gone.has(id);
   const began = (callId: string) => {
@@ -121,7 +129,9 @@ async function called({ id, target, name }: Said<"call">) {
     void whileAlone(callId, { name });
   };
   try {
+    const channelId = place && orgId && (await conversationWith(place, orgId, target));
     if (!place || !orgId || !channelId) throw new ApiError(404, "call.not_found", "That conversation isn't here");
+    if (left()) return;
     await placeCall({ place, orgId, channelId, name, placed: id, left, began });
   } catch (error) {
     if (left()) return;

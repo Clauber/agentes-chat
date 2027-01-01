@@ -38,6 +38,7 @@ const native = {
   over: async (call: string, why: string, onlyRinging: boolean) =>
     void told.push([onlyRinging ? "ring over" : "over", call, why]),
   forget: async (server: string, user: string) => void told.push(["forget", server, user]),
+  names: async () => undefined,
   addListener: (_: "onCall", hear: typeof say) => {
     say = hear;
     return { remove: () => undefined };
@@ -293,6 +294,22 @@ test("called from a car or the phone's list, the call starts with none of the ap
   });
   expect(of("show").at(-1)).toEqual(["show", CALL, "Rita Alves", "clock", true]);
 }, 12_000);
+
+test("somebody they never talked to is called from a car: their conversation is opened, and the call is in it", async () => {
+  const opened: unknown[] = [];
+  const fetch = globalThis.fetch;
+  globalThis.fetch = (async (url: string, init?: RequestInit) => {
+    opened.push([new URL(url).pathname, JSON.parse(String(init?.body))]);
+    return Response.json({ channelId: "dm-2" });
+  }) as typeof globalThis.fetch;
+  const target = { server: serverOf(placeKey()), user: ME, orgId: ORG_ID, agentId: "a-iris" };
+  await does({ what: "call", id: "s4", name: "Iris", target });
+  globalThis.fetch = fetch;
+  expect(opened).toEqual([[`/api/app/organizations/${ORG_ID}/dms`, { agentId: "a-iris" }]]);
+  expect(asked[0]).toEqual(["start", ORG_ID, "dm-2"]);
+  // The phone keeps the conversation with the call, for a call back from its list.
+  expect(of("begin")[0]?.[3]).toMatchObject({ orgId: ORG_ID, channelId: "dm-2" });
+});
 
 test("hung up before the server had the call: it is left, never joined", async () => {
   let answer: () => void = () => undefined;

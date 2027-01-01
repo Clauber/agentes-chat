@@ -10,8 +10,13 @@ import type { CallEnd } from "./logic";
  * without it.
  */
 
-/** Where a call goes: its conversation, on the server and as the account it was made with. */
-export type CallTarget = Partial<Record<"server" | "user" | "orgId" | "channelId", string>>;
+/**
+ * Where a call goes: its conversation, on the server and as the account it was made with. From a car, somebody they have
+ * no conversation with yet: whom, in its place (`agentId`, `userId`).
+ */
+export type CallTarget = Partial<
+  Record<"server" | "user" | "orgId" | "channelId", string> & Record<"agentId" | "userId", string>
+>;
 
 /** What the person did on the system's screens, or the system by itself. `push`: the ring as it was pushed, as JSON. */
 export type SystemSaid =
@@ -28,6 +33,14 @@ export type SystemSaid =
   /** Somebody is called from there, the phone's list or a car. `id`: the system calls already; none, it took no call. */
   | { what: "call"; id?: string; target: CallTarget; name?: string };
 
+/** Somebody Siri can call, by name. `org`: their workspace's name, which tells two by the same name apart. */
+export interface CallName {
+  id: string;
+  name: string;
+  org: string;
+  target: CallTarget;
+}
+
 interface SystemCallsNative {
   on: boolean;
   token(): Promise<string | null>;
@@ -38,6 +51,9 @@ interface SystemCallsNative {
   hangUp(callId: string): Promise<void>;
   over(call: string, why: string, onlyRinging: boolean): Promise<void>;
   forget(server: string, user: string): Promise<void>;
+  siri(): boolean | null;
+  askSiri(): Promise<boolean>;
+  names(people: CallName[]): Promise<void>;
   addListener(event: "onCall", hear: (said: SystemSaid) => void): { remove(): void };
 }
 
@@ -111,4 +127,12 @@ export function endInSystem(call: string, end: CallEnd) {
 /** That account signed out of this phone: whom it called is forgotten, and the phone's own list leads to none of them. */
 export const forgetCallsOf = (server: string, user: string) => {
   if (systemCalls) ask(native?.forget(server, user));
+};
+
+/** Siri may call whom the person names. Null: they weren't asked. Undefined: this phone's Siri has nobody here to call. */
+export const siriCalls = () => (systemCalls ? native?.siri() : undefined);
+export const askSiri = () => did(native?.askSiri());
+/** Whom it can call, whoever they talked to last first: found with the app closed (apps/mobile/call-intents). */
+export const leaveNames = (people: CallName[]) => {
+  if (systemCalls) ask(native?.names(people));
 };

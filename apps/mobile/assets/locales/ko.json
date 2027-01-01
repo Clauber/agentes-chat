@@ -5,6 +5,7 @@
     "NSPhotoLibraryAddUsageDescription": "대화의 사진을 사진 앱에 저장하는 데 사용합니다.",
     "NSMicrophoneUsageDescription": "음성 메시지를 녹음하고 통화에서 말하는 데 사용합니다.",
     "NSLocationWhenInUseUsageDescription": "에이전트의 요청에서 공유를 탭할 때만 위치를 그 에이전트와 공유하는 데 사용합니다.",
+    "NSSiriUsageDescription": "Siri에게 부탁해 에이전트와 팀에게 전화를 거는 데 사용합니다. 차 안에서도 쓸 수 있습니다.",
     "Localizable.strings": {
       "Content": "콘텐츠",
       "Automatic": "자동",
@@ -12,7 +13,19 @@
       "Your team and dashboards": "내 팀과 대시보드",
       "Your agents at work, or the latest data from a dashboard.": "에이전트가 일하는 모습이나 대시보드의 최신 데이터를 보여 줘요.",
       "Your team": "내 팀",
-      "Open the app to see your agents": "앱을 열어 에이전트를 확인하세요"
+      "Open the app to see your agents": "앱을 열어 에이전트를 확인하세요",
+      "Agents": "에이전트",
+      "People": "사람",
+      "Calls in progress": "진행 중인 통화",
+      "In a call": "통화 중",
+      "No agents yet": "아직 에이전트가 없어요",
+      "Nobody else here yet": "아직 다른 사람이 없어요",
+      "Not signed in": "로그인하지 않았어요",
+      "No connection": "연결할 수 없어요",
+      "The server needs an update": "서버 업데이트가 필요해요",
+      "Calls aren't turned on": "통화가 켜져 있지 않아요",
+      "agentes isn't allowed to use the microphone": "agentes에 마이크 권한이 없어요",
+      "OK": "확인"
     }
   }
 }

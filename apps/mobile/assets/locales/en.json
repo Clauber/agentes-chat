@@ -5,6 +5,7 @@
     "NSPhotoLibraryAddUsageDescription": "To save pictures from your conversations to Photos.",
     "NSMicrophoneUsageDescription": "To record voice messages and to talk in calls.",
     "NSLocationWhenInUseUsageDescription": "To share your location with an agent, only when you tap Share on their request.",
+    "NSSiriUsageDescription": "To call your agents and your team when you ask Siri, in the car too.",
     "Localizable.strings": {
       "Content": "Content",
       "Automatic": "Automatic",
@@ -12,7 +13,19 @@
       "Your team and dashboards": "Your team and dashboards",
       "Your agents at work, or the latest data from a dashboard.": "Your agents at work, or the latest data from a dashboard.",
       "Your team": "Your team",
-      "Open the app to see your agents": "Open the app to see your agents"
+      "Open the app to see your agents": "Open the app to see your agents",
+      "Agents": "Agents",
+      "People": "People",
+      "Calls in progress": "Calls in progress",
+      "In a call": "In a call",
+      "No agents yet": "No agents yet",
+      "Nobody else here yet": "Nobody else here yet",
+      "Not signed in": "Not signed in",
+      "No connection": "No connection",
+      "The server needs an update": "The server needs an update",
+      "Calls aren't turned on": "Calls aren't turned on",
+      "agentes isn't allowed to use the microphone": "agentes isn't allowed to use the microphone",
+      "OK": "OK"
     }
   }
 }

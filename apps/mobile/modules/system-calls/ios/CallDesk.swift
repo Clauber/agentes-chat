@@ -48,7 +48,7 @@ final class CallDesk {
     var callId: String
     /// Its ring as it was pushed, which the app's code answers or declines it with.
     let push: String?
-    let target: CallTarget?
+    var target: CallTarget?
     var line: CallLine
     var stage: Stage
     /// The app's own code answers it or hangs it up, and needs no telling.
@@ -65,7 +65,11 @@ final class CallDesk {
   /// How long a call is asked for again where the system takes none yet.
   static let earlySeconds: TimeInterval = 4
 
-  private(set) var calls: [Call] = []
+  private(set) var calls: [Call] = [] {
+    didSet { if Self.on(oldValue) != Self.on(calls) { changed() } }
+  }
+  /// Whom the phone calls or is on a call with, as `on` has it, is another one now.
+  var changed: () -> Void = {}
   private(set) var targets: CallTargets
   private let system: CallSystem
   /// Starts the app's code where none runs: the system wakes the app for a ring with no window to start it.
@@ -86,6 +90,11 @@ final class CallDesk {
     self.keep = keep
     self.wake = wake
   }
+
+  /// Whom the phone calls or is on a call with; nil: nobody, or somebody a call back can't reach.
+  var on: CallTarget? { Self.on(calls) }
+
+  private static func on(_ calls: [Call]) -> CallTarget? { calls.first { $0.stage != .rings }?.target }
 
   /// The app's code listens from now on, starting with what it missed.
   func listen(_ hear: @escaping ([String: Any]) -> Void) {
@@ -169,7 +178,18 @@ final class CallDesk {
     callId: String, name: String, target: CallTarget?, placed: String? = nil, then: @escaping (Bool) -> Void
   ) {
     if let id = placed.flatMap(UUID.init(uuidString:)) {
-      change(id) { $0.callId = callId }
+      let was = calls.first { $0.id == id }?.target
+      // Their conversation may have been opened for it. It goes on saying whom it was placed to, which is all that a list
+      // made before that knows them by.
+      let now = target?.merging(was ?? [:]) { said, _ in said } ?? was
+      change(id) {
+        $0.callId = callId
+        $0.target = now
+      }
+      if let was, let now, was != now {
+        targets.move(was, to: now)
+        keep(targets)
+      }
       let call = calls.first { $0.id == id }
       then(call != nil)
       // Pressed while the app was still calling.
@@ -310,7 +330,7 @@ final class CallDesk {
   /// one call at a time, so the one it is in goes first.
   func place(_ target: CallTarget, name: String) {
     if let on = calls.first(where: { $0.stage != .rings }) {
-      if let channel = on.target?["channelId"], channel == target["channelId"] { return }
+      if let with = on.target, CallTargets.same(with, target) { return }
       return system.hangUp(on.id) { [weak self] done in
         if !done { self?.over(on.id.uuidString, .ended) }
         self?.place(target, name: name)

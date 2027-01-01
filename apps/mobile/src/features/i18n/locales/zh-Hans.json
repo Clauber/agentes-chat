@@ -1143,6 +1143,8 @@
     "notificationsKindsHint": "“动态”会保留所有内容。此设置适用于此工作区，在你的所有设备上生效。",
     "liveActivity": "灵动岛中的智能体",
     "liveActivityHint": "智能体处理你交代的事情时,会显示在屏幕顶部(任何 App 中)和锁定屏幕上。App 关闭时需要 iOS 17.2 或更高版本。",
+    "siri": "用 Siri 呼叫",
+    "siriHint": "在车里或手机放在口袋里时，说“用 agentes 呼叫 Iris”。你的智能体和团队都可以呼叫。",
     "version": "agentes.chat · 版本 {{version}}",
     "edit": "编辑",
     "status": "状态",

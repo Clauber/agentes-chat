@@ -5,6 +5,7 @@
     "NSPhotoLibraryAddUsageDescription": "会話の画像を写真に保存するために使用します。",
     "NSMicrophoneUsageDescription": "ボイスメッセージの録音と通話での会話に使用します。",
     "NSLocationWhenInUseUsageDescription": "エージェントのリクエストで「共有」をタップしたときだけ、位置情報をそのエージェントと共有するために使用します。",
+    "NSSiriUsageDescription": "Siriに頼んで、エージェントやチームに電話をかけるために使用します。車の中でも使えます。",
     "Localizable.strings": {
       "Content": "内容",
       "Automatic": "自動",
@@ -12,7 +13,19 @@
       "Your team and dashboards": "チームとダッシュボード",
       "Your agents at work, or the latest data from a dashboard.": "エージェントの作業の様子やダッシュボードの最新データを表示します。",
       "Your team": "あなたのチーム",
-      "Open the app to see your agents": "アプリを開くとエージェントが見られます"
+      "Open the app to see your agents": "アプリを開くとエージェントが見られます",
+      "Agents": "エージェント",
+      "People": "メンバー",
+      "Calls in progress": "進行中の通話",
+      "In a call": "通話中",
+      "No agents yet": "エージェントがいません",
+      "Nobody else here yet": "ほかのメンバーはまだいません",
+      "Not signed in": "サインインしていません",
+      "No connection": "接続できません",
+      "The server needs an update": "サーバーの更新が必要です",
+      "Calls aren't turned on": "通話がオンになっていません",
+      "agentes isn't allowed to use the microphone": "agentesはマイクの使用を許可されていません",
+      "OK": "OK"
     }
   }
 }

@@ -1319,6 +1319,9 @@ export const featureKeysPtBR = {
     liveActivity: "Agentes na ilha",
     liveActivityHint:
       "Quando um agente trabalha no que você pediu, ele aparece em cima da tela, em qualquer app, e na tela bloqueada. Com o app fechado, precisa do iOS 17.2 ou mais novo.",
+    siri: "Ligar pela Siri",
+    siriHint:
+      "Diga “ligar para a Iris no agentes”, no carro ou com o celular no bolso. Vale para seus agentes e seu time.",
     version: "agentes.chat · versão {{version}}",
     edit: "Editar",
     status: "Status",

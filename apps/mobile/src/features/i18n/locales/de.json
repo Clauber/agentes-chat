@@ -1234,6 +1234,8 @@
     "notificationsKindsHint": "In der Aktivität bleibt alles. Das gilt für diesen Workspace, auf all deinen Geräten.",
     "liveActivity": "Agenten in der Dynamic Island",
     "liveActivityHint": "Wenn ein Agent an etwas arbeitet, worum du gebeten hast, erscheint er oben auf dem Bildschirm, in jeder App, und auf dem Sperrbildschirm. Bei geschlossener App braucht es iOS 17.2 oder neuer.",
+    "siri": "Mit Siri anrufen",
+    "siriHint": "Sag „Ruf Iris mit agentes an“, im Auto oder mit dem Telefon in der Tasche. Das geht mit deinen Agenten und deinem Team.",
     "version": "agentes.chat · Version {{version}}",
     "edit": "Bearbeiten",
     "status": "Status",

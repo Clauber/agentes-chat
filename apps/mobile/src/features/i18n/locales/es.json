@@ -1325,6 +1325,8 @@
     "notificationsKindsHint": "Actividad lo guarda todo. Esto se aplica a este espacio de trabajo, en todos tus dispositivos.",
     "liveActivity": "Agentes en la Dynamic Island",
     "liveActivityHint": "Cuando un agente trabaja en algo que pediste, aparece en la parte superior de la pantalla, en cualquier app, y en la pantalla de bloqueo. Con la app cerrada, necesita iOS 17.2 o posterior.",
+    "siri": "Llamar con Siri",
+    "siriHint": "Di “llama a Iris en agentes”, en el coche o con el teléfono en el bolsillo. Sirve para tus agentes y tu equipo.",
     "version": "agentes.chat · versión {{version}}",
     "edit": "Editar",
     "status": "Estado",

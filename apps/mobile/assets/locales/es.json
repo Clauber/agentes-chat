@@ -5,6 +5,7 @@
     "NSPhotoLibraryAddUsageDescription": "Para guardar imágenes de tus conversaciones en Fotos.",
     "NSMicrophoneUsageDescription": "Para grabar mensajes de voz y hablar en las llamadas.",
     "NSLocationWhenInUseUsageDescription": "Para compartir tu ubicación con un agente, solo cuando tocas Compartir en su solicitud.",
+    "NSSiriUsageDescription": "Para llamar a tus agentes y a tu equipo cuando se lo pides a Siri, también en el coche.",
     "Localizable.strings": {
       "Content": "Contenido",
       "Automatic": "Automático",
@@ -12,7 +13,19 @@
       "Your team and dashboards": "Tu equipo y paneles",
       "Your agents at work, or the latest data from a dashboard.": "Tus agentes trabajando o los últimos datos de un panel.",
       "Your team": "Tu equipo",
-      "Open the app to see your agents": "Abre la app para ver a tus agentes"
+      "Open the app to see your agents": "Abre la app para ver a tus agentes",
+      "Agents": "Agentes",
+      "People": "Personas",
+      "Calls in progress": "Llamadas en curso",
+      "In a call": "En una llamada",
+      "No agents yet": "Aún no hay agentes",
+      "Nobody else here yet": "Aún no hay nadie más",
+      "Not signed in": "Sin sesión iniciada",
+      "No connection": "Sin conexión",
+      "The server needs an update": "El servidor está desactualizado",
+      "Calls aren't turned on": "Las llamadas no están activas",
+      "agentes isn't allowed to use the microphone": "agentes no tiene permiso para usar el micrófono",
+      "OK": "OK"
     }
   }
 }

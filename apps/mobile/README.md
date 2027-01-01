@@ -133,15 +133,31 @@ needs the watchOS platform on the runner; a run downloads it when it's missing. 
 watch app built for the watchOS Simulator and opened on its sample screens (`-demo <scene>`), the pictures kept as the
 run's artifact (`watch-screens-<run>`).
 
-### Calls of the iPhone's own
+### Calls of the iPhone's own, and CarPlay
 
-With the repository variable `SYSTEM_CALLS` set to `1` (ADR 0355), a call rings over the lock screen, is answered from
-there, from earphones or in a car, and stays in the Phone app's list. To try it before anyone else has it, run the
-workflow on main or a `release/phone-*` branch with `system_calls`, **Send to TestFlight** and **TestFlight Internal
-Only**, and call from another device. An app with it can't be in mainland China's App Store.
+Two parts of the iPhone app are in a build only when told, by a repository variable of the same name:
 
-Only a real iPhone shows it: the Simulator has no phone's call screen and takes no push made for calls, so there the app
-rings by itself.
+- `SYSTEM_CALLS` set to `1` (ADR 0355): a call rings over the lock screen, is answered from there, from earphones or in a
+  car, and stays in the Phone app's list. Siri calls too: "Call Iris on agentes", once the person turns it on in the app
+  (**Call with Siri**). To try it before anyone else has it, run the workflow on main or a `release/phone-*` branch with
+  `system_calls`, **Send to TestFlight** and **TestFlight Internal Only**, and call from another device. An app with it
+  can't be in mainland China's App Store.
+- `CARPLAY` set to `1` (ADR 0356): whom to call, on the car's screen. It brings `SYSTEM_CALLS` with it. Apple gives the
+  right to one developer account at a time: its owner asks for it at [developer.apple.com/carplay](https://developer.apple.com/carplay/)
+  (category **Communication**), then turns on **CarPlay Communication App** for the app's identifier. A build that
+  carries it before that can't be signed. To try it in a car before anyone else has it, run the workflow as above with
+  `in_car`.
+
+Before the first build with either, register Siri's extension by hand on Apple's developer site: the identifier
+`chat.agentes.app.CallIntents`, with **App Groups** on and the app's group, `group.chat.agentes.app`, picked. Automatic
+signing registers no identifier that shares a group: the archive stops at "No profiles for
+'chat.agentes.app.CallIntents' were found".
+
+The Simulator tries them only in part. It has no phone's call screen and ends every call for lack of one, unless
+`carplay/Demo/PhoneScreen` is installed there; it takes no push made for calls, and it has no Siri to talk to. Run with
+**carplay** (instead of a build), the workflow opens the car's screens on the Simulator's CarPlay with a made-up team,
+calls from there and hangs up, and keeps the pictures (`carplay-screens-<run>`). A real iPhone and a car have the last
+word.
 
 To time conversation pushes, run **Phone timing** with **ios_simulator** set to an iOS Simulator run ID.
 This rebundles the unsigned Simulator copy with a sample team (`pictures/`) on an iPhone 17.
@@ -191,7 +207,8 @@ Set in the build's environment (the Android and iOS workflows):
 | `IOS_BUILD_NUMBER` | The build's number on iOS (the iOS workflow's run). | from the config |
 | `APP_VARIANT` | `development` / `preview` / `production`: name and bundle id suffix, so all three install side by side. | `production` |
 | `APP_ID` | Bundle id (iOS) and package (Android), for a build signed under another Apple team or Play account. The share extension, the widget and the app group follow it; the server lists it in `APPLE_APP_BUNDLE_ID`, `ANDROID_APP_PACKAGE` and `APNS_APP_IDS`. Both workflows read it from the repository variable `APP_ID`: the Firebase check, the Play Store upload and the TestFlight status follow it. | `chat.agentes.app` |
-| `SYSTEM_CALLS` | `1` builds an iPhone app whose calls are the phone's own ("Calls of the iPhone's own"). | off |
+| `SYSTEM_CALLS` | `1` builds an iPhone app whose calls are the phone's own, and Siri's to make ("Calls of the iPhone's own, and CarPlay"). | off |
+| `CARPLAY` | `1` builds an iPhone app that is on CarPlay, with `SYSTEM_CALLS`. Needs Apple's leave. | off |
 | `RINGS_FULL_SCREEN` | `0` builds an Android app that doesn't ask to show a call over the lock screen (step 5 of "Android on GitHub Actions"). The Android workflow reads it from the repository variable of the same name. | asks |
 | `ANDROID_AUTO` | `0` builds an Android app that Android Auto ignores (step 6 of "Android on GitHub Actions"). The Android workflow reads it from the repository variable of the same name. | in the car |
 
@@ -273,6 +290,9 @@ describes the data and access checks.
   replay (`recorder.ts`, `skia-ctx.ts`); one shared ~25 fps clock.
 - `src/sky`: sky, fuse, spend bar and plan track as Skia shaders; `math.ts` mirrors the shader and is tested
   against the web's math (`@agenteschat/ui/sky/math`).
+- `carplay/`: the car's screens (ADR 0356), Swift compiled into the app by `plugins/with-carplay.js`, which read the
+  server by themselves: the phone may be locked and the app closed. The session comes from `modules/car-link`. `Demo/`
+  opens them on the Simulator with a made-up team. `call-intents/`: the extension Siri asks whom a name is.
 - `watch/`: the Apple Watch app (ADR 0279), SwiftUI: `AgentesWatch` (the app), `AgentesWidgets` (complications),
   `Shared` (the agent face from the same engine's numbers, the snapshot, the server client, the shared keychain). The
   phone hands it the session through `modules/watch-link` (`src/features/watch/link.ts`).

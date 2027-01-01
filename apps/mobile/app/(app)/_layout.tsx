@@ -16,6 +16,8 @@ import { usePlanTurnedOn } from "@/features/billing/PaidMoment";
 import { CallAskedEarly, CallerRing, ControlTakenOver, OngoingCallNotice, useCallRings } from "@/features/calls/entry";
 import { useMySeat } from "@/features/calls/queries";
 import { useCallRecordingSignals } from "@/features/calls/RecordingMark";
+import { useSiriNames } from "@/features/calls/siri";
+import { useCarLink } from "@/features/car/link";
 import { HoldBehind, HoldMenu } from "@/features/chat/hold/HoldMenu";
 import { readyLocalFiles } from "@/features/chat/send-files";
 import { localFilesOf } from "@/features/files/local-files";
@@ -135,8 +137,10 @@ function AppWork() {
   // The app's sounds (ADR 0070): the player and its audio session.
   useSounds();
   useRememberAgentLooks();
-  // The Apple Watch app gets this session (ADR 0279).
+  // The Apple Watch app gets this session (ADR 0279), and a car's screen (ADR 0356).
   useWatchLink();
+  useCarLink();
+  useSiriNames();
   const { orgId } = useOrg();
   // The first screen's lists in one read (ADR 0268), started in this first render so the lists mounting in the same
   // pass wait for it instead of each asking for its own.

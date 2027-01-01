@@ -516,6 +516,7 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
     car: {
       heard: (orgId, notificationId, messageId) =>
         request<void>("/api/app/car/heard", { json: { orgId, notificationId, messageId } }),
+      everyone: () => request("/api/app/car?rows=500"),
     },
     reads: {
       mute: (orgId, channelId, muted) =>

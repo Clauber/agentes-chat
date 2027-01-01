@@ -530,6 +530,16 @@ export interface OpenedWorkspace {
   me?: Me;
 }
 
+/** Somebody I can call (`GET /api/app/car`). `channelId` null: we have no conversation yet, and calling opens it. */
+export interface CarRow {
+  kind: "call" | "agent" | "person";
+  orgId: string;
+  orgName: string;
+  channelId: string | null;
+  whoId: string | null;
+  name: string;
+}
+
 export interface ApiClient {
   system: {
     health(): Promise<Health>;
@@ -2893,10 +2903,15 @@ export interface ApiClient {
     /** The live files whose conversation has a reply I haven't read, with the ones that mention me (ADR 0199). */
     unreadFiles?(orgId: string): Promise<UnreadFile[]>;
   };
-  /** My car (ADR 0354), of a server that knows of it. */
+  /** My car, of a server that knows of it. */
   car?: {
-    /** I heard this notice there, up to that message: it is read that far, and what came after it is pushed now. */
+    /** I heard this notice there, up to that message: it is read that far, and what came after it is pushed (ADR 0354). */
     heard(orgId: string, notificationId: string, messageId: string): Promise<void>;
+    /**
+     * Every agent and person I can call, in every workspace of mine that has calls, whoever I talked to last first
+     * (ADR 0356).
+     */
+    everyone?(): Promise<{ agents: CarRow[]; people: CarRow[] }>;
   };
   /** Where I was, on any device (`GET …/recents`): "Continuar de onde parou" and ⌘K's first rows. */
   recents?: {

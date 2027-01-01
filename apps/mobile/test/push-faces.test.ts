@@ -7,11 +7,15 @@ import { agentFaceKey, facesPlan, PUSH_FACE_ID, personFaceKey } from "../src/fea
 
 // The config plugin is plain CommonJS (expo prebuild loads it); only its pure parts are tested here.
 const plugin = require("../plugins/with-notification-service") as {
-  extensionInfo: (bundle: string) => Record<string, unknown>;
-  extensionEntitlements: (bundle: string) => Record<string, unknown>;
+  EXTENSION: { target: string; extension: object };
   withCommunication: (entitlements: Record<string, unknown>, bundle: string) => Record<string, unknown>;
   withAppGroupKey: (plist: Record<string, unknown>, bundle: string) => Record<string, unknown>;
+};
+const { extensionInfo, extensionEntitlements, targetSettings } = require("../plugins/app-extension") as {
+  extensionInfo: (bundle: string, extension: object) => Record<string, unknown>;
+  extensionEntitlements: (bundle: string) => Record<string, unknown>;
   targetSettings: (input: {
+    target: string;
     bundle: string;
     version: string;
     build: string;
@@ -137,14 +141,14 @@ describe("the faces of the workspaces that aren't open", () => {
 
 describe("the iPhone's notification service extension", () => {
   test("is a notification service, its class in its module, reading faces from the shared app group", () => {
-    const info = plugin.extensionInfo(BUNDLE);
+    const info = extensionInfo(BUNDLE, plugin.EXTENSION.extension);
     expect(info.NSExtension).toEqual({
       NSExtensionPointIdentifier: "com.apple.usernotifications.service",
       NSExtensionPrincipalClass: "$(PRODUCT_MODULE_NAME).NotificationService",
     });
     expect(info.AgentesAppGroup).toBe(GROUP);
     expect(info.CFBundleShortVersionString).toBe("$(MARKETING_VERSION)");
-    expect(plugin.extensionEntitlements(BUNDLE)).toEqual({ "com.apple.security.application-groups": [GROUP] });
+    expect(extensionEntitlements(BUNDLE)).toEqual({ "com.apple.security.application-groups": [GROUP] });
   });
 
   test("the app gets communication notifications and the group, keeping what it had, once", () => {
@@ -169,7 +173,9 @@ describe("the iPhone's notification service extension", () => {
   });
 
   test("builds as an app extension with the app's version, build, team and bundle id", () => {
-    const settings = plugin.targetSettings({
+    const { target } = plugin.EXTENSION;
+    const settings = targetSettings({
+      target,
       bundle: BUNDLE,
       version: "1.2.3",
       build: "45",
@@ -188,7 +194,8 @@ describe("the iPhone's notification service extension", () => {
       PRODUCT_BUNDLE_IDENTIFIER: '"chat.agentes.app.NotificationService"',
       SDKROOT: "iphoneos",
     });
-    const noTeam = plugin.targetSettings({
+    const noTeam = targetSettings({
+      target,
       bundle: BUNDLE,
       version: "1",
       build: "1",

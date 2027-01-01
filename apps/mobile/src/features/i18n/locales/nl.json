@@ -1234,6 +1234,8 @@
     "notificationsKindsHint": "Activiteit bewaart alles. Dit geldt voor deze werkruimte, op al je apparaten.",
     "liveActivity": "Agents in het Dynamic Island",
     "liveActivityHint": "Als een agent werkt aan iets wat je vroeg, staat hij bovenaan het scherm, in elke app, en op het toegangsscherm. Met de app gesloten is iOS 17.2 of nieuwer nodig.",
+    "siri": "Bellen met Siri",
+    "siriHint": "Zeg “bel Iris met agentes”, in de auto of met je telefoon in je zak. Het werkt voor je agents en je team.",
     "version": "agentes.chat · versie {{version}}",
     "edit": "Bewerken",
     "status": "Status",

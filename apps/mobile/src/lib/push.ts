@@ -2,7 +2,7 @@ import Constants from "expo-constants";
 import * as Device from "expo-device";
 import { File, Paths } from "expo-file-system";
 import * as Notifications from "expo-notifications";
-import { Platform } from "react-native";
+import { AppState, Platform } from "react-native";
 import { STILL_HERE_KIND } from "@/features/calls/logic";
 import { pushRings } from "@/features/calls/rings";
 import { callAddress } from "@/features/calls/system-call";
@@ -127,7 +127,10 @@ export function configureForegroundPush() {
       const rings = pushRings(data);
       // Asked by the app itself, of a call whose page isn't in front.
       const asks = data.kind === STILL_HERE_KIND;
-      const quiet = !rings && isHere(data) && (onIsland(data) || quietWhileOpen(data, openConversation.get()));
+      // A car's screen shows the app and the phone lies locked (ADR 0356): nobody sees what is open on the phone.
+      const seen =
+        AppState.currentState !== "background" && (onIsland(data) || quietWhileOpen(data, openConversation.get()));
+      const quiet = !rings && isHere(data) && seen;
       return {
         shouldShowBanner: asks || !quiet,
         shouldShowList: asks || !quiet,

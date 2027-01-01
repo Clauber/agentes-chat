@@ -1143,6 +1143,8 @@
     "notificationsKindsHint": "Aktivitas menyimpan semuanya. Ini berlaku untuk ruang kerja ini, di semua perangkatmu.",
     "liveActivity": "Agen di Dynamic Island",
     "liveActivityHint": "Saat agen mengerjakan sesuatu yang kamu minta, ia muncul di atas layar, di aplikasi apa pun, dan di Layar Terkunci. Saat aplikasi tertutup, perlu iOS 17.2 atau lebih baru.",
+    "siri": "Menelepon dengan Siri",
+    "siriHint": "Katakan “telepon Iris di agentes”, di mobil atau saat ponsel ada di saku. Berlaku untuk agen dan timmu.",
     "version": "agentes.chat · versi {{version}}",
     "edit": "Ubah",
     "status": "Status",

@@ -1143,6 +1143,8 @@
     "notificationsKindsHint": "활동에는 모든 게 남아요. 이 설정은 이 워크스페이스의 모든 기기에 적용돼요.",
     "liveActivity": "Dynamic Island의 에이전트",
     "liveActivityHint": "요청한 일을 에이전트가 하는 동안 어떤 앱에서든 화면 위쪽과 잠금 화면에 표시됩니다. 앱이 닫혀 있을 때는 iOS 17.2 이상이 필요합니다.",
+    "siri": "Siri로 전화 걸기",
+    "siriHint": "“agentes로 Iris에게 전화해 줘”라고 말해 보세요. 차 안에서도, 휴대폰이 주머니에 있어도 됩니다. 에이전트와 팀 모두에게 걸 수 있습니다.",
     "version": "agentes.chat · 버전 {{version}}",
     "edit": "편집",
     "status": "상태",

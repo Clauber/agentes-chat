@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Platform, StyleSheet, View } from "react-native";
 import { signOut } from "@/features/account";
+import { useSiriSwitch } from "@/features/calls/siri";
 import { useSoundChoice } from "@/lib/sounds";
 import { useOrg } from "@/providers/org";
 import {
@@ -161,7 +162,25 @@ function Preferences() {
         t("mobile.me.language"),
         isAppLocale(i18n.language) ? localeInfo(i18n.language).native : i18n.language,
       )}
+      <SiriRow />
     </GroupedList>
+  );
+}
+
+/** Siri calls whom they name (ADR 0356), on an iPhone whose calls the app's are. */
+function SiriRow() {
+  const { t } = useTranslation();
+  const { on, turn } = useSiriSwitch();
+  if (on === undefined) return null;
+  const label = t("mobile.me.siri");
+  return (
+    <GroupedRow
+      icon="call"
+      label={label}
+      hint={{ name: t("common.about", { label }), text: t("mobile.me.siriHint") }}
+      toggle={on === true}
+      onPress={turn}
+    />
   );
 }
 

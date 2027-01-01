@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, join } from "node:path";
+import { IOSConfig, type XcodeProject } from "expo/config-plugins";
 import config from "../app.config";
 import { OP, PATH } from "../src/agent/drawing-numbers";
 
@@ -26,7 +28,26 @@ const noLocationService = require("../plugins/with-android-no-location-service")
   withoutLocationServices: (manifest: ManifestXml) => ManifestXml;
 };
 type Plist = Record<string, unknown>;
-const systemCalls = require("../plugins/with-system-calls") as { withCalls: (plist: Plist) => Plist };
+const systemCalls = require("../plugins/with-system-calls") as {
+  isOn: (env: { SYSTEM_CALLS?: string; CARPLAY?: string }) => boolean;
+  withCalls: (plist: Plist) => Plist;
+};
+const carPlay = require("../plugins/with-carplay") as {
+  CAR_ROLE: string;
+  addCar: (project: XcodeProject, mobile: string) => void;
+  withCarScene: (plist: Plist) => Plist;
+};
+interface AppExtension {
+  target: string;
+  group: string;
+  sources: string[];
+}
+const { addExtension } = require("../plugins/app-extension") as {
+  addExtension: (project: XcodeProject, extension: AppExtension & { settings: object; team: null }) => void;
+};
+const EXTENSIONS = ["notification-service", "call-intents"].map(
+  (name) => (require(`../plugins/with-${name}`) as { EXTENSION: AppExtension }).EXTENSION,
+);
 const androidAuto = require("../plugins/with-android-auto") as { withCarApp: (manifest: ManifestXml) => ManifestXml };
 const preconnect = require("../plugins/with-native-preconnect") as {
   IOS_KEY: string;
@@ -151,12 +172,112 @@ describe("Android without a location service", () => {
   });
 });
 
-test("the iPhone's own calls are declared once however often the project is made, and what others declared stays", () => {
+test("the calls are the iPhone's own only in a build told so, or with a car's screen, and what others declared stays", () => {
+  expect([{}, { SYSTEM_CALLS: "0" }, { SYSTEM_CALLS: "1" }, { CARPLAY: "1" }].map(systemCalls.isOn)).toEqual([
+    false,
+    false,
+    true,
+    true,
+  ]);
   const plist = { UIBackgroundModes: ["audio"], NSUserActivityTypes: ["INSendMessageIntent"] };
   const out = systemCalls.withCalls(systemCalls.withCalls(plist));
   expect(out.UIBackgroundModes).toEqual(["audio", "voip"]);
   expect(out.NSUserActivityTypes).toEqual(["INSendMessageIntent", "INStartCallIntent"]);
 });
+
+describe("the app on CarPlay (ADR 0356)", () => {
+  test("the car's scene joins the phone's window, which stays the app's", () => {
+    const phone = [{ UISceneConfigurationName: "main", UISceneDelegateClassName: "Phone.SceneDelegate" }];
+    const plist = {
+      CFBundleName: "agentes",
+      UIApplicationSceneManifest: {
+        UIApplicationSupportsMultipleScenes: false,
+        UISceneConfigurations: { UIWindowSceneSessionRoleApplication: phone },
+      },
+    };
+    const out = carPlay.withCarScene(plist) as typeof plist;
+    const scenes = out.UIApplicationSceneManifest.UISceneConfigurations as Record<string, unknown[]>;
+    expect(scenes.UIWindowSceneSessionRoleApplication).toEqual(phone);
+    expect(scenes[carPlay.CAR_ROLE]).toHaveLength(1);
+    // Without scenes the car's would have nowhere to go: the build stops, instead of an app that never shows there.
+    expect(() => carPlay.withCarScene({})).toThrow("scene manifest");
+  });
+
+  test("its Swift is compiled into the app, from where the project says it is", () => {
+    const objects = nativeProject((project) => carPlay.addCar(project, ROOT));
+    const swift = swiftOf(objects, "CarPlay");
+    expect(swift.map((path) => basename(path))).toContain("CarScene.swift");
+    expect(swift.filter((path) => !existsSync(path))).toEqual([]);
+    expect(swift.filter((path) => !compiledBy(objects, "HelloWorld").includes(basename(path)))).toEqual([]);
+  });
+});
+
+test("the app carries its extensions, each built from its own Swift, where the project says it is", () => {
+  const objects = nativeProject((project) => {
+    for (const extension of EXTENSIONS) addExtension(project, { ...extension, settings: {}, team: null });
+  });
+  for (const { target, group, sources } of EXTENSIONS) {
+    const swift = swiftOf(objects, group);
+    expect(swift).toHaveLength(sources.length);
+    expect(swift.filter((path) => !existsSync(path))).toEqual([]);
+    expect(compiledBy(objects, target)).toEqual(swift.map((path) => basename(path)));
+  }
+  const carried = Object.values(objects.PBXCopyFilesBuildPhase).flatMap((phase) =>
+    typeof phase === "object" ? phase.files.map((file) => file.comment.split(" ")[0]) : [],
+  );
+  expect(carried).toEqual(EXTENSIONS.map(({ target }) => `${target}.appex`));
+});
+
+type Section<T> = Record<string, T | string>;
+/** What an Xcode project says of its files and targets, as the config plugins read it. */
+interface ProjectObjects {
+  PBXGroup: Section<{ name?: string; path?: string; children: { value: string }[] }>;
+  PBXFileReference: Section<{ path?: string; sourceTree?: string }>;
+  PBXNativeTarget: Section<{ name: string; buildPhases: { value: string; comment: string }[] }>;
+  PBXSourcesBuildPhase: Section<{ files: { comment: string }[] }>;
+  PBXCopyFilesBuildPhase: Section<{ files: { comment: string }[] }>;
+}
+
+const plain = (text = "") => text.replace(/^"|"$/g, "");
+const named = <T extends { name?: string }>(section: Section<T>, name: string) =>
+  Object.values(section).flatMap((x) => (typeof x === "object" && plain(x.name) === name ? [x] : []));
+
+/** The native project `expo prebuild` starts from (the template inside the expo package), edited twice and read again. */
+function nativeProject(edit: (project: XcodeProject) => void): ProjectObjects {
+  const at = mkdtempSync(join(tmpdir(), "native-project-"));
+  Bun.spawnSync(["tar", "-xzf", join(ROOT, "node_modules/expo/template.tgz"), "-C", at, "package/ios"]);
+  const read = () => IOSConfig.XcodeUtils.getPbxproj(join(at, "package"));
+  const project = read();
+  edit(project);
+  // Made already, it takes nothing twice.
+  edit(project);
+  writeFileSync(project.filepath, project.writeSync());
+  const objects = read().hash.project.objects as ProjectObjects;
+  rmSync(at, { recursive: true });
+  return objects;
+}
+
+/** Where the files of a group are, as Xcode finds them from apps/mobile/ios. */
+function swiftOf(objects: ProjectObjects, name: string): string[] {
+  const groups = named(objects.PBXGroup, name);
+  expect(groups).toHaveLength(1);
+  return groups.flatMap((g) =>
+    g.children.map(({ value }) => {
+      const file = objects.PBXFileReference[value];
+      const { path, sourceTree } = typeof file === "object" ? file : {};
+      return join(ROOT, "ios", sourceTree === "SOURCE_ROOT" ? "" : plain(g.path), plain(path));
+    }),
+  );
+}
+
+/** The files a target compiles, by name. */
+function compiledBy(objects: ProjectObjects, target: string): string[] {
+  const phases = named(objects.PBXNativeTarget, target).flatMap((t) => t.buildPhases);
+  return phases.flatMap(({ value }) => {
+    const phase = objects.PBXSourcesBuildPhase[value];
+    return typeof phase === "object" ? phase.files.map((file) => file.comment.split(" ")[0] ?? "") : [];
+  });
+}
 
 test("Android Auto finds what the app has for it, once however often the project is made", () => {
   const manifest: ManifestXml = {

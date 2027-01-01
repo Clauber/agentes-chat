@@ -476,6 +476,51 @@ test("the call going on ends for the one placed next, and goes on where it is th
   expect(s.told, ["end c1", "call"])
 }
 
+test("whoever shows whom the phone is on a call with hears each change of it, and nothing of who only rings") {
+  let s = Setup()
+  var on: [String?] = []
+  s.desk.changed = { [unowned s] in on.append(s.desk.on?["channelId"] ?? s.desk.on?["agentId"]) }
+  _ = s.pushed(push())
+  expect(on, [])
+  s.desk.answered(ring)
+  s.desk.hungUp(ring)
+  // Never talked to: their conversation is opened as the app calls.
+  s.desk.place(["orgId": "o1", "agentId": "a1"], name: "Iris")
+  let id = s.desk.calls[0].id.uuidString
+  s.desk.begin(callId: "c1", name: "", target: ["orgId": "o1", "channelId": "ch7"], placed: id) { _ in }
+  s.desk.over("c1", .ended)
+  expect(on, ["ch1", nil, "a1", "ch7", nil])
+  expect(s.desk.targets.target(of: "Iris")?["channelId"], "ch7")
+}
+
+test("pressed again on a list from before they had a conversation, the call goes on, and is still said to be with them") {
+  let s = Setup()
+  let iris = ["orgId": "o1", "agentId": "a1"]
+  s.desk.place(iris, name: "Iris")
+  let id = s.desk.calls[0].id.uuidString
+  s.desk.begin(callId: "c1", name: "", target: ["orgId": "o1", "channelId": "ch7"], placed: id) { _ in }
+  expect(s.desk.on, ["orgId": "o1", "channelId": "ch7", "agentId": "a1"])
+  s.desk.place(iris, name: "Iris")
+  expect(s.desk.calls.map(\.callId), ["c1"])
+  // The same person in another workspace is another conversation.
+  s.desk.place(["orgId": "o2", "agentId": "a1"], name: "Iris")
+  expect(s.desk.calls.map(\.callId), [""])
+}
+
+test("in the phone's list somebody called again is still one, and two by the same name are two, conversation or not") {
+  let s = Setup()
+  let labels = { s.desk.targets.kept.map(\.label) }
+  let iris = ["orgId": "o1", "agentId": "a1"]
+  s.desk.place(iris, name: "Iris")
+  let id = s.desk.calls[0].id.uuidString
+  s.desk.begin(callId: "c1", name: "", target: ["orgId": "o1", "channelId": "ch7"], placed: id) { _ in }
+  s.desk.hangUp("c1")
+  s.desk.place(iris, name: "Iris")
+  expect(labels(), ["Iris"])
+  for org in ["o2", "o3"] { s.desk.place(["orgId": org, "agentId": "a-\(org)"], name: "Iris") }
+  expect(labels(), ["Iris", "Iris (2)", "Iris (3)"])
+}
+
 test("where the system takes no call now, the app calls without it") {
   let s = Setup()
   s.phone.refuses = true
@@ -532,6 +577,40 @@ test("the list of who was called keeps the newest, and no more than the phone sh
   expect(targets.kept.count, CallTargets.most)
   expect(targets.target(of: "Person 0"), nil)
   expect(targets.target(of: "Person \(CallTargets.most + 4)")?["channelId"], "\(CallTargets.most + 4)")
+}
+
+test("whom Siri is asked to call is found by all of a name, a part of it, or how it sounds") {
+  let names = CallNames(
+    people: ["Iris", "João Prado", "João Lima", "Bia", "Otto Kern", "田中 太郎"].map {
+      CallNames.Someone(id: $0, name: $0, org: "Acme", target: ["orgId": "o1", "userId": $0])
+    })
+  let sure = { (said: String) in names.called(said).sure ? names.called(said).who.map(\.name) : [] }
+  expect(sure("iris"), ["Iris"])
+  expect(sure("Íris"), ["Iris"])
+  expect(sure("joao prado"), ["João Prado"])
+  // Two of them: Siri asks which.
+  expect(sure("João"), ["João Prado", "João Lima"])
+  expect(sure("a Iris do suporte"), ["Iris"])
+  expect(sure("田中太郎"), ["田中 太郎"])
+  expect(sure("Nora"), [])
+  expect(sure("..."), [])
+  // One letter off: Siri asks before it calls.
+  let maybe = { (said: String) in names.called(said).sure ? [] : names.called(said).who.map(\.name) }
+  expect(maybe("Iriz"), ["Iris"])
+  expect(maybe("Oto Kern"), ["Otto Kern"])
+  expect(maybe("Kernn"), ["Otto Kern"])
+  // Bia, but any name of three letters is that close to another.
+  expect(maybe("Mia"), [])
+  expect(maybe("Aires"), [])
+}
+
+test("Siri tells two by the same name apart by where they work, and says anybody else by name alone") {
+  let names = CallNames(
+    people: [("Iris", "Acme"), ("iris", "Northwind"), ("Bia", "Acme")].enumerated().map { n, who in
+      CallNames.Someone(id: "\(n)", name: who.0, org: who.1, target: [:])
+    })
+  expect(CallNames.titles(names.called("Iris").who), ["Iris (Acme)", "iris (Northwind)"])
+  expect(CallNames.titles(names.called("Bia").who), ["Bia"])
 }
 
 if failed > 0 {

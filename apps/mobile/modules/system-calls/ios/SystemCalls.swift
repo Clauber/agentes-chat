@@ -4,6 +4,32 @@ import PushKit
 import React
 import UIKit
 
+/// The app's calls for what of the app is native and compiled with it: a car's screens (apps/mobile/carplay). On the main
+/// thread.
+public enum PhoneCalls {
+  /// The phone's system holds the app's calls: without it nobody can be called from there.
+  public static var on: Bool { SystemCalls.shared != nil }
+
+  /// Calls them: `target` as src/features/calls/system-call.ts has it, or with whom (`agentId`, `userId`) in place of a
+  /// conversation nobody opened yet.
+  public static func place(_ target: [String: String], name: String) {
+    SystemCalls.shared?.desk.place(target, name: name)
+  }
+
+  /// Whom the phone calls or is on a call with. Each change of it is said as `chat.agentes.calls`.
+  public static var current: [String: String]? { SystemCalls.shared?.desk.on }
+
+  /// A call rings or goes on.
+  public static var busy: Bool { SystemCalls.shared?.desk.calls.isEmpty == false }
+
+  /// Calls whom the system opens the app for (`CallDesk.take`). False: it opens it for something else.
+  @discardableResult
+  public static func take(_ activity: NSUserActivity) -> Bool {
+    guard let desk = SystemCalls.shared?.desk else { return false }
+    return desk.take(activity)
+  }
+}
+
 /// The app's calls in the iPhone's system, from the app's launch on: the desk, the system behind it, and the pushes that
 /// ring the phone with the app closed.
 final class SystemCalls: NSObject, PKPushRegistryDelegate {
@@ -11,13 +37,13 @@ final class SystemCalls: NSObject, PKPushRegistryDelegate {
   /// App Store takes no app that uses CallKit there.
   static let shared: SystemCalls? = {
     let modes = Bundle.main.object(forInfoDictionaryKey: "UIBackgroundModes") as? [String] ?? []
-    // The Simulator gets no such push, and ends every call half a second in.
+    // The Simulator has no call screen of the phone's and ends every call half a second in for lack of one: calls are the
+    // app's alone there, unless something stands in for it (apps/mobile/carplay/Demo/PhoneScreen).
     #if targetEnvironment(simulator)
-      return nil
-    #else
-      let mac = ProcessInfo.processInfo.isiOSAppOnMac
-      return modes.contains("voip") && !mac && Locale.current.region?.identifier != "CN" ? SystemCalls() : nil
+      guard let screen = URL(string: "facetime://"), UIApplication.shared.canOpenURL(screen) else { return nil }
     #endif
+    let mac = ProcessInfo.processInfo.isiOSAppOnMac
+    return modes.contains("voip") && !mac && Locale.current.region?.identifier != "CN" ? SystemCalls() : nil
   }()
 
   private static let targetsKey = "systemCalls.targets"
@@ -37,6 +63,7 @@ final class SystemCalls: NSObject, PKPushRegistryDelegate {
       wake: Self.startApp)
     super.init()
     system.desk = desk
+    desk.changed = { NotificationCenter.default.post(name: Notification.Name("chat.agentes.calls"), object: nil) }
     pushes.delegate = self
     pushes.desiredPushTypes = [.voIP]
     token = pushes.pushToken(for: .voIP).map(Self.hex)

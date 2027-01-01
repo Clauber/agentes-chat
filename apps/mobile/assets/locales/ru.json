@@ -5,6 +5,7 @@
     "NSPhotoLibraryAddUsageDescription": "Чтобы сохранять изображения из разговоров в «Фото».",
     "NSMicrophoneUsageDescription": "Чтобы записывать голосовые сообщения и говорить во время звонков.",
     "NSLocationWhenInUseUsageDescription": "Чтобы поделиться местоположением с агентом, только когда вы нажимаете «Поделиться» в его запросе.",
+    "NSSiriUsageDescription": "Чтобы звонить вашим агентам и команде, когда вы просите об этом Siri, в машине тоже.",
     "Localizable.strings": {
       "Content": "Содержимое",
       "Automatic": "Автоматически",
@@ -12,7 +13,19 @@
       "Your team and dashboards": "Ваша команда и панели",
       "Your agents at work, or the latest data from a dashboard.": "Ваши агенты за работой или последние данные с панели.",
       "Your team": "Ваша команда",
-      "Open the app to see your agents": "Откройте приложение, чтобы увидеть своих агентов"
+      "Open the app to see your agents": "Откройте приложение, чтобы увидеть своих агентов",
+      "Agents": "Агенты",
+      "People": "Люди",
+      "Calls in progress": "Текущие звонки",
+      "In a call": "В звонке",
+      "No agents yet": "Пока нет агентов",
+      "Nobody else here yet": "Пока больше никого нет",
+      "Not signed in": "Вход не выполнен",
+      "No connection": "Нет соединения",
+      "The server needs an update": "Сервер нужно обновить",
+      "Calls aren't turned on": "Звонки не включены",
+      "agentes isn't allowed to use the microphone": "У agentes нет доступа к микрофону",
+      "OK": "OK"
     }
   }
 }

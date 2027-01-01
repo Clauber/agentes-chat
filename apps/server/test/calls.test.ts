@@ -689,3 +689,19 @@ test("a recap's tasks: the steps sent, within a new task's limits, or on the POS
     made: [{ id: "a1" }, { id: "a3" }],
   });
 });
+
+test("whom I can call from a car is my own list, as long as asked for, and nobody without calls (ADR 0356)", async () => {
+  const { server, owner, agentId } = await start();
+  type Car = { available: boolean; agents: { whoId: string; channelId: string | null }[] };
+  const car = async (query = "") => (await (await owner(`/api/app/car${query}`)).json()) as Car;
+  const { available, agents } = await car();
+  expect(available).toBe(true);
+  expect(agents.find((a) => a.whoId === agentId)).toMatchObject({ channelId: null });
+  expect(agents.length).toBeGreaterThan(1);
+  expect((await car("?rows=1")).agents).toHaveLength(1);
+  expect((await owner("/api/app/car?rows=100000")).status).toBe(400);
+  expect((await browser(server)("/api/app/car")).status).toBe(401);
+  await server.close();
+  const { owner: without } = await start(null);
+  expect(await (await without("/api/app/car")).json()).toMatchObject({ available: false, agents: [], people: [] });
+});

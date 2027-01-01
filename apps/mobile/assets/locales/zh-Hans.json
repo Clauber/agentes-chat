@@ -5,6 +5,7 @@
     "NSPhotoLibraryAddUsageDescription": "用于将对话中的图片保存到“照片”。",
     "NSMicrophoneUsageDescription": "用于录制语音消息和在通话中讲话。",
     "NSLocationWhenInUseUsageDescription": "仅在你于智能体的请求中轻点“共享”时，用于与该智能体共享你的位置。",
+    "NSSiriUsageDescription": "用于在你让 Siri 呼叫时，呼叫你的智能体和团队，在车里也可以。",
     "Localizable.strings": {
       "Content": "内容",
       "Automatic": "自动",
@@ -12,7 +13,19 @@
       "Your team and dashboards": "你的团队和仪表板",
       "Your agents at work, or the latest data from a dashboard.": "查看智能体的工作动态，或仪表板的最新数据。",
       "Your team": "你的团队",
-      "Open the app to see your agents": "打开应用即可查看你的智能体"
+      "Open the app to see your agents": "打开应用即可查看你的智能体",
+      "Agents": "智能体",
+      "People": "成员",
+      "Calls in progress": "正在进行的通话",
+      "In a call": "通话中",
+      "No agents yet": "还没有智能体",
+      "Nobody else here yet": "还没有其他人",
+      "Not signed in": "尚未登录",
+      "No connection": "没有网络连接",
+      "The server needs an update": "服务器需要更新",
+      "Calls aren't turned on": "通话未开启",
+      "agentes isn't allowed to use the microphone": "agentes 没有使用麦克风的权限",
+      "OK": "好"
     }
   }
 }

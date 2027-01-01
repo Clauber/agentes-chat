@@ -5,6 +5,7 @@
     "NSPhotoLibraryAddUsageDescription": "Untuk menyimpan gambar dari percakapan Anda ke Foto.",
     "NSMicrophoneUsageDescription": "Untuk merekam pesan suara dan berbicara saat panggilan.",
     "NSLocationWhenInUseUsageDescription": "Untuk membagikan lokasi Anda dengan agen, hanya saat Anda mengetuk Bagikan pada permintaannya.",
+    "NSSiriUsageDescription": "Untuk menelepon agen dan tim Anda saat Anda memintanya kepada Siri, di mobil juga.",
     "Localizable.strings": {
       "Content": "Konten",
       "Automatic": "Otomatis",
@@ -12,7 +13,19 @@
       "Your team and dashboards": "Tim dan dasbormu",
       "Your agents at work, or the latest data from a dashboard.": "Agenmu yang sedang bekerja atau data terbaru dari dasbor.",
       "Your team": "Timmu",
-      "Open the app to see your agents": "Buka aplikasi untuk melihat agenmu"
+      "Open the app to see your agents": "Buka aplikasi untuk melihat agenmu",
+      "Agents": "Agen",
+      "People": "Orang",
+      "Calls in progress": "Panggilan berlangsung",
+      "In a call": "Sedang dalam panggilan",
+      "No agents yet": "Belum ada agen",
+      "Nobody else here yet": "Belum ada orang lain",
+      "Not signed in": "Belum masuk",
+      "No connection": "Tidak ada koneksi",
+      "The server needs an update": "Server perlu diperbarui",
+      "Calls aren't turned on": "Panggilan belum diaktifkan",
+      "agentes isn't allowed to use the microphone": "agentes tidak diizinkan memakai mikrofon",
+      "OK": "OK"
     }
   }
 }

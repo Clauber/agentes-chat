@@ -1234,6 +1234,8 @@
     "notificationsKindsHint": "Etkinlik her şeyi tutar. Bu ayar, tüm cihazlarınızda bu çalışma alanı için geçerlidir.",
     "liveActivity": "Dynamic Island'da ajanlar",
     "liveActivityHint": "Bir ajan istediğin bir şey üzerinde çalışırken ekranın üstünde, her uygulamada ve Kilitli Ekran'da görünür. Uygulama kapalıyken iOS 17.2 veya üstü gerekir.",
+    "siri": "Siri ile ara",
+    "siriHint": "Arabadayken ya da telefon cebindeyken “agentes ile Iris'i ara” de. Ajanların ve ekibin için çalışır.",
     "version": "agentes.chat · sürüm {{version}}",
     "edit": "Düzenle",
     "status": "Durum",

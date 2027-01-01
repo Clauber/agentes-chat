@@ -3005,6 +3005,12 @@
   "me.liveActivityHint": {
     "value": "When an agent works on something you asked for, it shows at the top of the screen, in any app, and on the Lock Screen. With the app closed, it needs iOS 17.2 or later."
   },
+  "me.siri": {
+    "value": "Call with Siri"
+  },
+  "me.siriHint": {
+    "value": "Say “call Iris on agentes”, in the car or with your phone in your pocket. It works for your agents and your team."
+  },
   "me.version": {
     "value": "agentes.chat · version {{version}}"
   },

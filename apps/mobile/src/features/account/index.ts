@@ -1,6 +1,8 @@
 import type { DeletionProofInput } from "@agenteschat/client";
 import { leaveCallOf } from "@/features/calls/session";
+import { forgetNames } from "@/features/calls/siri";
 import { forgetCallsOf } from "@/features/calls/system-call";
+import { clearCarLink } from "@/features/car/link";
 import { liveActivitySignOut } from "@/features/live-activity/sign-out";
 import { forgetPushFaces } from "@/features/push-faces/native";
 import { forgetSuggestions } from "@/features/share/suggestions";
@@ -64,6 +66,9 @@ async function forgetServer(server: string, last: boolean) {
   // Whom it called, while the phone still knows whose it is (ADR 0355).
   const user = placeAccounts()[server]?.id;
   if (user) forgetCallsOf(serverOf(server), user);
+  // The car's session too, and whom Siri calls there (ADR 0356).
+  clearCarLink(server);
+  forgetNames(server);
   await clearPushesOf(server);
   markSignedOut(server);
   forgetAccount(server);
