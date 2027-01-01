@@ -295,8 +295,9 @@ export async function scheduleDeletion(
  * their language and time zone. The jobs carry no org_id, so the workspace's cascade leaves them. `closed` is null when
  * it already was being deleted: it keeps its date, and what the first request said. `planStays`, kept in the audit row
  * and the event: whoever asked read that the plan stays with its payer and goes on renewing. A billing service stops the
- * renewal without it, as older apps say (ADR 0079). When its payer is someone else, their email says so too, with the
- * way to cancel, and the event names them (`payerTold`): a billing service stops the renewal of one who wasn't told.
+ * renewal without it, as older apps say (ADR 0079). Its payer's email says so too, with the way to cancel, which the
+ * phone app can't link. When that is someone else, the event names them (`payerTold`): a billing service stops the
+ * renewal of one who wasn't told.
  */
 export async function closeForDeletion(
   tx: Executor,
@@ -342,7 +343,8 @@ export async function closeForDeletion(
   const emails = via === "owner" ? input.emails : null;
   const members = emails ? await membersToTell(tx, orgId) : [];
   const billingUrl = input.planStays && emails?.billingUrl?.replace(/\/$/, "");
-  const payerTold = billingUrl && members.find((m) => m.id === row.payer && m.id !== actorId)?.id;
+  const payer = billingUrl && members.find((m) => m.id === row.payer)?.id;
+  const payerTold = payer !== actorId && payer;
   await recordOperatorEvent(tx, {
     type: "organization.deletion_requested",
     orgId,
@@ -367,9 +369,7 @@ export async function closeForDeletion(
           dueAt: due,
           timeZone: member.timeZone,
           owner: member.role === "owner",
-          ...(member.id === payerTold
-            ? { planUrl: `${billingUrl}/${locale === "pt-BR" ? "reembolso" : "refund"}` }
-            : {}),
+          ...(member.id === payer ? { planUrl: `${billingUrl}/${locale === "pt-BR" ? "reembolso" : "refund"}` } : {}),
           url,
           ...mode,
         },

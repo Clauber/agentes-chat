@@ -595,7 +595,7 @@ describe("deleting a workspace", () => {
     expect(await kept()).toEqual([old, said, last]);
   });
 
-  test("someone else pays for its plan: their email alone says it goes on and where to cancel, and the event that they were told", async () => {
+  test("its payer's email alone says that the plan goes on and where to cancel, and the event names one who didn't delete it", async () => {
     f = await setup();
     enableOperatorEvents();
     const bia = await addMember(f.db, f.org.id, "admin", "bia");
@@ -633,9 +633,13 @@ describe("deleting a workspace", () => {
     expect(await told({})).toEqual(nobody);
     expect(await told(stays, { ...billed, emails: null })).toEqual(nobody);
     expect(await told(stays, deletionDeps())).toEqual(nobody);
-    // Who deleted it read it in the dialog; a payer who left gets no email.
+    // Who deleted it has the link too, and the event names nobody else.
     await payer(f.owner.id);
-    expect(await told(stays)).toEqual(nobody);
+    expect(await told(stays)).toEqual({
+      links: [[f.owner.email, "https://billing.example.com/reembolso"]],
+      payerTold: undefined,
+    });
+    // A payer who left gets no email.
     await payer("gone");
     expect(await told(stays)).toEqual(nobody);
   });

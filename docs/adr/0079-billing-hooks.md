@@ -376,9 +376,9 @@ it, and can be used in another workspace of theirs that has none.
 - **What the person was told.** The request that deletes a workspace says `planStays: true` when its app showed those
   words, and `organization.deletion_requested` carries it. Without it (an older app, web tab or server), the billing
   service stops the renewal, as those words say. The first request's stands while the workspace is being deleted, and an
-  account's deletion never says it. When its payer is someone else, their email about the deletion says so too, with the way
-  to cancel (`/refund` at `BILLING_URL`, `/reembolso` in Portuguese), and the event names them in `payerTold`: a payer who
-  was not told keeps the old rule. Deploy the billing service before this server.
+  account's deletion never says it. Its payer's email about the deletion says so too, with the way to cancel
+  (`/refund` at `BILLING_URL`, `/reembolso` in Portuguese), whoever deleted it: the phone app names the website with no
+  link. When the payer is someone else, the event names them in `payerTold`: a payer who was not told keeps the old rule. Deploy the billing service before this server.
 - With no workspace left there is no billing link, so the billing service cancels by the payer's email and a code, on
   a page of its own that the help and the Terms name.
 - Deleting an *account* still stops the renewals of the plans it pays for (ADR 0088 §9): nobody else could.

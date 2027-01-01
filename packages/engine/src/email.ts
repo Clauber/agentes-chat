@@ -422,8 +422,8 @@ export type EmailTemplate =
       timeZone: string;
       owner: boolean;
       /**
-       * The reader pays for its plan and someone else deleted it: the billing service's page where the renewal is
-       * canceled with no workspace (ADR 0079).
+       * The reader pays for its plan: the billing service's page where the renewal is canceled with no workspace
+       * (ADR 0079).
        */
       planUrl?: string;
       url: string;
