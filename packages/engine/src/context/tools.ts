@@ -29,7 +29,7 @@ import { caches } from "../cache";
 import { closedToRun } from "../calls/asked";
 import { callRecapOf, recapText } from "../calls/recap-text";
 import { callTranscriptTool } from "../calls/tools";
-import { isChannelMember, onlyReaderOf, peopleAllIn, personReach, publicChannelIds } from "../channels";
+import { channelNameIs, isChannelMember, onlyReaderOf, peopleAllIn, personReach, publicChannelIds } from "../channels";
 import { cliStepOf, cliWorkLine, cliWorkSql } from "../cli-work";
 import { sessionChannelsReadByAll } from "../code-session-readers";
 import { codeSessionOf } from "../code-sessions";
@@ -707,10 +707,19 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
       },
       async execute(input, ctx) {
         const notFound = conversationNotFound;
-        /** A public channel's name is everyone's in the workspace, so only there the answer says what is missing. */
+        /**
+         * Says what is missing only where that tells nobody of a channel they don't know: a public channel, whose name
+         * is everyone's in the workspace, or a private one of the agent's own (`privateFromHere`).
+         */
         const unreadable = async (channelId: string) => {
           // What to tell the people of a channel to join is no answer to whoever wrote from outside.
           if (ctx.everyMember) return notFound;
+          const own = await privateFromHere(ctx, channelId);
+          if (own)
+            return {
+              content: `You are in #${own}, but it is a private channel: its messages are read only by a run started there, never from another conversation. This is on purpose, not a fault. To have you read it, someone mentions you in #${own}, or pastes the messages here. Tell the people so, in your reply or your report.`,
+              isError: true,
+            };
           const [open] = await ctx.db
             .select({ name: schema.channels.name })
             .from(schema.channels)
@@ -775,7 +784,7 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
           }
           // A conversation's own id (a DM has no name to ask for it by).
           else if (allowed.includes(id)) place = { channelId: id, threadId: null };
-          else return notFound;
+          else return UUID.test(id) ? unreadable(id) : notFound;
         } else if (!allowed.includes(ctx.channelId)) return notFound;
         const scope = and(
           eq(messages.orgId, ctx.orgId),
@@ -1357,11 +1366,7 @@ async function channelNamed(ctx: ToolContext, name: string): Promise<string | nu
     .select({ id: channels.id })
     .from(channels)
     .where(
-      and(
-        eq(channels.orgId, ctx.orgId),
-        id ? eq(channels.id, id) : eq(channels.name, name.trim().replace(/^#/, "").toLowerCase()),
-        eq(channels.kind, "channel"),
-      ),
+      and(eq(channels.orgId, ctx.orgId), id ? eq(channels.id, id) : channelNameIs(name), eq(channels.kind, "channel")),
     );
   return found?.id ?? null;
 }
@@ -1414,6 +1419,39 @@ function conversationText(
   const left = [before && `${before} earlier`, after && `${after} later`].filter(Boolean).join(" and ");
   const note = left ? `\n[${left} left out for length: read them with \`around\` their time]` : "";
   return `${untrustedBlock("workspace messages", kept.map((k) => k.line).join("\n\n"), 2 * CONVERSATION_CHARS)}${note}`;
+}
+
+/**
+ * The name of a private channel the agent is in and this run doesn't read (ADR 0017: only a run of that channel does),
+ * where saying so tells no person of it: whoever is behind the run is in it, and everyone who reads this conversation
+ * can read it. Where only agents are, with nobody behind the run, no person is told: the name alone is said. Null for
+ * any other channel, which reads as not found.
+ */
+async function privateFromHere(ctx: ToolContext, channelId: string): Promise<string | null> {
+  const { channels, channelMembers } = schema;
+  if (channelId === ctx.channelId) return null;
+  const [found] = await ctx.db
+    .select({ name: channels.name })
+    .from(channels)
+    .innerJoin(channelMembers, and(eq(channelMembers.channelId, channels.id), eq(channelMembers.agentId, ctx.agentId)))
+    .where(
+      and(
+        eq(channels.orgId, ctx.orgId),
+        eq(channels.id, channelId),
+        eq(channels.kind, "channel"),
+        eq(channels.visibility, "private"),
+        // A routine's room is never one to go to.
+        isNull(channels.dmKey),
+        isNull(channels.archivedAt),
+      ),
+    );
+  if (!found) return null;
+  const person = await personBehindCall(ctx);
+  if (person && !(await isChannelMember(ctx.db, ctx.orgId, channelId, person))) return null;
+  if (!(await peopleAllIn(ctx.db, ctx.orgId, ctx.channelId, channelId))) return null;
+  // Closed to this run for another reason (`closedToRun`): going there wouldn't open it.
+  if ((await closedToRun(ctx.db, ctx.orgId, askedByRunOf(ctx))).includes(channelId)) return null;
+  return found.name;
 }
 
 /**

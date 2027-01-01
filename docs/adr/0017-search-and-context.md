@@ -50,6 +50,11 @@ the agent sent a message because of another (`send_dm`'s `meta.agentDm`, `post_m
 conversation and, unless it is a public channel, so is every person in the conversation the agent speaks in; otherwise
 its later runs learn only who asked, and the channel only when it is public.
 
+A private channel the agent is in, asked for from another conversation, says that it is read only from inside it, so
+the agent can tell the people what to do instead of reporting a fault. It says so only when the person behind the run
+is in that channel and everyone who reads the conversation can read it; to anyone else it is not found, as if it didn't
+exist.
+
 ## Addendum (2026-11-06): what a person says in a DM stays in that DM
 
 An agent's reply in a channel is read by everyone there, so a DM reaches a conversation only as far as code lets it:
