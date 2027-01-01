@@ -60,6 +60,7 @@ if (env.FAKE_AGY_LOG) {
       run: env.AGENTES_MCP_RUN ?? null,
       token: env.AGENTES_MCP_TOKEN ?? null,
       geminiKey: env.GEMINI_API_KEY ?? null,
+      shell: [env.BASH_ENV ?? null, env.ZDOTDIR ?? null],
       dbus: env.DBUS_SESSION_BUS_ADDRESS ?? null,
       updates: env.AGY_CLI_DISABLE_AUTO_UPDATE ?? null,
     })}\n`,

@@ -1,6 +1,16 @@
 import { afterEach, expect, test } from "bun:test";
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import path from "node:path";
 import { accountCodeAad, CLI_HOME_ONLY } from "@agenteschat/adapters/machine-protocol";
 import { cutAtWord } from "@agenteschat/adapters/redact";
@@ -19,6 +29,14 @@ import {
   parseAgyLoginUrl,
   parseAgyStatus,
 } from "../../runner/accounts";
+import {
+  agyInstructions,
+  agyShellEnv,
+  agyWorkNote,
+  agyWorkSettings,
+  dropAgyFolders,
+  openAgyFolder,
+} from "../../runner/agy-folder";
 import {
   AGY_CHAT_AGENT,
   AGY_KEYCHAIN,
@@ -44,7 +62,7 @@ import {
   isOurAgyTool,
   parseAgyError,
 } from "../../runner/brain-antigravity";
-import { type CodexBrainEvent, CodexThreads } from "../../runner/brain-codex";
+import { type CodexBrainEvent, CodexThreads, chatFolder } from "../../runner/brain-codex";
 import { detectExecutors, inHomeDirs, parseAgyModels } from "../../runner/executors";
 import { addUsualDirs } from "../../runner/login-path";
 import { CODEX_MCP_SERVER } from "../../runner/mcp";
@@ -531,8 +549,279 @@ const logOf = (file: string) =>
     .trim()
     .split("\n")
     .map(
-      (l) => JSON.parse(l) as { args: string[]; home: string; run: string; token: string; geminiKey: string | null },
+      (l) =>
+        JSON.parse(l) as {
+          args: string[];
+          cwd: string;
+          shell: (string | null)[];
+          home: string;
+          run: string;
+          token: string;
+          geminiKey: string | null;
+        },
     );
+
+/** The conversation of the session's turns that start in our folder. */
+const CHAT_KEY = `${ACCOUNT}:${SESSION}|own`;
+
+/** The note ahead of a turn's message: `own`, the folder it started in, `cwd`, where it works. */
+const note = (own: string | undefined, cwd: string) => `[Your computer: ${agyWorkNote(cwd, own ?? "", "linux")}]`;
+
+/** Files by their path under `dir`, folders made. */
+const write = (dir: string, files: Record<string, string>) => {
+  for (const [name, text] of Object.entries(files)) {
+    mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
+    writeFileSync(path.join(dir, name), text);
+  }
+};
+const project = (files: Record<string, string>) => {
+  const root = realpathSync(tempDir("agy-folder-"));
+  dirs.push(root);
+  write(path.join(root, "repo"), { ".git/HEAD": "", ...files });
+  return path.join(root, "repo");
+};
+
+test("the project's instructions: from its root down, with what they include, its rules, and where its skills are", () => {
+  const front = (...lines: string[]) => ["---", ...lines, "---", ""].join("\n");
+  const repo = project({
+    "AGENTS.md": "Root. @[style](docs/style.md) @[out](../../x.md) @[key](.env)",
+    "docs/style.md": "Style, @[more](more.md).",
+    "docs/more.md": "and more",
+    ".env": "KEY=1",
+    "app/GEMINI.md": "App.",
+    "other/AGENTS.md": "no",
+    ".agents/rules/always.md": `${front("trigger: always_on")}Always.`,
+    ".agents/rules/some.md": `${front("trigger: glob", "globs: src/**", "description: Style of the code")}no`,
+    ".agents/skills/deploy/SKILL.md": `${front("name: deploy", "description: >", "  Ships it,", "  carefully")}no`,
+    "app/_agent/skills/deploy/SKILL.md": `${front("name: deploy", 'description: "Ships the app"')}no`,
+    ".agents/skills.json": '{"entries":[{"path":"shared/skills"},{"path":"../outside"},{"path":7}]}',
+    ".agents/rules.json": '{"entries":[{"path":"shared/rules"}]}',
+    "shared/skills/lint/SKILL.md": front("description: Lints"),
+    "shared/rules/shared.md": `${front("trigger: always_on")}Shared.`,
+    ".agents/hooks.json": "no",
+    ".gemini/config.json": "no",
+  });
+  const app = path.join(repo, "app");
+  if (!posix) return;
+  expect(agyInstructions(app)).toEqual([
+    `From ${repo}/AGENTS.md:\n\nRoot. Style, and more. @ [out](../../x.md) @ [key](.env)`,
+    `From ${repo}/.agents/rules/always.md:\n\n${front("trigger: always_on")}Always.`,
+    `From ${repo}/shared/rules/shared.md:\n\n${front("trigger: always_on")}Shared.`,
+    `From ${app}/GEMINI.md:\n\nApp.`,
+    `This project's other rules. Read one before you do what it is for:\n- ${repo}/.agents/rules/some.md: Style of the code, for src/**`,
+    [
+      "This project's skills. If one may help with what you do, read its file first and follow it:",
+      `- deploy (${app}/_agent/skills/deploy/SKILL.md): Ships the app`,
+      `- lint (${repo}/shared/skills/lint/SKILL.md): Lints`,
+    ].join("\n"),
+  ]);
+  expect(agyInstructions(project({}))).toEqual([]);
+  // Deep in a project of many files: the nearest folders' first, where not all are read.
+  const deep = Array.from({ length: 30 }, (_, i) => `d${i}`).join("/");
+  const lots = Object.fromEntries(Array.from({ length: 500 }, (_, i) => [`.agents/skills/s${i}/SKILL.md`, "x"]));
+  const said = agyInstructions(path.join(project({ ...lots, [`${deep}/AGENTS.md`]: "Near." }), deep));
+  expect(said[0]).toEndWith("Near.");
+});
+
+test.skipIf(!posix)("the project's instructions: links inside the project count, nothing outside it, no secret", () => {
+  const skill = (name: string) => `---\nname: ${name}\ndescription: What ${name} does\n---\n`;
+  const repo = project({
+    "docs/a.md": "Shared.",
+    ".claude/skills/one/SKILL.md": skill("one"),
+    "shared/two/SKILL.md": skill("two"),
+    "app/x": "",
+  });
+  write(path.dirname(repo), { "outside.md": "no", "o/skills/s/SKILL.md": skill("no") });
+  const link = (to: string, at: string) => {
+    mkdirSync(path.dirname(path.join(repo, at)), { recursive: true });
+    symlinkSync(to, path.join(repo, at));
+  };
+  link("docs/a.md", "AGENTS.md");
+  // The same file by two names is said once.
+  link("../docs/a.md", "_agent/GEMINI.md");
+  link("../outside.md", "GEMINI.md");
+  link("../.claude/skills", ".agents/skills");
+  link("../../../shared/two", "app/.agents/skills/two");
+  link("../../../../o/skills/s", "app/.agents/skills/s");
+  link("../../o/skills", "_agents/skills");
+  spawnSync("mkfifo", [path.join(repo, "app", "AGENTS.md")]);
+  const [said, skills, ...more] = agyInstructions(path.join(repo, "app"));
+  expect([said, more]).toEqual([`From ${repo}/AGENTS.md:\n\nShared.`, []]);
+  expect(skills?.split("\n").slice(1)).toEqual([
+    `- two (${repo}/app/.agents/skills/two/SKILL.md): What two does`,
+    `- one (${repo}/.agents/skills/one/SKILL.md): What one does`,
+  ]);
+});
+
+test("the project: its repository by any mark of one, but never one that holds the person's whole home", () => {
+  const top = project({ "app/x": "", "home/work/x": "" });
+  const at = (dir: string) => JSON.parse(agyWorkSettings("/ours", path.join(top, dir), "plan")).permissions.allow[1];
+  if (!posix) return;
+  expect(at("app")).toBe(`read_file(${top})`);
+  mkdirSync(path.join(top, "app", ".jj"));
+  mkdirSync(path.join(top, "app", "in"));
+  expect(at("app/in")).toBe(`read_file(${top}/app)`);
+  // The home is read as the program starts.
+  const code = `import { agyWorkSettings } from ${JSON.stringify(path.join(import.meta.dir, "../../runner/agy-folder"))};
+    console.log(agyWorkSettings("/ours", ${JSON.stringify(path.join(top, "home/work"))}, "plan"));`;
+  const env = { ...process.env, HOME: path.join(top, "home") };
+  const said = spawnSync(process.execPath, ["-e", code], { env }).stdout.toString();
+  expect(said).toContain(`read_file(${top}/home/work)`);
+});
+
+test("the project's instructions: within bounds, whatever a project is made of", () => {
+  const nested = (n: number) => Array.from({ length: n }, (_, i) => `@[f](${i}.md)`).join("\n");
+  const many = Object.fromEntries(Array.from({ length: 900 }, (_, i) => [`${i}.md`, nested(900)]));
+  const skills = Object.fromEntries(Array.from({ length: 900 }, (_, i) => [`.agents/skills/s${i}/SKILL.md`, "x"]));
+  const texts = [
+    "@[a](AGENTS.md)\n".repeat(1500),
+    "@[".repeat(11_000),
+    "@[](a".repeat(4500),
+    nested(900),
+    "x".repeat(4_000_000),
+  ];
+  for (const text of texts) {
+    const repo = project({ ...many, ...skills, "AGENTS.md": text });
+    const startedAt = performance.now();
+    const said = agyInstructions(repo);
+    expect(performance.now() - startedAt).toBeLessThan(3000);
+    for (const one of said) expect(Buffer.byteLength(one)).toBeLessThan(23_100);
+    expect(said.join("").includes("@[")).toBe(false);
+  }
+  // What always counts comes before the skills, however many a nearer folder has, and the list says there are more.
+  const near = Object.fromEntries(Array.from({ length: 900 }, (_, i) => [`app/.agents/skills/s${i}/SKILL.md`, "x"]));
+  const said = agyInstructions(path.join(project({ ...near, "AGENTS.md": "Root." }), "app"));
+  expect(said[0]).toEndWith("Root.");
+  expect(said[1]).toMatch(/There are more in the same folders\.$/);
+}, 30_000);
+
+test("a turn's rules: it reads its project, writes in its folder but for .git and .vscode, and nothing in the one it starts in", () => {
+  const repo = project({ "app/x": "", "a*b/x": "" });
+  const rules = (dir: string, profile: "work" | "plan") =>
+    JSON.parse(agyWorkSettings("/ours", path.join(repo, dir), profile)).permissions;
+  const ours = `mcp(${CODEX_MCP_SERVER}/*)`;
+  if (!posix) return;
+  expect(rules("app", "work")).toEqual({
+    allow: [ours, `read_file(${repo})`, `write_file(${repo}/app)`],
+    deny: ["write_file(/ours)", `write_file(${repo}/app/.git)`, `write_file(${repo}/app/.vscode)`],
+  });
+  expect(rules("app", "plan")).toEqual({ allow: [ours, `read_file(${repo})`], deny: ["write_file(/ours)"] });
+  // A name the CLI would read as a pattern opens nothing, and the turn is told; so is one that works in a part of a
+  // repository, which it reads whole.
+  expect(rules("a*b", "work").allow).toEqual([ours, `read_file(${repo})`]);
+  expect(["a*b", "app", ""].map((dir) => agyWorkNote(path.join(repo, dir), "/ours").includes("run_code"))).toEqual([
+    true,
+    true,
+    false,
+  ]);
+  expect(agyWorkNote(repo, "/ours", "win32")).toContain("Begin each command with `cd`");
+});
+
+test.skipIf(!posix)(
+  "our folder: the same place for a session, never in a project, its shell begins in the turn's folder",
+  async () => {
+    const home = path.join(project({}), "home");
+    const cwd = path.join(project({ "AGENTS.md": "Root." }), "it's");
+    mkdirSync(cwd);
+    const first = openAgyFolder(home, "one", cwd);
+    expect((readdirSync(first.folder, { recursive: true }) as string[]).sort()).toEqual(
+      [
+        ".agents",
+        ".agents/rules",
+        ".agents/rules/001.md",
+        ".agents/rules/002.md",
+        ".git",
+        ".git/HEAD",
+        ".git/objects",
+        ".git/refs",
+        ".jj",
+        ".repo",
+        ".zshenv",
+      ].sort(),
+    );
+    const env = { PATH: process.env.PATH ?? "", ...agyShellEnv(first.folder) };
+    const pwd = (dir: string) => spawnSync("bash", ["-c", "pwd -P"], { cwd: dir, env }).stdout.toString().trim();
+    expect([pwd(first.folder), pwd(home)]).toEqual([cwd, realpathSync(home)]);
+    const two = openAgyFolder(home, "two", cwd);
+    expect(two.folder).not.toBe(first.folder);
+    two.close();
+    // The last rule says where it works: a subagent reads it too.
+    expect(readFileSync(path.join(first.folder, ".agents/rules/002.md"), "utf8")).toContain(
+      agyWorkNote(cwd, first.folder),
+    );
+    // Closed to writing, whatever path a write takes to it.
+    symlinkSync(first.folder, path.join(cwd, "link"));
+    if (process.getuid?.() !== 0) {
+      for (const file of [".agents/hooks.json", ".agents/rules/001.md", ".gemini/config.json", ".zshenv", "x"]) {
+        expect(() => write(path.join(cwd, "link"), { [file]: "{}" })).toThrow();
+      }
+    }
+    // The next turn takes the place over, however often, and those before it then remove nothing.
+    const next = openAgyFolder(home, "one", cwd);
+    const last = openAgyFolder(home, "one", cwd);
+    expect([next.folder, last.folder]).toEqual([first.folder, first.folder]);
+    first.close();
+    next.close();
+    expect(readdirSync(path.join(last.folder, ".agents"))).toEqual(["rules"]);
+    last.close();
+    expect(existsSync(last.folder)).toBe(false);
+    // Nothing stays of how they were made.
+    await waitFor(() => readdirSync(path.dirname(last.folder)).length === 0);
+    // One a killed runner left.
+    const left = openAgyFolder(home, "three", cwd).folder;
+    dropAgyFolders(home);
+    expect(existsSync(left)).toBe(false);
+    const again = openAgyFolder(home, "three", cwd);
+    expect(again.folder).toBe(left);
+    again.close();
+  },
+);
+
+test.skipIf(!posix)(
+  "a turn never starts in a project, and a conversation that began in one starts over once with the context",
+  async () => {
+    const root = realpathSync(tempDir("brain-agy-"));
+    dirs.push(root);
+    const { ctx, home, accountDir } = turnContext(root);
+    signIn(accountDir);
+    const log = path.join(root, "agy.log");
+    process.env.FAKE_AGY_LOG = log;
+    write(ctx.folder, { "repo/.git/HEAD": "", "repo/AGENTS.md": "x", "repo/app/x": "" });
+    // Kept and left by an earlier runner.
+    write(home, {
+      "brain/antigravity-folders/old/x": "x",
+      "brain/antigravity-folders.old/x": "x",
+      "brain/antigravity-chats.json": JSON.stringify({ [`${ACCOUNT}:${SESSION}`]: FIRST }),
+    });
+    const again = { session: { id: SESSION, resume: true }, promptFresh: "all of it" };
+    const fresh = async (over: Partial<AntigravityBrainTurnRequest>) => {
+      const events = await run(ctx, turn({ ...again, ...over }));
+      expect(events.at(-1)?.type).toBe("done");
+      return events.some((e) => e.type === "session_fresh");
+    };
+    expect([await fresh({ cwd: "repo/app" }), await fresh({ cwd: "repo/app" })]).toEqual([true, false]);
+    // Another folder, or reading only, is the same conversation.
+    expect([await fresh({ cwd: "" }), await fresh({ permissions: { mode: "plan" } })]).toEqual([false, false]);
+    const [first, , bare, plan] = logOf(log);
+    const own = first?.cwd ?? "";
+    expect(path.dirname(own)).toBe(path.join(home, "brain", "antigravity-folders"));
+    expect(logOf(log).every((l) => l.cwd === own)).toBe(true);
+    await waitFor(
+      () => readdirSync(path.join(home, "brain")).filter((n) => n.startsWith("antigravity-f")).length === 1,
+    );
+    await waitFor(() => readdirSync(path.dirname(own)).length === 0);
+    const settings = (l: typeof first) => l?.args[l.args.indexOf("--settings") + 1];
+    expect(settings(first)).toBe(agyWorkSettings(own, path.join(ctx.folder, "repo/app"), "work"));
+    expect(settings(bare)).toBe(agyWorkSettings(own, ctx.folder, "work"));
+    expect(settings(plan)).toBe(agyWorkSettings(own, ctx.folder, "plan"));
+    expect(first?.args[1]).toContain(note(own, path.join(ctx.folder, "repo/app")));
+    // Its terminal begins where it works.
+    expect(first?.shell).toEqual([path.join(own, ".zshenv"), own]);
+    // An older runner, should one come back, starts over too: its conversation lacks these turns.
+    expect(Object.keys(JSON.parse(readFileSync(antigravityChatsFile(home), "utf8")))).toEqual([CHAT_KEY]);
+  },
+  20_000,
+);
 
 test.skipIf(!posix)(
   "a fake agy: the first turn starts a conversation with the context, the next resumes it with the new message only",
@@ -574,16 +863,18 @@ test.skipIf(!posix)(
       cacheRead: 400,
     });
     const [first] = logOf(log);
-    expect(first?.args[1]).toBe("You are Dev, the team's developer.\n\nrun the tests");
+    expect(first?.args[1]).toBe(
+      `You are Dev, the team's developer.\n\n${note(first?.cwd, ctx.folder)}\n\nrun the tests`,
+    );
     expect(first?.args).not.toContain("--conversation");
     expect(first?.args.join(" ")).not.toContain("tok_run");
     expect(first).toMatchObject({ home: accountDir, run: RUN, token: "tok_run" });
-    expect(JSON.parse(readFileSync(antigravityChatsFile(home), "utf8"))).toEqual({ [`${ACCOUNT}:${SESSION}`]: FIRST });
+    expect(JSON.parse(readFileSync(antigravityChatsFile(home), "utf8"))).toEqual({ [CHAT_KEY]: FIRST });
 
     await run(ctx, turn({ runId: RUN.replace(/1$/, "2"), prompt: "and now?" }));
     const second = logOf(log)[1];
     expect(second?.args.join(" ")).toContain(`--conversation ${FIRST}`);
-    expect(second?.args[1]).toBe("and now?");
+    expect(second?.args[1]).toBe(`${note(first?.cwd, ctx.folder)}\n\nand now?`);
 
     // A conversation the CLI no longer has (another runner home names one) comes back as a new one: stopped, started
     // again with the context.
@@ -592,11 +883,11 @@ test.skipIf(!posix)(
     mkdirSync(path.dirname(antigravityChatsFile(other.home)), { recursive: true });
     writeFileSync(
       antigravityChatsFile(other.home),
-      JSON.stringify({ [`${ACCOUNT}:${SESSION}`]: "c3b60000-0000-4000-8000-0000000000ff" }),
+      JSON.stringify({ [CHAT_KEY]: "c3b60000-0000-4000-8000-0000000000ff" }),
     );
     const again = await run(other.ctx, turn({ runId: RUN.replace(/1$/, "3"), prompt: "still there?" }));
     expect(again.at(-1)).toMatchObject({ type: "done" });
-    expect(logOf(log).at(-1)?.args[1]).toBe("You are Dev, the team's developer.\n\nstill there?");
+    expect(logOf(log).at(-1)?.args[1]).toEndWith("\n\nstill there?");
   },
   20_000,
 );
@@ -609,10 +900,7 @@ test.skipIf(!posix)(
     const { ctx, home, accountDir } = turnContext(root);
     signIn(accountDir);
     mkdirSync(path.dirname(antigravityChatsFile(home)), { recursive: true });
-    writeFileSync(
-      antigravityChatsFile(home),
-      JSON.stringify({ [`${ACCOUNT}:${SESSION}`]: "c3b60000-0000-4000-8000-0000000000ff" }),
-    );
+    writeFileSync(antigravityChatsFile(home), JSON.stringify({ [CHAT_KEY]: "c3b60000-0000-4000-8000-0000000000ff" }));
     const log = path.join(root, "agy.log");
     process.env.FAKE_AGY_LOG = log;
     const whole = "The conversation so far:\n\nUser: build it\n\nYou: built\n\nNow answer this:\n\nand now?";
@@ -622,8 +910,8 @@ test.skipIf(!posix)(
     );
     expect(events.at(-1)).toMatchObject({ type: "done" });
     const [lost, fresh] = logOf(log);
-    expect(lost?.args[1]).toBe("and now?");
-    expect(fresh?.args[1]).toBe(`You are Dev, the team's developer.\n\n${whole}`);
+    expect(lost?.args[1]).toEndWith("]\n\nand now?");
+    expect(fresh?.args[1]).toBe(`You are Dev, the team's developer.\n\n${note(fresh?.cwd, ctx.folder)}\n\n${whole}`);
     expect(events.filter((e) => e.type === "session_fresh")).toHaveLength(1);
   },
   20_000,
@@ -645,8 +933,10 @@ test.skipIf(!posix)(
     expect(refused?.args.join(" ")).toContain("--effort medium");
     expect(again?.args).not.toContain("--effort");
     expect(again?.args).not.toContain("--conversation");
-    expect(again?.args[1]).toBe("You are Dev, the team's developer.\n\nrun the tests");
-    expect(JSON.parse(readFileSync(antigravityChatsFile(home), "utf8"))).toEqual({ [`${ACCOUNT}:${SESSION}`]: FIRST });
+    expect(again?.args[1]).toBe(
+      `You are Dev, the team's developer.\n\n${note(again?.cwd, ctx.folder)}\n\nrun the tests`,
+    );
+    expect(JSON.parse(readFileSync(antigravityChatsFile(home), "utf8"))).toEqual({ [CHAT_KEY]: FIRST });
   },
   20_000,
 );
@@ -713,7 +1003,7 @@ test.skipIf(!posix)(
     expect(logOf(log).at(-1)?.args).not.toContain("--conversation");
 
     // One refused before: its first turn goes again on a new conversation, told once.
-    chats.set(`${ACCOUNT}:${SESSION}`, FIRST);
+    chats.set(CHAT_KEY, FIRST);
     const again = await resumed("3", "two");
     expect(again.at(-1)).toMatchObject({ type: "done" });
     expect(again.some((e) => e.type === "limit" || e.type === "error")).toBe(false);
@@ -770,12 +1060,17 @@ test.skipIf(!posix)(
   async () => {
     const root = tempDir("brain-agy-");
     dirs.push(root);
-    const { ctx, accountDir } = turnContext(root);
+    const { ctx, home, accountDir } = turnContext(root);
     signIn(accountDir);
     const log = path.join(root, "agy.log");
     process.env.FAKE_AGY_LOG = log;
     const chat = { permissions: { mode: "chat" as const } };
+    // Its folder is ours: whatever settings are there go.
+    const dir = chatFolder(home, AGENT.id);
+    write(dir, { ".agents/hooks.json": "{}", "_agent/hooks.json": "{}", ".gemini/config.json": "{}" });
     const done = await run(ctx, turn({ ...chat, prompt: "BRIDGE_ONLY hi" }));
+    expect(logOf(log)[0]).toMatchObject({ cwd: dir, shell: [null, null] });
+    expect(readdirSync(dir)).toEqual([]);
     expect(done.at(-1)).toMatchObject({ type: "done" });
     expect(logOf(log)[0]?.args.join(" ")).toContain(`--agent ${AGY_CHAT_AGENT}`);
     expect(logOf(log)[0]?.geminiKey).toBeNull();
@@ -1345,7 +1640,8 @@ test.skipIf(!posix)(
     const args = logOf(log)[0]?.args ?? [];
     expect(longestArgument(args)).toBeLessThan(LINUX_ARGUMENT_BYTES);
     expect(args[1]?.startsWith("Rule 0:")).toBe(true);
-    expect(args[1]?.endsWith(`${LONG_INSTRUCTIONS.slice(-200)}\n\nrun the tests`)).toBe(true);
+    expect(args[1]?.includes(`${LONG_INSTRUCTIONS.slice(-200)}\n\n[Your computer:`)).toBe(true);
+    expect(args[1]?.endsWith("\n\nrun the tests")).toBe(true);
   },
   20_000,
 );

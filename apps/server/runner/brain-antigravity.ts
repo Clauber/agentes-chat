@@ -17,6 +17,7 @@ import {
   withoutContainers,
   withoutSignIns,
 } from "./accounts";
+import { agyShellEnv, agyWorkNote, agyWorkSettings, dropAgyFolders, openAgyFolder } from "./agy-folder";
 import { AGY_CHAT_AGENT, prepareAgyHome } from "./agy-home";
 import { AgySandbox, type AgySandboxState, agySandboxFile } from "./agy-sandbox";
 import { LIMIT_TEXT } from "./brain";
@@ -59,6 +60,8 @@ import { turnZoneEnv } from "./turn-zone";
  * - ADR 0053 §3: every turn runs with `--sandbox` (terminal commands in the CLI's sandbox: the turn's folder and temp,
  *   no network) and the account's `proceed-in-sandbox`; `work` adds `--mode accept-edits` (edits in the workspace
  *   without asking), `plan` doesn't (an edit needs an approval nobody gives in headless mode, so it is refused).
+ * - Only our own settings are read: a `work` or `plan` turn starts in a folder of ours, never in the project
+ *   (`agy-folder.ts`), and works in its own folder by that turn's rules.
  * - `chat` (the team's right hand, ADR 0137 §4): `--agent agenteschat-chat` (no built-in tool, no commands, never a
  *   subagent), in an empty folder with none of the agent's secrets. `antigravityChatBreach` kills the turn on an
  *   `init` listing any tool but our server's, on anything before `init` but the CLI's word that it couldn't start, on a
@@ -182,6 +185,8 @@ export function antigravityTurnArgs(input: {
   profile?: CommandProfile;
   /** The team's right hand: our server's tools alone. */
   locked?: boolean;
+  /** `agyWorkSettings`, for a turn that works. */
+  settings?: string;
 }): string[] {
   const effort = agyEffort(input.effort, input.model);
   return [
@@ -195,6 +200,7 @@ export function antigravityTurnArgs(input: {
     ...(input.model ? ["--model", input.model] : []),
     ...(effort ? ["--effort", effort] : []),
     ...(input.chat ? ["--conversation", input.chat] : []),
+    ...(input.settings ? ["--settings", input.settings] : []),
   ];
 }
 
@@ -352,17 +358,32 @@ export interface AntigravityTurnOptions {
 
 /** Runs one Antigravity turn and emits its events; ends with exactly one `done` or `error`. Never throws. */
 export async function runAntigravityTurn(input: AntigravityTurnInput, opts: AntigravityTurnOptions): Promise<void> {
+  let own: ReturnType<typeof openAgyFolder> | undefined;
+  try {
+    await runIn(input, opts, () => {
+      const home = opts.runnerHome ?? input.account.home;
+      own = openAgyFolder(home, codexThreadKey(input.sessionId, input.account.id), input.cwd, opts.platform);
+      return own.folder;
+    });
+  } finally {
+    own?.close();
+  }
+}
+
+/** The turn; `open`: makes the folder it starts in, but for a `chat` turn, whose own is ours already. */
+async function runIn(input: AntigravityTurnInput, opts: AntigravityTurnOptions, open: () => string): Promise<void> {
   const fail = (code: string, message: string, retryable?: boolean) =>
     opts.emit({ type: "error", code, message, ...(retryable ? { retryable } : {}) });
   // Windows too, one Gemini account a computer there (ADR 0143 §3).
   const platform = opts.platform ?? process.platform;
+  let startsIn = input.cwd;
   try {
     prepareAgyHome(input.account.home, opts.mcpCommand);
     if (input.chat) {
       // Nothing of the workspace's own config (`.agents/`, `.gemini/`) in Lodi's folder.
       for (const name of [".agents", ".gemini"]) rmSync(path.join(input.cwd, name), { recursive: true, force: true });
       mkdirSync(input.cwd, { recursive: true });
-    }
+    } else startsIn = open();
   } catch (err) {
     return fail(
       "antigravity_failed",
@@ -370,7 +391,9 @@ export async function runAntigravityTurn(input: AntigravityTurnInput, opts: Anti
       true,
     );
   }
-  const chatKey = codexThreadKey(input.sessionId, input.account.id);
+  // The CLI goes on with a conversation in the folder it began in: one that began in a person's folder ends there.
+  const beganThere = codexThreadKey(input.sessionId, input.account.id);
+  const chatKey = input.chat ? beganThere : `${beganThere}|own`;
   const base: NodeJS.ProcessEnv = {
     ...withoutContainers(input.chat ? withoutSignIns(process.env) : process.env),
     ...(opts.env ?? {}),
@@ -383,14 +406,17 @@ export async function runAntigravityTurn(input: AntigravityTurnInput, opts: Anti
           ...(opts.runnerHome ? { [CODEX_MCP_ENV[2]]: opts.runnerHome } : {}),
         }),
   };
-  const env = accountEnv("antigravity", input.account.home, base, platform);
+  const env: NodeJS.ProcessEnv = {
+    ...accountEnv("antigravity", input.account.home, base, platform),
+    ...(input.chat ? {} : agyShellEnv(startsIn)),
+  };
   const sandbox = input.chat || platform !== "linux" ? undefined : opts.sandbox;
   const terminal = sandbox?.state?.starts !== false;
   if (sandbox) {
     // Without the run and its token: the look is of the computer, not of this turn.
     const { [AGY_RUN_ENV]: _run, [CODEX_MCP_ENV[0]]: _token, ...plain } = env;
     void sandbox
-      .ask(opts.bin ?? AGY_BIN, opts.spawn ?? spawn, { env: plain, cwd: input.cwd })
+      .ask(opts.bin ?? AGY_BIN, opts.spawn ?? spawn, { env: plain, cwd: startsIn })
       .then((said) => said && opts.sandboxSaid?.(said))
       .catch(() => undefined);
   }
@@ -416,21 +442,25 @@ export async function runAntigravityTurn(input: AntigravityTurnInput, opts: Anti
       toldFresh = true;
       opts.emit({ type: "session_fresh" });
     }
-    const asked = refusals ? REFUSED_COMMAND : (fresh ?? input.prompt);
+    const message = refusals ? REFUSED_COMMAND : (fresh ?? input.prompt);
+    const asked =
+      input.chat || refusals ? message : `[Your computer: ${agyWorkNote(input.cwd, startsIn, platform)}]\n\n${message}`;
     const args = antigravityTurnArgs({
       prompt: cursorPrompt(input.system, terminal || refusals ? asked : `${NO_TERMINAL}\n\n${asked}`, !chat, platform),
       ...(chat ? { chat } : {}),
       ...(input.model ? { model: input.model } : {}),
       ...(effort ? { effort } : {}),
       profile: input.profile ?? "work",
-      ...(input.chat ? { locked: true } : {}),
+      ...(input.chat
+        ? { locked: true }
+        : { settings: agyWorkSettings(startsIn, input.cwd, input.profile === "plan" ? "plan" : "work") }),
     });
     let child: ChildProcess;
     try {
       // Not its own group on Windows: there that opens a console, and `killTree` follows the tree anyway.
       const run = cliSpawn([opts.bin ?? AGY_BIN], args, env.PATH, platform);
       child = (opts.spawn ?? spawn)(run.file, run.args, {
-        cwd: input.cwd,
+        cwd: startsIn,
         env: run.env ? { ...env, ...run.env } : env,
         stdio: ["ignore", "pipe", "pipe"],
         detached: platform !== "win32",
@@ -494,6 +524,7 @@ export async function runAntigravityTurn(input: AntigravityTurnInput, opts: Anti
           return;
         }
         if (id) opts.chats.set(chatKey, id);
+        if (id && !input.chat) opts.chats.delete(beganThere);
         return;
       }
       if (ev.event === "result") {
@@ -731,6 +762,7 @@ export async function handleAntigravityBrainTurn(
     }
     const secrets = chat ? null : await agentSecrets(ctx.secretsDir, req.agent);
     const file = antigravityChatsFile(ctx.runnerHome);
+    if (!chatStores.has(file)) dropAgyFolders(ctx.runnerHome);
     const chats = ctx.chats ?? chatStores.get(file) ?? new CodexThreads(file);
     chatStores.set(file, chats);
     const sandboxFile = agySandboxFile(ctx.runnerHome);
