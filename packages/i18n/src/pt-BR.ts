@@ -88,7 +88,7 @@ export const ptBR = {
     device: "Reconectando… Sem internet",
     server: "Reconectando… Servidor sem resposta",
     signedOut: "Sua sessão terminou",
-    retry: "Tentar já",
+    retry: "Tentar agora",
     signIn: "Entrar",
   },
   roles: {
