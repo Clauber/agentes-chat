@@ -317,6 +317,9 @@ describe("long lines", () => {
     expect(parseMarkdown(`# a${blank}a`)[0]).toEqual({ type: "heading", level: 1, text: `a${blank}a` });
     expect(tableAt(["a | b", `${blank}x`], 0)).toBeNull();
     expect(tableAt(["a | b", "--- | ---", `+${blank}x | 1`], 0)?.table.align).toEqual(["left", "right"]);
+    // A table as wide as it is long, with hardly a cell in it.
+    const sides = tableAt(["|".repeat(45_000), "|---|", ...Array<string>(25_000).fill("|")], 0);
+    expect([sides?.table.header.length, sides?.table.rows.length]).toEqual([44_999, 25_000]);
     parseMarkdown(`<details>\n<summary></summary>${"</summary>x".repeat(10_000)}\r`);
     // Brackets and addresses nothing closes.
     expect("[".repeat(100_000).match(INLINE)).toBeNull();

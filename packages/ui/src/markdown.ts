@@ -77,13 +77,19 @@ export function tableAt(
   let j = i + 2;
   while (j < lines.length && (lines[j] as string).includes("|") && (lines[j] as string).trim())
     rows.push(splitRow(lines[j++] as string));
+  // Cell by cell, never every row for every column: a table can be wide and long with hardly a cell in it.
+  const numbers: (boolean | undefined)[] = [];
+  for (const row of rows)
+    row.forEach((cell, c) => {
+      const text = cell.replace(/[*_`]/g, "").trim();
+      if (text) numbers[c] = numbers[c] !== false && NUMERIC.test(text);
+    });
   const align = header.map((_, c): TableAlign => {
     const m = marks[c] ?? "";
     if (m.startsWith(":") && m.endsWith(":")) return "center";
     if (m.endsWith(":")) return "right";
     if (m.startsWith(":")) return "left";
-    const cells = rows.map((r) => (r[c] ?? "").replace(/[*_`]/g, "").trim()).filter(Boolean);
-    return cells.length > 0 && cells.every((v) => NUMERIC.test(v)) ? "right" : "left";
+    return numbers[c] ? "right" : "left";
   });
   return { table: { type: "table", header, rows, align }, next: j };
 }
