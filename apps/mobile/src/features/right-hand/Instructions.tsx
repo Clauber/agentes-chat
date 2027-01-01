@@ -129,8 +129,8 @@ function OwnInstructions() {
       </GroupedList>
       <GroupedFooter>
         {t("common.joinSentences", {
-          a: t("rightHand.instructions.help", g),
-          b: list.length === 0 ? t("rightHand.instructions.empty", g) : "",
+          a: list.length === 0 ? t("rightHand.instructions.empty", g) : "",
+          b: t("rightHand.instructions.help", g),
         }).trim()}
       </GroupedFooter>
       {list.length === 0 ? <GroupedFooter>{t("rightHand.instructions.example")}</GroupedFooter> : null}

@@ -126,7 +126,8 @@ describe("the person's own instructions", () => {
   test("with none yet there is an example, and one written goes to their own right hand", async () => {
     const state = with_(team([]));
     await show(<OwnInstructionsScreen />, { state });
-    expect(words()).toContain("For example: Answer me in short bullet points");
+    // That there is none comes first, then what one would do.
+    expect(words()).toMatch(/None yet\..*follows these with you.*For example: Answer me in short bullet points/s);
     await press("New instruction");
     await type("New instruction", " Next step first ");
     await press("Add");
