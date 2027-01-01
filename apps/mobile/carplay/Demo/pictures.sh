@@ -30,14 +30,25 @@ scene() {
 }
 trouble=0
 wrong() { echo "::error::$*"; trouble=1; }
-# shoot <scene> <language> <name> [words]: its picture, once it has the words: the agents' tab, which every scene has.
+# only_in <scene> <language>: what no other scene shows, a name or the last of what the app says there. An accent is
+# read as anything. `list` has nothing of its own, as its agents are on `live` too: those two are told apart by the app
+# having been left and opened again.
+only_in() {
+  python3 - "$1" "$here/../../assets/locales/$2.json" << 'PY'
+import json, re, sys
+scene, words = sys.argv[1], json.load(open(sys.argv[2]))["ios"]["Localizable.strings"]
+said = {"empty": "No agents yet", "off": "Calls aren't turned on", "offline": "No connection",
+        "old": "The server needs an update", "signedOut": "Not signed in"}
+end = " ".join(words[said[scene]].split()[-2:]) if scene in said else "standup" if scene == "live" else "Otto"
+print(re.sub(r"[^\x00-\x7f]", ".{1,2}", end))
+PY
+}
+# shoot <scene> <language> <name> [words]: its picture, once it has the words.
 shoot() {
   local words
-  words=${4:-$(python3 -c 'import json, sys
-print(json.load(open(sys.argv[1]))["ios"]["Localizable.strings"]["Agents"])' "$here/../../assets/locales/$2.json")}
+  words=${4:-$(only_in "$1" "$2")}
   for _ in 1 2; do
-    scene "$1" "$2"
-    settled "$3" "$words" && return
+    scene "$1" "$2" && settled "$3" "$words" && return
   done
   wrong "The car's screen never showed $3"
 }
@@ -46,7 +57,7 @@ for language in pt-BR en; do
 done
 # With nobody signed in the words are in the phone's own language.
 shoot signedOut en signedOut
-for language in de ja; do shoot live "$language" "$language-live" standup; done
+for language in de ja; do shoot live "$language" "$language-live"; done
 shoot list pt-BR pt-BR-people && press_till Pessoas "Rita Alves" && settled pt-BR-people "Rita Alves"
 xcrun simctl ui "$udid" appearance dark
 shoot live pt-BR dark-live
@@ -72,8 +83,7 @@ press_till ".*standup" "In a call"
 settled call-4-joined "In a call" || wrong "The call going on wasn't joined"
 [ "$(clock "$out/call-4-joined.png")" = call ] || wrong "The phone's system never took the call going on"
 for _ in 1 2; do
-  scene microphone en
-  press_till Otto microphone && break
+  scene microphone en && press_till Otto microphone && break
 done
 settled call-5-no-microphone microphone || wrong "Nothing said why nobody can be called"
 heard="a Nína" shoot list en call-6-asked-of-siri "In a call"

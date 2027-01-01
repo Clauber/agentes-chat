@@ -1,6 +1,8 @@
 # The CarPlay screen of the iOS Simulator, read and pressed with nobody at the Mac: sourced by pictures.sh and by
 # whoever tries the whole app there. Boots the newest iPhone of the newest iOS and leaves its id in `udid`; needs `work`,
-# a folder to work in, `out`, where pictures go, and `here`, this folder.
+# a folder to work in, `out`, where pictures go, and `here`, this folder. `own`: an icon of the car's own, in its
+# language.
+own=${own:-Settings}
 say() { echo "== $(date +%H:%M:%S) $*"; }
 
 udid=$(xcrun simctl list devices available -j | python3 -c '
@@ -11,23 +13,28 @@ phones = [(version(r), int(m.group(1)), d["udid"]) for r, ds in devices.items() 
           for d in ds if (m := re.fullmatch(r"iPhone (\d+)", d["name"]))]
 print(max(phones)[2] if phones else "")')
 if [ -z "$udid" ]; then echo "::error::No iPhone with iOS 26 or later in this Simulator"; exit 1; fi
+# What a fresh Simulator does by itself and nobody needs here takes a small Mac, such as GitHub's, for minutes: its push
+# service, which gets nowhere from there and never stops trying, the widgets and the wallpapers.
+boot() {
+  local service domain
+  xcrun simctl boot "$udid" 2> /dev/null
+  xcrun simctl bootstatus "$udid" -b > /dev/null
+  for service in apsd chronod PosterBoard; do
+    for domain in system "user/$(id -u)"; do
+      xcrun simctl spawn "$udid" launchctl bootout "$domain/com.apple.$service" > /dev/null 2>&1
+    done
+  done
+  say "the Simulator is up"
+}
 xcrun simctl boot "$udid" 2> /dev/null
 xcrun swiftc -O "$here/Tools/find-text.swift" -o "$work/find-text" || exit 1
 command -v cliclick > /dev/null || brew install --quiet cliclick
-xcrun simctl bootstatus "$udid" -b > /dev/null
-# What a fresh Simulator does by itself and nobody needs here takes a small Mac, such as GitHub's, for minutes: its push
-# service, which gets nowhere from there and never stops trying, the widgets and the wallpapers.
-for service in apsd chronod PosterBoard; do
-  for domain in system "user/$(id -u)"; do
-    xcrun simctl spawn "$udid" launchctl bootout "$domain/com.apple.$service" > /dev/null 2>&1
-  done
-done
-say "the Simulator is up"
+boot
 
-# Until the Mac has a third of itself to spare, for five minutes at most. A small one has nothing left while a Simulator
-# starts, and a finger pressed then may never be lifted: no later one is heard.
+# rest [looks]: until the Mac has a third of itself to spare, for five minutes at most. A small one has nothing left while a
+# Simulator starts, and a finger pressed then may never be lifted: no later one is heard.
 rest() {
-  for _ in $(seq 60); do
+  for _ in $(seq "${1:-60}"); do
     [ "$(top -l 2 -s 2 -n 0 | awk '/CPU usage/ {idle = $7} END {print int(idle)}')" -ge 33 ] && return
     sleep 3
   done
@@ -37,9 +44,26 @@ picture() { xcrun simctl io "$udid" screenshot --display=external "$1" > /dev/nu
 # Whether a picture has the words, at the end of a line of it.
 on() { "$work/find-text" "$1" | grep -iE "$2\$" > /dev/null; }
 
-# open_car <the app's name>: the car's screen, from the Simulator's I/O menu once it has one, and where it is on the
-# Mac's: the same words, found on a picture of each.
+# open_car <the app's name>: the car's screen, hearing a finger: the app opens from its icon, and is left again. Where the
+# Mac lost one as it lifted, no later one is heard until the Simulator starts anew.
 open_car() {
+  local n
+  for n in 1 2 3; do
+    find_car "$1" || return 1
+    # The first time takes an app long.
+    open_app 20 && go_home && return
+    say "no finger is heard on the car's screen, try $n"
+    osascript -e 'tell application "Simulator" to quit'
+    sleep 5
+    xcrun simctl shutdown "$udid" 2> /dev/null
+    boot
+  done
+  echo "::error::The car's screen hears no finger"
+  return 1
+}
+# find_car <the app's name>: the car's screen, from the Simulator's I/O menu once it has one, and where it is on the Mac's:
+# the same words, found on a picture of each.
+find_car() {
   rest
   open -a "$(xcode-select -p)/Applications/Simulator.app" --args -CurrentDeviceUDID "$udid"
   for _ in $(seq 60); do
@@ -49,7 +73,11 @@ open_car() {
   osascript -e 'tell application "Simulator" to activate'
   sleep 3
   local displays='menu 1 of menu item "External Displays" of menu 1 of menu bar item "I/O" of menu bar 1'
-  of_simulator "click (first menu item of $displays whose name contains \"CarPlay\")" > /dev/null
+  for _ in $(seq 10); do
+    of_simulator "click (first menu item of $displays whose name contains \"CarPlay\")" > /dev/null
+    sleep 3
+    case "$(of_simulator 'get name of every window')" in *CarPlay*) break ;; esac
+  done
   for _ in $(seq 60); do
     picture "$work/home.png" && on "$work/home.png" " $1" && break
     sleep 3
@@ -113,27 +141,30 @@ press_till() {
   done
   return 1
 }
-# Back to the car's own icons, by the key at the foot of its side. Where that called Siri, its notice of being nowhere in
-# the Simulator stays until it is dismissed. Fails where the Mac lost every finger.
+# Back to the car's own icons, by the key at the foot of its side. A finger that a busy Mac holds too long calls Siri, whose
+# notice of being nowhere in the Simulator stays until it is dismissed: the Mac rests before the next. Fails where it lost
+# every finger.
 go_home() {
-  for _ in 1 2 3 4 5 6 7 8; do
-    picture "$work/now.png" && on "$work/now.png" " Settings" && return
+  local n
+  for n in 1 2 3 4 5 6 7 8; do
+    picture "$work/now.png" && on "$work/now.png" " $own" && return
+    [ "$n" -gt 2 ] && rest 10
     press_words Dismiss || press 53 443
     sleep 3
   done
   return 1
 }
-# The app, from its icon among the car's own. Pressed again only long after: by then a slow Mac may have opened it, and
-# where the icon was somebody can be called.
+# open_app [looks]: the app, from its icon among the car's own. Pressed again only long after: by then a slow Mac may have
+# opened it, and where the icon was somebody can be called.
 open_app() {
   for _ in 1 2 3; do
     sleep 1
     press $icon
-    for _ in 1 2 3 4 5 6 7 8; do
+    for _ in $(seq "${1:-8}"); do
       sleep 2
       picture "$work/now.png" || continue
       if on "$work/now.png" Dismiss; then press_words Dismiss; continue; fi
-      on "$work/now.png" " Settings" || return 0
+      on "$work/now.png" " $own" || return 0
     done
   done
   # What took the finger may be seen on the Mac's own screen.

@@ -86,6 +86,7 @@ final class Phone: CallSystem {
   }
 
   func mute(_ id: UUID, _ on: Bool) {
+    if !known.contains(id) { return }
     log.append(on ? "mutes" : "unmutes")
     desk?.muted(id, on)
   }
@@ -451,6 +452,31 @@ test("called from the system's screens, the phone calls first and the app's code
   expect(s.phone.log, ["calls Nora", "picked up"])
 }
 
+test("called with the app closed, its code starts while the system makes up its mind, and hears of the call after") {
+  let s = Setup(open: false)
+  s.phone.isSlow = true
+  s.desk.place(["orgId": "o1", "channelId": "ch1"], name: "Nora")
+  expect(s.woken, 0)
+  s.phone.pass(0.9)
+  expect(s.woken, 1)
+  var told: [String] = []
+  s.desk.listen { told.append($0["what"] as? String ?? "") }
+  expect(told, [])
+  s.phone.slow?()
+  expect(told, ["call"])
+}
+
+test("asked of Siri with the app closed, which the system refuses at first: its code holds back no asking after that") {
+  let s = Setup(open: false)
+  s.phone.isSlow = true
+  s.phone.opens = s.phone.now.addingTimeInterval(0.6)
+  s.desk.place(["orgId": "o1", "channelId": "ch1"], name: "Nora")
+  for _ in 1...20 where s.woken == 0 { s.phone.pass(0.1) }
+  expect(s.woken, 1)
+  // The system has the one it takes.
+  expect(s.phone.slow == nil, false)
+}
+
 test("hung up there before the app called, or nobody could be called: the app finds no call to join") {
   let s = Setup()
   s.desk.place(["orgId": "o1", "channelId": "ch1"], name: "Nora")
@@ -560,6 +586,17 @@ test("hung up while the system takes none yet, a call never reaches it; where it
   for _ in 1...10 { s.phone.pass(0.5) }
   expect(s.told, ["call"])
   expect(s.desk.calls.count, 0)
+}
+
+test("muted in the app while the system takes none yet, a call is muted there as it is taken") {
+  let s = Setup()
+  s.phone.opens = s.phone.now.addingTimeInterval(0.5)
+  s.desk.begin(callId: "c1", name: "Nora", target: nil) { _ in }
+  s.desk.show(callId: "c1", name: "Nora", since: nil, mic: false)
+  s.phone.pass(0.5)
+  expect(s.phone.log, ["calls Nora", "mutes"])
+  s.desk.show(callId: "c1", name: "Nora", since: nil, mic: true)
+  expect(s.phone.log.last, "unmutes")
 }
 
 test("a call that learns its name later is found by that name") {
