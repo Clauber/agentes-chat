@@ -4445,6 +4445,27 @@ test.if(posix)(
 );
 
 test.if(posix)(
+  "a first check that a slow disk holds up past the settling time keeps its turns waiting, never told it is off",
+  async () => {
+    let now = 1_000_000;
+    const d = sharedLoginDaemon({ now: () => now });
+    const state = () => d.daemon.accounts.cliSharedState(SHARED_LOGIN);
+    d.daemon.start();
+    try {
+      await waitFor(() => d.checks.length === 1);
+      now += 2 * SHARED_LOGIN_SETTLE_MS;
+      expect(state()).toBe("starting");
+      d.checks[0]?.(null);
+      await waitFor(() => state() !== "starting");
+      expect(state()).not.toBe("off");
+    } finally {
+      await d.daemon.stop();
+    }
+  },
+  20_000,
+);
+
+test.if(posix)(
   "an agent leaving its computer keeps what its sign-ins hold; only a deleted one is cleared",
   async () => {
     const d = sharedLoginDaemon();

@@ -1823,6 +1823,43 @@ test.if(process.platform !== "win32")(
 );
 
 test.if(process.platform !== "win32")(
+  "the runner serves on while the self-check waits for a slow command",
+  async () => {
+    // Its version comes only once this process's own timer has run; held up, it gives up after 5 s and says none.
+    const slow = selfCheck({ run: undefined });
+    const served = path.join(slow.home, "served");
+    const cli = path.join(slow.home, "slow-claude");
+    writeFileSync(
+      cli,
+      `#!/bin/sh\ni=0; while [ ! -e "${served}" ]; do [ "$i" -ge 50 ] && exit 1; i=$((i + 1)); sleep 0.1; done; echo 3.2.1\n`,
+      { mode: 0o755 },
+    );
+    slow.check.cli = [cli];
+    slow.check.launcher = () => ({ prefix: ["/usr/bin/false"], env: {}, home: "/" });
+    setTimeout(() => writeFileSync(served, ""), 50);
+    expect(await accountSelfCheck(slow.check)).toContain("(Claude CLI 3.2.1)");
+
+    // Every other command answers late too: the network's counters, the CLI's process, the agent's tries.
+    const late = selfCheck({ exec: async () => true });
+    const real = late.check.run as RunCommand;
+    late.check.run = async (file, args) => {
+      await Bun.sleep(20);
+      return real(file, args);
+    };
+    late.check.config = {
+      ...late.check.config,
+      networkLauncher: ROOT_TOOL,
+      networkRevision: 2,
+      networkAuthRoute: true,
+    };
+    writeFileSync(path.join(late.home, AGENT_USERS_FILE), JSON.stringify([AGENT]));
+    expect(await accountSelfCheck(late.check)).toBeNull();
+    const files = late.calls.slice(1).map((c) => c.split(" ")[0]);
+    expect(files.join(" ")).toBe("pgrep /usr/bin/setpriv nft nsenter nft nsenter");
+  },
+);
+
+test.if(process.platform !== "win32")(
   "the agent's probe counts only a refusal: a path that is there, or isn't, is no pass",
   async () => {
     const store = tempDir("account-store-");

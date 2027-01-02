@@ -1033,13 +1033,14 @@ export class RunnerDaemon implements RequestObserver {
 
   /**
    * Its switch is on and the check hasn't passed since this runner or the switch started a short while ago (an update's
-   * restart, a busy boot): a turn is told to come back, never that the login is off.
+   * restart, a busy boot): a turn is told to come back, never that the login is off. Until the first answer, however
+   * long a slow disk makes it take.
    */
   private get sharedLoginSettling() {
     return (
       this.stored?.claudeSharedLogin !== undefined &&
-      this.sharedLoginBlocked !== null &&
-      this.now() - this.sharedLoginSince < SHARED_LOGIN_SETTLE_MS
+      (this.sharedLoginBlocked === undefined ||
+        (this.sharedLoginBlocked !== null && this.now() - this.sharedLoginSince < SHARED_LOGIN_SETTLE_MS))
     );
   }
 
@@ -2825,7 +2826,8 @@ export class RunnerDaemon implements RequestObserver {
     if (kept) this.diskParts ??= keptDiskParts(this.opts.home, DISK_PARTS_MS);
     if (kept && this.diskParts) return;
     this.measuringDisk = true;
-    void measureDiskParts(diskLayout(workspace, readAgentUsers(this.opts.home)))
+    void diskLayout(workspace, readAgentUsers(this.opts.home))
+      .then((layout) => measureDiskParts(layout))
       .then((parts) => {
         if (!parts) return;
         this.diskParts = parts;

@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -340,6 +340,30 @@ export const runSync: RunCommand = (file, args) => {
   if (r.error) return { code: 127, output: r.error.message };
   return { code: r.status ?? 1, output: `${consoleText(r.stdout ?? "")}${consoleText(r.stderr ?? "")}`.trim() };
 };
+
+export type RunAsync = (
+  file: string,
+  args: string[],
+  opts?: { signal?: AbortSignal; timeoutMs?: number },
+) => Promise<RunResult>;
+
+/** `runSync` while the runner serves on. Killed after `timeoutMs`; without one it waits as long as the command takes. */
+export const runAsync: RunAsync = (file, args, { signal, timeoutMs = 0 } = {}) =>
+  new Promise((resolve) =>
+    execFile(
+      file,
+      args,
+      { encoding: "utf8", timeout: timeoutMs, killSignal: "SIGKILL", signal },
+      (error, stdout, stderr) => {
+        const exited = typeof error?.code === "number";
+        const output = `${stdout ?? ""}${stderr ?? ""}`.trim();
+        resolve({
+          code: error ? (exited ? (error.code as number) : 127) : 0,
+          output: output || (error?.message ?? ""),
+        });
+      },
+    ),
+  );
 
 export function systemdUserAvailable(run: RunCommand = runSync) {
   return process.platform === "linux" && run("systemctl", ["--user", "show-environment"]).code === 0;

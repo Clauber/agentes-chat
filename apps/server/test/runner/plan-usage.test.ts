@@ -19,6 +19,7 @@ import {
   claudeUsage,
   codexUsage,
   fetchPlanKeyUsage,
+  jsonLines,
   oldestRead,
   probeClaudeUsage,
   probeCodexUsage,
@@ -660,6 +661,29 @@ test.if(posix)(
     expect(
       await checkClaudeToken({ command: [process.execPath, FAKE_CLAUDE], cwd: home, env, fd3: token }, prev),
     ).toBeNull();
+  },
+);
+
+test.if(posix)(
+  "a probe's timeout is its CLI's: an answer still being worked out from its line is waited for",
+  async () => {
+    const ask = (script: string, answer: () => Promise<string | undefined>) =>
+      jsonLines(
+        { command: ["/bin/sh", "-c", script], cwd: "/", env: { PATH: process.env.PATH }, timeoutMs: 300 },
+        [],
+        () => {},
+        answer,
+      );
+    const late = async (v: string | undefined) => {
+      await Bun.sleep(500);
+      return v;
+    };
+    const speaks = "echo '{}'; exec sleep 5";
+    expect(await ask(speaks, () => late("late"))).toBe("late");
+    // No answer after all, a failed one, or a CLI that says nothing: null, as at any timeout.
+    expect(await ask(speaks, () => late(undefined))).toBeNull();
+    expect(await ask(speaks, () => Promise.reject(new Error("no")))).toBeNull();
+    expect(await ask("exec sleep 5", () => late("late"))).toBeNull();
   },
 );
 
