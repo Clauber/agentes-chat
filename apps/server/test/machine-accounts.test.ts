@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
 import {
   accountCodeAad,
   generateSecretKeyPair,
@@ -10,6 +10,10 @@ import {
 } from "@agenteschat/adapters";
 import { eq, schema } from "@agenteschat/db";
 import { browser, createTestServer, joinByInvitation, pairComputer, seedOrg, signUp, type TestServer } from "./harness";
+
+// Each case starts a server on a database of its own and signs people up; the first also walks a whole sign-in.
+// Under a full-suite load that passes 5 s, and the preload's longer default reaches only the first test file of a run.
+setDefaultTimeout(30_000);
 
 let t: TestServer;
 afterEach(() => t.close());
