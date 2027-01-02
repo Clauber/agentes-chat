@@ -415,6 +415,9 @@ test("readPage: null without a browser the agent may use, an empty page when the
   await grantScopes(f.db, f.org.id, f.agent.id, [{ connectionId: null, scope: "browser:use" }]);
   b.s.reply = { success: false, data: null, error: "www.google.com is not in the allowed domains" };
   expect(await b.readPage(b.ctx, "https://www.google.com/search?q=x")).toEqual({ text: "", url: null });
+  b.s.error = new MachineRequestError("not_allowed", "evil.example is outside the sites this agent may use");
+  expect(await b.readPage(b.ctx, "https://evil.example/")).toEqual({ text: "", url: null });
+  b.s.error = null;
   b.s.reply = ok({ snapshot: "Resultados", origin: "https://www.bing.com/search?q=x" });
   const sent = b.since();
   expect((await b.readPage(b.ctx, "https://www.bing.com/search?q=x"))?.text).toContain("Resultados");
@@ -902,6 +905,22 @@ test("a read with `find` returns only the lines that answer it", async () => {
   expect(out.content).not.toContain("line 30");
 });
 
+test("a site off the agent's list is refused in the runner's words, not as the browser turned off", async () => {
+  const b = await browserSetup();
+  await grantScopes(f.db, f.org.id, f.agent.id, [{ connectionId: null, scope: "browser:use" }]);
+  const why = "evil.example is outside the sites this agent may use";
+  b.s.error = new MachineRequestError("not_allowed", why);
+  for (const [tool, input] of [
+    ["browser_open", { url: "https://evil.example/" }],
+    ["browser_tabs", { action: "open", url: "https://evil.example/" }],
+  ] as const) {
+    const refused = await b.call(tool, input);
+    expect(refused.content).toContain(why);
+    expect(refused.content).not.toContain("turned off");
+    expect(refused.data).not.toHaveProperty("toolOff");
+  }
+});
+
 test("stale numbers, covered clicks and runner refusals reach the agent as plain guidance", async () => {
   const b = await browserSetup();
   await grantScopes(f.db, f.org.id, f.agent.id, [{ connectionId: null, scope: "browser:use" }]);
@@ -915,11 +934,19 @@ test("stale numbers, covered clicks and runner refusals reach the agent as plain
   const covered = await b.call("browser_click", { target: "e1" });
   expect(covered.content).toContain("covered by <div#consent-banner>");
 
-  b.s.error = new MachineRequestError("not_allowed", "browser is off");
+  b.s.error = new MachineRequestError(
+    "not_allowed",
+    "Browser is turned off on this computer (its owner can turn it on from agentes.chat)",
+  );
   // Switched off on the computer: the reply carries the switch, so the chat shows its one click.
   const off = await b.call("browser_read", {});
   expect(off.content).toContain("turns it on with the button under your reply");
   expect(off.data).toEqual({ code: "tool.failed", toolOff: { machineId: b.machineId, tool: "browser" } });
+  b.s.error = new MachineRequestError(
+    "not_allowed",
+    "The browser on the agent's desktop needs this computer's desktop and browser switches on",
+  );
+  expect((await b.call("browser_read", {})).data).toEqual(off.data);
   b.s.error = new MachineRequestError("browser_unavailable", "Chrome not found");
   expect((await b.call("browser_read", {})).content).toContain("Chrome not found");
 

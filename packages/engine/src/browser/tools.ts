@@ -696,9 +696,15 @@ export function vaultTypingRefusal(text: string, site: string): string {
   }
 }
 
+/** The runner's "browser is off", by its words: it also says `not_allowed` for a site off the agent's list. */
+function isBrowserOff(error: MachineRequestError) {
+  const off = /\bbrowser is turned off\b|\bdesktop and browser switches on\b/i;
+  return error.code === "not_allowed" && off.test(error.message);
+}
+
 /** The browser switched off on its computer mid-run: the whole call stops, carrying the switch for the reply's card. */
 function refuseIfOff(error: unknown, status: { machineId: string; machineName: string }) {
-  if (error instanceof MachineRequestError && error.code === "not_allowed")
+  if (error instanceof MachineRequestError && isBrowserOff(error))
     throw new ToolOffError(explain(error, status.machineName), { machineId: status.machineId, tool: "browser" });
 }
 
@@ -713,6 +719,7 @@ function explain(error: unknown, machineName: string): string {
     case "browser_unavailable":
       return `The browser isn't available on the computer ${machineName}: ${error.message.replace(/\.$/, "")}. Tell the person.`;
     case "not_allowed":
+      if (!isBrowserOff(error)) return error.message;
       return `The browser is turned off on the computer ${machineName}. Whoever connected it turns it on with the button under your reply; tell the people.`;
     case "paused":
       return `The owner paused the computer ${machineName}: nothing new can start there until they resume it. Tell the people.`;
