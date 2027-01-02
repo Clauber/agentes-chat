@@ -4466,6 +4466,65 @@ test.if(posix)(
 );
 
 test.if(posix)(
+  "two checks that overlap: the newer one's answer stands, whichever comes last, and its retry still runs",
+  async () => {
+    const d = sharedLoginDaemon({ selfCheckRetryMs: 200 });
+    const { checks } = d;
+    const state = () => d.daemon.accounts.cliSharedState(SHARED_LOGIN);
+    const methods = () => d.daemon.accounts.claudeLoginMethods();
+    d.daemon.start();
+    try {
+      await waitFor(() => checks.length === 1);
+      checks[0]?.("The Claude CLI didn't start as the sign-in's user");
+      // Its retry, still under way when the 6-hourly run comes.
+      await waitFor(() => checks.length === 2);
+      void (d.daemon as unknown as { checkSharedLogin(): Promise<void> }).checkSharedLogin();
+      await waitFor(() => checks.length === 3);
+      checks[2]?.("An agent's user reached the sign-in's folders");
+      await Bun.sleep(20);
+      checks[1]?.(null);
+      await Bun.sleep(20);
+      expect(state()).not.toBe("ready");
+      expect(methods()).toEqual(["setup_token"]);
+      // The newer failure asks again, and that answer counts.
+      await waitFor(() => checks.length === 4);
+      checks[3]?.(null);
+      await waitFor(() => methods().includes("cli_login"));
+      expect(checks).toHaveLength(4);
+    } finally {
+      await d.daemon.stop();
+    }
+  },
+  20_000,
+);
+
+test.if(posix)(
+  "the login's switch off and on again the same: a check asked before it went off says nothing of it now",
+  async () => {
+    const d = sharedLoginDaemon();
+    const { config, claudeSharedLogin, home, checks } = d;
+    const methods = () => d.daemon.accounts.claudeLoginMethods();
+    d.daemon.start();
+    try {
+      await waitFor(() => checks.length === 1);
+      writeConfig(config, home);
+      await waitFor(() => d.logs.includes("config.json changed; applying it"), 8000);
+      writeConfig({ ...config, claudeSharedLogin }, home);
+      await waitFor(() => checks.length === 2, 8000);
+      checks[0]?.(null);
+      await Bun.sleep(20);
+      expect(methods()).toEqual(["setup_token"]);
+      expect(d.daemon.accounts.cliSharedState(SHARED_LOGIN)).toBe("starting");
+      checks[1]?.(null);
+      await waitFor(() => methods().includes("cli_login"));
+    } finally {
+      await d.daemon.stop();
+    }
+  },
+  30_000,
+);
+
+test.if(posix)(
   "an agent leaving its computer keeps what its sign-ins hold; only a deleted one is cleared",
   async () => {
     const d = sharedLoginDaemon();
@@ -5852,6 +5911,74 @@ test.if(posix)(
     });
     expect(rechecks).toBe(3);
     settling.brains.brains.close();
+  },
+);
+
+test.if(posix)(
+  "a self-check that takes too long: the turn is told to come back before the server gives it up for silent",
+  async () => {
+    for (const now of ["starting", "deferred"] as const) {
+      const t = setup();
+      const h = hosted(t, { recheck: () => new Promise(() => {}), recheckWaitMs: 50 });
+      t.sup.boot();
+      t.sup.attach();
+      h.state.now = now;
+      const run = handleRequest(h.ctx, hostedTurn(), scope().scope);
+      await waitFor(() => t.workers.length === 1);
+      t.last(ANA.id).hello();
+      const out = (await run) as { final: unknown };
+      // Waiting for an agent's user too: its check is still under way, so nothing says the login is off.
+      expect(out.final).toEqual({
+        type: "error",
+        code: "unsupported",
+        message: SHARED_LOGIN_STARTING,
+        retryable: true,
+      });
+      h.brains.brains.close();
+    }
+  },
+);
+
+test.if(posix)(
+  "a task the server gave up on while the self-check ran never starts once the check answers",
+  async () => {
+    const t = setup();
+    let answer = () => {};
+    const h = hosted(t, {
+      recheck: () =>
+        new Promise((resolve) => {
+          answer = () => {
+            h.state.now = "ready";
+            resolve();
+          };
+        }),
+    });
+    t.sup.boot();
+    t.sup.attach();
+    h.state.now = "starting";
+    const s = scope();
+    const start = {
+      op: "task.start",
+      taskId: "0193aaaa-0000-7000-8000-0000000000e1",
+      executor: "claude",
+      prompt: "hi",
+      account: SHARED_LOGIN,
+      agent: ANA,
+    } as unknown as MachineRequest;
+    const run = handleRequest(h.ctx, start, s.scope).then(
+      () => "started",
+      (err: Error) => err.message,
+    );
+    await waitFor(() => t.workers.length === 1);
+    const ana = t.last(ANA.id);
+    ana.hello();
+    await Bun.sleep(30);
+    s.ac.abort();
+    expect(await Promise.race([run, Bun.sleep(1000).then(() => "still waiting")])).toBe("Canceled");
+    answer();
+    await Bun.sleep(30);
+    expect(ana.of("request")).toHaveLength(0);
+    h.brains.brains.close();
   },
 );
 

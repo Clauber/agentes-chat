@@ -121,7 +121,15 @@ export interface AccountBrainsOptions {
   stores?: string;
   launcher?: typeof accountLauncher;
   deltaMs?: number;
+  recheckWaitMs?: number;
 }
+
+/**
+ * How long a turn waits for the self-check under way, which a slow disk can hold up for longer. It says nothing
+ * meanwhile, and the server ends a turn silent for 15 minutes (`BRAIN_IDLE_TIMEOUT_MS`): told to come back before that,
+ * it waits there and is tried again. Whatever has a shorter limit there is canceled by it.
+ */
+const RECHECK_WAIT_MS = 10 * 60_000;
 
 export class AccountBrains {
   readonly brains: BrainManager;
@@ -162,16 +170,38 @@ export class AccountBrains {
 
   /**
    * Whether a turn may run on the sign-in. The self-check waited for an agent's user to try the network with: this
-   * agent's is made first, and the check asked again.
+   * agent's is made first, and the check asked again. One that hasn't answered in time is still starting.
    */
   private async readiness(account: string, agent: AgentScope, signal: AbortSignal) {
     const before = this.o.accounts.cliSharedState(account);
+    let answered = true;
     if (before === "deferred" || before === "starting") {
       await this.o.workers.agentReady(agent, signal);
-      await this.o.recheck();
+      answered = await this.rechecked(signal);
     }
     const state = this.o.accounts.cliSharedState(account);
-    return state === "deferred" ? "off" : state;
+    if (state !== "deferred") return state;
+    return answered ? "off" : "starting";
+  }
+
+  /** Whether the check asked again answered within `RECHECK_WAIT_MS`. A canceled request stops waiting at once. */
+  private async rechecked(signal: AbortSignal): Promise<boolean> {
+    let done = () => {};
+    const cut = new Promise<false>((resolve, reject) => {
+      const cancel = () => reject(new RunnerError("internal", "Canceled"));
+      const timer = setTimeout(() => resolve(false), this.o.recheckWaitMs ?? RECHECK_WAIT_MS);
+      done = () => {
+        clearTimeout(timer);
+        signal.removeEventListener("abort", cancel);
+      };
+      if (signal.aborted) return cancel();
+      signal.addEventListener("abort", cancel, { once: true });
+    });
+    try {
+      return await Promise.race([cut, this.o.recheck().then(() => true)]);
+    } finally {
+      done();
+    }
   }
 
   private async mustBeReady(account: string, agent: AgentScope, signal: AbortSignal) {
