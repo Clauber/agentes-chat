@@ -673,8 +673,13 @@ export function Composer({
   const bar = useRef<HTMLDivElement>(null);
   // The text selected in the box, while the box (or the formatting bar over it) has the focus.
   const [selected, setSelected] = useState<[number, number] | null>(null);
+  // A Korean syllable being typed: macOS's WebKit selects the open syllable each time it replaces it (on the second
+  // jamo, "ㄴ" to "네"), which reads as text the person picked and would open the formatting bar on every syllable.
+  const composing = useRef(false);
   const notePicked = (start: number, end: number) =>
-    setSelected((was) => (start === end ? null : was?.[0] === start && was[1] === end ? was : [start, end]));
+    setSelected((was) =>
+      start === end || composing.current ? null : was?.[0] === start && was[1] === end ? was : [start, end],
+    );
   const listId = useId();
   useImperativeHandle(textareaRef, () => ref.current as HTMLTextAreaElement, []);
   useStillDefaultText(ref);
@@ -1156,6 +1161,12 @@ export function Composer({
         if (!(e.relatedTarget instanceof Node && bar.current?.contains(e.relatedTarget))) setSelected(null);
       }}
       onKeyDown={onKeyDown}
+      onCompositionStart={() => {
+        composing.current = true;
+      }}
+      onCompositionEnd={() => {
+        composing.current = false;
+      }}
       onPaste={(e) => {
         const pasted = onFiles ? pastedFiles(e.clipboardData) : [];
         if (onFiles && pasted.length > 0) {

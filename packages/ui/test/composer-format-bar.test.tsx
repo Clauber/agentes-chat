@@ -70,6 +70,31 @@ const select = (start: number, end: number) =>
     fireEvent.select(box());
   });
 
+describe("typing Korean", () => {
+  test("the open syllable WebKit selects as it composes it never opens the formatting bar", async () => {
+    render(<Box start="" />);
+    await act(async () => {
+      box().focus();
+      fireEvent.compositionStart(box());
+    });
+    // "ㄴ" then "네": macOS's WebKit selects the open syllable each time it replaces it.
+    for (const syllable of ["ㄴ", "네"]) {
+      await act(async () => {
+        fireEvent.change(box(), { target: { value: syllable } });
+        box().setSelectionRange(0, 1);
+        fireEvent.select(box());
+      });
+      expect(bar()).toBeNull();
+    }
+    await act(async () => {
+      box().setSelectionRange(1, 1);
+      fireEvent.compositionEnd(box());
+      fireEvent.select(box());
+    });
+    expect(bar()).toBeNull();
+  });
+});
+
 describe("the composer's row", () => {
   test("the + button, the text, send, in that order, and no formatting button without a selection", () => {
     render(<Box />);
