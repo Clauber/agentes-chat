@@ -1791,7 +1791,7 @@ async function namesAgent(db: Database, orgId: string, body: string) {
  * none); replies from then on leave the channel's timeline. True when it wasn't marked before, so
  * the channel hears about it once.
  */
-async function markOpenedByReply(db: Database, reply: Message, userId: string): Promise<boolean> {
+export async function markOpenedByReply(db: Executor, reply: Message, userId: string): Promise<boolean> {
   if (!reply.threadId) return false;
   const marked = await db
     .insert(threads)

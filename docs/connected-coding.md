@@ -6,6 +6,7 @@ For example, “@ada use T3 Code to fix the cart total in Shop and test the chan
 when more than one target or project fits, or before substituting another app.
 
 A new request in the main chat gets its own thread. A request inside an existing discussion stays there.
+In a channel where agents reply in threads, the session opens in the thread under your request.
 A thread can hold several sessions.
 The agent sends a brief to the selected project. The coding app owns the checkout, tools and coding session.
 People who can read the conversation can see the project name, progress, questions, result and links. Pick a

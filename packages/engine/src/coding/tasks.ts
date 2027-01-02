@@ -40,6 +40,7 @@ import {
   insertMessageWithRuns,
   isThreadArchived,
   type Message,
+  markOpenedByReply,
   messageView,
   threadRoot,
 } from "../messages";
@@ -665,7 +666,7 @@ export async function startCodingTask(
         .from(tasks)
         .where(and(eq(tasks.orgId, orgId), eq(tasks.runId, runId), eq(tasks.requestKey, requestKey)));
       if (!existing) throw new ConflictError("This request changed");
-      return { row: existing, message: null };
+      return { row: existing, message: null, opens: false };
     }
     await schedule(tx, row);
     await recordAudit(tx, {
@@ -698,18 +699,20 @@ export async function startCodingTask(
       await tx.update(tasks).set({ threadId: message.id }).where(match(orgId, row.id));
     }
     const threadId = existingThread ?? message.id;
+    // Under a request of the main conversation, its card may be the first reply: the channel then shows one line.
+    const opens = !existingThread || (place.fromMain && (await markOpenedByReply(tx, message, createdBy)));
     await followThread(tx, orgId, channelId, threadId, [createdBy]);
-    return { row: { ...row, threadId }, message };
+    return { row: { ...row, threadId }, message, opens };
   });
-  const { row, message } = result;
+  const { row, message, opens } = result;
   if (!message) return { row };
   caches.codingSessionsHere.delete(`${orgId}:${channelId}`);
   await publishMessageCreated(deps.pubsub, messageView(message)).catch(() => {});
-  if (!existingThread)
+  if (opens)
     await publishChannelEvent(deps.pubsub, {
       type: "thread.updated",
       channelId,
-      threadId: message.id,
+      threadId: existingThread ?? message.id,
       change: "created",
     }).catch(() => {});
   // Another agent that asked on their behalf still waits for an answer. Work it handed over is reported right there.
@@ -1008,7 +1011,7 @@ export async function sendToCodingTask(
 type Chat = Pick<ToolContext, "db" | "agentId" | "orgId" | "runId" | "channelId" | "threadRootId" | "triggerMessageId">;
 
 /** Replies to a top-level card, its update or its original request belong to that task too. */
-async function inConversation(db: Database, orgId: string, { channelId, threadId }: CodingPlace) {
+async function inConversation(db: Database, orgId: string, { channelId, threadId, fromMain }: CodingPlace) {
   const here = and(eq(tasks.orgId, orgId), eq(tasks.channelId, channelId));
   const { agentRuns } = schema;
   const requests = db
@@ -1019,12 +1022,20 @@ async function inConversation(db: Database, orgId: string, { channelId, threadId
         eq(agentRuns.orgId, orgId),
         eq(agentRuns.channelId, channelId),
         eq(agentRuns.threadRootId, agentRuns.triggerMessageId),
-        threadId ? eq(agentRuns.triggerMessageId, threadId) : undefined,
+        threadId && !fromMain ? eq(agentRuns.triggerMessageId, threadId) : undefined,
       ),
     );
-  // Asked in the main conversation, a session has a thread of its own.
-  if (!threadId)
-    return and(here, or(isNull(tasks.threadId), inArray(tasks.runId, requests), ne(tasks.askedRootId, tasks.threadId)));
+  // Asked in the main conversation, a session has a thread of its own, or the one under its request (ADR 0214).
+  if (!threadId || fromMain)
+    return and(
+      here,
+      or(
+        isNull(tasks.threadId),
+        inArray(tasks.runId, requests),
+        inArray(tasks.askedRunId, requests),
+        ne(tasks.askedRootId, tasks.threadId),
+      ),
+    );
   const root = await getMessage(db, orgId, threadId);
   const id = root && root.channelId === channelId ? taskOnCard(root) : undefined;
   const card = id ? and(isNull(tasks.threadId), eq(tasks.id, id)) : undefined;
@@ -1173,7 +1184,8 @@ export async function codingTasksHere(db: Database, ctx: Chat, dest: Destination
 
 /** The sessions a start in a thread could be mistaken for: this agent's, or the one the thread was opened for. */
 async function sessionsInThread(db: Database, ctx: Chat, place: CodingPlace) {
-  if (!place.threadId) return [];
+  // A new request of the main conversation is new work, also where it is answered in a thread.
+  if (!place.threadId || place.fromMain) return [];
   const root = await getMessage(db, ctx.orgId, place.threadId);
   const id = root && taskOnCard(root);
   return sessionsHere(

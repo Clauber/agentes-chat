@@ -2,6 +2,7 @@ import { and, desc, type Executor, eq, isNotNull, isNull, schema } from "@agente
 import { threadIsConfidential } from "../confidential";
 import { consultationOrigin, NO_PERSON_READS, worksInSight } from "../consultations";
 import { ForbiddenError } from "../errors";
+import { replyThreadOf } from "../runs";
 import type { ToolContext } from "../tools/types";
 
 const { agentRuns, codingTasks, messages } = schema;
@@ -9,26 +10,36 @@ const { agentRuns, codingTasks, messages } = schema;
 /** The conversation a run's coding sessions belong to: where the person asked for them. */
 export interface CodingPlace {
   channelId: string;
-  /** Null: the main conversation, where each session opens a thread of its own. */
+  /**
+   * The thread a session opens in, which is where the answer to its request goes (`replyThreadOf`). Null: the main
+   * conversation, where each session opens a thread of its own.
+   */
   threadId: string | null;
+  /** Asked in the main conversation, also where agents answer in the thread under what they were asked (ADR 0214). */
+  fromMain: boolean;
   /** Another agent passed the request on, so this run works where no person reads: the run they asked, and its root. */
   askedRunId: string | null;
   askedRootId: string | null;
 }
 
-type Call = Pick<ToolContext, "orgId" | "channelId" | "runId" | "threadRootId" | "triggerMessageId"> & { db: Executor };
+const fromMain = (run: Pick<ToolContext, "threadRootId" | "triggerMessageId">) =>
+  run.threadRootId === run.triggerMessageId;
 
-const threadOf = (run: Pick<ToolContext, "threadRootId" | "triggerMessageId">) =>
-  run.threadRootId === run.triggerMessageId ? null : run.threadRootId;
-
-export async function codingPlace(ctx: Call): Promise<CodingPlace> {
+export async function codingPlace(ctx: ToolContext): Promise<CodingPlace> {
   if (await worksInSight(ctx))
-    return { channelId: ctx.channelId, threadId: threadOf(ctx), askedRunId: null, askedRootId: null };
+    return {
+      channelId: ctx.channelId,
+      threadId: replyThreadOf(ctx),
+      fromMain: fromMain(ctx),
+      askedRunId: null,
+      askedRootId: null,
+    };
   const asked = ctx.runId ? await consultationOrigin(ctx.db, ctx.orgId, ctx.runId) : null;
   if (!asked) throw new ForbiddenError(NO_PERSON_READS);
   return {
     channelId: asked.channelId,
-    threadId: threadOf(asked),
+    threadId: asked.threadId,
+    fromMain: !asked.threadId || fromMain(asked),
     askedRunId: asked.runId,
     askedRootId: asked.threadRootId,
   };

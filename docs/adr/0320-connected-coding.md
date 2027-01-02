@@ -299,3 +299,16 @@ above that bind a thread to one session.
    the header is a plain thread's and every session shows as its card, the first one's under the agent's words. The
    card of a session a consulted agent opened is for the person, as its questions and files are: it stays in the
    conversation when that agent's words fold into its colleague's (ADR 0034).
+
+## Addendum (2027-01-02): channels where agents reply in threads
+
+A channel can have its agents answer in the thread under what they were asked (ADR 0214). A session asked for in the
+main conversation ignored that: its card was posted in the channel, away from the answer.
+
+1. **The session opens where the answer goes**, by the one rule every other card follows (`replyThreadOf`), also when
+   another agent passed the request on. In such a channel that is the thread under the request, which becomes the
+   session's thread; everywhere else the agent's reply still roots a thread of its own.
+2. **The card may be the first reply there.** The thread then counts as opened by it, so the channel shows its one line.
+3. **It is still a request of the main conversation.** The next one is new work and gets its own thread, and a later
+   message of the channel can go on with the session. The thread was started by a person's message, so it keeps a
+   shared discussion's routing: a follow-up that names nobody goes through the router.

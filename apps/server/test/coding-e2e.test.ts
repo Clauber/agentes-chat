@@ -1799,6 +1799,74 @@ async function sessionsFor(t: TestServer, person: Parameters<typeof connectApp>[
   };
 }
 
+test("where agents answer in threads, a session opens in the thread under its request", async () => {
+  const { api, allow, allowQuestions, approve, requestIn, path, channelId, calls, prompt, agentId } = await setup();
+  await allow();
+  await allowQuestions(true);
+  expect((await api(`/channels/${channelId}`, { method: "PATCH", json: { replyInThreads: true } })).status).toBe(200);
+  const before = await cardsIn(api, path);
+
+  const asked = await requestIn({}, "@dev melhore a busca no T3 Code", launchProject({}));
+  const inThread = `${path}?threadId=${asked}`;
+  const [card, ...others] = await cardsIn(api, inThread);
+  expect(others).toEqual([]);
+  expect(card).toMatchObject({ threadId: asked, author: { type: "agent", id: agentId } });
+  expect(await cardsIn(api, path)).toEqual(before);
+  const id = taskOn(card);
+  expect(await (await api(`/coding-tasks/${id}`)).json()).toMatchObject({ state: "working", threadId: asked });
+
+  // It goes on there, and a later message of the channel still finds it.
+  await requestIn({ threadId: asked }, "@dev cubra o telefone também", sendTo(id));
+  await approve();
+  await requestIn({}, "@dev na busca, cubra o tablet também", sendTo(id));
+  await approve();
+  expect(calls.filter((c) => c.name === T3_ACTIONS.send).map((c) => c.args.threadId)).toEqual([secondId, secondId]);
+  // Another request of the channel is new work, in a thread of its own.
+  const other = await requestIn({}, "@dev corrija o carrinho no T3 Code", launchProject({}));
+  expect(prompt()).not.toContain("This thread already has coding sessions");
+  expect((await cardsIn(api, `${path}?threadId=${other}`)).map((m) => m.threadId)).toEqual([other]);
+  expect(await cardsIn(api, path)).toEqual(before);
+});
+
+test("where agents answer in threads, a session asked through another agent opens in that thread too", async () => {
+  const { t, api, allow, addLead, approve, requestIn, path, orgId, channelId, agentId, calls } = await setup();
+  await allow();
+  await addLead();
+  expect((await api(`/channels/${channelId}`, { method: "PATCH", json: { replyInThreads: true } })).status).toBe(200);
+  const before = await cardsIn(api, path);
+  const asked = await requestIn(
+    {},
+    "@lead peça ao dev para corrigir a busca no projeto Shop pelo T3 Code",
+    askDev("Corrija a busca no projeto Shop pelo T3 Code."),
+    launchProject({ project: "Shop", project_id: "store" }),
+  );
+  // Nothing was said in the thread yet, so the card opens it: the channel shows one line for it, not the card.
+  const { threads } = schema;
+  const opened = () =>
+    t.db
+      .select({ at: threads.openedByReplyAt })
+      .from(threads)
+      .where(and(eq(threads.orgId, orgId), eq(threads.rootMessageId, asked)));
+  await approve();
+  const [card, ...others] = await cardsIn(api, `${path}?threadId=${asked}`);
+  expect(others).toEqual([]);
+  expect(card).toMatchObject({ threadId: asked, author: { type: "agent", id: agentId } });
+  expect((await opened())[0]?.at).toBeInstanceOf(Date);
+  expect(await cardsIn(api, path)).toEqual(before);
+
+  const id = taskOn(card);
+  await requestIn(
+    { threadId: asked },
+    "@lead peça ao dev para cobrir o telefone",
+    askDev("Cubra o telefone."),
+    sendTo(id),
+  );
+  await approve();
+  await requestIn({}, "@lead peça ao dev para cobrir o tablet na busca", askDev("Cubra o tablet."), sendTo(id));
+  await approve();
+  expect(calls.filter((c) => c.name === T3_ACTIONS.send).map((c) => c.args.threadId)).toEqual([secondId, secondId]);
+});
+
 test("a request passed on twice opens its session where the person asked, and is still that request's", async () => {
   const { t, api, allow, addLead, approve, requestIn, path, orgId, agentId, owner } = await setup();
   await allow();
