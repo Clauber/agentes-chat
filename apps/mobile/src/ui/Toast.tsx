@@ -34,7 +34,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 import { AgentAvatar } from "@/agent/AgentAvatar";
 import { type AgentLookInput, lookOf } from "@/agent/looks";
-import { useCallBarRoom } from "@/features/calls/bar";
+import { useTopRoom } from "@/features/calls/bar";
 import { CodeWords } from "./CodeWords";
 import { activeWindowFold, TOAST_SIDE, toastInsets } from "./fold-room";
 import { Glass } from "./Glass";
@@ -246,8 +246,8 @@ export function ToastHost({ children }: { children?: ReactNode }) {
 function ToastLayer({ children }: { children: ReactNode }) {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
-  // Never on the call's own buttons.
-  const call = useCallBarRoom();
+  // Never on a bar's own buttons (a call's, the dropped connection's).
+  const bars = useTopRoom();
   const sides = toastInsets(width, activeWindowFold(useWindowFold()), insets);
   return (
     <TrueSheetOverlay>
@@ -255,7 +255,7 @@ function ToastLayer({ children }: { children: ReactNode }) {
           touch, the sides let it through. */}
       <GestureHandlerRootView
         pointerEvents="box-none"
-        style={[styles.layer, { top: insets.top + call + 6, left: sides.left, right: sides.right }]}
+        style={[styles.layer, { top: insets.top + bars + 6, left: sides.left, right: sides.right }]}
       >
         {children}
       </GestureHandlerRootView>

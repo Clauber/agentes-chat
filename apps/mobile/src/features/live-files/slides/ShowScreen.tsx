@@ -21,7 +21,7 @@ import {
   useReducedMotion,
 } from "@/ui";
 import { goBack } from "@/ui/navigation";
-import { useNoCallBar } from "../../calls/bar";
+import { useNoTopBar } from "../../calls/bar";
 import { holdFullSize } from "../../calls/session";
 import { useSideways } from "../../computer/useSideways";
 import { liveClosed } from "../logic";
@@ -47,7 +47,7 @@ export function ShowScreen({ id, at, follow }: { id: string; at: string | null; 
   const sideways = useSideways(true);
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
-  useNoCallBar(true);
+  useNoTopBar(true);
   // Under another page (the call's own, answered over it) nobody looks at it: the phone may be at the ear.
   const inFront = useIsFocused();
   useEffect(() => (inFront ? holdFullSize() : undefined), [inFront]);

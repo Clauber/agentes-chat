@@ -1,11 +1,11 @@
 import { Stack, useIsFocused } from "expo-router";
-import { StatusBar } from "expo-status-bar";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { BackHandler, Platform, StyleSheet, View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import Animated, { type SharedValue, useAnimatedReaction } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
+import { PageStatusBar } from "@/features/shared/UnderBar";
 import { dockRoom, PAGE_X, SCREEN_X, Text } from "@/ui";
 import { useBleed } from "@/ui/area";
 import { BUTTON_SIZES } from "@/ui/Button";
@@ -161,7 +161,7 @@ export function CoverStep({
       ) : (
         <NavBarScrim color={c.bg} />
       )}
-      {focused && overSky ? <StatusBar style="light" /> : null}
+      {focused && overSky ? <PageStatusBar style="light" /> : null}
       <PaperBar paper={paper} title={title} cover={cover} />
       {ANDROID ? <Stack.Screen options={tint} /> : null}
       {ended ? <Stack.Screen options={NO_WAY_BACK} /> : null}

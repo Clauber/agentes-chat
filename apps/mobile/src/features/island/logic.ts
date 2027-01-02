@@ -9,15 +9,15 @@ export const PILL_HEIGHT = 48;
 export type IslandShape = "pill" | "small" | "open";
 
 /**
- * A lasting reminder leaves the whole navigation bar visible, including the title and member faces. `call`: how much a
- * call's bar takes over everything.
+ * A lasting reminder leaves the whole navigation bar visible, including the title and member faces. `bars`: how much the
+ * app's own bars take over everything (a call's, a dropped connection's).
  */
 export function islandTop(
   shape: IslandShape,
-  { inset, call = 0, camera, os }: { inset: number; call?: number; camera: boolean; os: OS },
+  { inset, bars = 0, camera, os }: { inset: number; bars?: number; camera: boolean; os: OS },
 ) {
-  if (shape === "small") return camera ? CAMERA.top : call + barEnd(os, inset);
-  return call + inset + 4;
+  if (shape === "small") return camera ? CAMERA.top : bars + barEnd(os, inset);
+  return bars + inset + 4;
 }
 
 interface Sides {

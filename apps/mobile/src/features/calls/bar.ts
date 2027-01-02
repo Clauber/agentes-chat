@@ -10,14 +10,14 @@ const subscribe = (l: () => void) => {
   listeners.add(l);
   return () => void listeners.delete(l);
 };
-/** One entry for each that holds it. */
-const held = { up: new Set<object>(), off: new Set<object>() };
-function hold(what: keyof typeof held) {
+/** One entry for each that holds it, and the room it takes. */
+const held = { up: new Map<object, number>(), off: new Map<object, number>() };
+function hold(what: keyof typeof held, height = 0) {
   const own = {};
   const tell = () => {
     for (const l of listeners) l();
   };
-  held[what].add(own);
+  held[what].set(own, height);
   tell();
   return () => {
     held[what].delete(own);
@@ -25,20 +25,21 @@ function hold(what: keyof typeof held) {
   };
 }
 
-/** Said by the bar while it is drawn. */
-export const holdCallBar = () => hold("up");
+/** Said by a bar over the pages (a call's, a dropped connection's) while it is drawn: its height under the status bar. */
+export const holdTopRoom = (height: number) => hold("up", height);
+export const holdCallBar = () => holdTopRoom(CALL_BAR);
 
 /**
- * What takes the whole screen, status bar and all (a computer lying down, slides shown), has no call bar over it. A page
- * opened from it has.
+ * What takes the whole screen, status bar and all (a computer lying down, slides shown), has no bar of the app's over
+ * it. A page opened from it has.
  */
-export function useNoCallBar(on: boolean) {
+export function useNoTopBar(on: boolean) {
   const whole = useIsFocused() && on;
   useEffect(() => (whole ? hold("off") : undefined), [whole]);
 }
 const off = () => held.off.size > 0;
-export const useCallBarOff = () => useSyncExternalStore(subscribe, off, off);
+export const useTopBarOff = () => useSyncExternalStore(subscribe, off, off);
 
-/** The room the bar takes under the status bar: what lies over the screens' top starts below it. */
-const room = () => (held.up.size > 0 ? CALL_BAR : 0);
-export const useCallBarRoom = () => useSyncExternalStore(subscribe, room, room);
+/** The room the bars take under the status bar: what lies over the screens' top starts below them. */
+const room = () => [...held.up.values()].reduce((sum, height) => sum + height, 0);
+export const useTopRoom = () => useSyncExternalStore(subscribe, room, room);

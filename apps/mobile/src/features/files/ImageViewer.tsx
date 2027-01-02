@@ -4,7 +4,6 @@ import { mediaKindOfArtifact } from "@agenteschat/client/lib/files";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { useIsFocused, useNavigation } from "expo-router";
-import { StatusBar } from "expo-status-bar";
 import type { VideoPlayer as Player, VideoThumbnail } from "expo-video";
 import {
   type MutableRefObject,
@@ -39,6 +38,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
+import { PageStatusBar } from "@/features/shared/UnderBar";
 import { useScreenReaderOn } from "@/lib/screen-reader";
 import { haptics, Icon, SCREEN_X, sidesPastFold, Text, TOUCH, useFoldRoom, useTheme } from "@/ui";
 import { flat } from "@/ui/flat";
@@ -239,7 +239,7 @@ function Viewer({
   return (
     <View style={styles.screen} onAccessibilityEscape={close}>
       {/* Over its own ground alone: on a page opened from it, a light clock would be white on white. */}
-      {focused ? <StatusBar style="light" hidden={!chrome} animated /> : null}
+      {focused ? <PageStatusBar style="light" hidden={!chrome} animated /> : null}
       {/* Black under the pages: a screen of the stack, nothing of the one under it shows through as it is pulled. */}
       <View style={[StyleSheet.absoluteFill, styles.black]} />
       <PagerView

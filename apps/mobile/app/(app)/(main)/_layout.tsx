@@ -10,6 +10,7 @@ import { takesWindow } from "@/features/columns/logic";
 import { columns, useColumns } from "@/features/columns/store";
 import { noteScreenMove } from "@/features/lightbox/screen";
 import { isStill, STILL_PARAM } from "@/features/links/landing";
+import { ReconnectTop } from "@/features/shared/ReconnectBand";
 import { ScreenError } from "@/features/shared/ScreenError";
 import { androidStackProps, type NativeStackRoute } from "@/lib/nav";
 import { markChatOpening, PERF_BENCH } from "@/lib/perf-bench";
@@ -134,15 +135,17 @@ export default function AppScreens() {
   return (
     <AndroidTabsShown.Provider value={tabsShown}>
       <CallTop inside>
-        <Stack
-          screenOptions={screenOptions}
-          screenListeners={stackListeners}
-          screenLayout={screenLayout}
-          layout={layout}
-          unstable_nativeProps={inColumns ? SEEN_THROUGH : undefined}
-        >
-          <Stack.Screen name="(tabs)" />
-        </Stack>
+        <ReconnectTop>
+          <Stack
+            screenOptions={screenOptions}
+            screenListeners={stackListeners}
+            screenLayout={screenLayout}
+            layout={layout}
+            unstable_nativeProps={inColumns ? SEEN_THROUGH : undefined}
+          >
+            <Stack.Screen name="(tabs)" />
+          </Stack>
+        </ReconnectTop>
       </CallTop>
     </AndroidTabsShown.Provider>
   );

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { pageBarLines } from "../../src/features/shared/page-bar";
-import { iphoneBar } from "../../src/ui/bar-size";
+import { barGuessed, iphoneBar } from "../../src/ui/bar-size";
 
 /** What each screen tells of its bar: where it ends, the window's top inset, how far it goes on under its buttons. */
 const SCREENS: Record<string, [bar: number, top: number, under: number]> = {
@@ -35,6 +35,13 @@ describe("a page's own small title in the bar", () => {
     const duo = pageBarLines(24, 0, 10);
     expect(duo.bar).toBeLessThan(duo.row.top);
   });
+
+  test("under a bar of the app's, a closed iPhone Duo's page goes up whole with the line of its bar", () => {
+    const sooner = 14;
+    const was = pageBarLines(24, 0, 10);
+    const now = pageBarLines(24 - sooner, 10, 10, sooner);
+    expect([now.row.top - now.bar, now.covers - now.bar]).toEqual([was.row.top - was.bar, was.covers - was.bar]);
+  });
 });
 
 describe("a page as it opens, before the system has told where its bar ends", () => {
@@ -54,6 +61,17 @@ describe("a page as it opens, before the system has told where its bar ends", ()
 
   test("an iPhone that doesn't fold is never taken for a Duo: in a call it has no top inset either, nor lying down", () => {
     for (const side of [402, 440]) for (const guess of [54, 32]) expect(iphoneBar(guess, 0, false, side)).toBe(guess);
+  });
+
+  test.each([
+    ["an iPhone", false, 54, true],
+    ["an iPhone lying down", false, 32, true],
+    ["an iPhone, told under a bar of the app's", false, 64, false],
+    ["a closed iPhone Duo, told under one", false, 10, false],
+    ["an iPad", true, 50, true],
+    ["an iPad, told under one", true, 64, false],
+  ])("what the stack takes the bar for isn't what it was told: %s", (_, pad, said, guessed) => {
+    expect([barGuessed(said, 0, pad), barGuessed(said + 32, 32, pad)]).toEqual([guessed, guessed]);
   });
 
   test("where no stack has a bar there is none, on an iPhone Duo upright too", () => {

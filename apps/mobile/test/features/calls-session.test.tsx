@@ -487,9 +487,9 @@ test("an ordinary end closes its page by itself, one the person has to know of s
 test("the bar is over the pages while the call is on, which are laid out as under a taller status bar", async () => {
   const { SafeAreaInsetsContext, useSafeAreaInsets } = await import("react-native-safe-area-context");
   const Page = () => <p>top {useSafeAreaInsets().top}</p>;
-  const { useNoCallBar } = await import("../../src/features/calls/bar");
+  const { useNoTopBar } = await import("../../src/features/calls/bar");
   const Whole = () => {
-    useNoCallBar(true);
+    useNoTopBar(true);
     return null;
   };
   let whole: (on: boolean) => void = () => undefined;

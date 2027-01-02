@@ -58,7 +58,7 @@ import { os } from "@/ui/Text";
 import { OnGlass, Rises, useFieldSurface } from "@/ui/useFieldSurface";
 import { noticeIcon } from "../activity/logic";
 import { useNoticeTitle } from "../activity/noticeTitle";
-import { useCallBarRoom } from "../calls/bar";
+import { useTopRoom } from "../calls/bar";
 import { useRowDirectory } from "../chat/row-data";
 import { columns } from "../columns/store";
 import { usePageStart } from "../columns/window";
@@ -152,18 +152,19 @@ export function NoticeIsland() {
     if (snap.items.length) haptics.medium();
   }, [snap.seq, snap.items.length]);
 
-  // Never on the call's own buttons, nor on its green beside the camera: with a call on, all of it is under its bar.
-  const call = useCallBarRoom();
+  // Never on a bar's own buttons (a call's, the dropped connection's), nor on its color beside the camera: with one up,
+  // all of it is under it.
+  const bars = useTopRoom();
   // A phone's screen alone has a camera in the middle of its top: an iPhone Duo's, open, has the bar's title there.
   const wide = useWide();
-  const camera = os === "ios" && !wide && insets.top >= CAMERA_INSET && call === 0;
+  const camera = os === "ios" && !wide && insets.top >= CAMERA_INSET && bars === 0;
   // A folded phone keeps the whole overlay on one side of the hinge (ADR 0212). Only a waiting reminder
   // shares a line with the camera. The preview and actions always start below the safe area.
   const room = camera ? null : foldRoom;
   const shape: IslandShape = open ? "open" : small ? "small" : "pill";
   const { words, glass } = islandSides(shape, { system: insets, room, page });
   const width = windowWidth - words.left - words.right;
-  const top = islandTop(shape, { inset: insets.top, call, camera, os });
+  const top = islandTop(shape, { inset: insets.top, bars, camera, os });
   // Open, it stops above the bottom edge, or above the keyboard while one is up, and scrolls inside: long choices and
   // a reply's field never run off the screen or under the keys.
   const openMax = screenHeight - top - (keyboardHeight > 0 ? keyboardHeight + 12 : insets.bottom + 16);
@@ -248,7 +249,7 @@ export function NoticeIsland() {
         <GestureDetector gesture={pan}>
           <Animated.View style={[styles.frame, { width: size.w, height: size.h }, frame]}>
             {shape === "small" ? null : (
-              <NoticeBackdrop n={lead.n} ground={ground} top={call ? top - insets.top - call : top} height={h} />
+              <NoticeBackdrop n={lead.n} ground={ground} top={bars ? top - insets.top - bars : top} height={h} />
             )}
             {/* A reminder's own glass casts its shadow past it. */}
             <Animated.View style={[styles.content, shape === "small" ? styles.casts : null, reveal]}>
@@ -309,7 +310,7 @@ function useAgentColor(n: AppNotification) {
 }
 
 /**
- * The glass reaches the top edge, or the call's bar, `top` over it, and fades back into the conversation, beyond the
+ * The glass reaches the top edge, or a bar of the app's, `top` over it, and fades back into the conversation, beyond the
  * touch area.
  */
 function NoticeBackdrop({

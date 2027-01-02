@@ -22,7 +22,7 @@ import { Button, IconButton, useReducedMotion } from "@/ui";
 import { goBack } from "@/ui/navigation";
 import { SPACE } from "@/ui/rhythm";
 import { ThemeSchemeOverride } from "@/ui/theme";
-import { useNoCallBar } from "../calls/bar";
+import { useNoTopBar } from "../calls/bar";
 import { Dusk } from "./Dusk";
 import { fitPoster } from "./logic";
 import { usePosterImage } from "./pictures";
@@ -44,12 +44,13 @@ export function UsageRecap({ period: asked }: { period: string | undefined }) {
   // The screen behind has it already.
   const view = useUsageOverview(useOrgId(), period, null).data;
   const data = usePosterData(view);
-  useNoCallBar(true);
+  useNoTopBar(true);
   const inFront = useIsFocused();
   const [sharing, setSharing] = useState<PosterId | null>(null);
   return (
     <View style={styles.screen}>
-      {inFront ? <StatusBar hidden animated style="light" /> : null}
+      {/* At once: with an animation, an iPhone lays the pictures out inside it, and they flew in over white. */}
+      {inFront ? <StatusBar hidden style="light" /> : null}
       {view && data ? (
         <>
           <ThemeSchemeOverride scheme="dark">

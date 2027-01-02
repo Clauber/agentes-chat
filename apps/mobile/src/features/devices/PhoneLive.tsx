@@ -15,7 +15,8 @@ import {
 } from "@agenteschat/client/lib/devices";
 import { firstName } from "@agenteschat/client/lib/format";
 import { Image } from "expo-image";
-import { useEffect, useRef, useState } from "react";
+import { StatusBar } from "expo-status-bar";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   ActivityIndicator,
@@ -27,12 +28,13 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { lastCookie } from "@/lib/auth";
 import { serverUrl } from "@/lib/server";
 import { createSocketFactory } from "@/lib/socket";
 import { useAppActive } from "@/lib/useAppActive";
-import { Button, CARD_PAD, fieldText, IconButton, SCREEN_X, Text, useToast } from "@/ui";
+import { Button, CARD_PAD, fieldText, IconButton, SCREEN_X, Text, useTheme, useToast } from "@/ui";
+import { useTopRoom } from "../calls/bar";
 import { useColors, useMeId, useOrgId } from "../shared/hooks";
 
 /** A phone's screen before its first picture: a common phone's shape. */
@@ -51,7 +53,6 @@ export function PhoneLive({ phone: p, host }: { phone: PhoneDevice; host: string
   const orgId = useOrgId();
   const meId = useMeId();
   const active = useAppActive();
-  const insets = useSafeAreaInsets();
   const [mode, setMode] = useState<DesktopMode>("watch");
   const [view, setView] = useState<PhoneScreenState>("connecting");
   const [frame, setFrame] = useState<string | null>(null);
@@ -234,16 +235,8 @@ export function PhoneLive({ phone: p, host }: { phone: PhoneDevice; host: string
         supportedOrientations={["portrait", "landscape"]}
         onRequestClose={() => setMode("watch")}
       >
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
-          style={[
-            styles.full,
-            { backgroundColor: c.bg, paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right },
-          ]}
-        >
-          {/* The home indicator's room on a view of its own: with `padding`, the keyboard view replaces its own
-              bottom padding, and the field and Send sat on the indicator. */}
-          <View style={[styles.full, { paddingBottom: insets.bottom }]}>
+        <SafeAreaProvider>
+          <Whole>
             <View style={styles.bar}>
               <Text variant="title" tone="ink" style={styles.grow} numberOfLines={2}>
                 {t("devices.screen.yours")}
@@ -278,10 +271,32 @@ export function PhoneLive({ phone: p, host }: { phone: PhoneDevice; host: string
               />
               <IconButton icon="send" label={t("mobile.app.send")} onPress={typeIt} disabled={!live || !text} />
             </View>
-          </View>
-        </KeyboardAvoidingView>
+          </Whole>
+        </SafeAreaProvider>
       </Modal>
     </View>
+  );
+}
+
+/** What fills a window of its own, by that window's measures: it lies over the app's bars, and the page is under them. */
+function Whole({ children }: { children: ReactNode }) {
+  const { colors: c, scheme } = useTheme();
+  const insets = useSafeAreaInsets();
+  const bars = useTopRoom();
+  return (
+    <KeyboardAvoidingView
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
+      style={[
+        styles.full,
+        { backgroundColor: c.bg, paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right },
+      ]}
+    >
+      {/* Its own ground is behind the clock. Said again after a bar that comes up later, which says its own. */}
+      <StatusBar key={bars} style={scheme === "dark" ? "light" : "dark"} />
+      {/* The home indicator's room on a view of its own: with `padding`, the keyboard view replaces its own bottom
+          padding, and the field and Send sat on the indicator. */}
+      <View style={[styles.full, { paddingBottom: insets.bottom }]}>{children}</View>
+    </KeyboardAvoidingView>
   );
 }
 

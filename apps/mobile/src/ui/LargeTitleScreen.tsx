@@ -415,6 +415,8 @@ function DrawnTitleScreen({
   }, [settle, onScrollEnd]);
   const scroll = { ...titled, ...still };
   const { y } = scroll;
+  // A bar of another height leaves the list where the person has it.
+  const contentOffset = useMemo(() => ({ x: 0, y: y.get() - headerHeight }), [y, headerHeight]);
   const glide = useListGlide(scroll.ref);
   const head = useSharedValue(0);
   useBouncePull({
@@ -519,7 +521,7 @@ function DrawnTitleScreen({
         ? {
             contentInset: { top: headerHeight, bottom: endInset },
             scrollIndicatorInsets: { top: headerHeight, bottom: endInset },
-            contentOffset: { x: 0, y: -headerHeight },
+            contentOffset,
           }
         : {})}
       keyboardDismissMode="on-drag"

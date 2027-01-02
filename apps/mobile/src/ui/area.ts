@@ -7,7 +7,7 @@ import { PAGE_X } from "./page";
 import { readableSide } from "./readable";
 
 const OS = Platform.OS === "android" ? "android" : "ios";
-const isPad = () => Platform.OS === "ios" && Platform.isPad;
+export const isPad = () => Platform.OS === "ios" && Platform.isPad;
 
 /** A column of a large window (ADR 0212, `features/columns`). */
 export interface Area {

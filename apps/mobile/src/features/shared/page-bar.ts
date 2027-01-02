@@ -21,18 +21,18 @@ export interface PageBarLines {
 
 /**
  * From where the bar ends (`bar`, 0 where no stack has one), the window's top inset and how far the bar goes on under its
- * buttons.
+ * buttons. `sooner`: how much nearer to the page's top it starts under a bar of the app's (`useSystemBar`).
  *
  * An iPhone Duo's isn't the line right under the clock (`DUO_BAR`). Closed or on its side it keeps its buttons at the
  * window's side, and a bar with nothing else of the system's ends where it starts: the page's large title has that line,
  * then the small one. Upright, the clock is on the line too, and the top inset is as tall as the bar.
  */
-export function pageBarLines(bar: number, top: number, under: number): PageBarLines {
+export function pageBarLines(bar: number, top: number, under: number, sooner = 0): PageBarLines {
   if (!bar) return { bar: top + LINE, covers: top + LINE, row: { top, height: LINE }, beside: "buttons" };
   // No other bar ends this near the window's top, nor this soon under the inset.
   if (bar < LINE || bar - top < LINE / 2) {
-    const row = { top: DUO_BAR.line, height: LINE };
-    return { bar, covers: DUO_BAR.end, row, beside: bar < LINE ? "nothing" : "clock" };
+    const row = { top: DUO_BAR.line - sooner, height: LINE };
+    return { bar, covers: DUO_BAR.end - sooner, row, beside: bar < LINE ? "nothing" : "clock" };
   }
   return { bar, covers: bar, row: { top, height: bar - top - under }, beside: "buttons" };
 }

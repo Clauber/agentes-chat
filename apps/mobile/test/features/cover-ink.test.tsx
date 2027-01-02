@@ -7,6 +7,7 @@ import { phone, show, tell } from "../render";
 // Before the page loads, which asks once: only Android's back arrow takes a color of the page's.
 const { Platform } = await import("react-native");
 Object.assign(Platform, { OS: "android" });
+const { holdCallBar } = await import("../../src/features/calls/bar");
 const { CoverStep } = await import("../../src/features/ai/CoverStep");
 const { ThemeSchemeOverride, useTheme } = await import("../../src/ui/theme");
 
@@ -47,4 +48,13 @@ test.each(["light", "dark"] as const)("over the sky the clock and the back arrow
   expect(arrow()).toBe(ink);
   await scrolledTo(0);
   expect(arrow()).toBe("#ffffff");
+
+  // Under a bar of the app's own the sky isn't behind the clock.
+  let gone = () => {};
+  await tell(() => {
+    gone = holdCallBar();
+  });
+  expect(phone.clock).toBeNull();
+  await tell(() => gone());
+  expect(phone.clock).toBe("light");
 });

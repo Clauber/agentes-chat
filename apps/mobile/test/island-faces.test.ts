@@ -24,7 +24,7 @@ test("a persistent request clears the bar, a new one starts at the same height i
     expect(islandTop("pill", at)).toBe(islandTop("open", at));
     expect(islandTop("open", at)).toBeGreaterThanOrEqual(inset);
     // A call's bar stands over all of it.
-    expect(islandTop("small", { ...at, call: 48 })).toBe(islandTop("small", at) + 48);
+    expect(islandTop("small", { ...at, bars: 48 })).toBe(islandTop("small", at) + 48);
   }
   const camera = { inset: 59, camera: true, os: "ios" } as const;
   expect(islandTop("small", camera) + CAMERA.height).toBeLessThanOrEqual(59);

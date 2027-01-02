@@ -1,10 +1,8 @@
-import { HeaderHeightContext } from "expo-router/react-navigation";
-import { useContext } from "react";
-import { Platform, useWindowDimensions } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { iphoneBar } from "./bar-size";
-
-const IPHONE = Platform.OS === "ios" && !Platform.isPad;
+import { useWindowDimensions } from "react-native";
+import { useSystemBar } from "@/features/shared/UnderBar";
+import { isPad } from "./area";
+import { barUnder, iphoneBar } from "./bar-size";
+import { os } from "./Text";
 
 /**
  * Where the stack's bar over this screen ends, from its first frame on (`iphoneBar`): Android's toolbar is taller than
@@ -12,8 +10,9 @@ const IPHONE = Platform.OS === "ios" && !Platform.isPad;
  * system's stands at its top, a title or a button at its start.
  */
 export function useBarHeight(titled = true): number {
-  const said = useContext(HeaderHeightContext) ?? 0;
-  const { top } = useSafeAreaInsets();
+  const { told = 0, under, moved, status } = useSystemBar();
   const { width, height } = useWindowDimensions();
-  return IPHONE ? iphoneBar(said, top, titled, Math.min(width, height)) : said;
+  const iphone = os === "ios" && !isPad();
+  const end = !iphone ? told : under ? barUnder(told) : iphoneBar(told, status, titled, Math.min(width, height));
+  return end && end + moved;
 }

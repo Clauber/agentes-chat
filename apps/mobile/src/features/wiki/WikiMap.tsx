@@ -11,12 +11,12 @@ import {
   wikiViewOf,
 } from "@agenteschat/client/lib/wiki-scene";
 import { Stack, useIsFocused } from "expo-router";
-import { StatusBar } from "expo-status-bar";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, BackHandler, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { WebView } from "react-native-webview";
+import { PageStatusBar } from "@/features/shared/UnderBar";
 import { serverUrl } from "@/lib/server";
 import { useOrg } from "@/providers/org";
 import { Button, Filters, Icon, IconButton, insetPastFold, Segmented, Text, usePageFoldRoom, useTheme } from "@/ui";
@@ -240,7 +240,7 @@ function NightMap() {
       />
       <Stack.Screen options={alone ? NIGHT_FULL : NIGHT_BAR} />
       {/* Light over the night only while the map shows: a screen pushed over it gets the app's own back. */}
-      {focused ? <StatusBar style="light" /> : null}
+      {focused ? <PageStatusBar style="light" /> : null}
       {/* Right under the clear bar, wherever the system put its bottom edge (never a guessed height). */}
       {alone ? (
         <View style={[styles.exit, { top: insets.top + 8, right: 16 + insets.right }]}>
