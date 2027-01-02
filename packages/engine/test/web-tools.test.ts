@@ -2,11 +2,13 @@ import { describe, expect, test } from "bun:test";
 import { channelTopic, createMemoryPubSub } from "@agenteschat/adapters";
 import { COLLEAGUES, STILL_BEING_DONE } from "@agenteschat/adapters/browser-device";
 import {
+  appPageLink,
   askVerdict,
   createWebToolSource,
   HOW_YOU_WORK,
   type Judge,
   type JudgeRequest,
+  messageLink,
   parseDuckDuckGoHtml,
   presentTools,
   type ToolContext,
@@ -255,6 +257,41 @@ describe("web_fetch", () => {
     expect(moved.isError).toBe(true);
     expect(w.asked).not.toContain("https://x.internal.example/");
     expect((await w.run("web_fetch", { url: "https://127.0.0.1/" })).isError).toBe(true);
+  });
+
+  test("a conversation's link is never opened as a page: the agent is told what reads it, whether or not it exists", async () => {
+    const [org, other, place, id] = [1, 2, 3, 4].map((n) => `01a00000-0000-7000-8000-00000000000${n}`) as [
+      string,
+      string,
+      string,
+      string,
+    ];
+    const as = { orgId: org };
+    const w = web({ "https://": () => new Response("a page") });
+    const links = [
+      messageLink(org, { id, channelId: place }),
+      messageLink(org, { id, channelId: place, threadId: place }),
+      appPageLink(org, `/c/${place}`),
+      appPageLink(org, `/c/${place}`).replace("http:", "https:"),
+    ];
+    const told = await w.run("web_fetch", { url: links[0] }, as);
+    expect(told.isError).toBe(true);
+    expect(told.content).toContain("Read it with read_conversation");
+    for (const url of links) expect(await w.run("web_fetch", { url }, as)).toEqual(told);
+    // Beside other pages, the others are read.
+    const both = await w.run("web_fetch", { urls: [links[0], "https://site.example.com/a"] }, as);
+    expect(both.content).toContain(`Page 1 of the list was not opened: ${told.content}`);
+    expect(both.content).toContain("a page");
+    expect(w.asked).toEqual(["https://site.example.com/a"]);
+
+    // Another workspace's, the app's other pages and another site's with the same path are addresses like any other.
+    for (const url of [
+      messageLink(other, { id, channelId: place }),
+      appPageLink(org, "/team"),
+      appPageLink(org, `/threads/${place}`),
+      `https://site.example.com/org/${org}/c/${place}?m=${id}`,
+    ])
+      expect((await w.run("web_fetch", { url }, as)).content).not.toContain("read_conversation");
   });
 
   test("a long page says where it was cut; offset reads on and find returns the passages that match", async () => {

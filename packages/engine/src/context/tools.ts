@@ -718,7 +718,7 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
           const own = await privateFromHere(ctx, channelId);
           if (own)
             return {
-              content: `You are in #${own}, but it is a private channel: its messages are read only by a run started there, never from another conversation. This is on purpose, not a fault. To have you read it, someone mentions you in #${own}, or pastes the messages here. Tell the people so, in your reply or your report.`,
+              content: `You are in #${own}, but it is a private channel: you read its messages only when someone calls you in it, never from another conversation. This is on purpose, not a fault. To have you read it, someone mentions you in #${own}, or pastes the messages here. Tell the people so, in your reply or your report.`,
               isError: true,
             };
           const [open] = await ctx.db

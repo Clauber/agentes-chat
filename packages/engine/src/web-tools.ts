@@ -6,6 +6,7 @@ import { cutText, escapeRegExp, foldAccentsInPlace } from "./format";
 import { pictureSize } from "./image-size";
 import { rasterPicture, SVG_TYPE, sanitizeSvg } from "./live/svg";
 import { fetchWebPicture } from "./live/web-pictures";
+import { isConversationLink } from "./message-links";
 import { assertPublicHttpsUrl, outboundFetch, type ResolveHost } from "./net-guard";
 import { outboundRefusal } from "./outbound";
 import { holderIdOf, replyThreadOf } from "./runs";
@@ -315,6 +316,13 @@ const askedPages = (input: Record<string, unknown>): string[] => [
       .filter(Boolean),
   ),
 ];
+
+/** A conversation's link, which is no page to open: the same words whether or not the agent may read it, or it exists. */
+const CONVERSATION_NOT_A_PAGE: ToolOutput = {
+  content:
+    "This address is a conversation in this workspace, not a web page. Read it with read_conversation, giving the link as `message`.",
+  isError: true,
+};
 
 type ReadPage = { refused: ToolOutput } | { url: string; got: Page | { ok: false; text: string } };
 
@@ -679,7 +687,7 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
       }
       const refusals = new Map<string, ToolOutput>();
       for (const url of asked) {
-        const refused = await outboundRefusal(ctx, url);
+        const refused = isConversationLink(url, ctx.orgId) ? CONVERSATION_NOT_A_PAGE : await outboundRefusal(ctx, url);
         if (refused) refusals.set(url, refused);
       }
       // What an outbound check refused is never shown: its address may carry what must not leave.

@@ -429,6 +429,8 @@ describe("read_conversation", () => {
         const out = await read(ctx, input);
         expect(out.isError).toBe(true);
         expect(out.content).toContain("You are in #diretoria, but it is a private channel");
+        // In words the agent can repeat to a person.
+        expect(out.content).toContain("you read its messages only when someone calls you in it");
         expect(out.content).not.toContain("fechado");
       }
     };

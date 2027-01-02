@@ -66,6 +66,19 @@ export function messageIdOf(input: string, orgId: string): string | null {
   return link && link.orgId === orgId ? link.messageId : null;
 }
 
+/**
+ * Whether an address is a conversation of this workspace on this server, as `read_conversation` takes it: a message's
+ * permalink or a channel's page. Told by its shape alone, so it is the same for one that doesn't exist. Either scheme
+ * counts, as `web_fetch` asks for every page over https.
+ */
+export function isConversationLink(address: string, orgId: string): boolean {
+  const url = URL.canParse(address) ? new URL(address) : null;
+  if (!url || url.host !== new URL(base).host) return false;
+  if (parseMessageLink(`${url.pathname}${url.search}`)?.orgId === orgId) return true;
+  const [root, org, kind, channelId = "", ...rest] = url.pathname.split("/").filter(Boolean);
+  return root === "org" && org === orgId && kind === "c" && UUID.test(channelId) && rest.length === 0;
+}
+
 export interface DescribedMessage {
   id: string;
   channelId: string;
