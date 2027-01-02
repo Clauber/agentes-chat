@@ -1,40 +1,24 @@
-import { execFile, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { readFileSync, statSync } from "node:fs";
 import { type AgentUser, networkPrefix, systemLauncher } from "./agent-users";
 import { bindCheckArgs, hasLoopback6, POLICY_NOT_IN_FORCE_EXIT, PolicyNotInForce } from "./browser-bind-check";
 import { browserBand, browserPortsForUid, checkEphemeralRange, EPHEMERAL_RANGE_FILE } from "./browser-ports";
 import { fullSlice, SliceFull } from "./full-slice";
-import { agentSlice, agentTmp, type RunCommand, systemdBooted } from "./service";
+import { agentSlice, agentTmp, type RunAsync, type RunCommand, runAsync, systemdBooted } from "./service";
 
 /**
  * A systemd unit property or a loaded table is only a claim until a process in the slice proves what the kernel
  * does. The probe waits up to 5 s for its own listener and 2 s on each of root's when refusals are drops.
  */
+const TIMEOUT_MS = 30_000;
 const runBounded: RunCommand = (file, args) => {
-  const result = spawnSync(file, args, { encoding: "utf8", timeout: 30_000 });
+  const result = spawnSync(file, args, { encoding: "utf8", timeout: TIMEOUT_MS });
   if (result.error) return { code: 127, output: result.error.message };
   return { code: result.status ?? 1, output: `${result.stdout ?? ""}${result.stderr ?? ""}`.trim() };
 };
 
 type RunResult = ReturnType<RunCommand>;
-type RunAsync = (file: string, args: string[], signal?: AbortSignal) => Promise<RunResult>;
-
-const runBoundedAsync: RunAsync = (file, args, signal) =>
-  new Promise((resolve) =>
-    execFile(
-      file,
-      args,
-      { encoding: "utf8", timeout: 30_000, killSignal: "SIGKILL", signal },
-      (error, stdout, stderr) => {
-        const exited = typeof error?.code === "number";
-        const output = `${stdout ?? ""}${stderr ?? ""}`.trim();
-        resolve({
-          code: error ? (exited ? (error.code as number) : 127) : 0,
-          output: output || (error?.message ?? ""),
-        });
-      },
-    ),
-  );
+const runBoundedAsync: RunAsync = (file, args, opts) => runAsync(file, args, { timeoutMs: TIMEOUT_MS, ...opts });
 
 /** A policy's commands, written once: `runSteps` runs them as root waits, `runStepsAsync` while root serves on. */
 type Steps<T> = Generator<[file: string, args: string[]], T, RunResult>;
@@ -49,7 +33,7 @@ function runSteps<T>(steps: Steps<T>, run: RunCommand): T {
 
 async function runStepsAsync<T>(steps: Steps<T>, run: RunAsync, signal?: AbortSignal): Promise<T> {
   try {
-    for (let next = steps.next(); ; next = steps.next(await run(...next.value, signal))) {
+    for (let next = steps.next(); ; next = steps.next(await run(...next.value, { signal }))) {
       if (next.done) return next.value;
       signal?.throwIfAborted();
     }

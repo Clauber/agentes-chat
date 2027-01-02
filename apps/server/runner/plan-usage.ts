@@ -387,13 +387,17 @@ export interface UsageProbe {
 /**
  * Runs a CLI that speaks JSON lines until `onLine` has its answer (or the CLI
  * ends, or the timeout): the answer, else null. Its process tree is ended at
- * the end either way (`endTree`: a refresh it started is saved first).
+ * the end either way (`endTree`: a refresh it started is saved first). An
+ * answer `onLine` is still working out is waited for: the timeout is the CLI's.
  */
 export function jsonLines<T>(
   p: UsageProbe,
   args: string[],
   start: (send: (msg: unknown) => void) => void,
-  onLine: (msg: Record<string, unknown>, send: (msg: unknown) => void) => T | null | undefined,
+  onLine: (
+    msg: Record<string, unknown>,
+    send: (msg: unknown) => void,
+  ) => T | null | undefined | Promise<T | null | undefined>,
 ): Promise<T | null> {
   return new Promise((resolve) => {
     const run = cliSpawn(p.command, args, p.env.PATH);
@@ -420,7 +424,8 @@ export function jsonLines<T>(
       endTree(child);
       resolve(v);
     };
-    const timer = setTimeout(() => finish(null), p.timeoutMs ?? USAGE_PROBE_TIMEOUT_MS);
+    let answering: Promise<unknown> = Promise.resolve();
+    const timer = setTimeout(() => void answering.then(() => finish(null)), p.timeoutMs ?? USAGE_PROBE_TIMEOUT_MS);
     timer.unref?.();
     const send = (msg: unknown) => {
       try {
@@ -447,8 +452,14 @@ export function jsonLines<T>(
         return;
       }
       if (done || !isObj(msg)) return;
+      const settle = (out: T | null | undefined) => {
+        if (out !== undefined) finish(out);
+      };
       const out = onLine(msg, send);
-      if (out !== undefined) finish(out);
+      if (out instanceof Promise) {
+        const answer = out.then(settle, () => finish(null));
+        answering = answering.then(() => answer);
+      } else settle(out);
     });
     // Every line it printed came first.
     events.on("close", () => finish(null));

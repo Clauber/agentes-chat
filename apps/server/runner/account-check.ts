@@ -15,7 +15,7 @@ import {
 import type { StoredConfig } from "./config";
 import { resolveCommand } from "./executors";
 import { CLAUDE_PROBE_ARGS, jsonLines } from "./plan-usage";
-import { type RunCommand, runSync, systemdBooted } from "./service";
+import { type RunAsync, type RunCommand, runAsync, systemdBooted } from "./service";
 
 /**
  * Whether this computer may offer Claude's own login for all agents, asked at the runner's start and every
@@ -34,6 +34,11 @@ export const SELF_CHECK_DEFERRED = "No agent here yet to try the network with";
 const PROBE_ACCOUNT = "00000000-0000-4000-8000-000000000000";
 const PROBE_AGENT: AgentUser = { id: PROBE_ACCOUNT, user: "ag-00000000", uid: PROBE_AGENT_UID };
 const PROBE_TIMEOUT_MS = 20_000;
+/**
+ * A command whose files are cold can take many minutes on a slow disk; well within `SELF_CHECK_EVERY_MS`. Not for
+ * `directBytes`, which would read a counter that never answered as zero.
+ */
+const COMMAND_TIMEOUT_MS = 30 * 60_000;
 const NOT_STARTED = "The Claude CLI didn't start as the sign-in's user";
 
 /**
@@ -51,6 +56,7 @@ export const REFUSED = [
 ].join("\n");
 
 type Exec = (argv: string[], env: NodeJS.ProcessEnv) => Promise<boolean>;
+type Run = (...args: Parameters<RunAsync>) => ReturnType<RunAsync> | ReturnType<RunCommand>;
 
 const execOk: Exec = ([file, ...args], env) =>
   new Promise((resolve) => {
@@ -66,17 +72,17 @@ export interface SelfCheck {
   /** Tests. */
   cli?: string[];
   systemd?: boolean;
-  run?: RunCommand;
+  run?: Run;
   stat?: typeof lstatSync;
   launcher?: typeof accountLauncher;
   exec?: Exec;
 }
 
 /** Bytes that left a route uncounted by the relay, on the computer and in the agent's namespace. */
-function directBytes(uid: number, run: RunCommand): number {
+async function directBytes(uid: number, run: Run): Promise<number> {
   const list = ["-j", "list", "counter", "inet", "agentes_egress", "legacy_direct"];
   let bytes = 0;
-  for (const r of [run("nft", list), run("nsenter", [`--net=/run/netns/agentes-${uid}`, "nft", ...list])]) {
+  for (const r of [await run("nft", list), await run("nsenter", [`--net=/run/netns/agentes-${uid}`, "nft", ...list])]) {
     try {
       const rows = (JSON.parse(r.output) as { nftables: { counter?: { bytes?: number } }[] }).nftables;
       bytes += rows.reduce((sum, row) => sum + (row.counter?.bytes ?? 0), 0);
@@ -87,12 +93,15 @@ function directBytes(uid: number, run: RunCommand): number {
   return bytes;
 }
 
-/** Null when everything held, `SELF_CHECK_DEFERRED` when all but the network leg did; otherwise why not. */
+/**
+ * Null when everything held, `SELF_CHECK_DEFERRED` when all but the network leg did; otherwise why not. It runs while
+ * the runner serves, and a command on a cold disk can take minutes: none may block the event loop.
+ */
 export async function accountSelfCheck(c: SelfCheck): Promise<string | null> {
   const spec = c.config.claudeSharedLogin;
   if (!spec) return "The feature is off";
   if (spec.refresh === "B" && !spec.refreshLock) return "Refresh mode B needs the name of the CLI's lock (refreshLock)";
-  const run = c.run ?? runSync;
+  const run = c.run ?? runAsync;
   const launcher = c.launcher ?? accountLauncher;
   if (!(c.systemd ?? systemdBooted())) return "It needs systemd";
 
@@ -107,7 +116,9 @@ export async function accountSelfCheck(c: SelfCheck): Promise<string | null> {
   }
   if (underMaskedRoot(cli)) return `The Claude CLI is inside a folder its own view hides (${cli})`;
   // Any version runs: the one installed only goes with a failure, so a report shows which CLI changed what.
-  const version = /\d+\.\d+\.\d+/.exec(run(cli, [...pre, "--version"]).output)?.[0];
+  // Asked first all the same: it also brings a cold CLI into memory, which `PROBE_TIMEOUT_MS` may be too short for.
+  const asked = await run(cli, [...pre, "--version"], { timeoutMs: COMMAND_TIMEOUT_MS });
+  const version = /\d+\.\d+\.\d+/.exec(asked.output)?.[0];
   // Right after a wake or an update the CLI's first start can outlast `PROBE_TIMEOUT_MS`: once more before it counts.
   let why = await probe(c, cli, pre, run, launcher);
   if (why === NOT_STARTED) why = await probe(c, cli, pre, run, launcher);
@@ -119,7 +130,7 @@ async function probe(
   c: SelfCheck,
   cli: string,
   pre: string[],
-  run: RunCommand,
+  run: Run,
   launcher: typeof accountLauncher,
 ): Promise<string | null> {
   const account = c.users.ensure(PROBE_ACCOUNT);
@@ -129,16 +140,17 @@ async function probe(
     { command: [...view.prefix, cli, ...pre], cwd: view.home, env: view.env, timeoutMs: PROBE_TIMEOUT_MS },
     [...CLAUDE_PROBE_ARGS, "--tools", "ToolSearch"],
     (send) => send({ type: "user", message: { role: "user", content: "." } }),
-    (msg) => {
+    async (msg) => {
       if (msg.type !== "system" || msg.subtype !== "init") return undefined;
       const tools = Array.isArray(msg.tools) ? msg.tools : null;
       const extra = tools?.find((t) => t !== "ToolSearch" && !String(t).startsWith("mcp__agentes__"));
       if (!tools || extra !== undefined) return `The Claude CLI kept a tool of its own (${String(extra)})`;
-      const pid = /^\d+$/m.exec(run("pgrep", ["-o", "-U", String(account.uid)]).output)?.[0];
+      const limit = { timeoutMs: COMMAND_TIMEOUT_MS };
+      const pid = /^\d+$/m.exec((await run("pgrep", ["-o", "-U", String(account.uid)], limit)).output)?.[0];
       if (!pid) return "The Claude CLI's process wasn't found";
       const probe = [`--reuid=${PROBE_AGENT.uid}`, `--regid=${PROBE_AGENT.uid}`, "--clear-groups", "--"];
       const store = path.join(ACCOUNT_STORES, account.id);
-      const refused = run("/usr/bin/setpriv", [...probe, "/bin/sh", "-c", REFUSED, "sh", store, pid]);
+      const refused = await run("/usr/bin/setpriv", [...probe, "/bin/sh", "-c", REFUSED, "sh", store, pid], limit);
       return refused.code === 0 ? "" : "An agent's user reached the sign-in's folders or process";
     },
   );
@@ -154,7 +166,7 @@ async function probe(
   c.users.room(account, agent.uid);
   const routed: AgentUser = { ...agent, networkLauncher, networkMark, networkRevision };
   const egress = launcher(account, routed, path.join(agentHome(agent.user), "probe"));
-  const before = directBytes(agent.uid, run);
+  const before = await directBytes(agent.uid, run);
   const left = await (c.exec ?? execOk)(
     [
       ...egress.prefix,
@@ -173,5 +185,5 @@ async function probe(
     egress.env,
   );
   if (!left) return "The sign-in's user has no way out of the agent's network";
-  return directBytes(agent.uid, run) === before ? null : "The sign-in's user left outside the relay";
+  return (await directBytes(agent.uid, run)) === before ? null : "The sign-in's user left outside the relay";
 }

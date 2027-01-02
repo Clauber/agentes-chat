@@ -34,7 +34,7 @@ describe("disk parts", () => {
     expect(paths[at("/usr")]?.[0]).toBe("system");
   });
 
-  test("checkouts are found a few folders deep, never inside node_modules, a hidden folder or another checkout", () => {
+  test("checkouts are found a few folders deep, never inside node_modules, a hidden folder or another checkout", async () => {
     const root = tmp();
     for (const dir of [
       "ada/site/.git",
@@ -46,7 +46,18 @@ describe("disk parts", () => {
     ]) {
       mkdirSync(path.join(root, dir), { recursive: true });
     }
-    expect(findRepos([root]).sort()).toEqual([path.join(root, "ada/site"), path.join(root, "ada/work/api")]);
+    expect((await findRepos([root])).sort()).toEqual([path.join(root, "ada/site"), path.join(root, "ada/work/api")]);
+  });
+
+  test("the runner serves on while thousands of folders are looked through", async () => {
+    const root = tmp();
+    for (let i = 0; i < 300; i++) mkdirSync(path.join(root, String(i)));
+    let served = false;
+    setTimeout(() => {
+      served = true;
+    }, 0);
+    expect(await findRepos([root])).toEqual([]);
+    expect(served).toBe(true);
   });
 
   test("du's totals add up by kind in GB; paths it never printed and lines of other paths count nothing", async () => {

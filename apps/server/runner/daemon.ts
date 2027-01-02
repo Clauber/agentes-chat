@@ -714,6 +714,9 @@ export class RunnerDaemon implements RequestObserver {
   private sharedLoginRecheck: Promise<void> | null = null;
   /** The latest check asked: a turn that came before its first answer waits for it (`recheckSharedLogin`). */
   private sharedLoginChecking: Promise<void> | null = null;
+  /** How many checks were asked, and the last of them whose answer no longer changes anything (`runSharedLoginCheck`). */
+  private sharedLoginAsked = 0;
+  private sharedLoginAnswered = 0;
   /** When this runner or the login's switch started: until `SHARED_LOGIN_SETTLE_MS` after, a check not passed settles. */
   private sharedLoginSince = 0;
   /** Deleted agents cleared from the sign-ins by this process: each frame lists them all again. */
@@ -1033,13 +1036,14 @@ export class RunnerDaemon implements RequestObserver {
 
   /**
    * Its switch is on and the check hasn't passed since this runner or the switch started a short while ago (an update's
-   * restart, a busy boot): a turn is told to come back, never that the login is off.
+   * restart, a busy boot): a turn is told to come back, never that the login is off. Until the first answer, however
+   * long a slow disk makes it take.
    */
   private get sharedLoginSettling() {
     return (
       this.stored?.claudeSharedLogin !== undefined &&
-      this.sharedLoginBlocked !== null &&
-      this.now() - this.sharedLoginSince < SHARED_LOGIN_SETTLE_MS
+      (this.sharedLoginBlocked === undefined ||
+        (this.sharedLoginBlocked !== null && this.now() - this.sharedLoginSince < SHARED_LOGIN_SETTLE_MS))
     );
   }
 
@@ -1088,11 +1092,14 @@ export class RunnerDaemon implements RequestObserver {
     const users = this.accountUsers;
     const config = this.stored;
     if (!users || !config?.claudeSharedLogin) return;
+    const asked = ++this.sharedLoginAsked;
     const verdict = await (
       this.opts.selfCheck?.() ?? accountSelfCheck({ config, users, home: this.opts.home, relay: this.self.command })
     ).catch((err: unknown) => (err instanceof Error ? err.message : String(err)));
-    // A pass holds for what it checked; the config that replaced this one asked again (`applyStored`).
-    if (JSON.stringify(this.stored?.claudeSharedLogin) !== JSON.stringify(config.claudeSharedLogin)) return;
+    // Two checks may overlap (a retry, the 6-hourly run), and the older one may answer last: what a newer one found
+    // stands. So does a change of the switch, which asked again (`applyStored`).
+    if (asked <= this.sharedLoginAnswered) return;
+    this.sharedLoginAnswered = asked;
     const before = this.sharedLoginBlocked;
     const said = JSON.stringify(this.loginHello());
     this.sharedLoginBlocked = verdict;
@@ -1492,6 +1499,7 @@ export class RunnerDaemon implements RequestObserver {
     }
     if (!initial && JSON.stringify(prev?.claudeSharedLogin) !== JSON.stringify(next?.claudeSharedLogin)) {
       this.sharedLoginBlocked = undefined;
+      this.sharedLoginAnswered = this.sharedLoginAsked;
       this.sharedLoginSince = this.now();
       this.keepHosted(this.agents);
       const methods = this.accounts.claudeLoginMethods();
@@ -2825,7 +2833,8 @@ export class RunnerDaemon implements RequestObserver {
     if (kept) this.diskParts ??= keptDiskParts(this.opts.home, DISK_PARTS_MS);
     if (kept && this.diskParts) return;
     this.measuringDisk = true;
-    void measureDiskParts(diskLayout(workspace, readAgentUsers(this.opts.home)))
+    void diskLayout(workspace, readAgentUsers(this.opts.home))
+      .then((layout) => measureDiskParts(layout))
       .then((parts) => {
         if (!parts) return;
         this.diskParts = parts;

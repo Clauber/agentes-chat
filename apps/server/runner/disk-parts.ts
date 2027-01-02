@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
-import { type Dirent, readdirSync, realpathSync, statSync } from "node:fs";
+import type { Dirent } from "node:fs";
+import { readdir, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 import { AGENT_WORKER_HOMES, GROK_ACCOUNT_HOMES, SYSTEM_RUNNER_HOME } from "@agenteschat/adapters/command-policy";
@@ -12,7 +13,8 @@ import { SHARED_ROOT } from "./shared-folder";
 /**
  * What takes the workspace's disk by kind, like a computer's own storage view (system mode on Linux): one `du` over
  * known paths, at the lowest CPU and IO priority, every `DISK_PARTS_MS`, kept in `disk-parts.json` so a restart doesn't
- * walk the disk again.
+ * walk the disk again. The runner serves on meanwhile: these folders are cold by then, and a slow disk takes minutes over
+ * thousands of them, so none is read synchronously.
  */
 
 export const DISK_PARTS_FILE = "disk-parts.json";
@@ -71,16 +73,14 @@ export function diskPartPaths({ workspace, homes, repos, agents = {} }: DiskLayo
   ];
 }
 
-const dirsIn = (dir: string): Dirent[] => {
-  try {
-    return readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory());
-  } catch {
-    return [];
-  }
-};
+const dirsIn = (dir: string): Promise<Dirent[]> =>
+  readdir(dir, { withFileTypes: true }).then(
+    (all) => all.filter((d) => d.isDirectory()),
+    () => [],
+  );
 
 /** The folders under `roots`, `REPO_DEPTH` deep at most, that hold a `.git`: hidden folders and node_modules skipped. */
-export function findRepos(roots: string[]): string[] {
+export async function findRepos(roots: string[]): Promise<string[]> {
   const repos: string[] = [];
   let read = 0;
   let level = roots;
@@ -88,7 +88,7 @@ export function findRepos(roots: string[]): string[] {
     const next: string[] = [];
     for (const dir of level) {
       if (++read > REPO_DIRS_MAX) return repos;
-      const subs = dirsIn(dir);
+      const subs = await dirsIn(dir);
       if (depth > 0 && subs.some((d) => d.name === ".git")) {
         repos.push(dir);
         continue;
@@ -109,33 +109,30 @@ export const agentsDisk = (workspace: string, systemMode: boolean) =>
   systemMode && process.platform === "linux" ? AGENT_HOMES : workspace;
 
 /** The computer's layout as `diskPartPaths` takes it, in system mode on Linux (`agentsDisk`). */
-export function diskLayout(workspace: string, agents: readonly Pick<AgentUser, "id" | "user">[] = []): DiskLayout {
+export async function diskLayout(
+  workspace: string,
+  agents: readonly Pick<AgentUser, "id" | "user">[] = [],
+): Promise<DiskLayout> {
   const homeRoots = [AGENT_WORKER_HOMES, GROK_ACCOUNT_HOMES, AGENT_HOMES];
-  const homes = [...homeRoots.flatMap((r) => dirsIn(r).map((d) => path.join(r, d.name))), "/root"];
+  const homes: string[] = [];
+  for (const r of homeRoots) homes.push(...(await dirsIn(r)).map((d) => path.join(r, d.name)));
+  homes.push("/root");
   return {
     workspace,
     disk: agentsDisk(workspace, true),
     homes,
-    repos: findRepos([...new Set([workspace, SHARED_ROOT, ...homeRoots])]),
+    repos: await findRepos([...new Set([workspace, SHARED_ROOT, ...homeRoots])]),
     agents: Object.fromEntries(agents.map((a) => [agentHome(a.user), a.id])),
   };
 }
 
-const devOf = (p: string) => {
-  try {
-    return statSync(p).dev;
-  } catch {
-    return null;
-  }
-};
+const devOf = (p: string) =>
+  stat(p).then(
+    (s) => s.dev,
+    () => null,
+  );
 
-const realOf = (p: string) => {
-  try {
-    return realpathSync(p);
-  } catch {
-    return null;
-  }
-};
+const realOf = (p: string) => realpath(p).catch(() => null);
 
 const execFileAsync = promisify(execFile);
 
@@ -155,20 +152,21 @@ async function du(paths: string[]): Promise<string | null> {
  * computer keeps the agents' homes on a data disk, the system on another). Null when nothing could be measured.
  */
 export async function measureDiskParts(layout: DiskLayout, run = du): Promise<DiskMeasure | null> {
-  const dev = devOf(layout.disk ?? layout.workspace);
+  const dev = await devOf(layout.disk ?? layout.workspace);
   if (dev === null) return null;
   const owner = new Map<string, DiskPart>();
   for (const [part, p] of diskPartPaths(layout)) {
-    const real = realOf(p);
-    if (real && !owner.has(real) && devOf(real) === dev) owner.set(real, part);
+    const real = await realOf(p);
+    if (real && !owner.has(real) && (await devOf(real)) === dev) owner.set(real, part);
   }
   if (owner.size === 0) return null;
   const out = await run([...owner.keys()]);
   if (out === null) return null;
-  const homes = Object.entries(layout.agents ?? {}).flatMap(([home, id]) => {
-    const real = realOf(home);
-    return real ? [[`${real}/`, id] as const] : [];
-  });
+  const homes: [string, string][] = [];
+  for (const [home, id] of Object.entries(layout.agents ?? {})) {
+    const real = await realOf(home);
+    if (real) homes.push([`${real}/`, id]);
+  }
   const kb = Object.fromEntries(DISK_PARTS.map((k) => [k, 0])) as DiskParts;
   const agentKb = new Map<string, number>();
   for (const line of out.split("\n")) {
