@@ -12,6 +12,7 @@ import { serverText } from "@agenteschat/i18n";
 import { getAgentCached } from "./agents";
 import { type ArtifactDeps, cleanFileName, getArtifact, storedFileOfArtifact } from "./artifacts";
 import { MODEL_IMAGE_BYTES, sniffModelImage } from "./avatars";
+import { BROWSER_SCOPE } from "./browser/types";
 import { CODE_SESSION_DEVICES_MAX, joinCodeSessionDevice, sessionDevicesOf } from "./code-session-devices";
 import { PHONE_POWER_LIMIT, sendPhonePower } from "./device-power";
 import {
@@ -45,7 +46,9 @@ import type { ArtifactCapture } from "./run-tools";
 import { runnerUpdateWay } from "./runner-update";
 import { holderIdOf, replyThreadOf } from "./runs";
 import { SANDBOX_SCOPE, SandboxUnavailableError, truncateOutput, withConnectedMachine } from "./sandbox";
+import { SANDBOX_FILES_SCOPE } from "./sandbox-scope";
 import { sessionFolder, sessionPathOn, shownPath } from "./session-paths";
+import { grantedScopeKeys, grantKey } from "./tools/scopes";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
 import { untrustedBlock } from "./untrusted";
 import { shareSavedFile } from "./uploads";
@@ -704,12 +707,19 @@ export function createDeviceToolSource(deps: DeviceToolDeps): ToolSource {
     },
   };
 
+  /** The wait only pauses the run: offered under whichever scope that uses computers the agent holds. */
+  const waitToolFor = async (ctx: ToolContext): Promise<ToolDefinition> => {
+    const granted = await grantedScopeKeys(ctx.db, ctx.orgId, ctx.agentId);
+    const held = [SANDBOX_SCOPE, SANDBOX_FILES_SCOPE, BROWSER_SCOPE].find((s) => granted.has(grantKey(null, s)));
+    return { ...waitTool, scope: held ?? SANDBOX_SCOPE };
+  };
+
   return {
     name: "devices",
     async tools(ctx) {
       const agent = await getAgentCached(ctx.db, ctx.orgId, ctx.agentId);
       const { phones, others } = rosterFacts(await deviceRoster(ctx.db, ctx.orgId), agent?.machineId ?? null);
-      return [...(phones ? phoneTools : []), ...(others ? [waitTool] : [])];
+      return [...(phones ? phoneTools : []), ...(others ? [await waitToolFor(ctx)] : [])];
     },
   };
 }

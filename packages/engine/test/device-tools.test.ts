@@ -34,6 +34,7 @@ import {
   secretsMayGo,
   stopPhone,
   type ToolContext,
+  toolDenyScope,
 } from "../src";
 import { currentWaits, onMessageWhileWaiting } from "../src/waits";
 import { addMember, type Fixture, setup } from "./fixtures";
@@ -209,6 +210,29 @@ test("the owner's pushes say whose agent, for whom and which device, in their la
   });
   expect(renderPush("en", { ...input, kind: "device.waiting", label: "MacBook" }).title).toBe(
     "Rui's agent is waiting for your MacBook",
+  );
+});
+
+test("waiting for a device is offered to an agent that only browses or edits files, unless turned off by name", async () => {
+  await world();
+  const ctx = await runCtx();
+  const offered = async (...scopes: string[]) => {
+    await f.db.delete(schema.agentScopes).where(eq(schema.agentScopes.agentId, f.agent.id));
+    await grantScopes(
+      f.db,
+      f.org.id,
+      f.agent.id,
+      scopes.map((scope) => ({ connectionId: null, scope })),
+    );
+    return (await f.tools?.list(ctx))?.some((t) => t.name === "wait_for_device");
+  };
+  expect(await offered("sandbox:files")).toBe(true);
+  expect(await offered("sandbox:run")).toBe(true);
+  expect(await offered("drive:read")).toBe(false);
+  expect(await offered("browser:use", toolDenyScope("wait_for_device"))).toBe(false);
+  expect(await offered("browser:use")).toBe(true);
+  expect((await call(ctx, "wait_for_device", { device: "Sam's MacBook" })).content).toContain(
+    "Waiting for Sam's MacBook",
   );
 });
 
