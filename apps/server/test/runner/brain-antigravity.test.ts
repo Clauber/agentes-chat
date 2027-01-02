@@ -299,7 +299,7 @@ test("a turn that went wrong: AGY_ERROR's quota is a plan limit with its reset, 
   const quota = parseAgyError(
     'note\nAGY_ERROR: {"status":"RESOURCE_EXHAUSTED","code":429,"retryable":true,"message":"Quota exceeded. Resets in 2h 5m."}\n',
   );
-  expect(quota).toEqual({ message: "Quota exceeded. Resets in 2h 5m.", limit: true, auth: false });
+  expect(quota).toEqual({ message: "Quota exceeded. Resets in 2h 5m.", limit: true, auth: false, refused: false });
   expect(antigravityProblem(quota?.message ?? "", { limit: true, worked: true, now: NOW })).toEqual([
     { type: "limit", resetsAt: "2026-11-04T14:05:00.000Z" },
     { type: "error", code: "plan_limit", message: "Quota exceeded. Resets in 2h 5m.", retryable: true, worked: true },
@@ -328,6 +328,34 @@ test("a turn that went wrong: AGY_ERROR's quota is a plan limit with its reset, 
   expect(parseAgyError("plain failure")).toBeNull();
   // Nothing it knows to read: the line itself, never a made-up reason.
   expect(parseAgyError('AGY_ERROR: {"reason":"sandbox setup"}')?.message).toBe('{"reason":"sandbox setup"}');
+});
+
+test("a request Google refuses says which part of it, and a field's name is never read as a limit or a sign-out", () => {
+  const line = (short: string, status: string, code: number) =>
+    `AGY_ERROR: ${JSON.stringify({ short_error: short, status, error_code: code, code_kind: "http", retryable: false })}\n`;
+  const said = (why: string, status: string, code: number) =>
+    `agent executor error: generating and executing: Error ${code}, Message: ${why}, Status: ${status}, Details: []`;
+  const field = "GenerateContentRequest.tools[0].function_declarations[12].parameters.properties[license_quota].enum";
+  const why = `Invalid JSON payload received.\n* ${field}: only allowed for STRING type\n`;
+  const refused = parseAgyError(line(said(why, "INVALID_ARGUMENT", 400), "INVALID_ARGUMENT", 400));
+  const message = `INVALID_ARGUMENT: ${field}: only allowed for STRING type`;
+  expect(refused).toEqual({ message, limit: false, auth: false, refused: true });
+  expect(antigravityProblem(message, { refused: true })).toEqual([
+    { type: "error", code: "antigravity_failed", message, retryable: true },
+  ]);
+  // One line, within what a person is shown of a CLI's words.
+  expect(message.length).toBeLessThan(200);
+
+  // The same wrapper around the others: a limit with its reset, a sign-in.
+  const quota = parseAgyError(
+    line(said("Quota exceeded. Resets in 2h 5m.", "RESOURCE_EXHAUSTED", 429), "RESOURCE_EXHAUSTED", 429),
+  );
+  expect(quota).toMatchObject({ message: "RESOURCE_EXHAUSTED: Quota exceeded. Resets in 2h 5m.", limit: true });
+  expect(antigravityProblem(quota?.message ?? "", { limit: true, now: NOW })[0]).toEqual({
+    type: "limit",
+    resetsAt: "2026-11-04T14:05:00.000Z",
+  });
+  expect(parseAgyError(line("no credentials", "", 401))).toMatchObject({ message: "no credentials", auth: true });
 });
 
 test("the CLI's words: its models, its sign-in status, its sign-in link and its /usage quotas", () => {
@@ -1015,6 +1043,52 @@ test.skipIf(!posix)(
     // Out of quota for real: asked twice at most, then the plan's limit.
     expect((await resumed("4", "LIMIT")).at(-1)).toMatchObject({ code: "plan_limit" });
     expect(logOf(log)).toHaveLength(6);
+  },
+  20_000,
+);
+
+test.skipIf(!posix)(
+  "a request Google refuses isn't sent again with its conversation: a new one reads the whole conversation",
+  async () => {
+    const root = tempDir("brain-agy-");
+    dirs.push(root);
+    const { ctx: bare, home, accountDir } = turnContext(root);
+    const chats = new CodexThreads(antigravityChatsFile(home));
+    const ctx = { ...bare, chats };
+    signIn(accountDir);
+    const log = path.join(root, "agy.log");
+    process.env.FAKE_AGY_LOG = log;
+    const resumed = (n: string, prompt: string) =>
+      run(
+        ctx,
+        turn({
+          runId: RUN.replace(/1$/, n),
+          session: { id: SESSION, resume: true },
+          prompt,
+          promptFresh: `So far: hi. ${prompt}`,
+        }),
+      );
+    const message =
+      "INVALID_ARGUMENT: GenerateContentRequest.tools[0].function_declarations[3].parameters.properties[rate_limit].enum: only allowed for STRING type";
+    // The reason reaches the engine; a field named for a limit is no limit.
+    const refusal = await run(ctx, turn({ prompt: "BAD_REQUEST" }));
+    expect(refusal.at(-1)).toMatchObject({ type: "error", code: "antigravity_failed", message });
+    expect(refusal.some((e) => e.type === "limit")).toBe(false);
+    expect((await resumed("2", "one")).at(-1)).toMatchObject({ type: "done" });
+    expect(logOf(log).at(-1)?.args).not.toContain("--conversation");
+
+    // What is refused is in the conversation: the turn goes again on a new one, told once.
+    chats.set(CHAT_KEY, FIRST);
+    const again = await resumed("3", "two");
+    expect(again.at(-1)).toMatchObject({ type: "done" });
+    expect(again.some((e) => e.type === "error")).toBe(false);
+    expect(again.filter((e) => e.type === "session_fresh")).toHaveLength(1);
+    expect(logOf(log).at(-1)?.args[1]).toEndWith("So far: hi. two");
+
+    // It is in the request itself: asked twice at most, then said.
+    const asked = logOf(log).length;
+    expect((await resumed("4", "BAD_REQUEST")).at(-1)).toMatchObject({ code: "antigravity_failed", message });
+    expect(logOf(log)).toHaveLength(asked + 2);
   },
   20_000,
 );

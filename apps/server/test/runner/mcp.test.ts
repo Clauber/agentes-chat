@@ -1208,6 +1208,38 @@ test("every change the MCP process sees is announced, one a call's get saw first
   expect(asked).toBe(before + 1);
 });
 
+test("the Antigravity CLI gets our tools' schemas as the Gemini API takes them; every other CLI as they are", async () => {
+  const days = { type: "integer", enum: [1, 2, 3], description: "How many days back." };
+  const tool = {
+    name: "traffic_report",
+    description: "Visits by day",
+    inputSchema: { type: "object", properties: { days }, required: ["days"] },
+  };
+  const call = async () => ({ ok: true as const, text: "ok" });
+  const listedTo = async (clientInfo?: { name: string; version: string }) => {
+    const context = {};
+    const ask = (id: number, method: string, params: Record<string, unknown>) =>
+      handleMcpMessage({ jsonrpc: "2.0", id, method, params }, call, undefined, async () => [tool], "work", context);
+    await ask(1, "initialize", clientInfo ? { clientInfo } : {});
+    const res = (await ask(2, "tools/list", {})) as { result: { tools: (typeof tool)[] } };
+    return res.result.tools[0];
+  };
+  expect(await listedTo({ name: "antigravity-client", version: "v1.0.0" })).toMatchObject({
+    name: "traffic_report",
+    inputSchema: {
+      type: "object",
+      properties: { days: { type: "integer", description: "How many days back. One of: 1, 2, 3." } },
+      required: ["days"],
+    },
+    _meta: { "antigravity/alwaysLoad": true },
+  });
+  expect(
+    (await listedTo({ name: "antigravity-client", version: "v1.0.0" }))?.inputSchema.properties.days,
+  ).not.toHaveProperty("enum");
+  expect((await listedTo({ name: "claude-code", version: "2.1.316" }))?.inputSchema).toEqual(tool.inputSchema);
+  expect((await listedTo())?.inputSchema).toEqual(tool.inputSchema);
+});
+
 test("MCP JSON-RPC with the bridge's list: tools/list is the run's; a name it lacks still goes to the server", async () => {
   const calls: string[] = [];
   const call = async (tool: string) => {

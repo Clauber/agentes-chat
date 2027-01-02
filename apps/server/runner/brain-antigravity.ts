@@ -236,28 +236,59 @@ export function antigravityChatBreach(ev: Record<string, unknown>, sawInit: bool
   return stop(`The Antigravity CLI used a tool${bridge ? " of its own" : ""} (${agyToolLabel(name, info)})`);
 }
 
+/**
+ * Google's own words out of the CLI's wrapper (`agent executor error: …: Error 400, Message: …, Status:
+ * INVALID_ARGUMENT, Details: []`), on one line and led by the status: a person reads one line of them, and what Google
+ * says is wrong with a request comes last, a `*` line for each part of it. Any other text as it is.
+ */
+function googleSaid(text: string): string {
+  const said = /\bMessage: ([\s\S]+?),\s*Status: ([A-Z_]*)/.exec(text);
+  if (!said?.[1]) return text;
+  const lines = said[1]
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean);
+  const parts = lines.filter((l) => l.startsWith("* ")).map((l) => l.slice(2));
+  const words = parts.length > 0 ? parts.join("; ") : lines.join(" ");
+  return said[2] ? `${said[2]}: ${words}` : words;
+}
+
+/** Google refused the request itself (a tool's schema, a file in the conversation), whatever its words name. */
+const AGY_BAD_REQUEST = /\bINVALID_ARGUMENT\b/;
+
+export interface AgyError {
+  message: string;
+  limit: boolean;
+  auth: boolean;
+  /** `AGY_BAD_REQUEST`: neither a limit nor the sign-in, though the field it names may read like one. */
+  refused: boolean;
+}
+
 /** `AGY_ERROR: {…}` on stderr (CLI 1.2.x): what it says, and whether it is a limit or a refused sign-in. */
-export function parseAgyError(stderr: string): { message: string; limit: boolean; auth: boolean } | null {
+export function parseAgyError(stderr: string): AgyError | null {
   const line = stderr
     .split("\n")
     .reverse()
     .find((l) => l.startsWith("AGY_ERROR:"));
   if (!line) return null;
+  const raw = line.slice("AGY_ERROR:".length).trim();
   let o: Record<string, unknown> = {};
   try {
-    const v = JSON.parse(line.slice("AGY_ERROR:".length).trim());
+    const v = JSON.parse(raw);
     if (isRecord(v)) o = v;
   } catch {
-    return { message: line.slice(0, 500), limit: false, auth: false };
+    return { message: line.slice(0, 500), limit: false, auth: false, refused: false };
   }
   const str = (v: unknown) => (typeof v === "string" ? v : typeof v === "number" ? String(v) : "");
-  const status = `${str(o.status)} ${str(o.canonical_status)} ${str(o.code)} ${str(o.http_status)}`;
-  const raw = line.slice("AGY_ERROR:".length).trim();
-  const message = (str(o.message) || str(o.error) || status.trim() || raw).slice(0, 500);
+  // 1.5.x gives the number in `error_code` and the reason in `short_error`.
+  const status = [o.status, o.canonical_status, o.code, o.http_status, o.error_code].map(str).filter(Boolean).join(" ");
+  const message = googleSaid(str(o.message) || str(o.error) || str(o.short_error) || status || raw).slice(0, 500);
+  const refused = AGY_BAD_REQUEST.test(status);
   return {
     message,
-    limit: /RESOURCE_EXHAUSTED|\b429\b/i.test(status) || AGY_LIMIT.test(message),
-    auth: /UNAUTHENTICATED|\b401\b/i.test(status) || AGY_AUTH.test(message),
+    limit: !refused && (/RESOURCE_EXHAUSTED|\b429\b/i.test(status) || AGY_LIMIT.test(message)),
+    auth: !refused && (/UNAUTHENTICATED|\b401\b/i.test(status) || AGY_AUTH.test(message)),
+    refused,
   };
 }
 
@@ -275,12 +306,13 @@ export const AGY_NO_PLAN =
 /**
  * How a turn that went wrong ends: `limit` then `plan_limit`; a plan without the CLI (`AGY_NO_PLAN`) as Google's refusal
  * of the account (`antigravity_failed`, cause `account_disabled`, 403), not retried; `not_logged_in`; or
- * `antigravity_failed`.
+ * `antigravity_failed`, which a refused request (`AgyError.refused`) always is.
  */
 export function antigravityProblem(
   problem: string,
-  o: { worked?: boolean; limit?: boolean; auth?: boolean; now?: number } = {},
+  o: { worked?: boolean; limit?: boolean; auth?: boolean; refused?: boolean; now?: number } = {},
 ): CodexBrainEvent[] {
+  if (o.refused) return [{ type: "error", code: "antigravity_failed", message: problem, retryable: true }];
   if (o.limit || AGY_LIMIT.test(problem) || LIMIT_TEXT.test(problem)) {
     const resetsAt = resetFromWords(problem, o.now);
     return [
@@ -648,25 +680,29 @@ async function runIn(input: AntigravityTurnInput, opts: AntigravityTurnOptions, 
       return;
     }
     const agyError = parseAgyError(stderr);
+    const said = typeof r.error === "string" ? r.error : "";
     const why =
       agyError?.message ??
-      (typeof r.error === "string" && r.error
-        ? r.error
+      (said
+        ? googleSaid(said).slice(0, 500)
         : r.finished_reason === "print_timeout"
           ? "The Antigravity CLI ran out of time"
           : exit.code === 0
             ? "The Antigravity CLI ended without finishing the turn"
             : `The Antigravity CLI exited with code ${exit.code ?? "?"}${stderr.trim() ? `: ${stderr.trim().slice(-500)}` : ""}`);
+    const refusedRequest = agyError?.refused ?? AGY_BAD_REQUEST.test(said);
     const events = antigravityProblem(clean(why), {
       worked: worked || streamed,
       limit: agyError?.limit ?? false,
       auth: agyError?.auth ?? false,
+      refused: refusedRequest,
       ...(opts.now ? { now: opts.now() } : {}),
     });
-    if (events.some((e) => e.type === "limit")) {
+    if (refusedRequest || events.some((e) => e.type === "limit")) {
       // The CLI keeps a quota refusal in the conversation and answers every later turn of it with the same one, on any
-      // model and after the reset: the next turn starts another. A resumed one may only repeat an old refusal, so this
-      // turn, when it did nothing yet, asks again there.
+      // model and after the reset: the next turn starts another. So does a request Google refuses, which may be for
+      // something the conversation holds (a cut video it read) and would be sent again every time. A resumed one may
+      // only repeat an old refusal, so this turn, when it did nothing yet, asks again there.
       opts.chats.delete(chatKey);
       if (chat && attempt === 0 && !worked && !streamed) continue;
     }

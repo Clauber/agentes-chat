@@ -16,7 +16,8 @@
 // `--conversation`'s, or a new one when it doesn't know that one; its tools: our server's alone with `--agent`, else
 // the CLI's own and ours, or $FAKE_AGY_TOOLS), a text delta, a shell step (none with "BRIDGE_ONLY"), a call to our
 // server (a tool of the CLI's own with "OWN_TOOL"), the last delta with usage and the result. "LIMIT": an AGY_ERROR
-// quota line on stderr and exit 3, and again at every later turn of that conversation, as the CLI does. "WORDS": words alone, no tool; "SLOW": stops after the first words. A conversation is
+// quota line on stderr and exit 3, and again at every later turn of that conversation, as the CLI does. "BAD_REQUEST":
+// the same with a request Google refuses, in the words of 1.5.14. "WORDS": words alone, no tool; "SLOW": stops after the first words. A conversation is
 // kept as a file of its own; with no token our server offers nothing. "ENV": the shell step's output is the env. `--effort` with a `--model` named in
 // $FAKE_AGY_NO_EFFORT: refused before the turn starts, exit 1. "MISSPELT" with "LAZY_MCP": the call to our server written
 // first with no server, then with its name misspelt, each refused by the CLI (ACTIVE, then ERROR); "UNSAID": answered
@@ -190,8 +191,10 @@ if (args[0] === "-p") {
   }
   mkdirSync(path.join(dir, "conversations"), { recursive: true });
   const kept = path.join(dir, "conversations", `${conversation}.db`);
-  const refusedBefore = existsSync(kept) && readFileSync(kept, "utf8").includes("LIMIT");
-  writeFileSync(kept, refusedBefore ? `LIMIT ${prompt}` : prompt);
+  const before = existsSync(kept) ? readFileSync(kept, "utf8") : "";
+  const refusedBefore = before.includes("LIMIT");
+  const badBefore = before.includes("BAD_REQUEST");
+  writeFileSync(kept, `${refusedBefore ? "LIMIT " : ""}${badBefore ? "BAD_REQUEST " : ""}${prompt}`);
   const agent = flag("--agent");
   const lazyMcp = prompt.includes("LAZY_MCP");
   const tools = env.FAKE_AGY_TOOLS
@@ -219,6 +222,15 @@ if (args[0] === "-p") {
       `AGY_ERROR: ${JSON.stringify({ status: "RESOURCE_EXHAUSTED", code: 429, retryable: true, message: "Quota exceeded for Gemini 4 Argon. Resets in 2h 5m." })}\n`,
     );
     out({ event: "result", result: { conversation_id: conversation, status: "ERROR", response: "", error: "quota" } });
+    process.exit(3);
+  }
+  if (badBefore || prompt.includes("BAD_REQUEST")) {
+    const error =
+      "agent executor error: generating and executing: Error 400, Message: Invalid JSON payload received.\n* GenerateContentRequest.tools[0].function_declarations[3].parameters.properties[rate_limit].enum: only allowed for STRING type\n, Status: INVALID_ARGUMENT, Details: []";
+    process.stderr.write(
+      `AGY_ERROR: ${JSON.stringify({ short_error: error, status: "INVALID_ARGUMENT", error_code: 400, code_kind: "http", retryable: false, error_id: `${conversation}-1` })}\n`,
+    );
+    out({ event: "result", result: { conversation_id: conversation, status: "ERROR", response: "", error } });
     process.exit(3);
   }
   step({ step_index: 1, state: "ACTIVE", step_type: "agent_response", text_delta: "Let me check. " });

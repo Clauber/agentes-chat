@@ -287,6 +287,10 @@ test("what a CLI said is safe to show anyone: no secrets, no sign-ins, no folder
     "this sandbox could not enforce its deny list on Linux: bwrap exec failed: No such file or directory (os error 2). Install bubblewrap with `apt install -y bubblewrap`. Refusing to start with denied…",
   );
   expect(cliErrorWords("first line\nsecond line")).toBe("second line");
+  // The field Google names when it refuses a request reads whole.
+  const field =
+    "INVALID_ARGUMENT: GenerateContentRequest.tools[0].function_declarations[3].parameters.properties[days].enum: only allowed for STRING type";
+  expect(cliErrorWords(field)).toBe(field);
   // Sign-ins in an address, a token pasted in a command, a signed one, a folder in quotes or in a file:// address.
   const more = cliErrorWords(
     "error: GET https://ana:hunter2-FAKE@git.example.com/x?access_token=FAKEFAKEFAKEFAKE1234 with ghp_FAKEFAKEFAKEFAKEFAKEFAKE12 " +

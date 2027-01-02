@@ -55,6 +55,7 @@ import {
   type RunnerFrame,
   type ServerFrame,
 } from "@agenteschat/adapters/machine-protocol";
+import { forGemini, isAgyClient } from "./agy-schema";
 import { AGY_ALWAYS_LOAD, agyUpFront } from "./agy-tools";
 import { commandApproval, lonePush, pushesOwnBranches, pushThroughProxy } from "./command-gate";
 import { RUNNER_VERSION } from "./errors";
@@ -1455,6 +1456,7 @@ export async function handleMcpMessage(
   if (!hasId) return null;
   switch (m.method) {
     case "initialize":
+      context.gemini = isAgyClient(params.clientInfo);
       return {
         jsonrpc: "2.0",
         id,
@@ -1476,9 +1478,10 @@ export async function handleMcpMessage(
     case "ping":
       return { jsonrpc: "2.0", id, result: {} };
     case "tools/list": {
-      const own: McpToolInfo[] = (list ? await list() : MISSION_MCP_TOOLS).filter(
+      const listed: McpToolInfo[] = (list ? await list() : MISSION_MCP_TOOLS).filter(
         (tool) => !delegated?.tools.some((t) => t.name === tool.name),
       );
+      const own = context.gemini ? listed.map(forGemini) : listed;
       const upFront = agyUpFront(own);
       return {
         jsonrpc: "2.0",
@@ -1587,6 +1590,8 @@ type McpContext = PromptContext & {
   agentTools?: boolean;
   /** The CLI has room for less than a whole tool name (`AGENTES_MCP_NAME_MAX`). */
   names?: ShortToolNames;
+  /** The Antigravity CLI is asking (it says so in `initialize`): its tools' schemas are the Gemini API's to read. */
+  gemini?: boolean;
 };
 
 /**
