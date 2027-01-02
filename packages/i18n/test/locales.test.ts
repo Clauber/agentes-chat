@@ -131,6 +131,7 @@ describe("loading", () => {
     expect(Object.keys(resources).sort()).toEqual([...LOCALE_CODES].sort());
     expect(await loadStrings.en()).toBe(en);
     expect((await loadStrings["pt-BR"]()).common).toEqual(resources["pt-BR"].translation.common);
-    expect(await loadStrings.ja()).toEqual((await import("../src/locales/ja.json")).default);
+    // The download an app loads and STRINGS, which tools and tests read, hold the same strings.
+    expect(await loadStrings.ja()).toEqual(STRINGS.ja);
   });
 });
