@@ -27,7 +27,9 @@ async function build(app) {
     "include=buildBetaDetail,preReleaseVersion,betaAppReviewSubmission,betaGroups,betaBuildLocalizations" +
     "&fields[betaGroups]=" +
     fields +
-    "&fields[betaBuildLocalizations]=locale,whatsNew";
+    "&fields[betaBuildLocalizations]=locale,whatsNew" +
+    // Without it Apple tells ten of the build's texts, and the app has more languages than that.
+    "&limit[betaBuildLocalizations]=50";
   const select = `filter[app]=${app}&filter[version]=${target}&filter[preReleaseVersion.platform]=IOS`;
   let { data, included = [] } = await apple("TestFlight build", `/v1/builds?${select}&${expand}`);
   if (!data.length) {

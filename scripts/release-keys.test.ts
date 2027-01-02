@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { generateKeyPairSync } from "node:crypto";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -237,6 +238,72 @@ describe("the texts of a version, sent to its store", () => {
       expect(send(texts[store].version).stderr.toString()).toContain("Cannot complete the store request");
     });
   }
+
+  // Apple gives a new build the languages of the one before, and lists ten of them unless asked for more.
+  test("ios: a build that already has every language gets each one's new text, and goes to review", () => {
+    const { version, notes } = texts.ios;
+    const store = `
+      const notes = new Map(${JSON.stringify(Object.keys(notes))}.map((locale) => [locale, "old"]));
+      const groups = [{ id: "team", isInternalGroup: true, hasAccessToAllBuilds: true }, { id: "public", publicLinkEnabled: true }]
+        .map(({ id, ...attributes }) => ({ type: "betaGroups", id, attributes }));
+      let mine = groups.slice(0, 1), review = [];
+      const build = { type: "builds", id: "b", attributes: { version: "1", processingState: "VALID", expired: false, buildAudienceType: "APP_STORE_ELIGIBLE" } };
+      const answer = (data, status = 200) => new Response(JSON.stringify(data), { status });
+      globalThis.fetch = async (address, { method, body }) => {
+        const { pathname, searchParams } = new URL(address);
+        const sent = body && JSON.parse(body).data;
+        if (method === "GET" && pathname === "/v1/apps") return answer({ data: [{ id: "a", attributes: { bundleId: "chat.agentes.app" } }] });
+        if (method === "GET" && pathname === "/v1/betaGroups") return answer({ data: groups });
+        if (method === "GET" && pathname === "/v1/builds") {
+          const told = [...notes].slice(0, Number(searchParams.get("limit[betaBuildLocalizations]") ?? 10));
+          const externalBuildState = review.length ? "WAITING_FOR_BETA_REVIEW" : "READY_FOR_BETA_SUBMISSION";
+          return answer({ data: [build], included: [
+            ...told.map(([locale, whatsNew]) => ({ type: "betaBuildLocalizations", id: locale, attributes: { locale, whatsNew } })),
+            { type: "preReleaseVersions", attributes: { version: "${version}", platform: "IOS" } },
+            { type: "buildBetaDetails", id: "d", attributes: { autoNotifyEnabled: true, internalBuildState: "IN_BETA_TESTING", externalBuildState } },
+            ...mine, ...review,
+          ] });
+        }
+        if (method === "PATCH") notes.set(pathname.split("/").pop(), sent.attributes.whatsNew);
+        else if (pathname === "/v1/betaBuildLocalizations") {
+          if (notes.has(sent.attributes.locale)) return answer({ errors: [{ code: "ENTITY_ERROR.ATTRIBUTE.INVALID" }] }, 409);
+          notes.set(sent.attributes.locale, sent.attributes.whatsNew);
+        } else if (pathname.startsWith("/v1/betaGroups/")) mine = groups;
+        else review = [{ type: "betaAppReviewSubmissions", attributes: { betaReviewState: "WAITING_FOR_REVIEW" } }];
+        return answer({});
+      };
+      process.on("exit", () => console.log("LEFT " + JSON.stringify({ notes: Object.fromEntries(notes), groups: mine.length, review: review.length })));
+    `;
+    const { privateKey } = generateKeyPairSync("ec", {
+      namedCurve: "prime256v1",
+      privateKeyEncoding: { type: "pkcs8", format: "pem" },
+      publicKeyEncoding: { type: "spki", format: "pem" },
+    });
+    const { stdout, stderr } = Bun.spawnSync(
+      [
+        "node",
+        "--import",
+        `data:text/javascript,${encodeURIComponent(store)}`,
+        join(scripts, "release-testflight.mjs"),
+      ],
+      {
+        env: {
+          PATH: process.env.PATH,
+          HOME: process.env.HOME,
+          MODE: "external",
+          IOS_VERSION: version,
+          IOS_BUILD: "1",
+          ASC_API_KEY_ID: "k",
+          ASC_API_ISSUER_ID: "i",
+          ASC_API_KEY_P8: privateKey,
+        },
+      },
+    );
+    expect(stderr.toString()).toBe("");
+    const left = JSON.parse(stdout.toString().split("LEFT ")[1] ?? "{}");
+    const written = Object.entries<string[]>(notes).map(([language, lines]) => [language, lines.join("\n")]);
+    expect(left).toEqual({ notes: Object.fromEntries(written), groups: 2, review: 1 });
+  });
 });
 
 test("a desktop release branch is compared with the branch main, not with a tag named origin/main", () => {
