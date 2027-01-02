@@ -293,6 +293,16 @@ describe("the workspace's", () => {
     expect(phone.opened.at(-1)).toBe("/settings/email-signature");
   });
 
+  test("its words alone stand on the row, with no picture over it to show them", async () => {
+    const row = () => pressable("Text only")?.getAttribute("aria-label");
+    await show(<EmailSettingsScreen />, {
+      server: signing(null, { everyones: { kind: "text", text: "Orders and deliveries\nMonday to Friday" } }),
+    });
+    expect(row()).toBe("Text only, Orders and deliveries\nMonday to Friday");
+    await show(<EmailSettingsScreen />, { server: signing(null, { everyones: { kind: "text", text: null } }) });
+    expect(row()).toBe("Text only");
+  });
+
   test("a server that can't draw leaves no empty place for a picture", async () => {
     const none = (mail: Mail) => {
       const drawn = mail.client.signaturePreview;

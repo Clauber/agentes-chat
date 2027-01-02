@@ -161,6 +161,10 @@ export function EmailSettingsScreen() {
                     : `agentEmail.signature.${signs.default.kind}`,
                 )}
                 labelLines={0}
+                // Words alone have no picture over the row, so it says them.
+                {...(signs.default.kind === "text" && signs.default.text
+                  ? { sub: signs.default.text, subLines: 0 }
+                  : {})}
                 chevron
                 onPress={openWorkspaceSignature}
               />
