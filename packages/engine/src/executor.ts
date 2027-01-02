@@ -374,6 +374,7 @@ import {
   STEP_HELD_MAX,
   takeStepWords,
 } from "./events";
+import { offerExternalRun } from "./external-agents";
 import { type Feedback, queueFeedback } from "./feedback";
 import type { PendingFeedbackOffer } from "./feedback-offers";
 import type { ContactOffer } from "./feedback-tools";
@@ -1741,6 +1742,8 @@ type RunJobOptions = {
  * run fails.
  */
 export async function executeRun(deps: EngineDeps, runId: string, options: RunJobOptions) {
+  // An agent that thinks in a program of its own (ADR 0357): its connector takes the run from here.
+  if (await offerExternalRun(deps, runId)) return;
   const prof = createProfiler();
   // A person can cancel it: the signal aborts the model stream, tools and running code.
   const abort = registerRunAbort(runId);

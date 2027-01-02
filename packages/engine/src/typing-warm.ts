@@ -6,6 +6,7 @@ import { brainOf } from "./brain-settings";
 import { brainSessionId } from "./brains/claude-code";
 import { dmAgents } from "./dms";
 import { type EngineDeps, warmAtClaim } from "./executor";
+import { thinksElsewhere } from "./external-runtime";
 import { isRightHand, withPersonalBrain } from "./right-hand";
 import type { AgentRun } from "./runs";
 import { previousRunHere } from "./tool-loading";
@@ -86,7 +87,7 @@ export async function warmWhileTyping(deps: EngineDeps, where: TypingWhere, now 
   const stored = agentId ? await getAgentCached(deps.db, where.orgId, agentId) : null;
   // The right hand thinks for the person who will send the message: their own AI, as their run's would.
   const agent = stored && isRightHand(stored) ? (await withPersonalBrain(deps.db, stored, where.userId)).agent : stored;
-  if (!agent || brainOf(agent.brain) !== "claude_code") return;
+  if (!agent || thinksElsewhere(agent) || brainOf(agent.brain) !== "claude_code") return;
   // The run the message will start, as far as its session and its kept choices go: nothing of it is written.
   const id = crypto.randomUUID();
   const run = {

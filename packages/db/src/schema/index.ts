@@ -14,6 +14,7 @@ export * from "./context";
 export * from "./dashboards";
 export * from "./databases";
 export * from "./early-access";
+export * from "./external-agents";
 export * from "./feedback";
 export * from "./first-agents";
 export * from "./hosts";

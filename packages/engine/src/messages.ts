@@ -1467,6 +1467,7 @@ export async function insertMessageWithRuns(
           and not ${forAnother(sql`r.agent_id`)}
           and r.created_at > now() - ${FLOOR_WINDOW_MS / 1000}::int * interval '1 second'
           and ra.archived_at is null
+          and not ra.external
           -- Asked once from outside the channel, it hears nothing more of it.
           and ${reached(sql`ra`)}
           and exists (select 1 from ${channels} c where c.id = ${input.channelId}::uuid and c.kind = 'channel')

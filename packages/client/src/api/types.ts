@@ -1270,6 +1270,8 @@ export interface Agent {
   brain?: AgentBrainLine;
   /** A built-in agent the product ships (ADR 0137): `right_hand`, the team's right hand. Null or absent for the others. */
   builtin?: "right_hand" | null;
+  /** It thinks in a program of its own (ADR 0357), not with a model of the workspace. Absent from older servers. */
+  external?: boolean;
   /** Responde a (ADR 0148 addendum): the agent it reports to; null or absent = its owner, else its setor's lead. */
   reportsToAgentId?: string | null;
   /** No longer in the team (ADR 0082): only its name, role and look, from `FormerAgent`. */

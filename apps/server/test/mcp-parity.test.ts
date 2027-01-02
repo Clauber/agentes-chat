@@ -470,6 +470,7 @@ const GAP_STEP = "not in the MCP yet: this step";
 const GAP_THREADS = "not in the MCP yet: thread archive, close, move, reopen and return";
 const GAP_WEBHOOKS = "not in the MCP yet: incoming webhooks (GitHub, Sentry)";
 
+const EXTERNAL_AGENTS = "API-only setup in v1. The adapter token is shown once.";
 const OWN_SAFETY = "the person's own word: their yes to AI, a report and a block, never said for them by an AI";
 
 /** Write routes that stay in the app, with why. The `GAP_` ones are owed: the next tool actions to add. */
@@ -485,6 +486,9 @@ const APP_ONLY: Record<string, string> = {
   "POST /uploads/:uploadId/finish": "bytes from a device, in parts",
   "DELETE /uploads/:uploadId": "bytes from a device, in parts",
   "POST /runs/:runId/work-thread": WORK_DESTINATION,
+  "POST /external-agents": EXTERNAL_AGENTS,
+  "POST /external-agents/:agentId/token": EXTERNAL_AGENTS,
+  "DELETE /external-agents/:agentId/token": EXTERNAL_AGENTS,
   "POST /agents-pause": AGENTS_PAUSE,
   "DELETE /agents-pause": AGENTS_PAUSE,
   "POST /channels/:channelId/summary": OWN_SUMMARY,

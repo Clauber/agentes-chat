@@ -585,6 +585,21 @@ describe("call invite", () => {
     expect(out.agents.map((a) => a.id)).toEqual(["max", "ora"]);
   });
 
+  test("an agent that thinks in its own program is never offered: a call would speak for it", () => {
+    const out = callInvitees({
+      me: "me",
+      people,
+      agents: [...agents, { ...agents[0], id: "harbor", external: true }],
+      members,
+      mayAdd: true,
+      dm: false,
+      guests: false,
+      visits: true,
+      seats,
+    });
+    expect(out.agents.map((a) => a.id)).toEqual(["max", "ora"]);
+  });
+
   test("whoever may add people sees everyone: who isn't a member joins, who declined is rung again", () => {
     const out = callInvitees({
       me: "me",

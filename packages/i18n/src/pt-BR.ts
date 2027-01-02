@@ -8675,6 +8675,13 @@ export const ptBR = {
         model_refused: "O modelo se recusou a responder.",
         agent_archived: "O agente foi arquivado.",
         code_session_unavailable: "A worktree da sessão não está disponível no computador.",
+        /** An external agent (ADR 0357), which thinks in its own program. */
+        external_agent_offline:
+          "O programa dele não está conectado. Peça a quem conectou este agente para verificar e mande a mensagem de novo.",
+        external_agent_not_allowed: "Este agente não pode responder você aqui. Peça acesso a quem o conectou.",
+        external_agent_unsupported:
+          "Este agente só responde ao que as pessoas escrevem direto para ele, não a rotinas, outros agentes ou mensagens confidenciais.",
+        external_agent_failed: "O programa dele não conseguiu responder. Mande a mensagem de novo daqui a pouco.",
         provider_error: "O provedor do modelo deu erro: {{detail}}",
         /** Its 401, 402, 403 or 429: the provider's own words (`detail`) show only on hover. */
         provider_account: "O provedor recusou a chave: ela pode estar inválida, sem crédito ou sem cota.",
@@ -20012,6 +20019,7 @@ export const ptBR = {
       ended: "Esta chamada terminou. Comece outra para conversar de novo.",
       unavailable: "As chamadas não estão ligadas neste workspace agora. Tente de novo mais tarde.",
       updateApp: "Atualize o app agentes.chat neste celular para entrar em chamadas.",
+      agentExternal: "Este agente só responde por escrito. Envie uma mensagem.",
       agentNotHere: "Só o agente desta conversa entra na chamada dela. Chame outros agentes nas conversas deles.",
       agentNotMember:
         "{{agentName}} não está neste canal, e só quem é dono dele ou um admin pode adicioná-lo. Peça para um deles adicionar antes.",

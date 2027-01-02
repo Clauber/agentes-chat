@@ -78,6 +78,7 @@ import {
 import { loadEndpointModels } from "./endpoints";
 import { BudgetExceededError, MissingCredentialError, NotFoundError, ValidationError } from "./errors";
 import { publishUserEvent } from "./events";
+import { assertThinksHere } from "./external-runtime";
 import { getOrMake } from "./format";
 import { maySql, type RolePermission } from "./permissions";
 import { addPersonSpend, assertPersonUnderLimit, personSpendAdded } from "./person-usage";
@@ -1235,6 +1236,7 @@ export function createModelGateway(deps: ModelGatewayDeps) {
           ? call.agent
           : await getAgent(db, call.orgId, call.agentId);
       if (!row || row.archivedAt) throw new NotFoundError("Agent not found");
+      assertThinksHere(row);
       // Every agent has a budget: its own, else the organization's default.
       const agent = await withEffectiveBudget(db, row);
       const providerId = await providerOf(agent.orgId, agent.model);

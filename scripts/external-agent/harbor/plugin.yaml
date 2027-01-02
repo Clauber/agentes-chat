@@ -1,0 +1,3 @@
+name: harbor
+version: 0.1.0
+description: "Test fixture: one canary write tool that appends a line to HARBOR_BOOK, used to test tool refusal."

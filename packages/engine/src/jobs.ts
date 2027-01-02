@@ -16,6 +16,7 @@ import { ACCOUNT_CONTACT_JOB, saveAccountContact } from "./account-contacts";
 import { agentMailJobHandlers } from "./agent-mail/jobs";
 import { AGENT_MEDIA_JOB, enqueueAgentMedia, maybeSendAgentMedia } from "./agent-media";
 import { AGENT_QUALITY_JOB, measureAgentQuality } from "./agent-quality";
+import { getAgentCached } from "./agents";
 import { ACCOUNT_OPENED_JOB } from "./ai-accounts/serves";
 import { aiConnectIntent, type ConnectIntent } from "./ai-intent";
 import { orgHasAi } from "./ai-status";
@@ -814,6 +815,10 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
       if (message.authorType === "agent") {
         // Between agents only (`ask_agent`, ADR 0034): the consultation runs are started by the tool.
         if (where && isAgentOnlyDm(where)) return;
+        // Written by a program outside (ADR 0357): it wakes nobody, by mention or routed, or whoever runs that program
+        // would act here with the asker's reach.
+        if (message.authorAgentId && (await getAgentCached(deps.db, message.orgId, message.authorAgentId))?.external)
+          return;
         // A notice is for its own agent (`deliverNotice` starts or joins its run), a no-AI card says why
         // its agent didn't answer, and an action card waits for a person's click: nobody else chimes in.
         // The brakes' digest and loop stop (ADR 0131) are for a person too.

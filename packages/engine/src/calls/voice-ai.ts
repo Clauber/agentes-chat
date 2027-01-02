@@ -40,6 +40,7 @@ import {
 import { BRAIN_NAMES, type BrainEvent, type BrainTurn, type ComputerBrainKind, planName } from "../brains/types";
 import { TtlCache } from "../cache";
 import { BudgetExceededError, ConflictError, MissingCredentialError, PersonLimitError } from "../errors";
+import { thinksElsewhere } from "../external-runtime";
 import { splitLines } from "../format";
 import { type GatewayCall, type ModelGateway, ownKeysOnly } from "../gateway";
 import type { Judge } from "../judge";
@@ -285,7 +286,7 @@ async function findAi(
 ): Promise<VoiceAi> {
   const { db, hub } = deps;
   const given = await getAgent(db, call.orgId, agentId);
-  if (!given) return cannot(NO_KEY);
+  if (!given || thinksElsewhere(given)) return cannot(NO_KEY);
   // In a call with it, someone it isn't set to answer still gets none of its AI.
   if (speaker && !canTalkTo(given, speaker, await speakerFor(db, call.orgId, speaker))) return cannot(NOT_THEM);
   const lodi = isRightHand(given);

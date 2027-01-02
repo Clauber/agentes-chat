@@ -705,6 +705,7 @@ async function agentToUpdate(db: Executor, orgId: string, agentId: string) {
       autonomyBrakes: agents.autonomyBrakes,
       machineId: agents.machineId,
       brainAccountId: agents.brainAccountId,
+      external: agents.external,
       ...ACCESS_COLUMNS,
     })
     .from(agents)
@@ -720,14 +721,20 @@ async function approvalsLevelFields(db: Executor, orgId: string, level: Approval
     : { approvalsLevel: level, approvalsLevelOwn: true };
 }
 
+const ownerMoved = (from: AgentOwnerFields, to: AgentOwnerFields) =>
+  from.ownerUserId !== to.ownerUserId || from.ownerRoleId !== to.ownerRoleId;
+
 export async function updateAgent(
   db: Database,
   actorId: string,
   orgId: string,
   agentId: string,
   patch: Partial<AgentInput>,
-  /** `checked`: the caller already decided who may (`mayUpdateFields`), against the agent as it was (`editAgent`). */
-  options: { remember?: boolean; pubsub?: PubSub; checked?: boolean } = {},
+  /**
+   * `checked`: the caller already decided who may (`mayUpdateFields`), against the agent as it was (`editAgent`).
+   * `inTransaction`: `db` is a transaction whose caller ends an external agent's turns once it commits.
+   */
+  options: { remember?: boolean; pubsub?: PubSub; checked?: boolean; inTransaction?: boolean } = {},
 ): Promise<Agent> {
   const membership = await requireActiveMembership(db, actorId, orgId);
   const current = await agentToUpdate(db, orgId, agentId);
@@ -805,9 +812,8 @@ export async function updateAgent(
       : {};
   const { approvalsLevel, ownerUserId: _person, ownerRoleId: _role, ...stored } = input;
   const level = approvalsLevel === undefined ? {} : await approvalsLevelFields(db, orgId, approvalsLevel);
-  let agent: Agent | undefined;
-  try {
-    [agent] = await db
+  const write = (tx: Executor) =>
+    tx
       .update(agents)
       .set({
         ...stored,
@@ -821,6 +827,18 @@ export async function updateAgent(
       })
       .where(and(eq(agents.id, agentId), eq(agents.orgId, orgId), isNull(agents.deletedAt)))
       .returning();
+  let agent: Agent | undefined;
+  try {
+    if (before?.external) {
+      const { dropExternalTokens } = await import("./external-agents");
+      agent = await db.transaction(async (tx) => {
+        const [row] = await write(tx);
+        if (row && ownerMoved(before, row)) await dropExternalTokens(tx, orgId, { agentIds: [agentId] });
+        return row;
+      });
+    } else {
+      [agent] = await write(db);
+    }
   } catch (error) {
     // Taken since it was read: that read still names a free one, and a read now would fail inside a caller's
     // transaction (`editAgent`), which the violation aborted.
@@ -831,10 +849,14 @@ export async function updateAgent(
   if (input.instructions !== undefined) agent = await moveOwnLearned(db, actorId, agent, options.pubsub);
   caches.agents.delete(`${orgId}:${agentId}`);
   caches.agents.delete(`${orgId}:team`);
-  if (before && (before.ownerUserId !== agent.ownerUserId || before.ownerRoleId !== agent.ownerRoleId)) {
+  if (before && ownerMoved(before, agent)) {
     // What its old owner approved for good was theirs to decide: the new owner is asked again.
     await dropAgentRules(db, orgId, [agentId], { type: "person", id: actorId });
     await handOver({ db, pubsub: options.pubsub }, actorId, before, agent);
+    if (agent.external && !options.inTransaction) {
+      const { endExternalTurns } = await import("./external-agents");
+      await endExternalTurns({ db, pubsub: options.pubsub }, orgId, [agentId]);
+    }
   }
   if (input.name !== undefined || handle !== undefined) {
     // What other runs read of it (who is in a channel, archived and old handles) names it as it is now.
@@ -955,7 +977,12 @@ export async function editAgent(
     saved = await db.transaction(async (raw) => {
       const tx = raw as unknown as Database;
       let row: Agent | undefined;
-      if (fields) row = await updateAgent(tx, actorId, orgId, agentId, fields, { pubsub: events.pubsub, checked });
+      if (fields)
+        row = await updateAgent(tx, actorId, orgId, agentId, fields, {
+          pubsub: events.pubsub,
+          checked,
+          inTransaction: true,
+        });
       if (audience) row = await setAgentAudience(tx, actorId, orgId, agentId, audience, mailLossSeen, { checked });
       if (editors) row = await setAgentEditors(tx, actorId, orgId, agentId, editors, { checked });
       if (appearance !== undefined)
@@ -969,6 +996,10 @@ export async function editAgent(
   if (!saved) throw new NotFoundError("Agent not found");
   if (audience || editors) await publishAgentsChanged(events.pubsub, orgId);
   await events.flush();
+  if (saved.external && ownerMoved(agent, saved)) {
+    const { endExternalTurns } = await import("./external-agents");
+    await endExternalTurns(deps, orgId, [agentId]);
+  }
   return saved;
 }
 
@@ -1002,6 +1033,7 @@ export async function archiveAgent(
   // Loaded here: these modules build on this one.
   const handover = await import("./agent-handover");
   const { handRoutinesTo } = await import("./routines");
+  const { dropExternalTokens, endExternalTurns } = await import("./external-agents");
   if (choices.routines || choices.tasks || choices.channels) {
     const membership = await requireActiveMembership(db, actorId, orgId);
     const [from] = await db
@@ -1019,6 +1051,8 @@ export async function archiveAgent(
       .where(and(eq(agents.id, agentId), eq(agents.orgId, orgId), isNull(agents.archivedAt)))
       .returning({ name: agents.name, handle: agents.handle });
     if (!gone) return null;
+    // Brought back, an external agent (ADR 0357) is connected again with a new token.
+    await dropExternalTokens(tx, orgId, { agentIds: [agentId] });
     const deps = { db: tx, pubsub: events.pubsub };
     const routines = choices.routines ? await handRoutinesTo(deps, actorId, orgId, agentId, choices.routines) : 0;
     const handed = choices.tasks ? await handover.handTasksTo(tx, orgId, agentId, choices.tasks) : [];
@@ -1051,6 +1085,7 @@ export async function archiveAgent(
   forgetAgentCaches(orgId, agentId);
   if (!done) return null;
   await events.flush();
+  await endExternalTurns({ db, pubsub }, orgId, [agentId]);
   for (const row of done.canceled) await publishApproval({ db, pubsub }, row, "approval.decided").catch(() => {});
   // What waits on its plan or budget won't run: its notes say so now.
   const { stopAgentUsageWaits } = await import("./usage-pause");
@@ -1182,6 +1217,8 @@ export const agentView = (a: Agent) => ({
   mediaReplies: a.mediaReplies,
   /** A built-in agent the product ships (ADR 0137): `right_hand`, the team's right hand. Null for the others. */
   builtin: a.builtin ?? null,
+  /** It thinks in a program of its own (ADR 0357); false: with a model of the workspace, as nearly all. */
+  external: a.external,
   /** "Responde a" (ADR 0148 addendum): the agent it reports to; null = its owner, else its setor's lead. */
   reportsToAgentId: a.reportsToAgentId ?? null,
   /** Its setup checklist (ADR 0155 §2): the role it started from and the steps confirmed; null = none. */

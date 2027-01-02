@@ -646,6 +646,12 @@ export function runErrorDetail(error: string | null | undefined): {
     // A code session's worktree isn't there for its agent's computer brain (ADR 0215): still being prepared, gone, or
     // on a computer the agent no longer uses.
     "code_session_unavailable",
+    // An external agent's (ADR 0357): its program is gone, whoever asked may not, it doesn't take that kind of work, or
+    // it said it couldn't.
+    "external_agent_offline",
+    "external_agent_not_allowed",
+    "external_agent_unsupported",
+    "external_agent_failed",
   ];
   if (simple.includes(error)) return { errorCode: `run.${error}` };
   if (error === "timeout") return { errorCode: "run.computer_timeout", errorParams: { code: error } };

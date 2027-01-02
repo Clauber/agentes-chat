@@ -78,7 +78,8 @@ export function ModelPickerButton(
   const status = useAiStatus(org.id).data;
   const held = usePlanHold() !== null;
   const connect = useConnectAi();
-  if (!thinks?.text) return null;
+  // One that thinks in its own program (ADR 0357) has no model of ours to show or pick.
+  if (!thinks?.text || agent.external) return null;
   const none = saysNoAi && !held && aiStateOf(status, agent.id) === "no_ai";
   const mark = none ? (
     <Icon name="plug" size={14} className="mp-trigger__none" />

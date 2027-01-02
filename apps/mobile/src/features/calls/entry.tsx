@@ -321,10 +321,14 @@ export function useCallEntry(o: {
   const available = useCallsAvailable();
   const { start } = useStartCall();
   // An agent that doesn't answer me takes no call of mine either, nor one archived since.
-  const answersMe = canTalk(useDirectory().anyAgent(o.agentId ?? ""));
+  const agent = useDirectory().anyAgent(o.agentId ?? "");
   // Nor does somebody I blocked (ADR 0347): there is no call between us, either way.
   const blocked = useBlockedDm(useOrgId(), o.channelId) !== null;
-  const shown = answersMe && !blocked && offersCall({ available, thread: o.thread, dm: o.dm, voice: o.voice });
+  const shown =
+    !agent?.external &&
+    canTalk(agent) &&
+    !blocked &&
+    offersCall({ available, thread: o.thread, dm: o.dm, voice: o.voice });
   const live = liveCallIn(useLiveCalls(shown).data, o.channelId);
   const cantAnswer = useCallAiBefore(shown && Boolean(o.agentId));
   const inIt = useSessionIn(live?.id);

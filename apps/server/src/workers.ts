@@ -39,6 +39,7 @@ import {
   expireBrowserHandoffs,
   expireCardAsks,
   expireConsultations,
+  expireExternalTurns,
   expireFolderRequests,
   expireQuestions,
   expireSecretRequests,
@@ -807,6 +808,9 @@ export function startWorkers(deps: WorkerDeps) {
       { onError: (runId, error) => log.warn("a stale run couldn't be recovered", { runId, error: String(error) }) },
     );
     if (r.resumed.length + r.failed.length + r.requeued.length > 0) log.info("stale runs recovered", r);
+    // Turns an external agent's connector never came back for (ADR 0357).
+    const external = await expireExternalTurns({ db, pubsub: deps.pubsub });
+    if (external > 0) log.info("external agents' turns expired", { runs: external });
     // Held too long by a pause of all agents: it never runs (ADR 0340).
     const late = await endLatePausedRuns({ db, pubsub: deps.pubsub });
     if (late > 0) log.info("runs paused for too long ended", { runs: late });

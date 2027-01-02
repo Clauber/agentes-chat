@@ -212,6 +212,16 @@ export async function afterSteered(deps: SteeringDeps, input: SteeredInput) {
           : {}),
       });
     }
+    // An external agent's program (ADR 0357) takes one turn at a time: this one waits for the next, and nothing here
+    // speaks for it meanwhile. "Parar e mandar" ends the turn under way, so the next is this message's. One in the
+    // channel's main timeline that doesn't name the agent isn't for its program to read: the router decides.
+    if ((await getAgentCached(deps.db, orgId, active.agentId))?.external) {
+      if (now) await cancelRun(deps, userId, orgId, runId, { sendMessageId: message.id }).catch(() => undefined);
+      else if (!message.threadId && (await sharedConversation(deps.db, input, active))) {
+        if (await releaseFromRun(deps.db, active, message)) await released(deps, active, message, threadId);
+      }
+      continue;
+    }
     let live = false;
     // Its model call stops and the loop reads the message at once (a running tool finishes first).
     // A computer brain (Claude Code, Codex) can't drop its turn halfway: one whose turn takes messages

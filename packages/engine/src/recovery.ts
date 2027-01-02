@@ -26,6 +26,7 @@ import { outcomeUnknown, ranAs, type Step, unansweredCalls } from "./cut-turn";
 import { ValidationError } from "./errors";
 import { publishChannelEvent, publishMessageCreated } from "./events";
 import type { Transcript } from "./executor";
+import { notExternalTurn } from "./external-agents";
 import type { Judge } from "./judge";
 import { queueLiveActivityRun } from "./live-activity-queue";
 import { machineOnline } from "./machines";
@@ -138,6 +139,7 @@ export async function recoverStaleRuns(
       and(
         eq(agentRuns.status, "running"),
         sql`${lastBeat} < ${cutoff.toISOString()}::timestamptz`,
+        notExternalTurn,
         sql`not exists (select 1 from ${outbox} o where o.kind = 'agent_run.execute'
           and o.payload->>'runId' = ${agentRuns.id}::text and o.status = 'pending' and o.payload->>'wait' is null)`,
       ),
@@ -197,6 +199,7 @@ export async function recoverStaleRuns(
       and(
         eq(agentRuns.status, "queued"),
         sql`${agentRuns.createdAt} < ${cutoff.toISOString()}::timestamptz`,
+        notExternalTurn,
         sql`not ${liveJob}`,
       ),
     )

@@ -42,6 +42,7 @@ import {
   publishPersonEvent,
   publishUserEvent,
 } from "../events";
+import { assertSpeaksInCalls } from "../external-runtime";
 import type { MachineCaller } from "../machine-hub";
 import { noticeOn, noticePrefsOf, noticePrefsSql } from "../notice-prefs";
 import { type NotificationActor, notify, resolveNotifications } from "../notifications";
@@ -1629,6 +1630,7 @@ export async function requireAgentCaller(
     .where(and(eq(agents.orgId, channel.orgId), eq(agents.id, agentId), isNull(agents.archivedAt)));
   if (!agent) throw new NotFoundError("Agent not found", "agent.not_found");
   if (!canTalkTo(agent, userId, speakerOf(membership))) throw await audienceError(db, agent, userId);
+  assertSpeaksInCalls(agent);
   // Paused by an admin, it would sit there and answer nobody.
   await assertAgentsOn(db, channel.orgId);
   if (channel.kind === "dm") {

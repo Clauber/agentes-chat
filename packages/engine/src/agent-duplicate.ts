@@ -20,7 +20,7 @@ import { refusalOf } from "./calls/meeting-invites";
 import { isForSql } from "./connectors/audience";
 import { activeConnection } from "./connectors/transport";
 import { getAgentDatabases, setAgentDatabase } from "./databases/policies";
-import { ForbiddenError, NotFoundError } from "./errors";
+import { ConflictError, ForbiddenError, NotFoundError } from "./errors";
 import { setAgentComputerTarget } from "./machines";
 import { getAgentMail, setAgentMail } from "./mail/policies";
 import { requirePermission } from "./organizations";
@@ -124,6 +124,9 @@ export async function duplicateAgent(
     if (isRightHand(source)) throw rightHandPermanent("duplicated");
     if (!ownsOrManagesAgent(source, actorId, membership))
       throw new ForbiddenError("Only the agent's owner or an admin can duplicate the agent");
+    // What it is lives in its own program (ADR 0357): a copy would be another agent, thinking with a model.
+    if (source.external)
+      throw new ConflictError("An external agent can't be duplicated", "external_agent.cannot_duplicate");
     // A copy would walk out of the hold of whoever runs this server.
     if (source.operatorHoldAt) throw (await standingRefusal(db, orgId, agentId)) ?? new ForbiddenError();
     const manages = managesAgent(source, actorId, membership);

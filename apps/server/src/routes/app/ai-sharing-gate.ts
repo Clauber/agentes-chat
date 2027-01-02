@@ -37,6 +37,8 @@ export const HELD: Record<string, Held> = {
   "PATCH ": says("context"),
   "PATCH /settings": says("context"),
   "POST /agents": true,
+  // One that thinks in its own program (ADR 0357): the same words, and what people write to it goes to an AI.
+  "POST /external-agents": true,
   "PATCH /agents/{agentId}": says("name", "role", "instructions"),
   "PUT /agents/{agentId}/notebook": true,
   // What stands under an agent's emails: the judge reads it before it is saved.

@@ -1471,8 +1471,9 @@ async function takeOut(
   const { dropPersonalConnections, forgetConnectionCaches } = await import("./connectors/connections");
   const { removeSeat } = await import("./right-hand-seats");
   const { dropMemberDashboards } = await import("./dashboards/service");
-  const { released, removed, handed, changed, heir, secrets, mailActions, toApi, tasks, passed } = await db.transaction(
-    async (tx) => {
+  const { dropExternalTokens, endExternalTurns } = await import("./external-agents");
+  const { released, removed, handed, changed, heir, secrets, mailActions, toApi, tasks, passed, cut } =
+    await db.transaction(async (tx) => {
       await lockOrgMembers(tx, orgId);
       const outsideOf = await outsideOfMember(tx, orgId, targetUserId);
       if (remover === null && outsideOf === null) {
@@ -1596,6 +1597,8 @@ async function takeOut(
             .where(and(eq(agents.orgId, orgId), eq(agents.ownerUserId, targetUserId)))
             .returning()
         : [];
+      // They may also have issued the current token for an agent owned by a role (ADR 0357).
+      const cut = await dropExternalTokens(tx, orgId, { agentIds: handed.map((a) => a.id), madeBy: targetUserId });
       // The skills they answered for go the same way (ADR 0348).
       const passed = await passSkillsOn(tx, orgId, targetUserId, heir);
       await dropAgentRules(
@@ -1632,9 +1635,8 @@ async function takeOut(
       const toApi = await offPlansNotOwners(tx, orgId, touched);
       const changed = [...new Set([...touched, ...released.agents.flatMap((a) => a.agentIds)])];
       await followOwner(tx, orgId);
-      return { released, removed, handed, changed, heir, secrets, mailActions, toApi, tasks, passed };
-    },
-  );
+      return { released, removed, handed, changed, heir, secrets, mailActions, toApi, tasks, passed, cut };
+    });
   forgetConnectionCaches(orgId);
   caches.membership.delete(`${orgId}:${targetUserId}`);
   if (tasks.length > 0) {
@@ -1662,6 +1664,7 @@ async function takeOut(
       );
     }
   }
+  await endExternalTurns({ db, pubsub: options.pubsub }, orgId, cut);
   const { reaskRoleSkillChanges, reaskSkillChanges } = await import("./skill-changes");
   await reaskSkillChanges({ db, pubsub: options.pubsub }, orgId, passed).catch(() => {});
   await reaskRoleSkillChanges({ db, pubsub: options.pubsub }, orgId).catch(() => {});

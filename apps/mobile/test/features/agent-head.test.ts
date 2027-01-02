@@ -61,6 +61,10 @@ describe("what one can start with an agent", () => {
     expect(doors({}, { ...org, permissions: ["post"] } as unknown as OrgSummary)).toEqual(["task", "routine"]);
   });
 
+  test("no call with one that thinks in its own program: it answers in writing only", () => {
+    expect(doors({ external: true })).toEqual(["chat", "task", "routine"]);
+  });
+
   test("nothing with one that doesn't answer me, by its audience or by its plan, nor before it is known", () => {
     expect(doors({ canTalk: false, canManage: true })).toEqual([]);
     expect(doors({ brain: { planOwnerOnly: { ownerUserId: "u-2" } } as unknown as Agent["brain"] })).toEqual([]);

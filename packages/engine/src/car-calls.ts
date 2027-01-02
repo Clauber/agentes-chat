@@ -235,6 +235,8 @@ async function dmAgents(db: Database, membership: Membership, team: WatchAgent[]
     .where(
       and(
         eq(agents.orgId, membership.orgId),
+        // An external agent takes no calls (ADR 0357).
+        eq(agents.external, false),
         inArray(
           agents.id,
           team.map((a) => a.id),

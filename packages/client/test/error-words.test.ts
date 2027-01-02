@@ -568,6 +568,16 @@ test("a provider refused this server's own OAuth app: what's wrong and who fixes
  * hit goes in `KNOWN` instead.
  */
 const PLAIN_LINE = new Set([
+  // Only the external agent's adapter or the setup API sees these refusals (ADR 0357).
+  "agent.external",
+  "external_agent.cannot_duplicate",
+  "external_agent.not_found",
+  "external_agent.owner_only",
+  "external_agent.paused",
+  "external_agent.session_replaced",
+  "external_agent.turn_closed",
+  "external_agent.turn_not_found",
+  "external_agent.turn_not_claimed",
   // An agent's own email (ADR 0333): the apps show it only to who edits the agent (`canEdit`).
   "agent_mail.not_allowed",
   // A yes to a request that has to be read first, from where it wasn't shown whole: the apps only offer it where it was.

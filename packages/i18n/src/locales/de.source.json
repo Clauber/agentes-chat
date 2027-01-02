@@ -46769,6 +46769,9 @@
   "errors.call.updateApp": {
     "value": "Update the agentes.chat app on this phone to join calls."
   },
+  "errors.call.agentExternal": {
+    "value": "This agent only replies in writing. Send a message instead."
+  },
   "errors.call.agentNotHere": {
     "value": "Only this conversation's own agent joins its call. Call other agents from their own conversations."
   },
@@ -70225,5 +70228,17 @@
   },
   "callRecap.handDown": {
     "value": "(lowered their hand)"
+  },
+  "agentPage.activity.errors.external_agent_offline": {
+    "value": "Its program isn't connected. Ask whoever connected this agent to check it, then send the message again."
+  },
+  "agentPage.activity.errors.external_agent_not_allowed": {
+    "value": "This agent can't answer you here. Ask whoever connected it for access."
+  },
+  "agentPage.activity.errors.external_agent_unsupported": {
+    "value": "This agent answers only what people write to it directly, not routines, other agents or confidential messages."
+  },
+  "agentPage.activity.errors.external_agent_failed": {
+    "value": "Its program couldn't answer. Send the message again in a moment."
   }
 }

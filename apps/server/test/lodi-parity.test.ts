@@ -90,6 +90,10 @@ const LODI_APP_ONLY: Record<string, string> = {
   "POST /api/app/authorize/:req": PROVES_WHO,
   "DELETE /apps/:grantId": PROVES_WHO,
   "POST /tokens": SECRET,
+  // An agent in its own program (ADR 0357): its token is shown once, and a person alone cuts its program off.
+  "POST /external-agents": SECRET,
+  "POST /external-agents/:agentId/token": SECRET,
+  "DELETE /external-agents/:agentId/token": SECRET,
   "DELETE /tokens/:grantId": PROVES_WHO,
   "POST /members/:userId/password-link": PROVES_WHO,
   "POST /surface-link/code": PROVES_WHO,

@@ -16,6 +16,7 @@ import {
   orgHasAi,
   orgRouting,
   type RoutingSetup,
+  shownAiState,
 } from "../src";
 import { addMember, type Fixture, setup } from "./fixtures";
 import { pairMachine } from "./machine-fixtures";
@@ -208,6 +209,14 @@ test("the organization: any agent ready or waiting; archived ones don't count", 
     any: false,
     agents: [{ agentId: f.agent.id, state: "no_ai", reason: "no_key" }],
   });
+});
+
+test("an external agent stays ready even if its old Codex computer is signed out", async () => {
+  f = await setup();
+  const status = statusOf({ executors: { codex: { version: "codex-cli 0.170.0", loggedIn: false } } });
+  const deps = { db: f.db, gateway: f.gateway, machines: { status: async () => status } };
+  const agent = { ...f.agent, external: true, brain: "codex", machineId: status.id };
+  expect(await shownAiState(deps, agent)).toEqual({ state: "ready" });
 });
 
 test("the organization: a computer agent signed out has no AI, for a chat and for background work alike", async () => {

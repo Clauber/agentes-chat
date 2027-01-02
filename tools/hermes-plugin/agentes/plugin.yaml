@@ -1,0 +1,27 @@
+name: agentes
+label: agentes.chat
+kind: platform
+version: 0.1.0
+description: >
+  Connects this Hermes agent to a workspace of agentes.chat as one of its agents: people pick it in the @mention
+  or DM picker and it answers there. It makes outgoing HTTPS calls only, takes one turn at a time in each
+  conversation, and posts each answer once, also after a crash.
+author: agentes.chat
+requires_env:
+  - name: AGENTES_URL
+    description: "Address of the agentes.chat server (e.g. https://app.agentes.chat)"
+    prompt: "agentes.chat address"
+    password: false
+  - name: AGENTES_AGENT_TOKEN
+    description: "This agent's token (agx_...), shown once when it is connected"
+    prompt: "Agent token"
+    password: true
+optional_env:
+  - name: AGENTES_ALLOWED_USERS
+    description: "Comma-separated ids of the people who may talk to this agent"
+    prompt: "Allowed people (comma-separated ids)"
+    password: false
+  - name: AGENTES_ALLOW_ALL_USERS
+    description: "true: everyone agentes.chat lets talk to this agent may (its own audience still applies)"
+    prompt: "Allow everyone its audience takes? (true/false)"
+    password: false

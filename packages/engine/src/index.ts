@@ -247,6 +247,7 @@ export * from "./events";
 export * from "./executor";
 export * from "./explain-tools";
 export * from "./exports";
+export * from "./external-agents";
 export * from "./feedback";
 export * from "./feedback-offers";
 export * from "./feedback-tools";

@@ -16,11 +16,14 @@ export const INVITE_BUSY_KEY = {
  * may add people to it (`joins`: inviting adds them), and the agents, all but me and who is in the call or ringing. A
  * direct conversation adds nobody: anyone else of the workspace comes to its call alone (`guest`), after its people. Nor
  * does any agent but the right hand come into its call, except where it is with an agent (`visits`: that one sees and
- * hears only from when it joins).
+ * hears only from when it joins). An agent that thinks in its own program answers in writing only (ADR 0357).
  * Those are `here`, for the list to say why they can't be picked rather than leave someone out in silence. The server
  * checks it all again.
  */
-export function callInvitees<P extends { userId: string }, A extends Pick<Agent, "id" | "builtin">>(input: {
+export function callInvitees<
+  P extends { userId: string },
+  A extends Pick<Agent, "id" | "builtin" | "external">,
+>(input: {
   me: string;
   people: readonly P[];
   agents: readonly A[];
@@ -53,7 +56,9 @@ export function callInvitees<P extends { userId: string }, A extends Pick<Agent,
   ];
   const own = new Set((input.members ?? []).filter((m) => m.type === "agent").map((m) => m.id));
   const anyAgent = !input.dm || (input.visits && own.size > 0);
-  const agents = input.agents.filter((a) => !agentBusy(a.id) && (anyAgent || own.has(a.id) || isRightHand(a)));
+  const agents = input.agents.filter(
+    (a) => !a.external && !agentBusy(a.id) && (anyAgent || own.has(a.id) || isRightHand(a)),
+  );
   const here = <T>(list: readonly T[], of: (one: T) => CallSeatState | undefined) =>
     list.flatMap((one) => {
       const state = of(one);

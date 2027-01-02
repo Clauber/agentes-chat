@@ -41,7 +41,7 @@ export function useAgentMenu({
     const mine: ActionChoice[] = [];
     if (opensDetails(a)) mine.push({ icon: "person", label: t("profile.viewProfile"), onPress: () => page(a.id) });
     // One that doesn't answer me takes no call of mine either.
-    if (offersCall({ available, thread: false, dm: startsDm(org, a) && canTalk(a), voice: false }))
+    if (!a.external && offersCall({ available, thread: false, dm: startsDm(org, a) && canTalk(a), voice: false }))
       mine.push({ icon: "call", label: t("call.start"), onPress: () => call(a.id) });
     if (mayCreate(org, "task") && canTalk(a))
       mine.push({

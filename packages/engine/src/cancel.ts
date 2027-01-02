@@ -694,10 +694,13 @@ export async function stopRun(
   await announceAgentStatus(deps.pubsub, run.orgId, run.agentId).catch(() => {});
   await queueLiveActivityRun(db, run).catch(() => {});
   if (line) await publishQueueChanged(deps.pubsub, run.orgId, line);
-  if (previous !== "running" && run.background) {
+  // An external agent's turn (ADR 0357) is executed by nobody here, even under way.
+  const { closeStoppedExternalTurn } = await import("./external-agents");
+  const unattended = (await closeStoppedExternalTurn(db, run.id)) || previous !== "running";
+  if (unattended && run.background) {
     await publishChannelEvent(deps.pubsub, { type: "agent.idle", ...where, ...bg });
     await publishChannelEvent(deps.pubsub, { type: "run.finished", ...where, ...bg, status: "canceled" });
-  } else if (previous !== "running") {
+  } else if (unattended) {
     // Nobody is executing it: finish it for the app here.
     await publishChannelEvent(deps.pubsub, { type: "agent.idle", ...where, ...bg });
     const passed = run.startedAt ? {} : { passed: true as const };

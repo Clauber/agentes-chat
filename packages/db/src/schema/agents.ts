@@ -378,6 +378,12 @@ export const agents = pgTable(
      */
     builtin: text().$type<"right_hand">(),
     /**
+     * It thinks in a program of its own outside agentes.chat (ADR 0357), connected with a token (`external_agents`). Its
+     * runs go to that program's connector, never to a model, a computer or the fast reply. Which program it is doesn't
+     * matter here.
+     */
+    external: boolean().notNull().default(false),
+    /**
      * The right hand on a person's plan (ADR 0137 §1, amended 2026-11-04): "Atende outras pessoas", whether other
      * people's DMs with it think with that plan too. Off: only the plan's owner's. Read for the right hand only (every
      * other agent's is its audience, ADR 0059 §5).

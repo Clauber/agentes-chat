@@ -34,6 +34,7 @@ import { replyRefusal } from "../ai-accounts/reply";
 import { accountServes } from "../ai-accounts/serves";
 import { fetchesCli } from "../cli-fetch";
 import type { CodeSessionContext } from "../code-sessions";
+import { assertThinksHere } from "../external-runtime";
 import type { ModelGateway } from "../gateway";
 import type { MachineStatus } from "../machine-hub";
 import { lentOfflineText, maintenanceWords, pausedMessage } from "../machines";
@@ -1157,6 +1158,7 @@ export async function resolveBrain(
     askedNow?: boolean;
   } = {},
 ): Promise<BrainPlan> {
+  assertThinksHere(given);
   const mission: MissionTurn | null = await missionTurnFor(deps.db, run).catch(() => null);
   // The right hand: the AI of the person whose DM this is, else the workspace's; on a plan, its computer and owner.
   const person =

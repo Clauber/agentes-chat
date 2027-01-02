@@ -42,6 +42,7 @@ import {
   publishRecorderEvent,
   publishUserEvent,
 } from "../events";
+import { assertSpeaksInCalls } from "../external-runtime";
 import { clockOf, firstName, looseName, plainWords, saysYes, splitAtRule } from "../format";
 import type { ModelGateway, ServerModel } from "../gateway";
 import type { Judge } from "../judge";
@@ -520,6 +521,7 @@ async function liveCallWith(deps: Pick<CallsDeps, "db">, callId: string, agentId
     .from(agents)
     .where(and(eq(agents.orgId, call.orgId), eq(agents.id, agentId)));
   if (!agent) throw new NotFoundError("Agent not found", "agent.not_found");
+  assertSpeaksInCalls(agent);
   return { call, agent, seat: p };
 }
 

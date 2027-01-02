@@ -113,7 +113,7 @@ export interface AiStatusDeps {
 }
 
 type AiAgent = Pick<Agent, "orgId" | "model" | "credentialId" | "brain" | "brainAccountId" | "machineId"> &
-  Partial<Pick<Agent, "builtin" | "ownerUserId" | "ownerRoleId" | "planForOthers" | "brainAccountPinned">>;
+  Partial<Pick<Agent, "builtin" | "ownerUserId" | "ownerRoleId" | "planForOthers" | "brainAccountPinned" | "external">>;
 
 /** The run being checked: a mission's turn thinks with the mission's brain. */
 type AiRun = Pick<AgentRun, "id" | "orgId" | "agentId" | "threadRootId" | "triggerMessageId">;
@@ -158,6 +158,8 @@ export async function agentAiState(
   viewer?: string,
   background = false,
 ): Promise<AgentAi> {
+  // It thinks in its own program (ADR 0357): no key, plan or computer of ours is missing.
+  if (given.external) return READY;
   const person = run ? await rightHandPerson(deps.db, given, run) : (viewer ?? null);
   const agent = await thinkingAgent(deps.db, given, person);
   const mission = run ? await missionTurnFor(deps.db, run).catch(() => null) : null;
@@ -366,6 +368,7 @@ const agentFields = {
   planForOthers: schema.agents.planForOthers,
   ownerUserId: schema.agents.ownerUserId,
   brainAccountPinned: schema.agents.brainAccountPinned,
+  external: schema.agents.external,
 };
 
 const activeAgents = (db: Executor, orgId: string) =>
@@ -380,6 +383,7 @@ const activeAgents = (db: Executor, orgId: string) =>
  * Codex itself said so there: a run on it still goes, and hears it from the CLI, so an old report never holds one.
  */
 export async function shownAiState(deps: AiStatusDeps, agent: AiAgent, viewer?: string): Promise<AgentAi> {
+  if (agent.external) return READY;
   const ai = await agentAiState(deps, agent, undefined, viewer);
   if (ai.state !== "ready" || isRightHand(agent)) return ai;
   if (brainOf(agent.brain) !== "codex" || agent.brainAccountId || !agent.machineId) return ai;
@@ -388,19 +392,20 @@ export async function shownAiState(deps: AiStatusDeps, agent: AiAgent, viewer?: 
 }
 
 /**
- * Every agent that isn't archived, and `any`: at least one of them is ready or waiting for its computer. `background`:
- * its state for background work (`backgroundAiState`) where that differs from the one shown: the right hand's, shown
- * with `viewer`'s own AI.
+ * Every agent that isn't archived, and `any`: at least one of them is ready or waiting for its computer, external ones
+ * aside (ADR 0357: their AI is no one else's). `background`: its state for background work (`backgroundAiState`) where
+ * that differs from the one shown: the right hand's, shown with `viewer`'s own AI.
  */
 export async function orgAiStatus(deps: AiStatusDeps, orgId: string, viewer?: string) {
+  const agents = await activeAgents(deps.db, orgId);
   const states = await Promise.all(
-    (await activeAgents(deps.db, orgId)).map(async (a) => {
+    agents.map(async (a) => {
       const shown = await shownAiState(deps, a, viewer);
       const background = isRightHand(a) ? (await backgroundAiState(deps, a)).state : shown.state;
       return { agentId: a.id, ...shown, ...(background === shown.state ? {} : { background }) };
     }),
   );
-  return { any: states.some((s) => s.state !== "no_ai"), agents: states };
+  return { any: states.some((s, i) => s.state !== "no_ai" && !agents[i]?.external), agents: states };
 }
 
 /** These agents' states (`agentAiState`) by id; archived agents and other organizations' are left out. */
@@ -421,6 +426,7 @@ export async function agentAiStates(deps: AiStatusDeps, orgId: string, agentIds:
 export async function orgHasAi(deps: AiStatusDeps, orgId: string): Promise<boolean> {
   const agents = await activeAgents(deps.db, orgId);
   for (const agent of agents) {
+    if (agent.external) continue;
     if ((await agentAiState(deps, agent)).state !== "no_ai") return true;
   }
   // A person's own AI for the right hand (§11) may be the only one: connecting a plan for it leaves its row on no AI.

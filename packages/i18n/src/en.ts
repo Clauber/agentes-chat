@@ -9143,6 +9143,13 @@ export const en = {
         model_refused: "The model refused to answer.",
         agent_archived: "The agent was archived.",
         code_session_unavailable: "The session's worktree isn't available on its computer.",
+        /** An external agent (ADR 0357), which thinks in its own program. */
+        external_agent_offline:
+          "Its program isn't connected. Ask whoever connected this agent to check it, then send the message again.",
+        external_agent_not_allowed: "This agent can't answer you here. Ask whoever connected it for access.",
+        external_agent_unsupported:
+          "This agent answers only what people write to it directly, not routines, other agents or confidential messages.",
+        external_agent_failed: "Its program couldn't answer. Send the message again in a moment.",
         provider_error: "The model provider returned an error: {{detail}}",
         /** Its 401, 402, 403 or 429: the provider's own words (`detail`) show only on hover. */
         provider_account: "The provider refused the key: it may be invalid, out of credit or over its quota.",
@@ -20618,6 +20625,7 @@ export const en = {
       unavailable: "Calls aren't turned on in this workspace right now. Try again later.",
       /** A phone app too old to join calls. */
       updateApp: "Update the agentes.chat app on this phone to join calls.",
+      agentExternal: "This agent only replies in writing. Send a message instead.",
       agentNotHere:
         "Only this conversation's own agent joins its call. Call other agents from their own conversations.",
       agentNotMember:

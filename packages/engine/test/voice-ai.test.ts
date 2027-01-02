@@ -14,6 +14,7 @@ import {
 import { and, eq, isNull, schema, sql } from "@agenteschat/db";
 import { modelForTier, usdToNanoUsd } from "@agenteschat/providers";
 import {
+  addChannelMember,
   applyVoiceEvents,
   assertMayStart,
   brainSessionId,
@@ -22,6 +23,7 @@ import {
   type CallsEngine,
   callRecapOf,
   clearPlanLimits,
+  connectExternalAgent,
   createChannel,
   createJobHandlers,
   drainOutbox,
@@ -31,6 +33,7 @@ import {
   forgetVoiceConfig,
   insertMessage,
   inviteAgent,
+  inviteByName,
   isLockedTurn,
   leaveCall,
   lookAtCallAis,
@@ -44,12 +47,15 @@ import {
   pauseAgents,
   processOutbox,
   RIGHT_HAND,
+  resolveBrain,
   setPersonLimits,
   setPlanKeyFallback,
   setSurface,
   shareCallAgents,
   startOrJoinCall,
   type VoiceAiDeps,
+  voiceAi,
+  voiceChat,
   voiceHandoff,
   voiceReply,
   voiceWarm,
@@ -2577,4 +2583,78 @@ test("with the switch's list empty, a whole call asks nothing of the agent's com
   await Bun.sleep(100);
   expect(asked).toEqual([]);
   expect(await w.seat()).toBeNull();
+});
+
+/** An agent that thinks in its own program (ADR 0357), connected to this workspace. */
+async function outsider(w: Awaited<ReturnType<typeof world>>) {
+  const { agent } = await connectExternalAgent(
+    { db: w.fx.db, pubsub: w.fx.pubsub },
+    w.fx.owner.id,
+    w.fx.org.id,
+    { name: "Harbor", handle: "harbor", audienceMode: "everyone" },
+    { model: w.fx.agent.model },
+  );
+  await addChannelMember(w.fx.db, w.fx.owner.id, w.fx.org.id, w.room.id, { agentId: agent.agentId });
+  return agent.agentId;
+}
+
+test("an external agent is never brought into a call: not by hand, by name, or by calling it", async () => {
+  const w = await world();
+  const { db, org, owner } = w.fx;
+  const id = await outsider(w);
+  const refused = { code: "call.agent_external" };
+  await expect(inviteAgent(w.calls, owner.id, org.id, w.call.id, id)).rejects.toMatchObject(refused);
+  await expect(inviteByName(w.calls, owner.id, { orgId: org.id, id: w.call.id }, "Harbor")).rejects.toMatchObject(
+    refused,
+  );
+  const { id: dm } = await openDm(db, owner.id, org.id, { agentId: id });
+  await expect(startOrJoinCall(w.calls, owner.id, org.id, dm)).rejects.toMatchObject(refused);
+  const seats = await db.select().from(schema.callParticipants).where(eq(schema.callParticipants.agentId, id));
+  expect(seats).toEqual([]);
+  expect(await db.select().from(schema.calls).where(eq(schema.calls.channelId, dm))).toEqual([]);
+  expect([...w.voice.agentsIn.values()].some((agents) => agents.has(id))).toBe(false);
+});
+
+test("an external agent on a seat all the same: no AI of the workspace's speaks, warms or writes as it", async () => {
+  for (const ownAiOrgs of ["all", []] as const) {
+    let asked = 0;
+    const w = await world({
+      config: { ownAiOrgs: ownAiOrgs as "all" },
+      reply: () => {
+        asked++;
+        return { chunks: ["A model answered."] };
+      },
+    });
+    const { db } = w.fx;
+    await w.agentSet({ external: true });
+    const at = { warms: w.warms.length, turns: w.turns.length };
+    expect(await w.ask()).toMatchObject({ said: "", code: "call.agent_external" });
+    await w.onKey();
+    expect(await w.ask()).toMatchObject({ said: "", code: "call.agent_external" });
+    const seat = { callId: w.call.id, agentId: w.agentId };
+    await expect(voiceWarm(w.calls, { ...seat, system: "You talk." })).rejects.toMatchObject({
+      code: "call.agent_external",
+    });
+    await expect(voiceChat(w.calls, { ...seat, text: "Words of a model." })).rejects.toMatchObject({
+      code: "call.agent_external",
+    });
+    // Below the call: the AI it would speak with, and a model asked in its name.
+    const ai = await voiceAi(w.calls, { ...w.call, orgId: w.fx.org.id }, w.agentId, w.fx.owner.id, true);
+    expect(ai.on).toBeNull();
+    const [agent] = await db.select().from(schema.agents).where(eq(schema.agents.id, w.agentId));
+    if (!agent) throw new Error("no agent");
+    const request = { system: "x", messages: [], maxTokens: 10, onDelta: () => {} };
+    await expect(w.fx.gateway.stream({ orgId: agent.orgId, agentId: agent.id, ...request })).rejects.toMatchObject({
+      code: "agent.external",
+    });
+    await expect(
+      resolveBrain({ db }, agent, { id: crypto.randomUUID() } as never, w.room.id, { peek: true, person: null }),
+    ).rejects.toMatchObject({ code: "agent.external" });
+    expect({ asked, warms: w.warms.length, turns: w.turns.length }).toEqual({ asked: 0, ...at });
+    expect(await w.usage()).toEqual([]);
+    const words = await db.select().from(schema.messages).where(eq(schema.messages.authorAgentId, w.agentId));
+    expect(words.filter((m) => /model/.test(m.body))).toEqual([]);
+    await f?.close();
+    f = undefined;
+  }
 });

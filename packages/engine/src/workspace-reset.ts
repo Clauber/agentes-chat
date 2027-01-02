@@ -227,6 +227,8 @@ export const RESET_ERASES = [
   "drive_public_items",
   "drive_public_links",
   "drive_folders",
+  "external_agent_turns",
+  "external_agents",
   "file_uploads",
   "first_agent_proposals",
   "first_deliveries",

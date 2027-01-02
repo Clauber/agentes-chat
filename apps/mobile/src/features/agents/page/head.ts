@@ -52,7 +52,7 @@ export function doorsOf(
   const dm = startsDm(org, agent);
   const doors: AgentDoor[] = [];
   if (dm) doors.push("chat");
-  if (offersCall({ available: calls, thread: false, dm, voice: false })) doors.push("call");
+  if (!agent.external && offersCall({ available: calls, thread: false, dm, voice: false })) doors.push("call");
   if (mayCreate(org, "task")) doors.push("task");
   if (createsRoutinesFor(agent)) doors.push("routine");
   return doors;
