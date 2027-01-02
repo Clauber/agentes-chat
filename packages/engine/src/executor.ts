@@ -7714,8 +7714,13 @@ async function executeRunInner(
       if (transcript.scriptAsked && run.turns >= (transcript.scriptAnswerEnds ?? maxTurns))
         return finishBackground(transcript.routineRecord ?? "");
       if (run.turns >= maxTurns) return run.background ? fail(STUCK_ERROR) : endStuck();
-      // A turn taken over reads what waits as it goes (`live`), or the next turn does.
-      const steered = taking ? null : await deliverSteering(firstTurn && run.turns === 0);
+      // A turn taken over reads what waits as it goes (`live`), or the next turn does. So does one its computer may hold
+      // since it dropped: taken over by this very ask, whose prompt nobody reads then.
+      const heldThere = transcript.interruptedTurn?.held;
+      const steered =
+        taking || (plan.kind !== "model" && heldThere && heldThere === plan.session?.machineId)
+          ? null
+          : await deliverSteering(firstTurn && run.turns === 0);
       if (ended) return;
       if (steered && plan.kind !== "model") {
         nextPrompt = [nextPrompt ?? (computerTurns === 0 ? triggerText : ""), steered].filter(Boolean).join("\n\n");

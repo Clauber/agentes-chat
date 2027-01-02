@@ -1649,6 +1649,37 @@ test("a turn the computer dropped keeps its bridge token: the runner takes the h
   });
 });
 
+test("a message written while its computer is away: never in the prompt of a turn that computer may still hold, read after it", async () => {
+  f = await setup();
+  const machineId = await computerAgent(f);
+  let online = true;
+  const { brain, seen } = scriptedComputerBrain((n) => {
+    if (n === 0) {
+      online = false;
+      return [{ type: "tool_call", id: "t1", name: "Bash", input: {}, executed: { content: "ok" } }, offline];
+    }
+    return [{ type: "done", text: n === 1 ? "The report is ready." : "Yes, I'm here." }];
+  });
+  const handlers = createJobHandlers({
+    ...f.jobDeps,
+    brains: { claude_code: () => brain },
+    machines: { status: async (id) => statusOf(id, { online }) },
+  });
+  const question = await post(f, "@dev write the report");
+  await drainOutbox(f.db, handlers);
+  await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
+    body: "are you there?",
+    threadId: question.id,
+  });
+  await drainOutbox(f.db, handlers);
+  online = true;
+  await resumeRunsWaitingForMachine(f.db, machineId);
+  await drainOutbox(f.db, handlers);
+  expect((await f.db.select().from(schema.agentRuns)).map((run) => run.status)).toEqual(["done"]);
+  // The second ask is the one a runner answers with the turn it held: what its prompt says reaches nobody.
+  expect(seen.map((turn) => turn.trigger?.includes("are you there?"))).toEqual([false, false, true]);
+});
+
 test("a turn whose computer dropped, then in line for room there: its bridge token is good for when it is taken over", async () => {
   f = await setup();
   const machineId = await computerAgent(f);
